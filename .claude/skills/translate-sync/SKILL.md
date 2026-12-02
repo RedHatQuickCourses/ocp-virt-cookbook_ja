@@ -11,7 +11,7 @@ description: Run the upstream → Japanese translation sync (tools/translation/s
 ## 費用と実行の判断
 
 - `sync-translate.py` は `--dry-run` でも Gemini API を呼び出すため、料金がかかる。dry-run も本実行も、この会話でユーザーがはっきり依頼したときだけ実行する。依頼されていなければ、コマンドを示して確認を取る。
-- 試すだけなら、パスを絞って費用を抑える (例: `... --dry-run modules/storage/`)。
+- `--dry-run` は訳文を表示しない (処理したブロック ID だけ)。訳の品質を確かめたいときは、数ファイルにパスを絞って本実行し、翻訳ブランチ上の差分を見る。本実行は、同じ名前のブランチがあると始められないため、続けて全体を実行するときは、試行分をコミットしてから `--branch translate/<日付>-full` のように別の名前を付ける。
 - 既定は `--model gemini-4-hydrogen --thinking-level low`。ユーザーの指定がなければ変えない。
 
 ## 実行前の確認 (すべて満たしてから始める)
@@ -38,10 +38,11 @@ GEMINI_API_KEY="$(security find-generic-password -s GEMINI_API_KEY -w)" \
 1. **ログ**: 最後に `MARKED` が出ていて、SKIP が残っていないこと。`WARNING`、`DEDUP`、`MERGED`、`MISSING` の各行は、対象のファイルを一覧にして報告する。
 2. **カバレッジ**: `python3 tools/translation/sync-check.py --dry-run` を実行し、今回翻訳したファイルに `MISSING` と `PENDING` が残っていないこと。
 3. **構造**: `python3 tools/translation/validate-structure.py` でエラーが出ないこと。
-4. **整形**: `convert-fullwidth-parens.py --dry-run` と `add-jp-lat-spaces.py --dry-run` の結果が 0 件であること。
-5. **用語**: 訳語の正本は `sync-translate.py` の `_TERM_GLOSSARY` と `_KATAKANA_STYLE`。変更したファイル (`git diff --name-only main -- modules`) を対象に、表記の揺れ (例: `プライマリー`、`メモリー`、`インターフェイス`、長音が抜けた `サーバ`、`ユーザ`) を検索する。`クラスタリング` のような別の語に一致したものは除外する。
-6. **ビルド**: `npm run build` が成功すること。
-7. **レビュー**: 変更したファイルをモジュールごとに分け、`ja-translation-reviewer` サブエージェントを並列で起動してレビューする。次の点は必ず確認する。
+4. **重複**: `python3 tools/translation/find-duplicates.py` で、翻訳で追加された行が同じファイル内で重複していないか調べる。重複は、照合の取り違え (手がかりのない箇条書きなど) で起きることが多く、近くで別の項目が欠落している。英語の原文と比べて直す。英語自体が重複している場合 (nav.adoc など) はそのままにする。
+5. **整形**: `convert-fullwidth-parens.py --dry-run` と `add-jp-lat-spaces.py --dry-run` の結果が 0 件であること。
+6. **用語**: 訳語の正本は `sync-translate.py` の `_TERM_GLOSSARY` と `_KATAKANA_STYLE`。変更したファイル (`git diff --name-only main -- modules`) を対象に、表記の揺れ (例: `プライマリー`、`メモリー`、`インターフェイス`、長音が抜けた `サーバ`、`ユーザ`) を検索する。`クラスタリング` のような別の語に一致したものは除外する。
+7. **ビルド**: `npm run build` が成功すること。
+8. **レビュー**: 変更したファイルをモジュールごとに分け、`ja-translation-reviewer` サブエージェントを並列で起動してレビューする。次の点は必ず確認する。
    - `modules/getting-started/pages/install-openshift-virtualization.adoc` の目次に、重複した項目がないか
    - `MERGED` と判定されたブロックの周辺で、内容が重複または欠落していないか
    - `WARNING duplicate headings` が出たファイルの見出しの構成

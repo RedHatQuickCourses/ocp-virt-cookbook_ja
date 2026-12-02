@@ -17,7 +17,7 @@ git push は行わない)。
   # thinking level を指定 (none で thinkingConfig を送らない)
   python3 tools/translation/sync-translate.py --thinking-level none
 
-  # dry-run (翻訳結果を表示するが適用しない、ブランチも作成しない)
+  # dry-run (翻訳対象のブロックを API で翻訳するが、ファイルには書き込まず、ブランチも作成しない。訳文は表示されず、ブロック ID だけが表示される)
   python3 tools/translation/sync-translate.py --dry-run
 
   # ブランチ名を指定
@@ -2724,6 +2724,13 @@ def _sync_antora_playbook_yml(
 # ---------------------------------------------------------------------------
 
 
+# CI (.github/workflows/main.yml) が main への push ごとに生成してコミットする
+# 日本語版の PDF。upstream には存在しないが、同期で削除してはいけない。
+_JA_GENERATED_ASSETS = frozenset({
+    "modules/appendix/attachments/ocp-virt-cookbook_ja.pdf",
+})
+
+
 def _sync_module_assets(
     module_path: str,
     upstream_ref: str,
@@ -2763,9 +2770,9 @@ def _sync_module_assets(
             print(f"{label}  {fpath}: {action}")
             stats["assets_updated"] += 1
 
-        # delete local files absent from upstream
+        # delete local files absent from upstream (JA で生成するファイルは除く)
         for fpath in sorted(local_files):
-            if fpath not in up_files:
+            if fpath not in up_files and os.path.normpath(fpath) not in _JA_GENERATED_ASSETS:
                 if not dry_run:
                     os.remove(fpath)
                 print(f"{label}  {fpath}: deleted (not in upstream)")
@@ -2785,8 +2792,9 @@ def main() -> None:
     parser.add_argument(
         "--dry-run",
         action="store_true",
-        help="翻訳結果を stdout に表示するが、ファイルへの書き込み・"
-        "ブランチ作成・sync-mark の実行を行わない",
+        help="翻訳対象のブロックを API で翻訳するが、ファイルへの書き込み・"
+        "ブランチ作成・sync-mark の実行を行わない。訳文は表示せず、"
+        "処理したブロック ID だけを表示する (API の料金はかかる)",
     )
     parser.add_argument(
         "--model",
