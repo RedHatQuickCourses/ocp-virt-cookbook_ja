@@ -1,0 +1,146 @@
+#!/usr/bin/env python3
+"""Claude Code のプロジェクトフック (.claude/hooks/) のテスト。
+
+フックには Claude Code と同じ形式の JSON を標準入力で渡し、出力を確かめる。
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+
+_TOOL_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+_REPO_ROOT = os.path.dirname(os.path.dirname(_TOOL_ROOT))
+_HOOKS = os.path.join(_REPO_ROOT, ".claude", "hooks")
+
+
+def _run_hook(name: str, payload: dict, project: str) -> str | None:
+    """フックを実行し、拒否された場合はその理由を返す (許可なら None)。"""
+    r = subprocess.run(
+        [sys.executable, os.path.join(_HOOKS, name)],
+        input=json.dumps(payload), capture_output=True, text=True,
+        env={**os.environ, "CLAUDE_PROJECT_DIR": project},
+    )
+    if r.returncode != 0:
+        raise AssertionError(f"{name} failed: {r.stderr}")
+    if not r.stdout.strip():
+        return None
+    out = json.loads(r.stdout)["hookSpecificOutput"]
+    return out["permissionDecisionReason"] if out["permissionDecision"] == "deny" else None
+
+
+def _git(cwd: str, *args: str) -> None:
+    subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True)
+
+
+class TestGuardGitRemote(unittest.TestCase):
+    DENY = [
+        "git push upstream main",
+        "git push -u upstream fix/x",
+        "git -C /tmp/repo push --force upstream HEAD",
+        "cd foo && git push upstream",
+        "git push https://github.com/RedHatQuickCourses/ocp-virt-cookbook.git x",
+        "gh pr create --title t --body b",
+        "gh pr create --repo RedHatQuickCourses/ocp-virt-cookbook --title t",
+        "gh pr merge 3 -R RedHatQuickCourses/ocp-virt-cookbook",
+        "GH_PAGER= gh pr create -t x -b y",
+    ]
+    ALLOW = [
+        "git push -u origin fix/translation-sync-bugs",
+        "git push origin HEAD",
+        "git push",
+        "git fetch upstream",
+        "git log upstream/main --oneline",
+        "gh pr create --repo RedHatQuickCourses/ocp-virt-cookbook_ja --title t",
+        "gh pr list --repo RedHatQuickCourses/ocp-virt-cookbook",
+        "gh pr view 2",
+        'echo "git push upstream main"',
+        "ls",
+    ]
+
+    def _decide(self, command: str) -> str | None:
+        return _run_hook("guard-git-remote.py",
+                         {"tool_name": "Bash", "tool_input": {"command": command}},
+                         _REPO_ROOT)
+
+    def test_denied(self):
+        for cmd in self.DENY:
+            with self.subTest(cmd=cmd):
+                self.assertIsNotNone(self._decide(cmd))
+
+    def test_allowed(self):
+        for cmd in self.ALLOW:
+            with self.subTest(cmd=cmd):
+                self.assertIsNone(self._decide(cmd))
+
+
+class TestGuardMainBranch(unittest.TestCase):
+    def _decide(self, project: str, path: str) -> str | None:
+        return _run_hook("guard-main-branch.py",
+                         {"tool_name": "Edit", "tool_input": {"file_path": path},
+                          "cwd": project}, project)
+
+    def test_main_branch(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            _git(tmp, "init", "-q", "-b", "main")
+            with open(os.path.join(tmp, ".gitignore"), "w") as fh:
+                fh.write("local.json\n")
+            # コミット前 (unborn) の main でも拒否する
+            self.assertIsNotNone(self._decide(tmp, os.path.join(tmp, "modules/a.adoc")))
+            self.assertIsNotNone(self._decide(tmp, "modules/a.adoc"))
+            # git 管理外のファイルとリポジトリ外のファイルは対象外
+            self.assertIsNone(self._decide(tmp, os.path.join(tmp, "local.json")))
+            self.assertIsNone(self._decide(tmp, os.path.join(tempfile.gettempdir(), "x.txt")))
+
+    def test_work_branch_and_detached_head(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            _git(tmp, "init", "-q", "-b", "main")
+            _git(tmp, "-c", "user.email=t@example.invalid", "-c", "user.name=t",
+                 "-c", "core.hooksPath=/dev/null", "commit", "-q", "--allow-empty", "-m", "i")
+            self.assertIsNotNone(self._decide(tmp, os.path.join(tmp, "CLAUDE.md")))
+            _git(tmp, "switch", "-q", "-c", "fix/y")
+            self.assertIsNone(self._decide(tmp, os.path.join(tmp, "CLAUDE.md")))
+            _git(tmp, "switch", "-q", "--detach")
+            self.assertIsNone(self._decide(tmp, os.path.join(tmp, "CLAUDE.md")))
+
+
+class TestFormatAdocHook(unittest.TestCase):
+    """整形フックは modules/**/*.adoc にだけ _lib/formatting を適用する。"""
+
+    def _project(self, tmp: str) -> str:
+        # フックは <project>/tools/translation の _lib を使う
+        os.symlink(os.path.join(_REPO_ROOT, "tools"), os.path.join(tmp, "tools"))
+        return tmp
+
+    def _edit(self, project: str, rel: str, text: str) -> str:
+        path = os.path.join(project, rel)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8") as fh:
+            fh.write(text)
+        self.assertIsNone(_run_hook("format-adoc.py",
+                                    {"tool_name": "Edit", "tool_input": {"file_path": path}},
+                                    project))
+        with open(path, encoding="utf-8") as fh:
+            return fh.read()
+
+    def test_formats_module_pages(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            p = self._project(tmp)
+            out = self._edit(p, "modules/a/pages/x.adoc",
+                             "テスト（括弧）でIPを使う\n----\nコード（そのまま）\n----\n")
+            self.assertEqual(out, "テスト (括弧) で IP を使う\n----\nコード（そのまま）\n----\n")
+
+    def test_ignores_files_outside_modules(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            p = self._project(tmp)
+            self.assertEqual(self._edit(p, "README.adoc", "テスト（括弧）\n"), "テスト（括弧）\n")
+            self.assertEqual(self._edit(p, "modules/a/pages/x.txt", "テスト（括弧）\n"),
+                             "テスト（括弧）\n")
+
+
+if __name__ == "__main__":
+    unittest.main()
