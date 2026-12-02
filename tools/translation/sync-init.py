@@ -5,6 +5,9 @@
 取得し、スナップショットとして保存し、ブロックハッシュを計算して
 マニフェストに登録する。
 
+日本語ファイルの内容を英語と照合し、日本語に対応するブロックがある
+英語ブロックだけを ``synced``、欠落しているブロックを ``new`` として登録する。
+
 使い方:
   # 特定ファイルの初期化
   python3 tools/translation/sync-init.py modules/networking/pages/linux-bridges.adoc
@@ -30,6 +33,7 @@ from _lib.common import _collect_files
 from _lib.git_utils import git_show, git_rev_parse, git_remote_exists
 from _lib.block_parser import parse_blocks, generate_block_ids, compute_block_hash
 from _lib.manifest import load_manifest, save_manifest, add_file_entry, get_file_entry
+from _lib.coverage import find_missing_block_ids
 
 ORIGINALS_DIR = "tools/translation/originals"
 
@@ -96,6 +100,7 @@ def main() -> None:
 
     files_initialized = 0
     total_blocks = 0
+    total_missing = 0
 
     for filepath in files:
         rel_path = filepath
@@ -131,6 +136,13 @@ def main() -> None:
 
         num_blocks = len(block_data)
 
+        # 日本語ファイルに翻訳が存在しないブロックを特定する
+        ja_content = None
+        if os.path.exists(rel_path):
+            with open(rel_path, encoding="utf-8") as f:
+                ja_content = f.read()
+        missing_ids = find_missing_block_ids(en_content, ja_content)
+
         if not args.dry_run:
             # Save English original snapshot
             original_path = os.path.join(ORIGINALS_DIR, rel_path)
@@ -139,9 +151,19 @@ def main() -> None:
                 f.write(en_content)
 
             # Add entry to manifest
-            add_file_entry(manifest, rel_path, upstream_path, upstream_commit, block_data)
+            add_file_entry(
+                manifest, rel_path, upstream_path, upstream_commit,
+                block_data, missing_ids=missing_ids,
+            )
 
-        print(f"{rel_path}: initialized ({num_blocks} blocks)")
+        if missing_ids:
+            print(
+                f"{rel_path}: initialized ({num_blocks} blocks, "
+                f"{len(missing_ids)} not found in JA -> new)"
+            )
+            total_missing += len(missing_ids)
+        else:
+            print(f"{rel_path}: initialized ({num_blocks} blocks)")
         files_initialized += 1
         total_blocks += num_blocks
 
@@ -153,6 +175,11 @@ def main() -> None:
     if files_initialized > 0:
         print()
         print(f"{files_initialized} files initialized, {total_blocks} blocks tracked")
+        if total_missing:
+            print(
+                f"{total_missing} blocks not found in JA files were registered "
+                "as new (run sync-translate.py to translate them)"
+            )
 
 
 if __name__ == "__main__":

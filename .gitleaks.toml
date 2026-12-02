@@ -1,0 +1,21 @@
+# gitleaks configuration (https://github.com/gitleaks/gitleaks)
+#   staged changes:  gitleaks git --staged --redact
+#   full history:    gitleaks git --redact
+
+title = "ocp-virt-cookbook_ja"
+
+[extend]
+useDefault = true
+
+# Gemini API keys issued from Google Cloud use the "AQ." prefix format,
+# which the default ruleset does not cover.
+[[rules]]
+id = "google-api-key-aq"
+description = "Google Cloud API key (AQ. prefix format, e.g. Gemini API)"
+regex = '''\bAQ\.[A-Za-z0-9_\-]{30,}'''
+keywords = ["aq."]
+
+[[allowlists]]
+description = "Documentation example values and the generated site search index"
+paths = ['''(^|/)search-index\.js$''']
+regexes = ['''^abc098765421def$''']

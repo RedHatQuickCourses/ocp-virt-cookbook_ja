@@ -32,6 +32,13 @@ _RE_COLS_ATTR = re.compile(r"^\[cols")
 _RE_ADMONITION_ATTR = re.compile(
     r"^\[(NOTE|WARNING|IMPORTANT|CAUTION|TIP)\]$"
 )
+# 翻訳しても変わらない参照 (xref 先、URL、画像、include 先)
+_RE_INVARIANT_REFS = re.compile(
+    r"xref:([^\[\s]+)\["
+    r"|(https?://[^\s\[\]]+)"
+    r"|image::?([^\[\s]+)\["
+    r"|include::([^\[\s]+)\["
+)
 
 
 # ---------------------------------------------------------------------------
@@ -93,6 +100,9 @@ def extract_fingerprint(block: Block) -> tuple | None:
         - ``("attr", raw_text)`` — ブロック属性 (単独)
         - ``("admonition", keyword)`` — インラインアドモニション
         - ``("table", cols_attr)`` — テーブル
+        - ``("refs", block_type, refs)`` — xref 先・URL・画像などの参照を含む
+          prose / list_item (参照は翻訳で変わらず、語順の変化に備えて
+          ソート済み)
 
     Args:
         block: 解析済みブロック。
@@ -159,6 +169,16 @@ def extract_fingerprint(block: Block) -> tuple | None:
                 return ("attr", attr)
         return None
 
+    # --- prose / list_item: 参照を含む場合のみ ---
+    if bt in ("prose", "list_item"):
+        refs = sorted({
+            next(g for g in m.groups() if g)
+            for m in _RE_INVARIANT_REFS.finditer("\n".join(block.lines))
+        })
+        if refs:
+            return ("refs", bt, tuple(refs))
+        return None
+
     # その他のブロック種別は不変要素なし
     return None
 
@@ -166,6 +186,90 @@ def extract_fingerprint(block: Block) -> tuple | None:
 # ---------------------------------------------------------------------------
 # ブロック照合
 # ---------------------------------------------------------------------------
+
+# 日本語訳にもそのまま残る英数字の語 (製品名、リソース名、コマンド、数値)
+_RE_LATIN_TOKEN = re.compile(r"[A-Za-z][A-Za-z0-9_.-]+|\d+(?:\.\d+)*")
+
+
+def _latin_tokens(block: Block) -> frozenset[str]:
+    return frozenset(
+        t.lower() for t in _RE_LATIN_TOKEN.findall("\n".join(block.lines))
+    )
+
+
+def _is_admonition_pair(en_b: Block, ja_b: Block) -> bool:
+    """インライン (``NOTE: ...``) とブロック (``[NOTE]\\n====``) の
+    アドモニションの組か。翻訳時に形式が変換されていても内容は同じため、
+    対応づけを許す。"""
+    kinds = {en_b.block_type, ja_b.block_type}
+    if kinds != {"admonition_inline", "example_block"}:
+        return False
+    block = en_b if en_b.block_type == "example_block" else ja_b
+    return any(_RE_ADMONITION_ATTR.match(a) for a in block.attrs)
+
+
+def _pair_score(
+    en_b: Block, ja_b: Block, en_tok: frozenset[str], ja_tok: frozenset[str]
+) -> float:
+    """ギャップ内で EN/JA ブロックを対応づけるときのスコア。
+
+    種別が異なる組は対応づけない (0)。同じ種別なら 1 に、JA 側の英数字語の
+    うち EN にも現れる割合 (0〜1) の 2 倍を加える。JA の英数字語は原文から
+    引き継いだ技術用語がほとんどなので、EN 側の英語の機能語の影響を受けない
+    よう JA 側を分母にする。
+    """
+    if en_b.block_type != ja_b.block_type and not _is_admonition_pair(en_b, ja_b):
+        return 0.0
+    if not ja_tok:
+        return 1.0
+    return 1.0 + 2.0 * len(ja_tok & en_tok) / len(ja_tok)
+
+
+def _align_gap(
+    en_gap: list[int],
+    ja_gap: list[int],
+    en_blocks: list[Block],
+    ja_blocks: list[Block],
+) -> list[tuple[int, int]]:
+    """ギャップ内の EN/JA ブロックを順序を保って対応づける。
+
+    スコア合計が最大になる対応 (順序保存の最大重み共通部分列) を動的計画法で
+    求める。同点の場合は、より前の位置どうしを対応づける (従来の位置照合と
+    同じ結果になる)。種別だけで先頭から対応づけると、upstream で段落が
+    追加された位置以降の対応がずれ、訳が存在するブロックを欠落と誤判定する
+    ため、英数字語の共通度で位置を補正する。
+    """
+    n, m = len(en_gap), len(ja_gap)
+    if n == 0 or m == 0:
+        return []
+    en_toks = [_latin_tokens(en_blocks[e]) for e in en_gap]
+    ja_toks = [_latin_tokens(ja_blocks[j]) for j in ja_gap]
+    score = [
+        [
+            _pair_score(en_blocks[e], ja_blocks[j], en_toks[a], ja_toks[b])
+            for b, j in enumerate(ja_gap)
+        ]
+        for a, e in enumerate(en_gap)
+    ]
+    # best[i][j]: en_gap[i:] と ja_gap[j:] の最大スコア
+    best = [[0.0] * (m + 1) for _ in range(n + 1)]
+    for i in range(n - 1, -1, -1):
+        for j in range(m - 1, -1, -1):
+            diag = best[i + 1][j + 1] + score[i][j] if score[i][j] > 0 else -1.0
+            best[i][j] = max(diag, best[i + 1][j], best[i][j + 1])
+    pairs: list[tuple[int, int]] = []
+    i = j = 0
+    eps = 1e-9
+    while i < n and j < m:
+        if score[i][j] > 0 and abs(best[i][j] - (best[i + 1][j + 1] + score[i][j])) < eps:
+            pairs.append((en_gap[i], ja_gap[j]))
+            i += 1
+            j += 1
+        elif abs(best[i][j] - best[i][j + 1]) < eps:
+            j += 1
+        else:
+            i += 1
+    return pairs
 
 def match_blocks(
     en_blocks: list[Block], ja_blocks: list[Block]
@@ -176,8 +280,11 @@ def match_blocks(
     ``difflib.SequenceMatcher`` で最長共通部分列 (LCS) を求めて固定点を確立する。
 
     **パス 2 (ギャップ内位置照合)**: 固定点間のギャップにあるブロックを
-    出現順で 1:1 に対応づける。ギャップ内のブロック数が EN と JA で異なる場合は、
-    少ない方に合わせて対応づけ、残りは未対応とする。
+    出現順で、同じブロック種別どうしに限って対応づける。ギャップ内のブロック数が
+    EN と JA で異なる場合は、種別の並びが最も長く一致する組を対応づけ、残りは
+    未対応とする。種別を見ずに位置だけで対応づけると、JA 側で欠落した
+    ブロック (例: literal_block) が別種別のブロックと誤って対応づき、
+    欠落を検出できなくなるため。
 
     Args:
         en_blocks: 英語ブロックのリスト。
@@ -233,14 +340,127 @@ def match_blocks(
         en_gap = list(range(prev_en + 1, next_en))
         ja_gap = list(range(prev_ja + 1, next_ja))
 
-        # 位置で 1:1 対応づけ (少ない方に合わせる)
-        for k in range(min(len(en_gap), len(ja_gap))):
-            all_matches.append((en_gap[k], ja_gap[k]))
+        # 同じ種別どうしを、共通語の多い組を優先して出現順に対応づける
+        all_matches.extend(_align_gap(en_gap, ja_gap, en_blocks, ja_blocks))
 
     # en_index 昇順でソート
     all_matches.sort()
 
     return all_matches
+
+
+_MERGEABLE_TYPES = frozenset({"prose", "list_item"})
+
+
+def _is_absorbed(
+    run: list[int],
+    neighbor_en: int,
+    neighbor_ja: int,
+    en_blocks: list[Block],
+    ja_blocks: list[Block],
+) -> bool:
+    """未対応 EN ブロック列 ``run`` が隣の JA ブロックに統合済みか判定する。
+
+    空行を消して段落を結合した場合、JA ブロックの行数は「EN の隣ブロック +
+    未対応ブロック」の行数以上になる。この行数の条件だけで判定する。
+    文字数の比率では判定しない。JA の段落が長いのは統合のせいとは限らず
+    (例: 古い版の英語を訳した長い要約文)、比率で判定すると本当の訳漏れを
+    統合済みとみなして隠してしまうため (SYNC-SPEC 9.26)。
+    """
+    ja_b = ja_blocks[neighbor_ja]
+    en_b = en_blocks[neighbor_en]
+    if ja_b.block_type not in _MERGEABLE_TYPES:
+        return False
+    run_lines = sum(len(en_blocks[i].lines) for i in run)
+    return len(ja_b.lines) >= len(en_b.lines) + run_lines
+
+
+def classify_unmatched_en_blocks(
+    en_blocks: list[Block],
+    ja_blocks: list[Block],
+    matches: list[tuple[int, int]] | None = None,
+) -> tuple[list[int], list[int]]:
+    """JA 側に対応がない EN ブロックを「欠落」と「統合済み」に分類する。
+
+    :func:`match_blocks` で対応がつかなかった EN ブロックのうち、
+    隣の EN ブロックに対応する JA ブロックへ内容が統合されている
+    (段落の結合や空行の削除) と判定できるものを「統合済み」とする。
+    統合済みブロックを翻訳して挿入すると内容が重複するため、
+    翻訳対象にしてはならない。
+
+    Args:
+        en_blocks: 英語ブロックのリスト (JA が対応している版の英語)。
+        ja_blocks: 日本語ブロックのリスト。
+        matches: :func:`match_blocks` の結果。省略時は内部で計算する。
+
+    Returns:
+        ``(missing, absorbed)`` — どちらも EN ブロックインデックスの昇順リスト。
+    """
+    if matches is None:
+        matches = match_blocks(en_blocks, ja_blocks)
+    en_to_ja = dict(matches)
+
+    unmatched = [i for i in range(len(en_blocks)) if i not in en_to_ja]
+    missing: list[int] = []
+    absorbed: list[int] = []
+
+    # 連続する未対応ブロックを 1 つの列として扱う
+    runs: list[list[int]] = []
+    for i in unmatched:
+        if runs and runs[-1][-1] == i - 1:
+            runs[-1].append(i)
+        else:
+            runs.append([i])
+
+    def _absorbable(part: list[int], nb: int) -> bool:
+        return (
+            bool(part)
+            and all(en_blocks[i].block_type in _MERGEABLE_TYPES for i in part)
+            and nb in en_to_ja
+            and en_blocks[nb].block_type in _MERGEABLE_TYPES
+            and _is_absorbed(part, nb, en_to_ja[nb], en_blocks, ja_blocks)
+        )
+
+    for run in runs:
+        # 前半を前の隣ブロックに、後半を後ろの隣ブロックに統合済みとみなせる
+        # 分割点を探す (EN の「説明 + 箇条書き」が 2 組続き、JA でそれぞれ
+        # 1 ブロックに統合された場合、未対応ブロックの統合先が前後で異なる)。
+        prev_nb, next_nb = run[0] - 1, run[-1] + 1
+        best_absorbed: list[int] = []
+        for k in range(len(run) + 1):
+            left, right = run[:k], run[k:]
+            got = (left if _absorbable(left, prev_nb) else []) + (
+                right if _absorbable(right, next_nb) else []
+            )
+            if len(got) > len(best_absorbed):
+                best_absorbed = got
+        absorbed.extend(best_absorbed)
+        missing.extend(i for i in run if i not in best_absorbed)
+
+    missing.sort()
+    absorbed.sort()
+    return missing, absorbed
+
+
+def find_unmatched_en_blocks(
+    en_blocks: list[Block], ja_blocks: list[Block]
+) -> list[int]:
+    """JA 側に欠落している EN ブロックのインデックスを返す。
+
+    ``sync-translate.py`` の既存ファイル更新処理と同じ判定
+    (:func:`match_blocks` + :func:`classify_unmatched_en_blocks`) を使うため、
+    ここで欠落と判定されたブロックは更新処理でも翻訳対象になる。
+    隣の段落に統合済みのブロックは含めない。
+
+    Args:
+        en_blocks: 英語ブロックのリスト (JA が対応している版の英語)。
+        ja_blocks: 日本語ブロックのリスト。
+
+    Returns:
+        欠落している EN ブロックインデックスのリスト (昇順)。
+    """
+    missing, _ = classify_unmatched_en_blocks(en_blocks, ja_blocks)
+    return missing
 
 
 # ---------------------------------------------------------------------------

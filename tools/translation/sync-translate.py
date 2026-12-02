@@ -7,11 +7,15 @@ sync-check.py で検知された outdated / new ブロックを Gemini API で�
 git push は行わない)。
 
 使い方:
-  # 全管理対象ファイルの outdated/new ブロックを翻訳 (デフォルトモデル: gemini-3.7-flash)
+  # 全管理対象ファイルの outdated/new ブロックを翻訳
+  # (デフォルト: モデル gemini-4-hydrogen、thinking level low)
   python3 tools/translation/sync-translate.py
 
   # モデルを指定
-  python3 tools/translation/sync-translate.py --model gemini-2.5-pro
+  python3 tools/translation/sync-translate.py --model gemini-4-neon
+
+  # thinking level を指定 (none で thinkingConfig を送らない)
+  python3 tools/translation/sync-translate.py --thinking-level none
 
   # dry-run (翻訳結果を表示するが適用しない、ブランチも作成しない)
   python3 tools/translation/sync-translate.py --dry-run
@@ -43,7 +47,11 @@ import urllib.request
 sys.stdout.reconfigure(line_buffering=True)
 sys.stderr.reconfigure(line_buffering=True)
 
-from _lib.anchor_matching import extract_fingerprint, match_blocks
+from _lib.anchor_matching import (
+    classify_unmatched_en_blocks,
+    extract_fingerprint,
+    match_blocks,
+)
 from _lib.block_parser import (
     Block,
     compute_block_hash,
@@ -62,6 +70,8 @@ from _lib.git_utils import (
     git_status_clean,
     git_switch_create_branch,
 )
+from _lib.coverage import audit_file_entry, find_missing_block_ids
+from _lib.formatting import format_paths
 from _lib.manifest import (
     MANIFEST_PATH,
     add_file_entry,
@@ -101,6 +111,41 @@ _HEADING_GLOSSARY: dict[str, str] = {
     "Next Steps": "次のステップ",
     "Best Practices": "ベストプラクティス",
 }
+
+# 訳語の用語集 — 全翻訳プロンプトに含める。既存訳 (modules/) で多数派の表記に
+# 合わせている (2026-12 時点の集計)。表記を変える場合は、既存訳の一括置換と
+# あわせてここを更新すること。
+_TERM_GLOSSARY: tuple[tuple[str, str], ...] = (
+    ("VM", "VM のまま (「仮想マシン」に言い換えない。原文が virtual machine の場合は「仮想マシン」)"),
+    ("Operator", "Operator のまま (「オペレーター」にしない)"),
+    ("Kubernetes / KubeVirt のリソース種別 (Pod, DataVolume, DataSource, "
+     "StorageClass, PersistentVolumeClaim, VirtualMachine, Namespace など)",
+     "英語のまま (カタカナにしない)"),
+    ("guest agent / QEMU guest agent", "英語のまま"),
+    ("volume group", "英語のまま"),
+    ("Hugepages", "Hugepages"),
+    ("production (environment)", "本番環境 (「実稼働環境」にしない)"),
+    ("SSH key", "SSH 鍵 (「SSH キー」にしない)"),
+    ("live migration", "ライブマイグレーション"),
+    ("CPU pinning", "CPU ピニング"),
+    ("web console", "Web コンソール"),
+    ("golden image", "ゴールデンイメージ"),
+    ("boot source", "ブートソース"),
+    ("instance type", "インスタンスタイプ"),
+    ("agentic (AI agent による)", "AI エージェント"),
+)
+# 長音符の有無 (既存訳の表記に合わせる)
+_KATAKANA_STYLE = (
+    "長音あり: サーバー、ユーザー、ドライバー、パラメーター、コントローラー、"
+    "アダプター、クラスター、セカンダリー / "
+    "長音なし: メモリ、コンテナ、ディレクトリ、リポジトリ、レジストリ、"
+    "プロキシ、エントリ、プライマリ、インターフェース"
+)
+_TERM_GLOSSARY_RULES = (
+    "- 以下の用語集に従って訳語を統一すること (既存の日本語訳に合わせた表記)\n"
+    + "".join(f"  - {en} → {ja}\n" for en, ja in _TERM_GLOSSARY)
+    + f"  - カタカナ表記: {_KATAKANA_STYLE}\n"
+)
 
 # ---------------------------------------------------------------------------
 # Progress file for --resume
@@ -155,6 +200,12 @@ def _delete_progress() -> None:
 # ---------------------------------------------------------------------------
 
 _AI_TIMEOUT = 120  # seconds
+_DEFAULT_MODEL = "gemini-4-hydrogen"
+# 思考 (thinking) の量。翻訳では深い推論が不要で、思考トークンは出力料金で
+# 課金されるため low を既定にする (2026-12 の比較で品質は同等、思考トークンは
+# 既定設定の約 1/6、応答も速い)。None なら thinkingConfig を送らない。
+_DEFAULT_THINKING_LEVEL = "low"
+_thinking_level: str | None = _DEFAULT_THINKING_LEVEL
 _GEMINI_BASE_URL = (
     "https://generativelanguage.googleapis.com/v1beta/models"
 )
@@ -169,7 +220,7 @@ def _validate_gemini(model: str | None) -> tuple[str, str]:
             file=sys.stderr,
         )
         sys.exit(1)
-    return (api_key, model or "gemini-3.7-flash")
+    return (api_key, model or _DEFAULT_MODEL)
 
 
 class _RateState:
@@ -241,9 +292,12 @@ def _call_ai(
     """
     api_key, model = gemini_info
     url = f"{_GEMINI_BASE_URL}/{model}:generateContent?key={api_key}"
-    body = json.dumps({
-        "contents": [{"parts": [{"text": prompt}]}],
-    }).encode("utf-8")
+    payload: dict = {"contents": [{"parts": [{"text": prompt}]}]}
+    if _thinking_level:
+        payload["generationConfig"] = {
+            "thinkingConfig": {"thinkingLevel": _thinking_level}
+        }
+    body = json.dumps(payload).encode("utf-8")
 
     consecutive_429 = 0
 
@@ -461,6 +515,7 @@ def _build_outdated_prompt(
         "リンク等) はそのまま維持すること\n"
         "- 技術用語 (CLI コマンド、YAML キー、API 名、製品名) は"
         "英語のまま残すこと\n"
+        + _TERM_GLOSSARY_RULES +
         "- AsciiDoc のアドモニションキーワード (NOTE:, WARNING:, "
         "IMPORTANT:, TIP:, CAUTION:) は英語のまま維持すること。"
         "日本語に翻訳しないこと\n"
@@ -496,6 +551,7 @@ def _build_new_prompt(
         "リンク等) はそのまま維持すること\n"
         "- 技術用語 (CLI コマンド、YAML キー、API 名、製品名) は"
         "英語のまま残すこと\n"
+        + _TERM_GLOSSARY_RULES +
         "- AsciiDoc のアドモニションキーワード (NOTE:, WARNING:, "
         "IMPORTANT:, TIP:, CAUTION:) は英語のまま維持すること。"
         "日本語に翻訳しないこと\n"
@@ -523,6 +579,7 @@ def _build_new_file_prompt(en_text: str) -> str:
         "リンク等) はそのまま維持すること\n"
         "- 技術用語 (CLI コマンド、YAML キー、API 名、製品名) は"
         "英語のまま残すこと\n"
+        + _TERM_GLOSSARY_RULES +
         "- AsciiDoc のアドモニションキーワード (NOTE:, WARNING:, "
         "IMPORTANT:, TIP:, CAUTION:) は英語のまま維持すること。"
         "日本語に翻訳しないこと\n"
@@ -548,6 +605,7 @@ def _build_code_comment_prompt(en_code: str, current_ja: str | None = None) -> s
         "一切変更せず、そのまま出力すること\n"
         "- コメント内の技術用語 (CLI コマンド、YAML キー、API 名、製品名) は"
         "英語のまま残すこと\n"
+        + _TERM_GLOSSARY_RULES +
         "- 出力はコードブロック全体 (コメント行を翻訳済み) とし、"
         "説明や注記は付けないこと\n\n"
         f"## コードブロック:\n{en_code}"
@@ -768,11 +826,20 @@ def _dedup_sections(
     new_contents: list[tuple[str, list[str]]],
     up_blocks: list,
 ) -> list[tuple[str, list[str]]]:
-    """new_contents から重複セクションを除去する。
+    """new_contents から、内容を失わない重複セクションだけを除去する。
 
-    JA のセクション見出し総数が EN を超える場合のみ重複除去を行う。
-    JA <= EN の場合は何もしない (異なる EN 見出しが同一 JA テキストに
-    翻訳されたケースであり、重複ではない)。全見出しレベル (>= 2) を対象とする。
+    JA のセクション見出し総数が EN を超える場合のみ処理する。除去するのは
+    同じテキスト・同じレベルの見出しのうち、次のどちらかに当たるものだけ:
+
+    - 本文を持たない見出し (直後が別の見出し、または末尾) — 見出し行のみ除去
+    - 先に出現した同じ見出しのセクションと本文まで完全に一致するもの
+      — セクション全体を除去
+
+    本文が異なる重複は除去しない。異なる EN 見出しが同じ訳語になった
+    正当なセクション (例: Overview と Summary がどちらも「概要」) や、
+    EN でも繰り返し出現する見出し (例: 各手法の「=== 仕組み」) の
+    可能性があり、除去すると内容が失われるため。この場合は警告のみ出す。
+    除去する見出し数は超過数 (JA - EN) を上限とする。
     """
     def _heading_text(lines: list[str]) -> str:
         if not lines:
@@ -791,41 +858,83 @@ def _dedup_sections(
     ja_section_count = sum(
         1 for btype, _ in new_contents if btype == "section_header"
     )
-
-    if ja_section_count <= en_section_count:
+    excess = ja_section_count - en_section_count
+    if excess <= 0:
         return new_contents
 
-    seen: dict[str, int] = {}
-    dup_indices: set[int] = set()
+    n = len(new_contents)
+
+    def _span_end(i: int, lvl: int) -> int:
+        for j in range(i + 1, n):
+            jtype, jlines = new_contents[j]
+            if jtype == "section_header" and _heading_level(jlines) <= lvl:
+                return j
+        return n
+
+    def _has_body(i: int) -> bool:
+        return i + 1 < n and new_contents[i + 1][0] != "section_header"
+
+    # key -> 出現位置 (見出しレベル 2 以上)
+    occurrences: dict[str, list[int]] = {}
     for i, (btype, lines) in enumerate(new_contents):
         if btype == "section_header":
             lvl = _heading_level(lines)
             if lvl >= 2:
-                text = _heading_text(lines)
-                key = f"{lvl}:{text}"
-                if key in seen:
-                    dup_start = i
-                    dup_end = len(new_contents)
-                    for j in range(i + 1, len(new_contents)):
-                        jtype, jlines = new_contents[j]
-                        if jtype == "section_header" and _heading_level(jlines) <= lvl:
-                            dup_end = j
-                            break
-                    for k in range(dup_start, dup_end):
-                        dup_indices.add(k)
-                else:
-                    seen[key] = i
+                key = f"{lvl}:{_heading_text(lines)}"
+                occurrences.setdefault(key, []).append(i)
 
-    if not dup_indices:
+    remove: set[int] = set()
+    removed_headers = 0
+    unresolved: list[str] = []
+
+    for key, idxs in occurrences.items():
+        if len(idxs) < 2:
+            continue
+        lvl = int(key.split(":", 1)[0])
+        kept: list[int] = []
+        for i in idxs:
+            if removed_headers >= excess:
+                kept.append(i)
+                continue
+            if not _has_body(i):
+                # 見出しだけの重複: 本文のある出現を残すため、
+                # 他に残る出現があるときだけ除去する
+                others = [k for k in idxs if k != i and k not in remove]
+                if others:
+                    remove.add(i)
+                    removed_headers += 1
+                    continue
+            elif kept:
+                end_i = _span_end(i, lvl)
+                span_i = new_contents[i:end_i]
+                if any(
+                    new_contents[k:_span_end(k, lvl)] == span_i
+                    for k in kept
+                ):
+                    for k in range(i, end_i):
+                        if k not in remove:
+                            remove.add(k)
+                            if new_contents[k][0] == "section_header":
+                                removed_headers += 1
+                    continue
+            kept.append(i)
+        if len(kept) >= 2:
+            unresolved.append(key.split(":", 1)[1])
+
+    if remove:
+        print(
+            f"    DEDUP   {len(remove)} duplicate blocks removed",
+            flush=True,
+        )
+    if removed_headers < excess and unresolved:
+        print(
+            "    WARNING duplicate headings with different content kept "
+            f"(review needed): {', '.join(unresolved)}",
+            flush=True,
+        )
+    if not remove:
         return new_contents
-
-    removed_count = len(dup_indices)
-    print(
-        f"    DEDUP   {removed_count} duplicate blocks removed",
-        flush=True,
-    )
-    result = [entry for i, entry in enumerate(new_contents) if i not in dup_indices]
-    return result
+    return [entry for i, entry in enumerate(new_contents) if i not in remove]
 
 
 def _enforce_heading_structure(
@@ -994,12 +1103,29 @@ def _sync_check_inline(manifest: dict, upstream_ref: str) -> int:
         for bid in list(entry["blocks"]):
             if bid in up_by_id:
                 h = compute_block_hash(up_by_id[bid].lines)
-                if h != entry["blocks"][bid]["en_hash"]:
+                # 未翻訳 (new) のブロックは outdated に格下げしない
+                if (
+                    h != entry["blocks"][bid]["en_hash"]
+                    and entry["blocks"][bid]["status"] != "new"
+                ):
                     update_block_status(entry, bid, "outdated")
                     changed = True
             else:
                 update_block_status(entry, bid, "removed")
                 changed = True
+
+        # synced なのに JA ファイルに存在しないブロック (訳漏れ) を new に戻す
+        ja_content = None
+        if os.path.exists(rel_path):
+            with open(rel_path, encoding="utf-8") as fh:
+                ja_content = fh.read()
+        missing = audit_file_entry(entry, snap_content, ja_content)
+        if missing:
+            print(
+                f"MISSING     {rel_path}: {len(missing)} blocks not found "
+                "in JA -> new"
+            )
+            changed = True
 
         for b in up_blocks:
             if b.block_id not in entry["blocks"]:
@@ -1044,11 +1170,23 @@ def _init_file_inline(
         for b in blocks
     ]
 
+    # JA ファイルにない (まだ翻訳していない) ブロックは new で登録する。
+    # 新規ファイルは翻訳前に登録するため全ブロックが new になり、
+    # 翻訳に成功したブロックだけを後から synced にする。
+    ja_content = None
+    if os.path.exists(rel_path):
+        with open(rel_path, encoding="utf-8") as fh:
+            ja_content = fh.read()
+    missing_ids = find_missing_block_ids(en_content, ja_content)
+
     orig = os.path.join(ORIGINALS_DIR, rel_path)
     os.makedirs(os.path.dirname(orig), exist_ok=True)
     with open(orig, "w", encoding="utf-8") as fh:
         fh.write(en_content)
-    add_file_entry(manifest, rel_path, rel_path, upstream_commit, block_data)
+    add_file_entry(
+        manifest, rel_path, rel_path, upstream_commit, block_data,
+        missing_ids=missing_ids,
+    )
     return len(block_data)
 
 
@@ -1057,11 +1195,21 @@ def _init_file_inline(
 # ---------------------------------------------------------------------------
 
 
-def _sync_mark_inline(manifest: dict, upstream_ref: str) -> None:
-    """Mark every outdated/new block as synced, update snapshots."""
+def _sync_mark_inline(
+    manifest: dict, upstream_ref: str, only: set[str] | None = None
+) -> None:
+    """Mark outdated/new blocks as synced and update snapshots.
+
+    ``only`` を指定した場合は、そのファイルだけを対象にする。今回の実行で
+    翻訳を完了したファイルだけを渡すこと。対象外のファイル (パス指定の
+    範囲外や、翻訳に失敗したブロックを含むファイル) まで synced にすると、
+    未翻訳のまま同期済み扱いになり、以後の sync-check で検出できなくなる。
+    """
     upstream_commit = git_rev_parse(upstream_ref)
 
     for rel_path in sorted(manifest["files"]):
+        if only is not None and rel_path not in only:
+            continue
         entry = manifest["files"][rel_path]
         upstream_path = entry.get("upstream_path", rel_path)
 
@@ -1165,23 +1313,29 @@ def _process_file(
     stats: dict,
     skipped: list,
     dry_run: bool,
-) -> None:
+) -> bool:
+    """既存ファイルの変更ブロックを翻訳して書き戻す。
+
+    Returns:
+        処理できた場合は True。スナップショット・upstream・JA ファイルの
+        いずれかがなく処理できなかった場合は False (完了扱いにしないこと)。
+    """
     upstream_path = file_entry.get("upstream_path", rel_path)
 
     # 7a — read three versions
     snap_file = os.path.join(ORIGINALS_DIR, rel_path)
     if not os.path.exists(snap_file):
         print(f"SKIP        {rel_path} (snapshot not found: {snap_file})")
-        return
+        return False
     with open(snap_file, encoding="utf-8") as fh:
         snap_content = fh.read()
     up_content = git_show(upstream_ref, upstream_path)
     if up_content is None:
         print(f"SKIP        {rel_path} (upstream file not found)")
-        return
+        return False
     if not os.path.exists(rel_path):
         print(f"SKIP        {rel_path} (JA file not found)")
-        return
+        return False
     with open(rel_path, encoding="utf-8") as fh:
         ja_content = fh.read()
 
@@ -1196,6 +1350,11 @@ def _process_file(
     matches = match_blocks(snap_blocks, ja_blocks)
     match_map: dict[int, int] = dict(matches)
     snap_id_to_idx = {b.block_id: i for i, b in enumerate(snap_blocks)}
+    # JA で隣の段落に統合済みのブロック (翻訳して挿入すると重複する)
+    _, absorbed_list = classify_unmatched_en_blocks(
+        snap_blocks, ja_blocks, matches
+    )
+    absorbed = set(absorbed_list)
 
     # 7c — section rename detection
     renames = _detect_section_renames(file_entry, snap_blocks, up_blocks)
@@ -1266,7 +1425,10 @@ def _process_file(
                 continue
 
         # ---- block exists in snapshot (synced / outdated) ----
-        if snap_idx is not None:
+        # status "new" のブロックはスナップショットにあっても JA に訳がない
+        # (訳漏れ、または前回の翻訳失敗で英語のまま残っている) ため、
+        # 対応する JA ブロックを使わず、新規ブロックとして翻訳する。
+        if snap_idx is not None and status != "new":
             ja_idx = match_map.get(snap_idx)
 
             if status == "outdated":
@@ -1351,6 +1513,12 @@ def _process_file(
                                 stats["blocks_translated"] += 1
                     new_contents.append(
                         (up_block.block_type, kept_lines)
+                    )
+                elif snap_idx in absorbed:
+                    # 隣の JA ブロックに統合済み → 何も出力しない (重複防止)
+                    print(
+                        f"  MERGED      {up_id}  "
+                        "(already merged into adjacent JA block)"
                     )
                 else:
                     # structure mismatch: block missing from JA → defer
@@ -1544,6 +1712,7 @@ def _process_file(
             fh.write(_reconstruct_file(new_contents))
 
     stats["files_updated"] += 1
+    return True
 
 
 # ---------------------------------------------------------------------------
@@ -1560,14 +1729,25 @@ def _translate_new_file(
     stats: dict,
     skipped: list,
     dry_run: bool,
-) -> None:
+) -> bool:
+    """upstream の新規ファイルを全文翻訳して JA ファイルを作成する。
+
+    マニフェストには翻訳前に全ブロックを ``new`` で登録し、翻訳に成功した
+    ブロックだけを ``synced`` にする。失敗したブロックは英語のまま書き出され
+    ``new`` のまま残るため、次回の実行 (``--resume`` を含む) で再翻訳される。
+
+    Returns:
+        ファイルを作成できた場合は True (失敗ブロックの有無は ``skipped``
+        で判断する)。upstream にファイルがない場合は False。
+    """
     en_content = git_show(upstream_ref, rel_path)
     if en_content is None:
-        return
+        return False
 
     # init in manifest + snapshot
     if not dry_run:
         _init_file_inline(manifest, rel_path, upstream_ref, upstream_commit)
+    skipped_before = len(skipped)
 
     blocks = parse_blocks(en_content)
     generate_block_ids(blocks)
@@ -1652,6 +1832,7 @@ def _translate_new_file(
         " はそのまま維持すること\n"
         "- 技術用語 (CLI コマンド、YAML キー、API 名、製品名) は"
         "英語のまま残すこと\n"
+        + _TERM_GLOSSARY_RULES +
         "- AsciiDoc のアドモニションキーワード "
         "(NOTE:, WARNING:, IMPORTANT:, TIP:, CAUTION:) は"
         "英語のまま維持すること。日本語に翻訳しないこと\n"
@@ -1714,8 +1895,17 @@ def _translate_new_file(
         with open(rel_path, "w", encoding="utf-8") as fh:
             fh.write(_reconstruct_file(new_contents))
 
+        # 翻訳に成功したブロックだけを synced にする
+        failed_ids = {bid for _, bid in skipped[skipped_before:]}
+        entry = manifest["files"].get(rel_path)
+        if entry is not None:
+            for bid, info in entry["blocks"].items():
+                if bid not in failed_ids and info["status"] == "new":
+                    update_block_status(entry, bid, "synced")
+
     print(f"NEW FILE    {rel_path} ({translated_count} blocks translated)")
     stats["new_files"] += 1
+    return True
 
 
 # ---------------------------------------------------------------------------
@@ -2016,45 +2206,13 @@ def _postprocess_admonitions_and_headings() -> int:
                 )
 
         # Section dedup in postprocess pass (spec 9.22 対策 3)
+        # _dedup_sections と同じ規則で、内容を失わない重複だけを除去する
+        # (本文が異なる同名セクションは残す — Bug 2)
         if en_headers:
-            en_sec_count = len(en_headers)
-            ja_sec_count = sum(
-                1 for bt, _ in new_contents if bt == "section_header"
-            )
-            if ja_sec_count > en_sec_count:
-                dedup_seen: dict[str, int] = {}
-                dedup_indices: set[int] = set()
-                for i, (bt, lines) in enumerate(new_contents):
-                    if bt == "section_header" and lines:
-                        lvl_m = re.match(r"^(={1,5})\s", lines[0])
-                        lvl = len(lvl_m.group(1)) if lvl_m else 0
-                        if lvl >= 2:
-                            text = re.sub(
-                                r"^={1,5}\s+", "", lines[0]
-                            ).strip()
-                            key = f"{lvl}:{text}"
-                            if key in dedup_seen:
-                                ds = i
-                                de = len(new_contents)
-                                for j in range(i + 1, len(new_contents)):
-                                    jbt, jl = new_contents[j]
-                                    if jbt == "section_header" and jl:
-                                        jm = re.match(
-                                            r"^(={1,5})\s", jl[0]
-                                        )
-                                        if jm and len(jm.group(1)) <= lvl:
-                                            de = j
-                                            break
-                                for k in range(ds, de):
-                                    dedup_indices.add(k)
-                            else:
-                                dedup_seen[key] = i
-                if dedup_indices:
-                    new_contents = [
-                        entry for i, entry in enumerate(new_contents)
-                        if i not in dedup_indices
-                    ]
-                    changed = True
+            deduped = _dedup_sections(new_contents, en_blocks)
+            if deduped is not new_contents:
+                new_contents = deduped
+                changed = True
 
         if changed:
             blocks_corrected = sum(
@@ -2233,11 +2391,15 @@ def _create_new_module(
         if completed_files and page in completed_files:
             print(f"SKIP        {page} (already translated)")
             continue
-        _translate_new_file(
+        skipped_before = len(skipped)
+        ok = _translate_new_file(
             page, upstream_ref, upstream_commit, manifest,
             gemini_info, stats, skipped, dry_run,
         )
-        if not dry_run and completed_files is not None and progress is not None:
+        if (
+            not dry_run and completed_files is not None and progress is not None
+            and ok and len(skipped) == skipped_before
+        ):
             completed_files.add(page)
             progress["completed_files"] = sorted(completed_files)
             save_manifest(manifest)
@@ -2629,7 +2791,15 @@ def main() -> None:
     parser.add_argument(
         "--model",
         default=None,
-        help="Gemini モデル (デフォルト: gemini-3.7-flash)",
+        help=f"Gemini モデル (デフォルト: {_DEFAULT_MODEL})",
+    )
+    parser.add_argument(
+        "--thinking-level",
+        choices=["low", "medium", "high", "none"],
+        default=_DEFAULT_THINKING_LEVEL,
+        help="Gemini の thinking level (デフォルト: "
+        f"{_DEFAULT_THINKING_LEVEL})。none で thinkingConfig を送らない "
+        "(thinking level に対応していないモデル用)",
     )
     parser.add_argument(
         "--branch",
@@ -2651,6 +2821,8 @@ def main() -> None:
     args = parser.parse_args()
 
     # ---- validate Gemini ----
+    global _thinking_level
+    _thinking_level = None if args.thinking_level == "none" else args.thinking_level
     gemini_info = _validate_gemini(args.model)
 
     # ---- check manifest ----
@@ -2800,12 +2972,16 @@ def main() -> None:
         if fpath in completed_files:
             print(f"SKIP        {fpath} (already translated)")
             continue
-        _translate_new_file(
+        skipped_before = len(skipped)
+        ok = _translate_new_file(
             fpath, UPSTREAM_REF, upstream_commit, manifest,
             gemini_info, stats, skipped, args.dry_run,
         )
         if not args.dry_run:
-            completed_files.add(fpath)
+            # 翻訳に失敗したブロックがあるファイルは完了扱いにしない
+            # (--resume で再処理される。失敗ブロックは new のまま残る)
+            if ok and len(skipped) == skipped_before:
+                completed_files.add(fpath)
             progress["completed_files"] = sorted(completed_files)
             save_manifest(manifest)
             _save_progress(progress)
@@ -2851,12 +3027,16 @@ def main() -> None:
         if rel_path in completed_files:
             print(f"SKIP        {rel_path} (already translated)")
             continue
-        _process_file(
+        skipped_before = len(skipped)
+        ok = _process_file(
             rel_path, file_entry, UPSTREAM_REF,
             gemini_info, stats, skipped, args.dry_run,
         )
         if not args.dry_run:
-            completed_files.add(rel_path)
+            # 処理できなかったファイルや翻訳に失敗したブロックがある
+            # ファイルは完了扱いにしない (--resume で再処理される)
+            if ok and len(skipped) == skipped_before:
+                completed_files.add(rel_path)
             progress["completed_files"] = sorted(completed_files)
             save_manifest(manifest)
             _save_progress(progress)
@@ -2878,15 +3058,13 @@ def main() -> None:
     # ---- step 9a: antora-playbook.yml sync ----
     _sync_antora_playbook_yml(UPSTREAM_REF, stats, args.dry_run)
 
-    # ---- step 10: format ----
+    # ---- step 10: format (順序は _lib/formatting.py で定義) ----
     if not args.dry_run:
-        for script in ("add-jp-lat-spaces.py", "convert-fullwidth-parens.py"):
-            script_path = os.path.join("tools", "translation", script)
-            if os.path.exists(script_path):
-                subprocess.run(
-                    [sys.executable, script_path], check=False,
-                )
-                print(f"FORMATTED   {script} applied")
+        formatted = format_paths(["modules"])
+        print(
+            f"FORMATTED   {len(formatted)} files "
+            "(fullwidth parens, JA/Latin spacing)"
+        )
 
     # ---- step 10a: postprocess admonition/heading fixes ----
     if not args.dry_run:
@@ -2898,16 +3076,25 @@ def main() -> None:
             )
 
     # ---- step 11: sync-mark ----
+    # 今回 (と --resume 前の実行) で翻訳を完了したファイルだけを synced にする。
+    # 範囲外のファイルや、翻訳に失敗したブロックを含むファイルは未反映のまま
+    # 残し、次回の sync-check で再検出されるようにする。
+    files_with_skips = {path for path, _ in skipped}
+    mark_targets = completed_files - files_with_skips
+    if not args.dry_run:
+        _sync_mark_inline(manifest, UPSTREAM_REF, only=mark_targets)
+        save_manifest(manifest)
+        print(f"MARKED      {len(mark_targets)} files marked as synced")
     if skipped:
         print(f"\nSkipped blocks ({len(skipped)}):")
         for path, bid in skipped:
             print(f"  {path}: {bid}")
-        print("sync-mark.py NOT executed due to skipped blocks")
+        print(
+            f"{len(files_with_skips)} files still have untranslated blocks "
+            "(left as pending). Re-run with --resume to retry them."
+        )
     elif not args.dry_run:
-        _sync_mark_inline(manifest, UPSTREAM_REF)
-        save_manifest(manifest)
         _delete_progress()
-        print("MARKED      sync-mark.py executed")
 
     # ---- step 12: summary ----
     parts_list: list[str] = []

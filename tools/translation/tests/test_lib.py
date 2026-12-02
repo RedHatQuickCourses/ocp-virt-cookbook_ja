@@ -1090,12 +1090,12 @@ class TestDedupSections(unittest.TestCase):
         result = self.mod._dedup_sections(contents, up_blocks)
         self.assertEqual(len(result), 4)
 
-    def test_duplicate_removed(self):
+    def test_identical_duplicate_removed(self):
         contents = [
             ("section_header", ["== まとめ"]),
             ("prose", ["内容1"]),
             ("section_header", ["== まとめ"]),
-            ("prose", ["内容2"]),
+            ("prose", ["内容1"]),
             ("section_header", ["== 次のセクション"]),
         ]
         up_blocks = [
@@ -1111,6 +1111,90 @@ class TestDedupSections(unittest.TestCase):
         self.assertEqual(result[0][1], ["== まとめ"])
         self.assertEqual(result[1][1], ["内容1"])
         self.assertEqual(result[2][1], ["== 次のセクション"])
+
+    def test_duplicate_with_different_content_kept(self):
+        """本文が異なる重複は内容を失わないよう除去しない (Bug 2)。"""
+        contents = [
+            ("section_header", ["== 概要"]),
+            ("prose", ["Overview の訳"]),
+            ("section_header", ["== 概要"]),
+            ("prose", ["Summary の訳"]),
+            ("section_header", ["== 次のセクション"]),
+        ]
+        up_blocks = [
+            Block(block_type="section_header", lines=["== Overview"],
+                  start_line=1, end_line=1),
+            Block(block_type="section_header", lines=["== Next"],
+                  start_line=2, end_line=2),
+        ]
+        result = self.mod._dedup_sections(contents, up_blocks)
+        self.assertEqual(result, contents)
+
+    def test_header_only_duplicate_removed_keeping_body(self):
+        """見出しだけの重複は除去し、本文のある出現を残す。"""
+        contents = [
+            ("section_header", ["== 前提条件"]),
+            ("section_header", ["== 前提条件"]),
+            ("prose", ["手順内容"]),
+        ]
+        up_blocks = [
+            Block(block_type="section_header", lines=["== Prerequisites"],
+                  start_line=1, end_line=1),
+            Block(block_type="prose", lines=["Steps"],
+                  start_line=2, end_line=2),
+        ]
+        result = self.mod._dedup_sections(contents, up_blocks)
+        self.assertEqual(
+            result,
+            [("section_header", ["== 前提条件"]), ("prose", ["手順内容"])],
+        )
+
+    def test_header_only_duplicates_keep_one_occurrence(self):
+        """見出しだけの重複が 2 つあり、除去の余地 (余分な見出し数) も 2 つ
+        あっても、見出しそのものは 1 つ残す。"""
+        contents = [
+            ("section_header", ["== 前提条件"]),
+            ("section_header", ["== 前提条件"]),
+            ("section_header", ["== 手順"]),
+            ("prose", ["手順内容"]),
+            ("section_header", ["== 余分な見出し"]),
+            ("prose", ["余分な本文"]),
+        ]
+        up_blocks = [
+            Block(block_type="section_header", lines=["== Prerequisites"],
+                  start_line=1, end_line=1),
+            Block(block_type="section_header", lines=["== Steps"],
+                  start_line=2, end_line=2),
+            Block(block_type="prose", lines=["Steps"],
+                  start_line=3, end_line=3),
+        ]
+        result = self.mod._dedup_sections(contents, up_blocks)
+        self.assertEqual(
+            [lines for _, lines in result].count(["== 前提条件"]), 1
+        )
+
+    def test_repeated_subsections_kept_when_extra_heading_elsewhere(self):
+        """EN でも繰り返す見出し (=== 仕組み) は、別の場所に余分な見出しが
+        あっても除去しない (旧実装は全ての 2 回目以降を削除していた)。"""
+        contents = [
+            ("section_header", ["== 手法 1"]),
+            ("section_header", ["=== 仕組み"]),
+            ("prose", ["手法 1 の仕組み"]),
+            ("section_header", ["== 手法 2"]),
+            ("section_header", ["=== 仕組み"]),
+            ("prose", ["手法 2 の仕組み"]),
+            ("section_header", ["== 余分な見出し"]),
+            ("prose", ["本文"]),
+        ]
+        up_blocks = [
+            Block(block_type="section_header", lines=[line],
+                  start_line=i, end_line=i)
+            for i, line in enumerate(
+                ["== Method 1", "=== How It Works",
+                 "== Method 2", "=== How It Works"], 1)
+        ]
+        result = self.mod._dedup_sections(contents, up_blocks)
+        self.assertEqual(result, contents)
 
     def test_subsection_not_affected(self):
         contents = [
@@ -1145,11 +1229,12 @@ class TestEnsureDocHeaderAttrs(unittest.TestCase):
             ":navtitle: Cloud Init Fundamentals",
         ])
 
-    def test_all_attrs_present_overwritten(self):
+    def test_navtitle_keeps_ja_value(self):
+        """:navtitle: は翻訳対象のため JA の値を保持する (03ef5fe の navtitle 保護)。"""
         en = ["= Title", ":navtitle: Title"]
         ja = ["= タイトル", ":navtitle: タイトル"]
         result = self.mod._ensure_doc_header_attrs(en, ja)
-        self.assertEqual(result, ["= タイトル", ":navtitle: Title"])
+        self.assertEqual(result, ["= タイトル", ":navtitle: タイトル"])
 
     def test_no_attrs_in_en(self):
         en = ["= Title"]
@@ -1316,12 +1401,12 @@ class TestEnforceHeadingStructure(unittest.TestCase):
         self.assertEqual(result[3][1], ["===== 最深部"])
 
     def test_dedup_then_enforce_count_mismatch(self):
-        """After dedup reduces heading count, enforce skips (count mismatch)."""
+        """After dedup removes an identical duplicate, enforce runs on the result."""
         contents = [
             ("section_header", ["== まとめ"]),
             ("prose", ["内容1"]),
-            ("section_header", ["== まとめ"]),  # duplicate
-            ("prose", ["内容2"]),
+            ("section_header", ["== まとめ"]),  # identical duplicate
+            ("prose", ["内容1"]),
         ]
         up_blocks = [
             Block(block_type="section_header", lines=["== Summary"],
@@ -2359,6 +2444,357 @@ class TestCollectFiles(unittest.TestCase):
         result = _collect_files(["/nonexistent/path"])
         self.assertEqual(result, [])
 
+
+# =========================================================================
+# Translation coverage (Bug 1) and gap alignment tests
+# =========================================================================
+
+from _lib.anchor_matching import classify_unmatched_en_blocks  # noqa: E402
+from _lib.coverage import audit_file_entry, find_missing_block_ids  # noqa: E402
+
+
+def _blocks(text: str) -> list:
+    b = parse_blocks(text)
+    generate_block_ids(b)
+    return b
+
+
+def _load_sync_translate():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location(
+        "sync_translate", os.path.join(_TOOL_ROOT, "sync-translate.py"),
+    )
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+class TestGapAlignment(unittest.TestCase):
+    """match_blocks のギャップ内照合 (種別・英数字語・参照アンカー)。"""
+
+    def test_missing_literal_block_is_not_paired_with_prose(self):
+        en = _blocks(
+            "== A\n\nIntro text.\n\n....\ndiagram\n....\n\nAfter diagram.\n\n== B\n"
+        )
+        ja = _blocks("== A\n\n導入文。\n\n図の後の説明。\n\n== B\n")
+        unmatched = [en[i].block_type for i in find_missing_idx(en, ja)]
+        self.assertEqual(unmatched, ["literal_block"])
+
+    def test_xref_list_items_anchor_by_target(self):
+        en = _blocks(
+            "== Sections\n\n"
+            "xref:a.adoc[]:: Topic A.\n\n"
+            "xref:b.adoc[]:: Topic B.\n\n"
+            "xref:c.adoc[]:: Topic C.\n"
+        )
+        ja = _blocks(
+            "== セクション\n\n"
+            "xref:a.adoc[]:: トピック A。\n\n"
+            "xref:c.adoc[]:: トピック C。\n"
+        )
+        missing = [en[i].lines[0] for i in find_missing_idx(en, ja)]
+        self.assertEqual(missing, ["xref:b.adoc[]:: Topic B."])
+
+    def test_link_target_identifies_missing_item(self):
+        """install-openshift-virtualization.adoc の「参照」節の回帰テスト。
+
+        英数字の語だけでは「KubeVirt Architecture」と「KubeVirt Project」が
+        同点になり、実在する後者を欠落と誤判定する。参照先 URL で区別する。"""
+        en = _blocks(
+            "== See Also\n\n"
+            "* link:https://docs.redhat.com/en/{v}/virtualization/installing[OpenShift Virtualization Installation,window=_blank]\n"
+            "* link:https://docs.redhat.com/en/{v}/virtualization/getting-started[OpenShift Virtualization Getting Started,window=_blank]\n"
+            "* link:https://kubevirt.io/user-guide/architecture/[KubeVirt Architecture,window=_blank]\n"
+            "* link:https://kubevirt.io/[KubeVirt Project,window=_blank]\n"
+        )
+        ja = _blocks(
+            "== 参照\n\n"
+            "* link:https://docs.redhat.com/en/latest/virtualization/installing[OpenShift Virtualization インストール,window=_blank]\n"
+            "* link:https://docs.redhat.com/en/latest/virtualization/getting-started[OpenShift Virtualization 入門,window=_blank]\n"
+            "* link:https://kubevirt.io/[KubeVirt プロジェクト,window=_blank]\n"
+        )
+        missing = [en[i].lines[0] for i in find_missing_idx(en, ja)]
+        self.assertEqual(len(missing), 1)
+        self.assertIn("KubeVirt Architecture", missing[0])
+
+    def test_shared_latin_tokens_fix_position_after_insertion(self):
+        """upstream で前に段落が追加されても、英数字語で正しく対応づく。"""
+        en = _blocks(
+            "== A\n\nA new paragraph about benefits.\n\n"
+            "Deploy 50 VMs with `virtctl` in minutes.\n\n== B\n"
+        )
+        ja = _blocks("== A\n\n`virtctl` で 50 台の VM を数分でデプロイします。\n\n== B\n")
+        matches = dict(match_blocks(en, ja))
+        self.assertEqual(matches.get(2), 1)   # Deploy 50 VMs ... ↔ JA の段落
+        self.assertNotIn(1, matches)          # 追加された段落は未対応
+
+    def test_inline_and_block_admonition_can_pair(self):
+        en = _blocks("== A\n\nNOTE: Create the template in the `openshift` project.\n")
+        ja = _blocks(
+            "== A\n\n[NOTE]\n====\nテンプレートは `openshift` プロジェクトに作成します。\n====\n"
+        )
+        self.assertEqual(find_missing_idx(en, ja), [])
+
+
+def find_missing_idx(en, ja):
+    missing, _ = classify_unmatched_en_blocks(en, ja)
+    return missing
+
+
+class TestClassifyUnmatched(unittest.TestCase):
+    """統合済み (重複させてはいけない) と欠落の区別。"""
+
+    def test_blank_line_removed_merge_is_absorbed(self):
+        en = _blocks(
+            "== Issue\n\n**Common Causes**:\n\n- VM is not running\n- VMI not created\n\n"
+            "**Solutions**:\n\n== Next\n"
+        )
+        ja = _blocks(
+            "== 問題\n\n**一般的な原因**:\n- VM が実行されていない\n- VMI が作成されていない\n\n"
+            "**解決策**:\n\n== 次へ\n"
+        )
+        missing, absorbed = classify_unmatched_en_blocks(en, ja)
+        self.assertEqual(missing, [])
+        self.assertEqual(len(absorbed), 1)
+
+    def test_two_merges_with_adjacent_unmatched_blocks(self):
+        """EN の「説明 + 箇条書き」が 2 組続き、JA でそれぞれ統合された場合、
+        隣り合う未対応ブロックの統合先が前後で異なっても統合済みと判定する。"""
+        en = _blocks(
+            "== What\n\nGolden images include:\n\n- OS\n- Packages\n- Config\n- Hardening\n\n"
+            "Benefits of using golden images:\n\n- Faster\n- Consistent\n- Less drift\n- Easy updates\n\n"
+            "== Next\n"
+        )
+        ja = _blocks(
+            "== とは\n\nゴールデンイメージには以下が含まれます。\n- OS\n- パッケージ\n- 設定\n- 強化\n\n"
+            "ゴールデンイメージのメリット：\n- 高速\n- 一貫性\n- ドリフト削減\n- 容易な更新\n\n"
+            "== 次へ\n"
+        )
+        missing, absorbed = classify_unmatched_en_blocks(en, ja)
+        self.assertEqual(missing, [])
+        self.assertEqual(len(absorbed), 2)
+
+    def test_long_unrelated_ja_paragraph_does_not_absorb_list(self):
+        """install-openshift-virtualization.adoc の「まとめ」の回帰テスト。
+
+        JA は古い版の要約文 1 段落だけで、EN の箇条書き 4 項目の訳はない。
+        JA の段落が EN の導入文より長いことだけを根拠に統合済みとみなすと、
+        訳漏れが隠れる。"""
+        en = _blocks(
+            "= Install\n\n== Overview\n\n"
+            "This tutorial installs the operator on a cluster.\n\n"
+            "The operator deploys several components on each node.\n\n"
+            "You can install it from the web console or the CLI.\n\n"
+            "== Summary\n\nIn this tutorial you have:\n\n"
+            "* Reviewed the business drivers for running VMs on OpenShift\n"
+            "* Understood the architecture: HyperConverged CR and sub-operators\n"
+            "* Installed and configured the OpenShift Virtualization operator\n"
+            "* Verified the deployment using a post-install checklist\n\n"
+            "== Next\n"
+        )
+        ja = _blocks(
+            "= インストール\n\n== 概要\n\n"
+            "このチュートリアルでは、クラスターに Operator をインストールします。\n\n"
+            "Operator は各ノードにいくつかのコンポーネントをデプロイします。\n\n"
+            "Web コンソールまたは CLI からインストールできます。\n\n"
+            "== まとめ\n\n"
+            "OpenShift Virtualization のインストールと設定が完了しました。"
+            "これで、クラスター上でコンテナワークロードと並行して仮想マシンを"
+            "実行できるようになりました。\n\n"
+            "== 次へ\n"
+        )
+        missing, absorbed = classify_unmatched_en_blocks(en, ja)
+        self.assertEqual(absorbed, [])
+        self.assertEqual(
+            [en[i].block_type for i in missing], ["list_item"] * 4
+        )
+
+    def test_real_missing_list_items(self):
+        en = _blocks(
+            "== Learn\n\n* Item one about `virtctl`\n\n* Item two about storage\n\n"
+            "* Item three about snapshots\n\n== Next\n"
+        )
+        ja = _blocks("== 学習内容\n\n* `virtctl` に関する項目 1\n\n== 次へ\n")
+        missing, absorbed = classify_unmatched_en_blocks(en, ja)
+        self.assertEqual(len(missing), 2)
+        self.assertEqual(absorbed, [])
+
+
+class TestCoverageRegistration(unittest.TestCase):
+    """Bug 1: 日本語を確認せずに synced で登録しない。"""
+
+    EN = "= Title\n\n== A\n\nFirst `virtctl` paragraph.\n\n....\ndiagram\n....\n"
+    JA = "= タイトル\n\n== A\n\n最初の `virtctl` の段落。\n"
+
+    def test_find_missing_block_ids(self):
+        missing = find_missing_block_ids(self.EN, self.JA)
+        self.assertEqual(missing, {"a/literal_block/0"})
+
+    def test_find_missing_without_ja_file_marks_all(self):
+        self.assertEqual(
+            find_missing_block_ids(self.EN, None),
+            {b.block_id for b in _blocks(self.EN)},
+        )
+
+    def test_add_file_entry_registers_missing_as_new(self):
+        data = {"files": {}}
+        blocks = [
+            (b.block_id, b.block_type, compute_block_hash(b.lines))
+            for b in _blocks(self.EN)
+        ]
+        add_file_entry(data, "p.adoc", "p.adoc", "abc", blocks,
+                       missing_ids={"a/literal_block/0"})
+        st = {k: v["status"] for k, v in data["files"]["p.adoc"]["blocks"].items()}
+        self.assertEqual(st["a/literal_block/0"], "new")
+        self.assertIsNone(
+            data["files"]["p.adoc"]["blocks"]["a/literal_block/0"]["synced_at"])
+        self.assertEqual(st["a/prose/0"], "synced")
+
+    def test_audit_file_entry_flips_synced_to_new(self):
+        data = {"files": {}}
+        blocks = [
+            (b.block_id, b.block_type, compute_block_hash(b.lines))
+            for b in _blocks(self.EN)
+        ]
+        add_file_entry(data, "p.adoc", "p.adoc", "abc", blocks)  # 旧来: 全 synced
+        entry = data["files"]["p.adoc"]
+        changed = audit_file_entry(entry, self.EN, self.JA)
+        self.assertEqual(changed, ["a/literal_block/0"])
+        self.assertEqual(entry["blocks"]["a/literal_block/0"]["status"], "new")
+        # 2 回目は変化なし (冪等)
+        self.assertEqual(audit_file_entry(entry, self.EN, self.JA), [])
+
+
+class TestSyncMarkScope(unittest.TestCase):
+    """sync-mark は完了したファイルだけを synced にする。"""
+
+    def test_only_listed_files_are_marked(self):
+        mod = _load_sync_translate()
+        en = "= T\n\n== A\n\nText.\n"
+        with tempfile.TemporaryDirectory() as tmp:
+            data = {"files": {}}
+            blocks = [(b.block_id, b.block_type, compute_block_hash(b.lines))
+                      for b in _blocks(en)]
+            for path in ("done.adoc", "pending.adoc"):
+                add_file_entry(data, path, path, "old", blocks,
+                               missing_ids={b[0] for b in blocks})
+            with mock.patch.object(mod, "git_show", lambda ref, p: en), \
+                 mock.patch.object(mod, "git_rev_parse", lambda ref: "new"), \
+                 mock.patch.object(mod, "ORIGINALS_DIR", tmp):
+                mod._sync_mark_inline(data, "upstream/main", only={"done.adoc"})
+            done = {v["status"] for v in data["files"]["done.adoc"]["blocks"].values()}
+            pending = {v["status"] for v in data["files"]["pending.adoc"]["blocks"].values()}
+            self.assertEqual(done, {"synced"})
+            self.assertEqual(pending, {"new"})
+            self.assertEqual(data["files"]["pending.adoc"]["upstream_commit"], "old")
+
+
+class TestProcessFileCoverage(unittest.TestCase):
+    """_process_file: 統合済みブロックを重複挿入せず、new は再翻訳する。"""
+
+    SNAP = (
+        "= Title\n\n== Issue\n\n**Common Causes**:\n\n- VM is not running\n- VMI not created\n\n"
+        "== Diagram\n\nSee the flow below.\n\n....\nA -> B\n....\n"
+    )
+    JA = (
+        "= タイトル\n\n== 問題\n\n**一般的な原因**:\n- VM が実行されていない\n- VMI が作成されていない\n\n"
+        "== 図\n\nSee the flow below.\n"     # 前回の翻訳失敗で英語のまま残った段落
+    )
+
+    def _run(self, statuses):
+        mod = _load_sync_translate()
+        snap_blocks = _blocks(self.SNAP)
+        entry = {
+            "upstream_path": "p.adoc",
+            "blocks": {
+                b.block_id: {"type": b.block_type,
+                             "en_hash": compute_block_hash(b.lines),
+                             "status": statuses.get(b.block_id, "synced"),
+                             "synced_at": None}
+                for b in snap_blocks
+            },
+        }
+        calls = []
+
+        def fake_batch(info, prompts):
+            calls.extend(prompts)
+            return [f"訳{len(calls) - len(prompts) + i}" for i in range(len(prompts))]
+
+        cwd = os.getcwd()
+        with tempfile.TemporaryDirectory() as tmp:
+            os.chdir(tmp)
+            try:
+                os.makedirs(os.path.join("orig"), exist_ok=True)
+                with open(os.path.join("orig", "p.adoc"), "w", encoding="utf-8") as fh:
+                    fh.write(self.SNAP)
+                with open("p.adoc", "w", encoding="utf-8") as fh:
+                    fh.write(self.JA)
+                with mock.patch.object(mod, "ORIGINALS_DIR", "orig"), \
+                     mock.patch.object(mod, "git_show", lambda ref, p: self.SNAP), \
+                     mock.patch.object(mod, "_call_ai_batch_full", fake_batch):
+                    ok = mod._process_file("p.adoc", entry, "upstream/main",
+                                           ("k", "m"), {"files_updated": 0,
+                                           "blocks_translated": 0, "blocks_removed": 0},
+                                           [], False)
+                with open("p.adoc", encoding="utf-8") as fh:
+                    out = fh.read()
+            finally:
+                os.chdir(cwd)
+        return ok, out, calls
+
+    def test_absorbed_block_not_duplicated(self):
+        # EN の「**Common Causes**:」と箇条書きは、JA では 1 ブロックに統合
+        # されている。どちらの EN ブロックも翻訳・挿入してはいけない。
+        ok, out, calls = self._run({})
+        self.assertTrue(ok)
+        self.assertEqual(calls, [])
+        self.assertEqual(out.count("一般的な原因"), 1)
+        self.assertEqual(out.count("VM が実行されていない"), 1)
+        self.assertNotIn("Common Causes", out)
+        self.assertNotIn("VM is not running", out)
+
+    def test_new_status_block_is_retranslated_even_if_english_remains(self):
+        ok, out, calls = self._run({"diagram/prose/0": "new"})
+        self.assertTrue(ok)
+        self.assertNotIn("See the flow below.", out)
+        self.assertEqual(len(calls), 1)
+        self.assertIn("A -> B", out)   # 欠落していた literal_block は upstream から復元
+
+
+class TestFormatters(unittest.TestCase):
+    """_lib/formatting.format_file (sync-translate step 10 とフックが使う整形)。"""
+
+    def _format(self, text):
+        from _lib.formatting import format_file
+        with tempfile.NamedTemporaryFile("w", suffix=".adoc", delete=False, encoding="utf-8") as f:
+            f.write(text)
+            path = f.name
+        try:
+            format_file(path)
+            with open(path, encoding="utf-8") as f:
+                return f.read()
+        finally:
+            os.unlink(path)
+
+    def test_fullwidth_parens_get_spaces(self):
+        # 全角括弧の半角化 → スペース挿入の順でないと、括弧の前後が詰まったまま残る
+        self.assertEqual(self._format("消費（消去）されます\n"), "消費 (消去) されます\n")
+
+    def test_no_space_after_ja_punctuation_before_paren(self):
+        self.assertEqual(
+            self._format("機能し、(物理ノード) 同じ\n"), "機能し、(物理ノード) 同じ\n"
+        )
+
+    def test_jp_latin_boundary(self):
+        self.assertEqual(self._format("模倣したIPアドレス\n"), "模倣した IP アドレス\n")
+
+    def test_code_block_untouched(self):
+        text = "----\necho（テスト）abcあ\n----\n"
+        self.assertEqual(self._format(text), text)
+
+    def test_idempotent(self):
+        once = self._format("消費（消去）でIPを使う、(例)\n")
+        self.assertEqual(self._format(once), once)
 
 if __name__ == "__main__":
     unittest.main()
