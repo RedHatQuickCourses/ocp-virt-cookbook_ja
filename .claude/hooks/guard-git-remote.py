@@ -25,21 +25,58 @@ GH_WRITE = {
 }
 
 
+_OPERATOR_CHARS = "();<>|&\n"
+_RE_HEREDOC = re.compile(r"(?<!<)<<(?!<)-?\s*(['\"]?)([A-Za-z_][A-Za-z0-9_]*)\1")
+
+
+def _strip_heredocs(command: str) -> str:
+    """ヒアドキュメントの本文を取り除く (本文はコマンドではなくデータのため)。"""
+    lines = command.split("\n")
+    out: list[str] = []
+    i = 0
+    while i < len(lines):
+        line = lines[i]
+        out.append(line)
+        i += 1
+        for _, delim in _RE_HEREDOC.findall(line):
+            while i < len(lines) and lines[i].strip() != delim:
+                i += 1
+            i += 1  # 終端行
+    return "\n".join(out)
+
+
 def _segments(command: str) -> list[list[str]]:
-    result = []
-    for seg in re.split(r"\|\||&&|[;|&\n]|\$\(|`", command):
-        seg = seg.strip().lstrip("(").strip()
-        if not seg:
+    """コマンド列を、引用符の外にある演算子 (&&, ;, |, 改行, $( など) で区切る。
+
+    引用符の中 (PR 本文やコミットメッセージ) とヒアドキュメントの本文は
+    コマンドとして扱わない。
+    """
+    lex = shlex.shlex(_strip_heredocs(command), posix=True, punctuation_chars=_OPERATOR_CHARS)
+    lex.whitespace = " \t\r"
+    lex.whitespace_split = True
+    try:
+        tokens = list(lex)
+    except ValueError:  # 引用符が閉じていない
+        tokens = command.split()
+    result: list[list[str]] = []
+    current: list[str] = []
+    for tok in tokens + [";"]:
+        if tok and all(c in _OPERATOR_CHARS for c in tok):
+            if current:
+                result.append(current)
+            current = []
             continue
-        try:
-            tokens = shlex.split(seg)
-        except ValueError:
-            tokens = seg.split()
+        tok = tok.lstrip("`") if not current else tok
+        if not current and (tok == "$" or not tok):
+            continue  # $( の $
+        current.append(tok)
+    cleaned = []
+    for tokens in result:
         while tokens and (re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", tokens[0]) or tokens[0] in WRAPPERS):
             tokens = tokens[1:]
         if tokens:
-            result.append(tokens)
-    return result
+            cleaned.append(tokens)
+    return cleaned
 
 
 def _is_upstream_target(value: str) -> bool:

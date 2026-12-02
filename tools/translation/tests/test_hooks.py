@@ -48,6 +48,10 @@ class TestGuardGitRemote(unittest.TestCase):
         "gh pr create --repo RedHatQuickCourses/ocp-virt-cookbook --title t",
         "gh pr merge 3 -R RedHatQuickCourses/ocp-virt-cookbook",
         "GH_PAGER= gh pr create -t x -b y",
+        "cd foo\ngit push upstream main",
+        "echo $(git push upstream main)",
+        "true; git push upstream x",
+        "cat <<'EOF' > /tmp/x\nbody\nEOF\ngit push upstream main",
     ]
     ALLOW = [
         "git push -u origin fix/translation-sync-bugs",
@@ -60,6 +64,14 @@ class TestGuardGitRemote(unittest.TestCase):
         "gh pr view 2",
         'echo "git push upstream main"',
         "ls",
+        # PR 本文やコミットメッセージに書かれたコマンド名はデータであり、拒否しない
+        "gh pr create --repo RedHatQuickCourses/ocp-virt-cookbook_ja --body-file - <<'EOF'\n"
+        "- `git push upstream` と、`--repo` なしの `gh pr create` を拒否する\n"
+        "EOF",
+        'gh pr create --repo RedHatQuickCourses/ocp-virt-cookbook_ja --title t '
+        '--body "never run\ngit push upstream main\nhere"',
+        "git commit -q -F - <<'EOF'\nfix: block git push upstream\n\ngh pr create without --repo\nEOF",
+        "git commit -m \"$(cat <<'EOF'\nmention git push upstream\nEOF\n)\"",
     ]
 
     def _decide(self, command: str) -> str | None:
