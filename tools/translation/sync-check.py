@@ -29,6 +29,7 @@ import sys
 from _lib.anchor_matching import find_ja_lines_for_block, match_blocks
 from _lib.block_parser import compute_block_hash, generate_block_ids, parse_blocks
 from _lib.common import _collect_files
+from _lib.coverage import find_missing_block_ids
 from _lib.git_utils import git_fetch, git_ls_tree, git_rev_parse, git_show
 from _lib.manifest import (
     MANIFEST_PATH,
@@ -141,6 +142,8 @@ def main() -> None:
     total_outdated = 0
     total_new = 0
     total_removed = 0
+    total_missing = 0
+    total_pending = 0
 
     # upstream_path の集合 (管理対象外ファイル検出用)
     managed_upstream_paths: set[str] = set()
@@ -214,7 +217,13 @@ def main() -> None:
                 upstream_hash = compute_block_hash(
                     upstream_blocks[idx].lines
                 )
-                if upstream_hash != block_info["en_hash"]:
+                # 未翻訳 (new) のブロックは outdated に格下げしない
+                # (outdated は「既存の訳を更新する」処理になり、訳がない
+                # ブロックでは英語のまま残るおそれがあるため)
+                if (
+                    upstream_hash != block_info["en_hash"]
+                    and block_info["status"] != "new"
+                ):
                     file_outdated.append(block_id)
             else:
                 file_removed.append(block_id)
@@ -224,6 +233,29 @@ def main() -> None:
                 file_new.append(block_id)
         file_new.sort()
 
+        # 2j. synced なのに日本語ファイルに存在しないブロック (訳漏れ)
+        ja_content_for_audit = None
+        if os.path.exists(rel_path):
+            with open(rel_path, encoding="utf-8") as f:
+                ja_content_for_audit = f.read()
+        missing_ids = find_missing_block_ids(
+            snapshot_content, ja_content_for_audit
+        )
+        file_missing = sorted(
+            bid for bid in missing_ids
+            if manifest_blocks.get(bid, {}).get("status") == "synced"
+            and bid not in file_outdated
+            and bid not in file_removed
+        )
+
+        # 2k. 前回までに検知済みで、まだ翻訳に反映されていないブロック
+        file_pending = sorted(
+            bid for bid, info in manifest_blocks.items()
+            if info["status"] in ("new", "outdated")
+            and bid not in file_outdated
+            and bid not in file_removed
+        )
+
         # ------------------------------------------------------------------
         # 出力
         # ------------------------------------------------------------------
@@ -231,7 +263,7 @@ def main() -> None:
             print()
         first_file = False
 
-        if file_outdated or file_new or file_removed:
+        if file_outdated or file_new or file_removed or file_missing or file_pending:
             # ファイルサマリー行
             parts: list[str] = []
             if file_outdated:
@@ -240,6 +272,10 @@ def main() -> None:
                 parts.append(f"{len(file_new)} new")
             if file_removed:
                 parts.append(f"{len(file_removed)} removed")
+            if file_missing:
+                parts.append(f"{len(file_missing)} missing in JA")
+            if file_pending:
+                parts.append(f"{len(file_pending)} pending")
             print(f"{rel_path}: {', '.join(parts)}")
 
             # 3. 不変アンカー照合で JA 行番号を特定
@@ -319,13 +355,33 @@ def main() -> None:
                     f" {_format_ja_lines(ja_range)}"
                 )
 
+            # MISSING ブロック (synced だが JA に存在しない)
+            for block_id in file_missing:
+                print(
+                    f"  MISSING   {block_id:<40s}"
+                    f" (not found in JA -> new)"
+                )
+
+            # PENDING ブロック (前回までに検知済み・未翻訳)
+            for block_id in file_pending:
+                status = manifest_blocks[block_id]["status"]
+                print(
+                    f"  PENDING   {block_id:<40s}"
+                    f" ({status}, not yet translated)"
+                )
+
             files_with_changes += 1
             total_outdated += len(file_outdated)
             total_new += len(file_new)
             total_removed += len(file_removed)
+            total_missing += len(file_missing)
+            total_pending += len(file_pending)
 
             # 5. マニフェスト更新 (--dry-run でなければ)
             if not args.dry_run:
+                for block_id in file_missing:
+                    update_block_status(file_entry, block_id, "new")
+                    file_entry["blocks"][block_id]["synced_at"] = None
                 for block_id in file_outdated:
                     update_block_status(file_entry, block_id, "outdated")
                 for block_id in file_removed:
@@ -402,11 +458,21 @@ def main() -> None:
         block_parts.append(
             _plural(total_removed, "block removed", "blocks removed")
         )
+    if total_missing:
+        block_parts.append(
+            _plural(total_missing, "block missing in JA", "blocks missing in JA")
+        )
+    if total_pending:
+        block_parts.append(
+            _plural(total_pending, "block pending", "blocks pending")
+        )
     if block_parts:
         print(", ".join(block_parts))
 
     # マニフェスト保存
-    if not args.dry_run and (total_outdated or total_new or total_removed):
+    if not args.dry_run and (
+        total_outdated or total_new or total_removed or total_missing
+    ):
         save_manifest(manifest)
 
 

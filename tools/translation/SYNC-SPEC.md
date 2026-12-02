@@ -260,7 +260,11 @@ def compute_block_hash(lines: list[str]) -> str:
 
 #### パス2: ギャップ内の位置照合
 
-一致したアンカーペア間の「ギャップ」(= アンカーでないブロック群) を、出現順序で 1:1 に対応づける。
+一致したアンカーペア間の「ギャップ」(= アンカーでないブロック群) を、順序を保って対応づける。対応づけるのは同じブロック種別どうし (インライン/ブロック形式のアドモニションは同一視) に限り、スコア合計が最大になる組み合わせを動的計画法で求める。スコアは 1 + 2 × (JA 側の英数字語のうち EN にも現れる割合)。同点の場合は前の位置どうしを対応づける (従来の位置照合と同じ結果)。
+
+種別を見ずに位置だけで対応づけると、JA で欠落したブロックが別種別のブロックと対応づいて欠落を見逃し、upstream で段落が追加された位置以降の対応がずれて、訳が存在するブロックを欠落と誤判定する。英数字語 (製品名・リソース名・コマンド・数値) は訳文にもそのまま残るため、位置の補正に使える。
+
+なお、xref 先・URL・画像・include 先を含む prose / list_item は、それらの参照 (ソート済み) をフィンガープリント `("refs", block_type, refs)` としてパス 1 のアンカーに使う。
 
 ```
 EN: [anchor_A] [prose_1] [prose_2] [anchor_B]
@@ -422,7 +426,7 @@ python3 tools/translation/sync-init.py --dry-run
    d. マニフェストに既存かつ `--force` なしなら警告してスキップ
    e. 英語原文を `tools/translation/originals/<相対パス>` にコピー
    f. 英語原文をブロック解析し、各ブロックのハッシュを計算
-   g. マニフェストにエントリを作成 (全ブロック `status: "synced"`)
+   g. 日本語ファイルを英語原文と照合し (9.26)、日本語に対応するブロックがあるものを `status: "synced"`、欠落しているものを `status: "new"` としてマニフェストにエントリを作成する (日本語ファイルがなければ全ブロック `new`)
    h. `git rev-parse <ref>` で upstream コミット SHA を記録
 3. マニフェストを書き出し
 
@@ -613,7 +617,8 @@ python3 tools/translation/sync-translate.py --resume
 |---|---|
 | `paths` (位置, `nargs="*"`) | 翻訳対象のファイルまたはディレクトリ。省略時は全管理対象ファイルを処理 |
 | `--dry-run` | 翻訳結果を stdout に表示するが、ファイルへの書き込み・ブランチ作成・`sync-mark.py` の実行を行わない |
-| `--model` | Gemini モデル。デフォルト: `gemini-3.7-flash` |
+| `--model` | Gemini モデル。デフォルト: `gemini-4-hydrogen` |
+| `--thinking-level` | thinking level (`low` / `medium` / `high` / `none`)。デフォルト: `low`。`none` は thinkingConfig を送らない |
 | `--branch` | 作成するブランチ名。デフォルト: `translate/<YYYY-MM-DD>` (実行日) |
 | `--resume` | 中断した翻訳を再開する。既存の translate ブランチに切り替え、プログレスファイルから翻訳済みファイルをスキップして続行する |
 
@@ -657,7 +662,7 @@ python3 tools/translation/sync-translate.py --resume
 8. **nav.adoc の同期**: 各モジュールの `nav.adoc` を upstream と比較し、差分を反映する。新規ページへの xref 行を追加し、削除されたページの xref 行を削除する。xref の表示テキスト (`[]` 内) がある場合は AI API で翻訳する
 9. **antora.yml の同期**: upstream の `antora.yml` と比較し、`nav` セクションに新規モジュールの追加・削除を反映する。`name` フィールドなどリポジトリ固有の値は変更しない
 9a. **antora-playbook.yml の同期**: upstream の `antora-playbook.yml` をベースに、JA 固有フィールド (`site.start_page` のコンポーネント名、`asciidoc.attributes.build-date`) のみ上書き保持して同期する (9.14.1 参照)
-10. 書式整形ツール (`add-jp-lat-spaces.py`, `convert-fullwidth-parens.py`) を実行
+10. 書式整形 (`_lib/formatting.py`: `convert-fullwidth-parens.py` → `add-jp-lat-spaces.py` の順。逆順だと半角化した括弧の前後にスペースが入らない) を `modules/` 配下に適用
 10a. 既存翻訳の事後補正 (アドモニションキーワード復元、見出し用語集適用) を全ファイルに対して実行 (9.20 参照)
 11. `sync-mark.py` を内部的に呼び出してマニフェストとスナップショットを更新 (`removed` ブロックはマニフェストから除去)
 11a. プログレスファイルを削除する (正常完了時のみ)
@@ -787,8 +792,7 @@ NAV SYNC    modules/getting-started/nav.adoc: +4 xref lines added
 NAV SYNC    modules/networking/nav.adoc: +3 xref lines added
 NAV SYNC    modules/agentic-vm-management/nav.adoc: created (new module)
 ANTORA      antora.yml: +1 module added (agentic-vm-management)
-FORMATTED   add-jp-lat-spaces.py applied
-FORMATTED   convert-fullwidth-parens.py applied
+FORMATTED   12 files (fullwidth parens, JA/Latin spacing)
 MARKED      sync-mark.py executed
 
 24 new files translated, 1 file updated, 3 blocks translated, 1 code block comments translated, 1 block removed, 16 images copied, 17 attachments updated
@@ -1226,6 +1230,8 @@ upstream から削除されたモジュール (日本語側に存在するが up
 - プログレスファイル (`tools/translation/.translate-progress.json`) に翻訳済みファイルのリストが記録されている
 - `--resume` フラグで再開すると、翻訳済みファイルをスキップして続行する
 - プログレスの粒度はファイル単位。翻訳途中のファイル (全ブロック完了前に中断) は最初から再翻訳する
+- 翻訳に失敗したブロック (API エラー等) を含むファイルは完了扱いにしない。失敗ブロックは英語のまま書き出され、マニフェストでは `new` / `outdated` のまま残るため、`--resume` (または次回の実行) で再翻訳される。`status: "new"` のブロックは、JA 側に対応ブロック (英語のまま残った失敗ブロック) があっても使わず、新規ブロックとして翻訳する
+- 実行の最後の sync-mark は、今回 (と `--resume` 前の実行) で翻訳を完了したファイルだけを対象にする。パス指定の範囲外のファイルや、失敗ブロックを含むファイルは synced にしない
 - プログレスファイルは正常完了時に自動削除される
 - 完全にやり直したい場合は translate ブランチを削除してから `--resume` なしで実行する
 
@@ -1604,8 +1610,11 @@ def _ensure_heading_level(en_lines: list[str], ja_lines: list[str]) -> list[str]
 
 1. EN (upstream) と JA (`new_contents`) のセクション見出し総数を比較する
 2. JA のセクション数が EN 以下の場合は何もしない。異なる EN 見出しが同一の JA テキストに翻訳されたケースであり、重複ではない
-3. JA のセクション数が EN を超える場合、全見出しレベル (>= 2) を対象に、同一レベル・同一テキストの 2 回目以降の見出しとその配下ブロック (次の同レベル以上 section_header まで) を除去する。重複判定のキーはレベルとテキストの組 (`{level}:{text}`) とし、異なるレベルの同名見出しは別個に扱う
-4. 重複除去が行われた場合、ログに `DEDUP` を出力する
+3. JA のセクション数が EN を超える場合、全見出しレベル (>= 2) を対象に、同一レベル・同一テキスト (`{level}:{text}`) の見出しのうち、**内容を失わないものだけ** を除去する:
+   - 本文を持たない見出し (直後が別の見出し、または末尾) — 見出し行のみ除去。本文のある出現を残す
+   - 先に出現した同じ見出しのセクションと本文まで完全に一致するもの — セクション全体を除去
+4. 本文が異なる同名セクションは除去せず、`WARNING ... (review needed)` を出力する。異なる EN 見出しが同じ訳語になった正当なセクション (例: Overview と Summary がどちらも「概要」) や、EN でも繰り返す見出し (例: 各手法の「=== 仕組み」) を本文ごと削除しないため (旧実装は 2 回目以降をすべて削除していた)
+5. 除去する見出し数は超過数 (JA − EN) を上限とする。除去が行われた場合、ログに `DEDUP` を出力する
 
 #### 対策 3: 事後補正パスでの重複除去
 
@@ -1613,7 +1622,7 @@ def _ensure_heading_level(en_lines: list[str], ja_lines: list[str]) -> list[str]
 
 1. 各 `.adoc` ファイルについて、JA と `originals/` の対応する EN ファイルのセクション見出し総数を比較する
 2. JA のセクション数が EN 以下の場合はスキップする
-3. JA のセクション数が EN を超える場合、同一レベル・同一テキストの重複セクション (2 回目以降) とその配下ブロックを除去する
+3. JA のセクション数が EN を超える場合、対策 2 と同じ規則 (`_dedup_sections`) で、内容を失わない重複だけを除去する
 4. 重複除去が行われた場合、ログに出力する
 
 ### 9.23 アドモニション形式・ケースの保持
@@ -1718,6 +1727,17 @@ def _enforce_heading_structure(new_contents, up_blocks):
 
 ---
 
+### 9.26 訳漏れの検出 (翻訳カバレッジ)
+
+マニフェストの `synced` は「日本語ファイルに訳が存在する」ことを意味しなければならない。日本語を確認せずに `synced` で登録すると、訳漏れを sync-check で検出できなくなる (2026-09 に 16 ファイル・46 セクションの訳漏れが発生した原因)。
+
+- 判定: 英語 (スナップショット) と日本語のブロックを `match_blocks` (5.3) で照合し、対応のない英語ブロックを候補とする。候補のうち、隣の英語ブロックに対応する日本語ブロックへ内容が統合されているもの (空行を消して結合したため、行数が「隣の英語ブロック + 候補」の行数以上になっている。文字数の比率では判定しない。JA の段落が長いのは統合のせいとは限らず、比率で判定すると本当の訳漏れを隠すため) は「統合済み」として除外し、残りを「欠落」とする (`_lib/anchor_matching.classify_unmatched_en_blocks`)
+- 登録時 (`sync-init.py`、`sync-translate.py` の新規ファイル登録): 欠落ブロックを `new` で登録する。新規ファイルは翻訳前に全ブロック `new` で登録し、翻訳に成功したブロックだけを `synced` にする
+- 検知時 (`sync-check.py`、`sync-translate.py` のインライン sync-check): `synced` なのに欠落しているブロックを `MISSING` として報告し `new` に戻す。既に `new` のブロックは upstream で変更されても `outdated` に格下げしない (`outdated` は既存の訳を更新する処理であり、訳がないと英語のまま残るため)
+- 更新時 (`_process_file`): 「統合済み」のブロックは出力しない (翻訳して挿入すると内容が重複するため)
+
+既知の限界: 手がかり (アンカー・英数字語) のない段落が、日本語側で順序を入れ替えられている場合や、`<<...>>` 形式のページ内リンクの書き方が翻訳で変わっている目次では、対応づけを誤ることがある。翻訳後のレビューで確認する。
+
 ## 10. 既存翻訳の初期化手順
 
 本リポジトリには、ツール導入前に翻訳済みのファイルが 53 件 (他に JA 独自ファイル 5 件) 存在する。これらを正しく管理対象に登録するには、**翻訳元となった時点の upstream コンテンツ** を基準にスナップショットを取る必要がある。
@@ -1746,7 +1766,7 @@ python3 tools/translation/sync-translate.py
 
 ### 10.3 各ステップの説明
 
-**ステップ 2** により、fork 時点の英語原文がスナップショットとして保存され、全ブロックが `synced` として登録される。この時点でのマニフェストは「翻訳時点では全て対応済み」という状態を表す。
+**ステップ 2** により、fork 時点の英語原文がスナップショットとして保存される。日本語ファイルと照合し (9.26)、対応する訳があるブロックは `synced`、欠落しているブロックは `new` として登録される。
 
 **ステップ 3 (参考)** により、AI 翻訳時に欠落したセクション (例: `vm-lifecycle-states.adoc` の `== See Also`) や余剰ブロック (例: `vm-templates.adoc` の余分な NOTE ブロック)、コードブロック内コメントの誤翻訳を事前に確認できる。ステップ 4 で全て自動修正されるため、手動対応は不要。
 

@@ -64,6 +64,7 @@ def add_file_entry(
     upstream_path: str,
     upstream_commit: str,
     blocks: list[tuple[str, str, str]],
+    missing_ids: set[str] | None = None,
 ) -> None:
     """マニフェストにファイルエントリを追加する。
 
@@ -73,16 +74,23 @@ def add_file_entry(
         upstream_path: upstream 側の相対パス。
         upstream_commit: upstream の Git コミット SHA。
         blocks: ``(block_id, block_type, en_hash)`` タプルのリスト。
-            全ブロックは ``status: "synced"`` で登録される。
+        missing_ids: 日本語ファイルに翻訳が存在しないブロック ID の集合
+            (``coverage.find_missing_block_ids`` で求める)。これに含まれる
+            ブロックは ``status: "new"``、それ以外は ``status: "synced"`` で
+            登録される。日本語の有無を確認せずに全ブロックを ``synced`` に
+            すると、訳漏れを sync-check で検出できなくなるため、呼び出し側は
+            必ず日本語ファイルを確認してから渡すこと。
     """
     now = _utc_now_iso()
+    missing = missing_ids or set()
     blocks_dict: dict[str, dict] = {}
     for block_id, block_type, en_hash in blocks:
+        is_missing = block_id in missing
         blocks_dict[block_id] = {
             "type": block_type,
             "en_hash": en_hash,
-            "status": "synced",
-            "synced_at": now,
+            "status": "new" if is_missing else "synced",
+            "synced_at": None if is_missing else now,
         }
     data["files"][rel_path] = {
         "upstream_path": upstream_path,

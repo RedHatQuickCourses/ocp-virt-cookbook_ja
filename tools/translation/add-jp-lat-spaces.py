@@ -26,7 +26,8 @@ LAT_RANGE = "[a-zA-Z0-9]"
 _jp_lat = re.compile(f"({JP_RANGE})({LAT_RANGE})")
 _lat_jp = re.compile(f"({LAT_RANGE})({JP_RANGE})")
 _jp_re = re.compile(JP_RANGE)
-_before_paren = re.compile(r"([^\s(])\(")
+# 句読点・開き括弧の直後の ( にはスペースを入れない (「機能し、 (」を防ぐ)
+_before_paren = re.compile(r"([^\s(、。「『【])\(")
 _after_paren = re.compile(r"\)([^\s).,;:!?。、」』】*>])")
 
 
