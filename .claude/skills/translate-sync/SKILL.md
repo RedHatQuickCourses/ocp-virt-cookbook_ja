@@ -35,12 +35,12 @@ GEMINI_API_KEY="$(security find-generic-password -s GEMINI_API_KEY -w)" \
 
 ## 完了の条件 (順に確認し、結果をユーザーに報告する)
 
-1. **ログ**: 最後に `MARKED` が出ていて、SKIP が残っていないこと。`WARNING` (`unresolved reference`、`still lacks`、`translated code did not match EN`、`code inside the block did not match EN` を含む)、`CODEFIX`、`DEDUP`、`MERGED`、`SPLIT`、`MISSING`、`STALE`、`REFSKIP`、`RETRANSLATE` の各行は、対象のファイルを一覧にして報告する。
+1. **ログ**: 最後に `MARKED` が出ていて、SKIP が残っていないこと。`WARNING` (`unresolved reference`、`still lacks`、`translated code did not match EN`、`code inside the block did not match EN`、`was replaced with EN`、`non-xref lines differ in number` を含む)、`CODEFIX`、`KEPT`、`TERMCHECK`、`DEDUP`、`MERGED`、`SPLIT`、`MISSING`、`STALE`、`REFSKIP`、`RETRANSLATE` の各行は、対象のファイルを一覧にして報告する。
 2. **カバレッジ**: `python3 tools/translation/sync-check.py --dry-run` を実行し、今回翻訳したファイルに `MISSING`、`STALE`、`PENDING` が残っていないこと。
 3. **構造**: `python3 tools/translation/validate-structure.py` でエラーが出ないこと。
 4. **重複**: `python3 tools/translation/find-duplicates.py` で、翻訳で追加された行が同じファイル内で重複していないか調べる。重複は、照合の取り違え (手がかりのない箇条書きなど) で起きることが多く、近くで別の項目が欠落している。英語の原文と比べて直す。英語自体が重複している場合 (nav.adoc など) はそのままにする。
 5. **整形**: `convert-fullwidth-parens.py --dry-run` と `add-jp-lat-spaces.py --dry-run` の結果が 0 件であること。
-6. **用語**: 訳語の正本は `sync-translate.py` の `_TERM_GLOSSARY` と `_KATAKANA_STYLE`。変更したファイル (`git diff --name-only main -- modules`) を対象に、表記の揺れ (例: `プライマリー`、`メモリー`、`インターフェイス`、長音が抜けた `サーバ`、`ユーザ`) を検索する。`クラスタリング` のような別の語に一致したものは除外する。
+6. **用語**: 訳語の正本は `sync-translate.py` の `_TERM_GLOSSARY` と `_KATAKANA_STYLE`。変更したファイルを対象に `python3 tools/translation/check-terms.py $(git diff --name-only main -- modules; git ls-files --others --exclude-standard -- modules)` を実行し、0 件であること。翻訳の実行時に機械的に直せるものは直してあるため、残るのは見出しの中のもの (`見出しの中なので手で直す`) と、原文を見て直すもの (`原文を見て手で直す`。例: 「ストレージクラス」は原文のスペースの有無で `StorageClass` か `Storage Class` に)。見出しを直すときは、その見出しへのページ内参照 (`<<_...>>`) がないか確かめる。規則にできない誤訳 (reconcile を「調整」と訳すなど) はレビューで確認する。
 7. **ビルド**: `npm run build` が成功すること。
 8. **レビュー**: 変更したファイルをモジュールごとに分け、`ja-translation-reviewer` サブエージェントを並列で起動してレビューする。次の点は必ず確認する。
    - `modules/getting-started/pages/install-openshift-virtualization.adoc` の目次に、重複した項目がないか

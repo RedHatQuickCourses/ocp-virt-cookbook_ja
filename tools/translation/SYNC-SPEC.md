@@ -662,7 +662,7 @@ python3 tools/translation/sync-translate.py --resume
 8. **nav.adoc の同期**: 各モジュールの `nav.adoc` を upstream と比較し、差分を反映する。新規ページへの xref 行を追加し、削除されたページの xref 行を削除する。行の順序も upstream に合わせる (9.13)。xref の表示テキスト (`[]` 内) がある場合は AI API で翻訳する
 9. **antora.yml の同期**: upstream の `antora.yml` と比較し、`nav` セクションに新規モジュールの追加・削除を反映する。`name` フィールドなどリポジトリ固有の値は変更しない
 9a. **antora-playbook.yml の同期**: upstream の `antora-playbook.yml` をベースに、JA 固有フィールド (`site.start_page` のコンポーネント名、`asciidoc.attributes.build-date`) のみ上書き保持して同期する (9.14.1 参照)
-10. 書式整形 (`_lib/formatting.py`: `convert-fullwidth-parens.py` → `add-jp-lat-spaces.py` の順。逆順だと半角化した括弧の前後にスペースが入らない) を `modules/` 配下に適用
+10. 今回翻訳したファイルに用語の自動修正 (`_TERM_FIXES`、9.34) を当て、書式整形 (`_lib/formatting.py`: `convert-fullwidth-parens.py` → `add-jp-lat-spaces.py` の順。逆順だと半角化した括弧の前後にスペースが入らない) を `modules/` 配下に適用する。最後に、今回翻訳したファイルに残った用語の問題を `TERMCHECK` で表示する
 10a. 既存翻訳の事後補正 (アドモニションキーワード復元、見出し用語集適用) を全ファイルに対して実行 (9.20 参照)。このパスは sync-mark より前に動くため、今回処理したファイルはスナップショットではなく upstream の現在の英語と比べる
 11. `sync-mark.py` を内部的に呼び出してマニフェストとスナップショットを更新 (`removed` ブロックはマニフェストから除去)
 11a. プログレスファイルを削除する (正常完了時のみ)
@@ -1798,6 +1798,18 @@ Git のファイル一覧は NUL 区切り (`-z`) で読む。改行区切りの
 - step 10a の事後補正: 上の条件のうち EN と照らし合わせる条件を満たすものは EN に戻さない。step 7 で EN が変わったブロックの本文は EN になっているため、ここで古い訳が残ることはない
 
 EN が変わったブロック (`outdated`) では、古い訳を残さずに EN の本文を使い、`WARNING ... was replaced with EN` を出す (単独のコードブロックは `Japanese text in the code block was replaced with EN`、ブロックの中のコードブロックは `Japanese text in a code block inside the block was replaced with EN`)。必要なら手で訳し直す。
+
+### 9.34 用語の自動修正と検査
+
+用語集 (`_TERM_GLOSSARY`) はプロンプトに入れているが、AI が従わないことがある (例: control plane を「コントロールプレーン」、namespace を「名前空間」と訳す)。用語集のうち機械的に判定できるものは、規則にして翻訳の後に当てる。
+
+- 規則は `sync-translate.py` の用語集の隣に置く。`_TERM_FIXES` は機械的に直せるもの (`(正規表現, 置換)`。例: 「ワーカーノード」→ `Worker Node`、「レイヤー 2」→ `Layer 2`、長音符の有無)。`_TERM_CHECKS` は、原文や文脈によって直し方が変わるため報告だけするもの (例: 「ストレージクラス」は原文のスペースの有無で `StorageClass` か `Storage Class` に、「ネットワークポリシー」は原文の表記どおりに)。用語集を変えたら、この 2 つも合わせて変える
+- 規則を当てる範囲は `_lib/terms.py` が決める。日本語を含む行だけを対象にし、コードブロック (コメントを訳す言語 `_COMMENT_LANGS` の、日本語のコメントは対象)、バッククォートの中、URL、xref / link / image の参照先、`<<id`、`[[id]]`、属性参照、日本語を含まない引用は除く
+- 見出しは自動では直さない。直すと自動 ID が変わり、ページ内参照が切れることがあるため。`TERMCHECK ... (heading)` として報告する
+- step 10 で、今回翻訳したファイル (`completed_files | processed_files`) に `_TERM_FIXES` を当て、置き換えたファイルを `TERMFIX` で表示する。置き換えた英語の前後のスペースは、続く書式整形で入る。整形の後、同じファイルに残った問題 (見出しの中のものと `_TERM_CHECKS` に当たるもの) を `TERMCHECK` で表示する
+- `check-terms.py` は、同じ規則を任意のファイルに当てる (`--fix` で直す)。手で直した後や、翻訳後の確認に使う
+
+既知の限界: 「調整」(reconcile の誤訳) のように、通常の語と区別できないものは規則にできない。翻訳後のレビューで確認する。
 
 ## 10. 既存翻訳の初期化手順
 

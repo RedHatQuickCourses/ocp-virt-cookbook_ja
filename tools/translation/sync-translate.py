@@ -79,6 +79,7 @@ from _lib.coverage import (
     stale_refs,
 )
 from _lib.formatting import format_paths
+from _lib.terms import find_issues, fix_paths
 from _lib.manifest import (
     MANIFEST_PATH,
     add_file_entry,
@@ -151,7 +152,7 @@ _TERM_GLOSSARY: tuple[tuple[str, str], ...] = (
      "Virtualization Operator (「仮想化 Operator」にしない。"
      "OpenShift Virtualization Operator はそのまま)"),
     ("reclaim policy / reclaim policies",
-     "Reclaim Policy (「回収ポリシー」「リクレームポリシー」にしない)"),
+     "Reclaim Policy (「回収ポリシー」「リクレームポリシー」「リクレイムポリシー」にしない)"),
     ("eviction strategy / eviction strategies",
      "Eviction Strategy (「エビクション戦略」「退避戦略」にしない)"),
     ("evict / evicted / eviction",
@@ -200,6 +201,89 @@ _TERM_GLOSSARY_RULES = (
     + "".join(f"  - {en} → {ja}\n" for en, ja in _TERM_GLOSSARY)
     + f"  - カタカナ表記: {_KATAKANA_STYLE}\n"
 )
+
+# 用語集のうち、機械的に直せる表記 — ``(正規表現, 置換)``。翻訳の後
+# (step 10) と ``check-terms.py --fix`` で、日本語の本文に当てる (コード、
+# バッククォート、URL、見出しなどは除く。範囲は _lib/terms.py)。上から
+# 順に当てるので、長い語を先に置く。用語集を変えたら、ここも合わせる。
+_EN = r"(?<![A-Za-z0-9_-])"       # 英単語の前の境界 (\b は日本語でも単語扱い)
+_EN_END = r"(?![A-Za-z0-9_-])"
+_TERM_FIXES: tuple[tuple[str, str], ...] = (
+    (r"コントロールプレーンノード", "Control Plane Node"),
+    (r"(?<!ホストされた)(?<!ホステッド)コントロールプレーン", "Control Plane"),
+    (r"ワーカーノード", "Worker Node"),
+    (rf"(?<![Hh]osted ){_EN}[Cc]ontrol [Pp]lane [Nn]odes?{_EN_END}",
+     "Control Plane Node"),
+    (rf"(?<![Hh]osted ){_EN}[Cc]ontrol [Pp]lanes?{_EN_END}(?! [Nn]ode)",
+     "Control Plane"),
+    (rf"{_EN}[Ww]orker [Nn]odes?{_EN_END}", "Worker Node"),
+    (r"仮想化 ?Operator", "Virtualization Operator"),
+    (rf"(?<!OpenShift ){_EN}[Vv]irtualization [Oo]perators?{_EN_END}",
+     "Virtualization Operator"),
+    (r"ネストされた仮想化", "Nested Virtualization"),
+    (rf"{_EN}[Nn]ested [Vv]irtualization{_EN_END}", "Nested Virtualization"),
+    (r"レイヤー ?([1-7])(?![0-9])", r"Layer \1"),
+    (r"名前空間", "namespace"),
+    (rf"{_EN}Namespace(s?){_EN_END}", r"namespace\1"),
+    (r"回収ポリシー|リクレー?ムポリシー|リクレイムポリシー", "Reclaim Policy"),
+    (rf"{_EN}[Rr]eclaim [Pp]olic(?:y|ies){_EN_END}", "Reclaim Policy"),
+    (r"エビクション戦略|退避戦略", "Eviction Strategy"),
+    (rf"{_EN}[Ee]viction [Ss]trateg(?:y|ies){_EN_END}", "Eviction Strategy"),
+    (r"エビクト", "Evict"),
+    (r"エビクション", "Eviction"),
+    (r"プローブ", "Probe"),
+    (r"オペレーター", "Operator"),
+    (r"実稼働環境", "本番環境"),
+    (r"SSH ?キー", "SSH 鍵"),
+    # 長音符の有無 (_KATAKANA_STYLE)。後ろにカタカナが続くもの
+    # (「クラスタリング」など) は別の語なので直さない
+    (r"(サーバ|ユーザ|ドライバ|パラメータ|コントローラ|アダプタ|クラスタ|セカンダリ)"
+     r"(?![ァ-ヿ])", r"\1ー"),
+    (r"(メモリ|コンテナ|ディレクトリ|リポジトリ|レジストリ|プロキシ|エントリ|プライマリ)ー",
+     r"\1"),
+    (r"インタフェース|インターフェイス", "インターフェース"),
+)
+# 用語集のうち、文脈や原文によって直し方が変わるため報告だけする表記 —
+# ``(正規表現, 正しい表記)``
+_TERM_CHECKS: tuple[tuple[str, str], ...] = (
+    (r"ホスト(?:され|テッド)た?コントロールプレーン",
+     "hosted control plane (原文の表記どおり)"),
+    (r"ホスト(?:され|テッド)た?クラスター", "hosted cluster (原文の表記どおり)"),
+    (r"ボンド", "bond"),
+    (r"(?:マルチ)?ネットワークポリシー",
+     "network policy / multi-network policy (原文の表記どおり)"),
+    (rf"仮想化 ?APIs?{_EN_END}", "virtualization API (原文の表記どおり)"),
+    (r"アドレス指定|アドレッシング", "アドレスの割り当て"),
+    (r"リコンサイル|リコンシル|リコンシリエーション", "整合性をとる"),
+    (r"(?:トラフィック|VLAN|ルート|パケット) ?を運", "伝送する"),
+    (r"ストレージクラス", "原文に合わせて StorageClass または Storage Class"),
+    (r"ゲストエージェント", "guest agent"),
+    (r"ボリュームグループ", "volume group"),
+)
+
+
+def _report_term_issues(paths: list[str]) -> int:
+    """自動修正の後に残った、用語集に反する表記を ``TERMCHECK`` で表示する。
+
+    残るのは、見出しの中のもの (直すと自動 ID が変わるため) と
+    ``_TERM_CHECKS`` に当たるもの。件数を返す。
+    """
+    total = 0
+    for path in paths:
+        with open(path, encoding="utf-8") as fh:
+            text = fh.read()
+        for issue in find_issues(text, _TERM_FIXES, _TERM_CHECKS, _COMMENT_LANGS):
+            total += 1
+            print(
+                f"TERMCHECK   {path}:{issue.line} "
+                f"「{issue.found}」→ {issue.expected} ({issue.kind})"
+            )
+    if total:
+        print(
+            f"TERMCHECK   {total} term issue(s) left; fix them by hand "
+            "(python3 tools/translation/check-terms.py lists them again)"
+        )
+    return total
 
 # ---------------------------------------------------------------------------
 # Progress file for --resume
@@ -4063,13 +4147,23 @@ def main() -> None:
     # ---- step 9a: antora-playbook.yml sync ----
     _sync_antora_playbook_yml(UPSTREAM_REF, stats, args.dry_run)
 
-    # ---- step 10: format (順序は _lib/formatting.py で定義) ----
+    # ---- step 10: 用語の自動修正と format (順序は _lib/formatting.py で定義) ----
+    # 用語の自動修正 (_TERM_FIXES) は今回翻訳したファイルだけに当てる。
+    # 置き換えた英語の前後のスペースは、続く format で入る。
     if not args.dry_run:
+        term_targets = sorted(
+            p for p in (completed_files | processed_files)
+            if os.path.exists(p)
+        )
+        term_fixed = fix_paths(term_targets, _TERM_FIXES, _COMMENT_LANGS)
+        for path, count in sorted(term_fixed.items()):
+            print(f"TERMFIX     {path} ({count} replaced)")
         formatted = format_paths(["modules"])
         print(
             f"FORMATTED   {len(formatted)} files "
             "(fullwidth parens, JA/Latin spacing)"
         )
+        _report_term_issues(term_targets)
 
     # ---- step 10a: postprocess admonition/heading fixes ----
     if not args.dry_run:

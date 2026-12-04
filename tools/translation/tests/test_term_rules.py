@@ -17,6 +17,7 @@ _TOOL_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if _TOOL_ROOT not in sys.path:
     sys.path.insert(0, _TOOL_ROOT)
 
+from _lib.terms import apply_fixes, find_issues  # noqa: E402
 
 from .test_sync_e2e import EN, PAGE, _FakeAI, _Repos, _run_main  # noqa: E402
 from .test_sync_e2e import JA_FULL as JA  # noqa: E402
@@ -34,11 +35,153 @@ def _load_sync_translate():
 st = _load_sync_translate()
 
 
+def _fix(text: str) -> str:
+    return apply_fixes(text, st._TERM_FIXES, st._COMMENT_LANGS)[0]
+
+
+def _issues(text: str):
+    return find_issues(text, st._TERM_FIXES, st._TERM_CHECKS, st._COMMENT_LANGS)
+
+
 def _init(r: _Repos, en: str, ja: str) -> None:
     r.commit(r.up, {PAGE: en})
     r.commit(r.ja, {PAGE: ja})
     r.run_script("sync-init.py", PAGE)
     r.commit(r.ja, {}, "init manifest")
+
+
+class TestTermFixes(unittest.TestCase):
+    """_TERM_FIXES: 日本語の本文だけを直す。"""
+
+    def test_katakana_terms_in_prose(self):
+        self.assertEqual(
+            _fix("コントロールプレーンノードとワーカーノードを確認します。"),
+            "Control Plane NodeとWorker Nodeを確認します。",
+        )
+        self.assertEqual(_fix("レイヤー 2 のネットワーク"), "Layer 2 のネットワーク")
+        self.assertEqual(_fix("仮想化 Operator を入れます。"),
+                         "Virtualization Operator を入れます。")
+        self.assertEqual(_fix("VM がエビクトされます。エビクション戦略を見ます。"),
+                         "VM がEvictされます。Eviction Strategyを見ます。")
+        self.assertEqual(_fix("名前空間を作成し、プローブを削除します。"),
+                         "namespaceを作成し、Probeを削除します。")
+
+    def test_english_forms_in_japanese_lines(self):
+        self.assertEqual(
+            _fix("control plane nodes と worker nodes を見ます。"),
+            "Control Plane Node と Worker Node を見ます。",
+        )
+        self.assertEqual(_fix("Namespaces を一覧します。"), "namespaces を一覧します。")
+        self.assertEqual(_fix("reclaim policies を確認します。"),
+                         "Reclaim Policy を確認します。")
+
+    def test_names_that_stay_as_written(self):
+        for text in (
+            "hosted control plane を使います。",
+            "Hosted Control Planes を使います。",
+            "OpenShift Virtualization Operator を入れます。",
+            "クラスタリングを使います。",
+        ):
+            self.assertEqual(_fix(text), text)
+
+    def test_long_vowel_style(self):
+        self.assertEqual(_fix("クラスタ内のサーバとユーザ"), "クラスター内のサーバーとユーザー")
+        self.assertEqual(_fix("メモリーとプライマリーのインタフェース"),
+                         "メモリとプライマリのインターフェース")
+
+    def test_lines_without_japanese_are_untouched(self):
+        text = "The control plane nodes run here.\n"
+        self.assertEqual(_fix(text), text)
+
+    def test_code_and_references_are_untouched(self):
+        text = (
+            "`名前空間` と link:https://example.com/コントロールプレーン[説明] と "
+            "xref:ワーカーノード.adoc[ワーカーノード] と「control plane」\n"
+            "\n"
+            "[source,text]\n"
+            "----\n"
+            "## ワーカーノード一覧\n"
+            "----\n"
+            "\n"
+            "[source,bash]\n"
+            "----\n"
+            "echo コントロールプレーン  # ワーカーノードで実行\n"
+            "----\n"
+        )
+        self.assertEqual(
+            _fix(text),
+            text.replace("[ワーカーノード]", "[Worker Node]")
+                .replace("# ワーカーノードで実行", "# Worker Nodeで実行"),
+        )
+
+    def test_heading_is_reported_not_fixed(self):
+        text = "== ワーカーノードの確認\n\nワーカーノードを見ます。\n"
+        self.assertEqual(_fix(text), "== ワーカーノードの確認\n\nWorker Nodeを見ます。\n")
+        kinds = [(i.line, i.kind) for i in _issues(text)]
+        self.assertEqual(kinds, [(1, "heading"), (3, "fix")])
+        self.assertEqual([(i.line, i.kind) for i in _issues(_fix(text))], [(1, "heading")])
+
+    def test_fixing_twice_changes_nothing(self):
+        once, count = apply_fixes("ワーカーノードとレイヤー 3", st._TERM_FIXES, st._COMMENT_LANGS)
+        self.assertEqual(count, 2)
+        self.assertEqual(apply_fixes(once, st._TERM_FIXES, st._COMMENT_LANGS)[1], 0)
+
+
+class TestTermChecks(unittest.TestCase):
+    """_TERM_CHECKS: 直さずに報告する。"""
+
+    def test_reported(self):
+        issues = _issues("ネットワークポリシーとストレージクラスを使います。")
+        self.assertEqual([(i.found, i.kind) for i in issues],
+                         [("ネットワークポリシー", "check"), ("ストレージクラス", "check")])
+
+    def test_similar_words_not_reported(self):
+        self.assertEqual(_issues("準仮想化 APIC を使います。"), [])
+        self.assertEqual(_issues("ボンディングを設定します。"), [])
+
+
+class TestCheckTermsCli(unittest.TestCase):
+    def test_fix_formats_and_reports_what_is_left(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "p.adoc")
+            with open(path, "w", encoding="utf-8") as fh:
+                fh.write("== ワーカーノード\n\nワーカーノード（例）を使います。\n")
+            r = subprocess.run(
+                [sys.executable, os.path.join(_TOOL_ROOT, "check-terms.py"), "--fix", tmp],
+                capture_output=True, text=True,
+            )
+            with open(path, encoding="utf-8") as fh:
+                result = fh.read()
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("TERMFIX", r.stdout)
+        self.assertIn("見出しの中なので手で直す", r.stdout)
+        self.assertEqual(result, "== ワーカーノード\n\nWorker Node (例) を使います。\n")
+
+    def test_clean_tree_exits_zero(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            with open(os.path.join(tmp, "p.adoc"), "w", encoding="utf-8") as fh:
+                fh.write("Worker Node を使います。\n")
+            r = subprocess.run(
+                [sys.executable, os.path.join(_TOOL_ROOT, "check-terms.py"), tmp],
+                capture_output=True, text=True,
+            )
+        self.assertEqual(r.returncode, 0, r.stdout)
+
+
+class TestTermFixesInSync(unittest.TestCase):
+    def test_translations_get_term_fixes(self):
+        """step 10: AI がカタカナで訳しても、用語集の表記に直して整形する。"""
+        with tempfile.TemporaryDirectory() as tmp:
+            r = _Repos(tmp)
+            _init(r, EN, JA)
+            r.commit(r.up, {PAGE: EN.replace("Third paragraph", "Updated third paragraph")})
+            out = _run_main(r, "--branch", "translate/test", fake=_FakeAI(
+                template="訳文{n}はワーカーノードで動くネットワークポリシー。"))
+            ja = r.read(PAGE)
+        self.assertIn("訳文 1 は Worker Node で動くネットワークポリシー。", ja)
+        self.assertIn(f"TERMFIX     {PAGE} (1 replaced)", out)
+        self.assertIn("「ネットワークポリシー」", out)
+        self.assertIn("TERMCHECK   1 term issue(s) left", out)
 
 
 # 判断ツリー: JA は本文の一部を訳し、説明の行 (Use this ...) を訳に含めて省いている
