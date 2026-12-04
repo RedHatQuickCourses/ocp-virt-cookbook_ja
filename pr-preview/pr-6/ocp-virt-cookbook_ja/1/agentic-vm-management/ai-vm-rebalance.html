@@ -662,15 +662,15 @@ web-02  worker-01  Running</pre>
 <div class="content">
 <pre>## VM Migration Plan
 
-| Parameter  | Value                  |
+| Parameter    | Value                                    |
 |--------------|------------------------------------------|
-| VM Name   | `web-01`                 |
-| Namespace  | `my-vms`                 |
-| Source Node | `worker-01`               |
-| Target Node | `worker-02`               |
-| Migration  | Live (zero downtime)           |
-| Storage   | web-01-rootdisk (30Gi, RWX) - compatible |
-| Est. Duration| ~1-2 minutes               |
+| VM Name      | `web-01`                                 |
+| Namespace    | `my-vms`                                 |
+| Source Node  | `worker-01`                              |
+| Target Node  | `worker-02`                              |
+| Migration    | Live (zero downtime)                     |
+| Storage      | web-01-rootdisk (30Gi, RWX) - compatible |
+| Est. Duration| ~1-2 minutes                             |
 
 **Impact**: No downtime. Active connections preserved.
 
@@ -693,12 +693,12 @@ Proceed with migration? (yes/no)</pre>
 <pre>## VM Migration Progress
 
 Scheduling... Target pod created on worker-02
-Pre-copy...  Memory transfer in progress (2.1 GiB)
-Iterative... Round 1: 45 MiB dirty pages
-Iterative... Round 2: 8 MiB dirty pages
+Pre-copy...   Memory transfer in progress (2.1 GiB)
+Iterative...  Round 1: 45 MiB dirty pages
+Iterative...  Round 2: 8 MiB dirty pages
 Switchover... VM paused on source, final pages transferred
-Running...  VM resumed on worker-02
-Cleanup...  Source pod terminated on worker-01
+Running...    VM resumed on worker-02
+Cleanup...    Source pod terminated on worker-01
 
 ## VM Migration Successful
 
@@ -748,15 +748,15 @@ Cleanup...  Source pod terminated on worker-01
 <div class="content">
 <pre>## VM Migration Plan
 
-| Parameter  | Value                     |
+| Parameter    | Value                                          |
 |--------------|------------------------------------------------|
-| VM Name   | `db-01`                    |
-| Namespace  | `my-vms`                    |
-| Source Node | `worker-02`                  |
-| Target Node | `worker-01`                  |
-| Migration  | Cold (brief downtime required)         |
-| Storage   | db-01-rootdisk (30Gi, RWO) - live incompatible |
-| Est. Duration| ~3-5 minutes                  |
+| VM Name      | `db-01`                                        |
+| Namespace    | `my-vms`                                       |
+| Source Node  | `worker-02`                                    |
+| Target Node  | `worker-01`                                    |
+| Migration    | Cold (brief downtime required)                 |
+| Storage      | db-01-rootdisk (30Gi, RWO) - live incompatible |
+| Est. Duration| ~3-5 minutes                                   |
 
 WARNING: Cold migration requires stopping the VM. The VM will be
 unavailable for approximately 3-5 minutes. Active network connections
@@ -827,10 +827,10 @@ Step 3/3: Starting VM db-01 on worker-01... Running
 
 VMs on worker-01: 2
 
-| VM   | Storage Access | Migration Type | Target Node | Est. Duration |
+| VM     | Storage Access | Migration Type | Target Node | Est. Duration |
 |--------|----------------|----------------|-------------|---------------|
-| web-01 | RWX      | Live      | worker-02  | ~1-2 min   |
-| web-02 | RWX      | Live      | worker-02  | ~1-2 min   |
+| web-01 | RWX            | Live           | worker-02   | ~1-2 min      |
+| web-02 | RWX            | Live           | worker-02   | ~1-2 min      |
 
 **Target node capacity check**:
 - worker-02: 4/8 vCPU used, 12Gi/32Gi memory used - sufficient for 2 additional VMs
@@ -913,19 +913,19 @@ starting maintenance to prevent new VMs from scheduling.</pre>
 <div class="content">
 <pre>## Cluster Analysis
 
-| Node   | vCPU Used | vCPU Total | Mem Used | Mem Total | VMs | Load |
+| Node      | vCPU Used | vCPU Total | Mem Used | Mem Total | VMs | Load  |
 |-----------|-----------|------------|----------|-----------|-----|-------|
-| worker-01 | 1/8    | 12.5%   | 4Gi   | 32Gi   | 1  | Low  |
-| worker-02 | 3/8    | 37.5%   | 12Gi   | 32Gi   | 3  | High |
+| worker-01 | 1/8       | 12.5%      | 4Gi      | 32Gi      | 1   | Low   |
+| worker-02 | 3/8       | 37.5%      | 12Gi     | 32Gi      | 3   | High  |
 
 **Imbalance detected**: worker-02 hosts 75% of VMs with 3x the resource
 utilization of worker-01.
 
 ## Proposed Migration Plan
 
-| VM   | From   | To    | Type | Reason             |
+| VM     | From      | To        | Type | Reason                          |
 |--------|-----------|-----------|------|---------------------------------|
-| web-02 | worker-02 | worker-01 | Live | Balance CPU/memory utilization |
+| web-02 | worker-02 | worker-01 | Live | Balance CPU/memory utilization  |
 
 **After rebalancing**:
 - worker-01: 2 VMs, ~25% CPU, ~25% memory
@@ -955,7 +955,7 @@ Approve rebalancing plan? (yes/no)</pre>
 
 ## Rebalancing Complete
 
-| Node   | Before     | After     |
+| Node      | Before         | After          |
 |-----------|----------------|----------------|
 | worker-01 | 1 VM, 12.5% CPU | 2 VMs, 25% CPU |
 | worker-02 | 3 VMs, 37.5% CPU | 2 VMs, 25% CPU |
