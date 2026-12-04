@@ -66,7 +66,7 @@ class TestGuardGitRemote(unittest.TestCase):
         "ls",
         # PR 本文やコミットメッセージに書かれたコマンド名はデータであり、拒否しない
         "gh pr create --repo RedHatQuickCourses/ocp-virt-cookbook_ja --body-file - <<'EOF'\n"
-        "- `git push upstream` と、`--repo` なしの `gh pr create` を拒否する\n"
+        "- Block `git push upstream` and `gh pr create` without `--repo`\n"
         "EOF",
         'gh pr create --repo RedHatQuickCourses/ocp-virt-cookbook_ja --title t '
         '--body "never run\ngit push upstream main\nhere"',
@@ -88,6 +88,60 @@ class TestGuardGitRemote(unittest.TestCase):
         for cmd in self.ALLOW:
             with self.subTest(cmd=cmd):
                 self.assertIsNone(self._decide(cmd))
+
+
+class TestEnglishMessages(unittest.TestCase):
+    """コミットメッセージと PR / Issue のメッセージは英語で書く。"""
+
+    REPO = "--repo RedHatQuickCourses/ocp-virt-cookbook_ja"
+    DENY = [
+        'git commit -m "fix: 不具合を修正"',
+        "git commit -q -F - <<'EOF'\nfix: sync tool\n\n日本語の説明\nEOF",
+        "git commit -m \"$(cat <<'EOF'\n翻訳を更新\nEOF\n)\"",
+        "git -C /tmp/wt commit --message=修正",
+        f"gh pr create {REPO} --title 'fix: 修正' --body b",
+        f"gh pr create {REPO} --title t --body-file - <<'EOF'\n## 概要\nEOF",
+        f"gh pr comment 7 {REPO} --body 'レビューありがとう'",
+        f"gh pr edit 7 {REPO} --title 'chore: 用語集'",
+        f"gh issue create {REPO} -t t -b '本文'",
+    ]
+    ALLOW = [
+        'git commit -m "fix: keep `bond` instead of `ボンド`"',
+        "git commit -q -F - <<'EOF'\nfix: sync tool\n\nCo-Authored-By: x\nEOF",
+        f"gh pr create {REPO} --title t --body-file - <<'EOF'\n## Summary\n`検証済みバージョン` block\nEOF",
+        # メッセージを書かないコマンドの日本語は対象外
+        "grep -rn 'ボンド' modules/",
+        "cat <<'EOF' > /tmp/x.adoc\n日本語のページ\nEOF",
+        "gh pr view 7 --repo RedHatQuickCourses/ocp-virt-cookbook_ja",
+        "git log --oneline -3",
+    ]
+
+    def _decide(self, command: str, cwd: str = _REPO_ROOT) -> str | None:
+        return _run_hook("guard-git-remote.py",
+                         {"tool_name": "Bash", "cwd": cwd,
+                          "tool_input": {"command": command}},
+                         _REPO_ROOT)
+
+    def test_denied(self):
+        for cmd in self.DENY:
+            with self.subTest(cmd=cmd):
+                self.assertIn("英語", self._decide(cmd) or "")
+
+    def test_allowed(self):
+        for cmd in self.ALLOW:
+            with self.subTest(cmd=cmd):
+                self.assertIsNone(self._decide(cmd))
+
+    def test_message_file_is_checked(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            with open(os.path.join(tmp, "body.md"), "w", encoding="utf-8") as fh:
+                fh.write("## 概要\n")
+            self.assertIsNotNone(self._decide(
+                f"gh pr create {self.REPO} --title t --body-file body.md", tmp))
+            with open(os.path.join(tmp, "body.md"), "w", encoding="utf-8") as fh:
+                fh.write("## Summary\n")
+            self.assertIsNone(self._decide(
+                f"gh pr create {self.REPO} --title t --body-file body.md", tmp))
 
 
 class TestGuardMainBranch(unittest.TestCase):
