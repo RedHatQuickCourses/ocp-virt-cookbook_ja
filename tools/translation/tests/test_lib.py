@@ -2761,6 +2761,72 @@ class TestProcessFileCoverage(unittest.TestCase):
         self.assertIn("A -> B", out)   # 欠落していた literal_block は upstream から復元
 
 
+class TestAssetSync(unittest.TestCase):
+    """_sync_module_assets: upstream にないファイルは削除するが、
+    CI が生成する日本語版 PDF は残す。"""
+
+    def test_ja_generated_pdf_is_kept(self):
+        mod = _load_sync_translate()
+        pdf = "modules/appendix/attachments/ocp-virt-cookbook_ja.pdf"
+        stale = "modules/appendix/attachments/stale.yaml"
+        cwd = os.getcwd()
+        with tempfile.TemporaryDirectory() as tmp:
+            os.chdir(tmp)
+            try:
+                for p in (pdf, stale):
+                    os.makedirs(os.path.dirname(p), exist_ok=True)
+                    with open(p, "wb") as fh:
+                        fh.write(b"x")
+                stats = {"assets_updated": 0, "assets_deleted": 0}
+                with mock.patch.object(mod, "git_ls_tree", lambda ref, prefix: []), \
+                     mock.patch.object(mod, "git_show_binary", lambda ref, p: None):
+                    mod._sync_module_assets("modules/appendix", "upstream/main", stats, False)
+                self.assertTrue(os.path.exists(pdf))
+                self.assertFalse(os.path.exists(stale))
+                self.assertEqual(stats["assets_deleted"], 1)
+            finally:
+                os.chdir(cwd)
+
+
+class TestFindDuplicates(unittest.TestCase):
+    """find-duplicates.py: 翻訳で追加された行の重複検出。"""
+
+    @staticmethod
+    def _fn():
+        import importlib.util
+        spec = importlib.util.spec_from_file_location(
+            "find_duplicates", os.path.join(_TOOL_ROOT, "find-duplicates.py"))
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        return mod.duplicated_added_lines
+
+    def test_duplicated_added_list_item_reported(self):
+        lines = [
+            "* **プロトタイピング**: 本番環境向けのストレージを導入する前の迅速な反復作業",
+            "* **エッジデプロイメント**: インフラ要件が最小限である環境",
+            "* **CI/CD およびエフェメラル環境**: ストレージが頻繁に破棄される環境",
+            "* **エッジデプロイメント**: インフラ要件が最小限である環境",
+        ]
+        added = {lines[2], lines[3]}
+        self.assertEqual(self._fn()(lines, added), {lines[1]: [2, 4]})
+
+    def test_existing_duplicates_and_code_blocks_ignored(self):
+        lines = [
+            "同じ説明文がもともと 2 回ある段落です。",
+            "同じ説明文がもともと 2 回ある段落です。",   # 追加されていない
+            "----",
+            "oc get vm -n my-namespace --show-labels",
+            "----",
+            "出力例:",
+            "----",
+            "oc get vm -n my-namespace --show-labels",
+            "----",
+            "出力例:",
+        ]
+        added = {lines[3], lines[5]}
+        self.assertEqual(self._fn()(lines, added), {})
+
+
 class TestFormatters(unittest.TestCase):
     """_lib/formatting.format_file (sync-translate step 10 とフックが使う整形)。"""
 

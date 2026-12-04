@@ -601,7 +601,7 @@ python3 tools/translation/sync-translate.py
 # モデルを指定
 python3 tools/translation/sync-translate.py --model gemini-2.5-pro
 
-# dry-run (翻訳結果を表示するが適用しない、ブランチも作成しない)
+# dry-run (翻訳対象のブロックを API で翻訳するが、ファイルには書き込まず、ブランチも作成しない。訳文は表示されず、ブロック ID だけが表示される)
 python3 tools/translation/sync-translate.py --dry-run
 
 # ブランチ名を指定
@@ -616,7 +616,7 @@ python3 tools/translation/sync-translate.py --resume
 | 引数 | 説明 |
 |---|---|
 | `paths` (位置, `nargs="*"`) | 翻訳対象のファイルまたはディレクトリ。省略時は全管理対象ファイルを処理 |
-| `--dry-run` | 翻訳結果を stdout に表示するが、ファイルへの書き込み・ブランチ作成・`sync-mark.py` の実行を行わない |
+| `--dry-run` | 翻訳対象のブロックを API で翻訳するが、ファイルへの書き込み・ブランチ作成・`sync-mark.py` の実行を行わない。訳文は表示せず、処理したブロック ID だけを表示する (API の料金はかかる) |
 | `--model` | Gemini モデル。デフォルト: `gemini-4-hydrogen` |
 | `--thinking-level` | thinking level (`low` / `medium` / `high` / `none`)。デフォルト: `low`。`none` は thinkingConfig を送らない |
 | `--branch` | 作成するブランチ名。デフォルト: `translate/<YYYY-MM-DD>` (実行日) |

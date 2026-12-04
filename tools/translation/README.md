@@ -48,7 +48,7 @@ upstream との差分を検出し、AI API で自動翻訳して日本語ファ�
 # デフォルト (Gemini API、書式整形・事後補正含む)
 python3 tools/translation/sync-translate.py
 
-# dry-run (翻訳結果を表示するが適用しない、ブランチも作成しない)
+# dry-run (翻訳対象のブロックを API で翻訳するが、ファイルには書き込まず、ブランチも作成しない。訳文は表示されず、ブロック ID だけが表示される)
 python3 tools/translation/sync-translate.py --dry-run
 
 # ブランチ名を指定
@@ -63,7 +63,7 @@ python3 tools/translation/sync-translate.py --resume
 
 | 引数 | 説明 |
 |---|---|
-| `--dry-run` | 翻訳結果を stdout に表示するが、ファイルへの書き込み・ブランチ作成を行わない (翻訳のため API は呼び出すので、料金は発生する) |
+| `--dry-run` | 翻訳対象のブロックを API で翻訳するが、ファイルへの書き込み・ブランチ作成を行わない。**訳文は表示されず**、処理したブロック ID だけが表示される (API の料金はかかる)。訳の品質を確かめるには、パスを絞って本実行し、ブランチ上の差分を見る |
 | `--model` | Gemini モデル。デフォルト: `gemini-4-hydrogen` |
 | `--thinking-level` | Gemini の thinking level (`low` / `medium` / `high` / `none`)。デフォルト: `low`。`none` は thinkingConfig を送らない (thinking level に対応していないモデル用) |
 | `--branch` | 作成するブランチ名。デフォルト: `translate/<YYYY-MM-DD>` (実行日) |
@@ -111,6 +111,15 @@ python3 tools/translation/sync-status.py
 
 ```bash
 python3 tools/translation/validate-structure.py
+```
+
+### find-duplicates.py — 翻訳で生じた重複の検出
+
+翻訳で追加された行のうち、同じファイル内に同じ行がすでにあるものを報告する。照合の取り違えで既存の訳が重複して挿入された箇所を見つけるために、翻訳の実行後に使う。
+
+```bash
+python3 tools/translation/find-duplicates.py            # main との差分
+python3 tools/translation/find-duplicates.py --base <ref>
 ```
 
 ### add-jp-lat-spaces.py — 日本語↔アルファベット間スペース挿入
