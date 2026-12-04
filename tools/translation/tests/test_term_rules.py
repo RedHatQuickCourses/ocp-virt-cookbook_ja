@@ -56,15 +56,22 @@ class TestTermFixes(unittest.TestCase):
     def test_katakana_terms_in_prose(self):
         self.assertEqual(
             _fix("コントロールプレーンノードとワーカーノードを確認します。"),
-            "Control Plane NodeとWorker Nodeを確認します。",
+            "Control Plane Node と Worker Node を確認します。",
         )
         self.assertEqual(_fix("レイヤー 2 のネットワーク"), "Layer 2 のネットワーク")
         self.assertEqual(_fix("仮想化 Operator を入れます。"),
                          "Virtualization Operator を入れます。")
         self.assertEqual(_fix("VM がエビクトされます。エビクション戦略を見ます。"),
-                         "VM がEvictされます。Eviction Strategyを見ます。")
+                         "VM が Evict されます。Eviction Strategy を見ます。")
         self.assertEqual(_fix("名前空間を作成し、プローブを削除します。"),
-                         "namespaceを作成し、Probeを削除します。")
+                         "namespace を作成し、Probe を削除します。")
+
+    def test_rules_that_depend_on_each_other_settle_in_one_call(self):
+        # 「オペレーター」の規則が先に当たっても Virtualization Operator になる
+        self.assertEqual(_fix("仮想化オペレーターを入れます。"),
+                         "Virtualization Operator を入れます。")
+        self.assertEqual(_fix("virtualization オペレーターを入れます。"),
+                         "Virtualization Operator を入れます。")
 
     def test_english_forms_in_japanese_lines(self):
         self.assertEqual(
@@ -111,12 +118,22 @@ class TestTermFixes(unittest.TestCase):
         self.assertEqual(
             _fix(text),
             text.replace("[ワーカーノード]", "[Worker Node]")
-                .replace("# ワーカーノードで実行", "# Worker Nodeで実行"),
+                .replace("# ワーカーノードで実行", "# Worker Node で実行"),
         )
+
+    def test_hash_inside_quotes_is_not_a_comment(self):
+        text = (
+            "[source,bash]\n----\n"
+            'echo "status # ワーカーノード"\n'
+            "echo 'a # コントロールプレーン'  # ワーカーノードで実行\n"
+            "----\n"
+        )
+        self.assertEqual(_fix(text), text.replace(
+            "# ワーカーノードで実行", "# Worker Node で実行"))
 
     def test_heading_is_reported_not_fixed(self):
         text = "== ワーカーノードの確認\n\nワーカーノードを見ます。\n"
-        self.assertEqual(_fix(text), "== ワーカーノードの確認\n\nWorker Nodeを見ます。\n")
+        self.assertEqual(_fix(text), "== ワーカーノードの確認\n\nWorker Node を見ます。\n")
         kinds = [(i.line, i.kind) for i in _issues(text)]
         self.assertEqual(kinds, [(1, "heading"), (3, "fix")])
         self.assertEqual([(i.line, i.kind) for i in _issues(_fix(text))], [(1, "heading")])
@@ -134,6 +151,13 @@ class TestTermChecks(unittest.TestCase):
         issues = _issues("ネットワークポリシーとストレージクラスを使います。")
         self.assertEqual([(i.found, i.kind) for i in issues],
                          [("ネットワークポリシー", "check"), ("ストレージクラス", "check")])
+
+    def test_hosted_spellings_reported(self):
+        issues = _issues("ホステッドコントロールプレーンとホストされたクラスター")
+        self.assertEqual([(i.found, i.kind) for i in issues], [
+            ("ホステッドコントロールプレーン", "check"),
+            ("ホストされたクラスター", "check"),
+        ])
 
     def test_similar_words_not_reported(self):
         self.assertEqual(_issues("準仮想化 APIC を使います。"), [])
@@ -316,6 +340,36 @@ class TestSyncNavOrder(unittest.TestCase):
         result, out, synced = self._sync(self.UP, ja)
         self.assertEqual(result, ja)
         self.assertEqual((out, synced), ("", 0))
+
+    def test_section_labels_follow_their_sections(self):
+        up = ("* Section A\n** xref:a.adoc[]\n"
+              "* Section B\n** xref:b.adoc[]\n")
+        ja = ("* セクション B\n** xref:b.adoc[]\n"
+              "* セクション A\n** xref:a.adoc[]\n")
+        result, out, _ = self._sync(up, ja)
+        self.assertEqual(result, ("* セクション A\n** xref:a.adoc[]\n"
+                                  "* セクション B\n** xref:b.adoc[]\n"))
+        self.assertNotIn("WARNING", out)
+
+    def test_unmatched_label_left_in_english_with_warning(self):
+        up = "* Section A\n** xref:a.adoc[]\n"
+        result, out, _ = self._sync(up, "** xref:a.adoc[]\n")
+        self.assertEqual(result, up)
+        self.assertIn("left in EN", out)
+
+    def test_same_target_twice_keeps_both_labels(self):
+        ja = ("* xref:p.adoc[プロファイル]\n* xref:q.adoc[]\n"
+              "** xref:p.adoc[もう一度]\n")
+        up = ("* xref:p.adoc[Profiles]\n* xref:q.adoc[]\n"
+              "** xref:p.adoc[Profiles again]\n")
+        result, out, synced = self._sync(up, ja)
+        self.assertEqual(result, ja)
+        self.assertEqual((out, synced), ("", 0))
+
+    def test_list_markers_follow_upstream(self):
+        result, _, _ = self._sync("* xref:i.adoc[]\n** xref:a.adoc[A]\n",
+                                  "* xref:i.adoc[]\n* xref:a.adoc[エー]\n")
+        self.assertEqual(result, "* xref:i.adoc[]\n** xref:a.adoc[エー]\n")
 
     def test_translated_non_xref_lines_are_kept(self):
         up = ".Agentic\n" + self.UP

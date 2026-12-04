@@ -53,12 +53,25 @@ class Issue:
 
 
 def _comment_start(line: str) -> int | None:
-    """コードの行で、コメント (``#`` 以降) が始まる位置。"""
+    """コードの行で、コメント (``#`` 以降) が始まる位置。
+
+    行末のコメントは、空白の後にあり、引用符の外にある ``#`` だけを認める
+    (``echo "a # b"`` の ``#`` はコマンドの一部)。引用符が閉じていない行は
+    判定できないため None。
+    """
     stripped = line.lstrip()
     if stripped.startswith("#"):
         return len(line) - len(stripped)
-    idx = line.find(" #")
-    return idx + 1 if idx > 0 else None
+    quote: str | None = None
+    for i, ch in enumerate(line):
+        if quote:
+            if ch == quote:
+                quote = None
+        elif ch in "\"'":
+            quote = ch
+        elif ch == "#" and i > 0 and line[i - 1] in " \t":
+            return i
+    return None
 
 
 def _segments(text: str, comment_langs: frozenset[str]):
@@ -103,6 +116,46 @@ def _compile(rules):
     return [(re.compile(pattern), repl) for pattern, repl in rules]
 
 
+_RE_JA_LETTER = re.compile(r"[぀-ヿ㐀-鿿]")
+_MAX_PASSES = 5
+
+
+def _is_latin(ch: str) -> bool:
+    return ch.isascii() and ch.isalnum()
+
+
+def _fix_segment(seg: str, compiled) -> tuple[str, int]:
+    """1 つの範囲に規則を当てる。変化がなくなるまで繰り返す。
+
+    規則の順序によっては、1 回では直りきらないものがある (例: 「仮想化
+    オペレーター」の「オペレーター」が先に Operator になる)。置き換えた
+    英語と日本語の間にはスペースを入れる (コードのコメントは書式整形の
+    対象外のため、ここで入れる)。
+    """
+    count = 0
+
+    def sub(m, repl):
+        nonlocal count
+        new = m.expand(repl)
+        if new == m.group(0):
+            return new
+        count += 1
+        text, s, e = m.string, m.start(), m.end()
+        if new and _is_latin(new[0]) and s > 0 and _RE_JA_LETTER.match(text[s - 1]):
+            new = " " + new
+        if new and _is_latin(new[-1]) and e < len(text) and _RE_JA_LETTER.match(text[e]):
+            new = new + " "
+        return new
+
+    for _ in range(_MAX_PASSES):
+        before = seg
+        for pat, repl in compiled:
+            seg = pat.sub(lambda m, repl=repl: sub(m, repl), seg)
+        if seg == before:
+            break
+    return seg, count
+
+
 def apply_fixes(
     text: str, fixes, comment_langs: frozenset[str]
 ) -> tuple[str, int]:
@@ -124,15 +177,8 @@ def apply_fixes(
         pos = 0
         for s, e in spans:
             out.append(line[pos:s])
-            seg = line[s:e]
-            for pat, repl in compiled:
-                def sub(m, repl=repl):
-                    nonlocal count
-                    new = m.expand(repl)
-                    if new != m.group(0):
-                        count += 1
-                    return new
-                seg = pat.sub(sub, seg)
+            seg, n = _fix_segment(line[s:e], compiled)
+            count += n
             out.append(seg)
             pos = e
         out.append(line[pos:])

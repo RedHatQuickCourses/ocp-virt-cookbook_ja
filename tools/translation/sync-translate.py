@@ -217,7 +217,7 @@ _TERM_FIXES: tuple[tuple[str, str], ...] = (
     (rf"(?<![Hh]osted ){_EN}[Cc]ontrol [Pp]lanes?{_EN_END}(?! [Nn]ode)",
      "Control Plane"),
     (rf"{_EN}[Ww]orker [Nn]odes?{_EN_END}", "Worker Node"),
-    (r"仮想化 ?Operator", "Virtualization Operator"),
+    (r"仮想化 ?(?:Operator|オペレーター)", "Virtualization Operator"),
     (rf"(?<!OpenShift ){_EN}[Vv]irtualization [Oo]perators?{_EN_END}",
      "Virtualization Operator"),
     (r"ネストされた仮想化", "Nested Virtualization"),
@@ -246,9 +246,9 @@ _TERM_FIXES: tuple[tuple[str, str], ...] = (
 # 用語集のうち、文脈や原文によって直し方が変わるため報告だけする表記 —
 # ``(正規表現, 正しい表記)``
 _TERM_CHECKS: tuple[tuple[str, str], ...] = (
-    (r"ホスト(?:され|テッド)た?コントロールプレーン",
+    (r"(?:ホストされた|ホステッド)コントロールプレーン",
      "hosted control plane (原文の表記どおり)"),
-    (r"ホスト(?:され|テッド)た?クラスター", "hosted cluster (原文の表記どおり)"),
+    (r"(?:ホストされた|ホステッド)クラスター", "hosted cluster (原文の表記どおり)"),
     (r"ボンド", "bond"),
     (r"(?:マルチ)?ネットワークポリシー",
      "network policy / multi-network policy (原文の表記どおり)"),
@@ -3504,18 +3504,24 @@ def _sync_nav(
 ) -> None:
     """Sync a module's nav.adoc with upstream (step 8).
 
-    行の順序と構成は upstream に合わせる。xref の行は、JA にある同じ参照先の
-    行 (訳した表示名) を使う。項目の追加・削除がなくても、順序が違えば
-    書き直す。xref でない行 (区切りの見出しなど) は、EN と JA で行数が
-    同じなら同じ順番の JA の行を使い、違えば EN の行を使って警告する。
+    行の順序と構成 (リスト記号の階層を含む) は upstream に合わせ、項目の
+    追加・削除がなくても、内容が違えば書き直す。
+
+    - xref の行: JA で同じ参照先を持つ行の表示名 (訳) を、EN の行に入れる。
+      同じページを 2 か所から参照する nav があるため、参照先ごとに出現順で
+      対応させる
+    - xref でない行 (区切りの見出しなど): 行頭の記号と、その後の最初の
+      xref の参照先が同じ JA の行を使う。順番では対応させない (upstream で
+      セクションを入れ替えると、見出しが別のセクションに付くため)。
+      対応する JA の行がなければ EN の行を使って警告する
     """
     nav_path = os.path.join(module_path, "nav.adoc")
     up_nav = git_show(upstream_ref, nav_path)
     if up_nav is None:
         return
 
-    # build JA xref-target -> line mapping
-    ja_by_target: dict[str, str] = {}
+    # JA の xref 行を、参照先ごとに出現順で持つ
+    ja_by_target: dict[str, list[str]] = {}
     ja_lines: list[str] = []
     if os.path.exists(nav_path):
         with open(nav_path, encoding="utf-8") as fh:
@@ -3523,29 +3529,27 @@ def _sync_nav(
         for line in ja_lines:
             t = _extract_xref_target(line)
             if t:
-                ja_by_target[t] = line
+                ja_by_target.setdefault(t, []).append(line)
+    ja_labels = _nav_labels_by_key(ja_lines)
 
     up_lines = up_nav.rstrip("\n").split("\n")
     up_targets: set[str] = set()
+    up_seen: dict[str, int] = {}
     new_lines: list[str] = []
     added = 0
+    untranslated_labels = 0
 
-    def other_lines(lines: list[str]) -> list[str]:
-        return [ln for ln in lines if ln.strip() and not _extract_xref_target(ln)]
-
-    ja_other = other_lines(ja_lines)
-    use_ja_other = len(ja_other) == len(other_lines(up_lines))
-    if ja_other and not use_ja_other:
-        print(f"  WARNING     {nav_path}  (non-xref lines differ in number "
-              "from upstream; they were replaced with EN)")
-    other_idx = 0
-
-    for up_line in up_lines:
+    for i, up_line in enumerate(up_lines):
         t = _extract_xref_target(up_line)
         if t:
             up_targets.add(t)
         if t and t in ja_by_target:
-            new_lines.append(ja_by_target[t])
+            occ = ja_by_target[t]
+            k = up_seen.get(t, 0)
+            up_seen[t] = k + 1
+            new_lines.append(
+                _nav_line_with_ja_label(up_line, occ[min(k, len(occ) - 1)])
+            )
         elif t:
             # new xref — translate display text
             display = _extract_xref_display(up_line)
@@ -3565,12 +3569,19 @@ def _sync_nav(
             else:
                 new_lines.append(up_line)
             added += 1
-        elif up_line.strip() and use_ja_other:
-            new_lines.append(ja_other[other_idx])
-            other_idx += 1
+        elif up_line.strip():
+            ja_label = ja_labels.get(_nav_label_key(up_lines, i))
+            if ja_label is None:
+                untranslated_labels += 1
+                new_lines.append(up_line)
+            else:
+                new_lines.append(ja_label)
         else:
             new_lines.append(up_line)
 
+    if untranslated_labels:
+        print(f"  WARNING     {nav_path}  ({untranslated_labels} non-xref "
+              "line(s) had no matching JA line and were left in EN)")
     removed = sum(1 for t in ja_by_target if t not in up_targets)
 
     if new_lines != ja_lines:
@@ -3586,6 +3597,43 @@ def _sync_nav(
             parts.append("reordered to match upstream")
         print(f"NAV SYNC    {nav_path}: {', '.join(parts)}")
         stats["nav_synced"] += 1
+
+
+_RE_XREF_LABEL = re.compile(r"(xref:[^\[]+\[)([^\]]*)(\])")
+_RE_NAV_MARKER = re.compile(r"^\s*([*.]*)")
+
+
+def _nav_line_with_ja_label(up_line: str, ja_line: str) -> str:
+    """EN の nav の xref 行に、JA の行の表示名 (``[]`` の中) を入れる。"""
+    um = _RE_XREF_LABEL.search(up_line)
+    jm = _RE_XREF_LABEL.search(ja_line)
+    if not um or not jm:
+        return ja_line
+    return up_line[:um.start(2)] + jm.group(2) + up_line[um.end(2):]
+
+
+def _nav_label_key(lines: list[str], i: int) -> tuple[str, str] | None:
+    """xref でない nav の行を、JA の行と対応させるための手がかり。
+
+    行頭の記号 (``*`` や ``.``) と、その後の最初の xref の参照先の組。
+    後ろに xref がなければ None。
+    """
+    for line in lines[i + 1:]:
+        t = _extract_xref_target(line)
+        if t:
+            return _RE_NAV_MARKER.match(lines[i]).group(1), t
+    return None
+
+
+def _nav_labels_by_key(lines: list[str]) -> dict[tuple[str, str], str]:
+    """xref でない nav の行を ``_nav_label_key`` ごとに返す (重複する手がかりは除く)。"""
+    found: dict[tuple[str, str], list[str]] = {}
+    for i, line in enumerate(lines):
+        if line.strip() and not _extract_xref_target(line):
+            key = _nav_label_key(lines, i)
+            if key is not None:
+                found.setdefault(key, []).append(line)
+    return {k: v[0] for k, v in found.items() if len(v) == 1}
 
 
 # ---------------------------------------------------------------------------
