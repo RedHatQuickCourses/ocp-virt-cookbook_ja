@@ -160,6 +160,9 @@ _TERM_GLOSSARY: tuple[tuple[str, str], ...] = (
     ("reconcile / reconciles / reconciled / reconciliation (Operator や controller の動作)",
      "整合性をとる (受け身は「整合性がとられる」、名詞は「整合性をとる処理」。"
      "「調整」「リコンサイル」「リコンシリエーション」にしない)"),
+    ("carry / carries (トラフィック、VLAN、ルートなどを運ぶ意味)",
+     "伝送する (「運ぶ」「送信する」にしない。carry forward (引き継ぐ)、"
+     "carry annotations (持つ)、carry a risk (伴う) などの別の意味は文脈どおりに訳す)"),
     ("Hugepages", "Hugepages"),
     ("production (environment)", "本番環境 (「実稼働環境」にしない)"),
     ("SSH key", "SSH 鍵 (「SSH キー」にしない)"),
