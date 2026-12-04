@@ -133,6 +133,23 @@ _TERM_GLOSSARY: tuple[tuple[str, str], ...] = (
     ("bond / bonds (ネットワークのボンディング)", "英語のまま (「ボンド」にしない)"),
     ("hosted control plane / hosted control planes / Hosted Control Planes",
      "英語のまま、原文の表記どおり (「ホストされたコントロールプレーン」にしない)"),
+    ("hosted cluster / hosted clusters",
+     "英語のまま、原文の表記どおり (「ホストされたクラスター」にしない)"),
+    # 次の 4 語は、原文が小文字や複数形でも、頭文字を大文字にした単数形に揃える
+    ("control plane / control planes",
+     "Control Plane (「コントロールプレーン」にしない)"),
+    ("control plane node / control plane nodes",
+     "Control Plane Node (「コントロールプレーンノード」にしない)"),
+    ("worker node / worker nodes",
+     "Worker Node (「ワーカーノード」にしない)"),
+    ("virtualization operator / virtualization operators / Virtualization Operator",
+     "Virtualization Operator (「仮想化 Operator」にしない。"
+     "OpenShift Virtualization Operator はそのまま)"),
+    ("virtualization API / Virtualization APIs",
+     "英語のまま、原文の表記どおり (「仮想化 API」にしない)"),
+    ("network policy / network policies / multi-network policy",
+     "英語のまま、原文の表記どおり (「ネットワークポリシー」にしない。"
+     "NetworkPolicy リソースは上のリソース種別と同じく英語のまま)"),
     ("Hugepages", "Hugepages"),
     ("production (environment)", "本番環境 (「実稼働環境」にしない)"),
     ("SSH key", "SSH 鍵 (「SSH キー」にしない)"),
