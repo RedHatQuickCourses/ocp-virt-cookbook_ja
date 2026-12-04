@@ -125,6 +125,8 @@ class TestTermFixes(unittest.TestCase):
         text = (
             "[source,bash]\n----\n"
             'echo "status # ワーカーノード"\n'
+            'echo "say \\"hello # 名前空間\\""\n'
+            "echo \\# 名前空間\n"
             "echo 'a # コントロールプレーン'  # ワーカーノードで実行\n"
             "----\n"
         )
@@ -153,6 +155,8 @@ class TestTermChecks(unittest.TestCase):
                          [("ネットワークポリシー", "check"), ("ストレージクラス", "check")])
 
     def test_hosted_spellings_reported(self):
+        self.assertEqual(_fix("ホステッドコントロールプレーンノード"),
+                         "ホステッドコントロールプレーンノード")
         issues = _issues("ホステッドコントロールプレーンとホストされたクラスター")
         self.assertEqual([(i.found, i.kind) for i in issues], [
             ("ホステッドコントロールプレーン", "check"),
@@ -287,7 +291,7 @@ class TestKeepJaTextCodeInSync(unittest.TestCase):
 class TestSyncNavOrder(unittest.TestCase):
     NAV_PATH = os.path.join("modules", "m", "nav.adoc")
 
-    def _sync(self, up_nav: str, ja_nav: str) -> tuple[str, str, int]:
+    def _sync(self, up_nav: str, ja_nav: str, ai=None) -> tuple[str, str, int]:
         cwd = os.getcwd()
         out = io.StringIO()
         stats = {"nav_synced": 0}
@@ -298,7 +302,7 @@ class TestSyncNavOrder(unittest.TestCase):
                 with open(self.NAV_PATH, "w", encoding="utf-8") as fh:
                     fh.write(ja_nav)
                 with mock.patch.object(st, "git_show", lambda ref, p: up_nav), \
-                     mock.patch.object(st, "_call_ai", side_effect=AssertionError("AI call")), \
+                     mock.patch.object(st, "_call_ai", side_effect=ai or AssertionError("AI call")), \
                      contextlib.redirect_stdout(out):
                     st._sync_nav(os.path.join("modules", "m"), "upstream/main",
                                  ("k", "m"), stats, [], False)
@@ -365,6 +369,22 @@ class TestSyncNavOrder(unittest.TestCase):
         result, out, synced = self._sync(up, ja)
         self.assertEqual(result, ja)
         self.assertEqual((out, synced), ("", 0))
+
+    def test_added_occurrence_of_same_target_is_translated(self):
+        prompts = []
+
+        def ai(info, prompt, *a, **k):
+            prompts.append(prompt)
+            return "もう一度"
+
+        up = ("* xref:p.adoc[Profiles]\n* xref:q.adoc[]\n"
+              "** xref:p.adoc[Profiles again]\n")
+        ja = "* xref:p.adoc[プロファイル]\n* xref:q.adoc[]\n"
+        result, out, _ = self._sync(up, ja, ai=ai)
+        self.assertEqual(result, ja + "** xref:p.adoc[もう一度]\n")
+        self.assertEqual(len(prompts), 1)
+        self.assertIn("Profiles again", prompts[0])
+        self.assertIn("+1 xref lines added", out)
 
     def test_list_markers_follow_upstream(self):
         result, _, _ = self._sync("* xref:i.adoc[]\n** xref:a.adoc[A]\n",

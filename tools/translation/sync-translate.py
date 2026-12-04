@@ -209,7 +209,7 @@ _TERM_GLOSSARY_RULES = (
 _EN = r"(?<![A-Za-z0-9_-])"       # 英単語の前の境界 (\b は日本語でも単語扱い)
 _EN_END = r"(?![A-Za-z0-9_-])"
 _TERM_FIXES: tuple[tuple[str, str], ...] = (
-    (r"コントロールプレーンノード", "Control Plane Node"),
+    (r"(?<!ホストされた)(?<!ホステッド)コントロールプレーンノード", "Control Plane Node"),
     (r"(?<!ホストされた)(?<!ホステッド)コントロールプレーン", "Control Plane"),
     (r"ワーカーノード", "Worker Node"),
     (rf"(?<![Hh]osted ){_EN}[Cc]ontrol [Pp]lane [Nn]odes?{_EN_END}",
@@ -3509,7 +3509,7 @@ def _sync_nav(
 
     - xref の行: JA で同じ参照先を持つ行の表示名 (訳) を、EN の行に入れる。
       同じページを 2 か所から参照する nav があるため、参照先ごとに出現順で
-      対応させる
+      対応させる。JA より多い分は、新しい xref として表示名を訳す
     - xref でない行 (区切りの見出しなど): 行頭の記号と、その後の最初の
       xref の参照先が同じ JA の行を使う。順番では対応させない (upstream で
       セクションを入れ替えると、見出しが別のセクションに付くため)。
@@ -3543,14 +3543,15 @@ def _sync_nav(
         t = _extract_xref_target(up_line)
         if t:
             up_targets.add(t)
-        if t and t in ja_by_target:
-            occ = ja_by_target[t]
-            k = up_seen.get(t, 0)
+        k = up_seen.get(t, 0) if t else 0
+        if t:
             up_seen[t] = k + 1
+        if t and k < len(ja_by_target.get(t, [])):
             new_lines.append(
-                _nav_line_with_ja_label(up_line, occ[min(k, len(occ) - 1)])
+                _nav_line_with_ja_label(up_line, ja_by_target[t][k])
             )
         elif t:
+            # JA にない xref (同じ参照先の 2 つ目以降が増えた場合を含む)
             # new xref — translate display text
             display = _extract_xref_display(up_line)
             if display:

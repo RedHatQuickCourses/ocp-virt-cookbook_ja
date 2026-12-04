@@ -1095,7 +1095,7 @@ upstream に対応するファイルが存在しない日本語ファイルは�
 - upstream で新規モジュールが追加された場合、そのモジュールの `nav.adoc` を upstream からコピーし、表示テキストを翻訳する
 - `nav.adoc` 自体もマニフェストで管理対象にできるが、xref 行の追加削除は構造変更に該当するため、ステータス管理ではなく upstream との直接比較で同期する
 - 行の順序と構成 (リスト記号の階層を含む) は upstream に合わせる。項目の追加や削除がなくても、内容が違えば書き直し、ログに `reordered to match upstream` を出す。旧実装は追加か削除があるときだけ書き込んでいたため、upstream で項目を並べ替えても JA に反映されなかった (例: `agentic-vm-management` の最後の 2 項目)
-- xref の行は、EN の行に、JA で同じ参照先を持つ行の表示名 (訳) を入れる。同じページを 2 か所から参照する nav がある (例: `storage` の `storage-profiles.adoc`) ため、参照先ごとに出現順で対応させる
+- xref の行は、EN の行に、JA で同じ参照先を持つ行の表示名 (訳) を入れる。同じページを 2 か所から参照する nav がある (例: `storage` の `storage-profiles.adoc`) ため、参照先ごとに出現順で対応させる。upstream で同じ参照先の行が増えた場合、JA より多い分は新しい xref として表示名を AI API で訳す
 - xref でない行 (区切りの見出しなど) は、行頭の記号 (`*`、`.`) と、その後の最初の xref の参照先が同じ JA の行を使う。順番では対応させない。upstream でセクションを入れ替えると、見出しが別のセクションに付くため。対応する JA の行がなければ EN の行を使い、`WARNING ... had no matching JA line and were left in EN` を出す
 
 ### 9.14 antora.yml の同期

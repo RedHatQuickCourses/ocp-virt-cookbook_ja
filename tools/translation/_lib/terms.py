@@ -56,14 +56,20 @@ def _comment_start(line: str) -> int | None:
     """コードの行で、コメント (``#`` 以降) が始まる位置。
 
     行末のコメントは、空白の後にあり、引用符の外にある ``#`` だけを認める
-    (``echo "a # b"`` の ``#`` はコマンドの一部)。引用符が閉じていない行は
-    判定できないため None。
+    (``echo "a # b"`` の ``#`` はコマンドの一部)。バックスラッシュで
+    エスケープした文字 (``\\"``、``\\#``) は引用符や ``#`` とみなさない
+    (シェルと同じく、単一引用符の中ではエスケープしない)。
     """
     stripped = line.lstrip()
     if stripped.startswith("#"):
         return len(line) - len(stripped)
     quote: str | None = None
-    for i, ch in enumerate(line):
+    i = 0
+    while i < len(line):
+        ch = line[i]
+        if ch == "\\" and quote != "'":
+            i += 2
+            continue
         if quote:
             if ch == quote:
                 quote = None
@@ -71,6 +77,7 @@ def _comment_start(line: str) -> int | None:
             quote = ch
         elif ch == "#" and i > 0 and line[i - 1] in " \t":
             return i
+        i += 1
     return None
 
 
