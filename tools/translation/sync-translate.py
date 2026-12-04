@@ -126,8 +126,11 @@ _TERM_GLOSSARY: tuple[tuple[str, str], ...] = (
     ("VM", "VM のまま (「仮想マシン」に言い換えない。原文が virtual machine の場合は「仮想マシン」)"),
     ("Operator", "Operator のまま (「オペレーター」にしない)"),
     ("Kubernetes / KubeVirt のリソース種別 (Pod, DataVolume, DataSource, "
-     "StorageClass, PersistentVolumeClaim, VirtualMachine, Namespace など)",
+     "StorageClass, PersistentVolumeClaim, VirtualMachine など)",
      "英語のまま (カタカナにしない)"),
+    ("namespace / namespaces / Namespace",
+     "namespace (頭文字は小文字。「名前空間」にしない。コードと `kind: Namespace` などの"
+     "バッククォート内はそのまま)"),
     ("guest agent / QEMU guest agent", "英語のまま"),
     ("volume group", "英語のまま"),
     ("bond / bonds (ネットワークのボンディング)", "英語のまま (「ボンド」にしない)"),
