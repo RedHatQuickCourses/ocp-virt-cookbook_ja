@@ -159,6 +159,8 @@ _TERM_GLOSSARY: tuple[tuple[str, str], ...] = (
     ("StorageClass / StorageClasses / storage class / storage classes",
      "原文がスペースなしなら StorageClass、スペースありなら Storage Class "
      "(単数形にする。「ストレージクラス」にしない)"),
+    ("probe / probes (kubelet の probe、確認用に作るリソースなど)",
+     "Probe (「プローブ」にしない。例: 「kubelet Probe」「Probe リソース」)"),
     # ここから下は、原文の表記どおりにするもの・訳語を決めたもの
     ("virtualization API / Virtualization APIs",
      "英語のまま、原文の表記どおり (「仮想化 API」にしない)"),
