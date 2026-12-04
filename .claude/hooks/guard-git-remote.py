@@ -1,15 +1,18 @@
 #!/usr/bin/env python3
-"""PreToolUse (Bash): 英語版 upstream リポジトリへの書き込みを拒否する。
+"""PreToolUse (Bash): Git / GitHub 操作のルール (CLAUDE.md の Git Workflow) を守らせる。
 
 - ``git push upstream ...`` (upstream は英語版 RedHatQuickCourses/ocp-virt-cookbook)
 - ``gh pr create`` で ``--repo`` / ``-R`` を指定していないもの
   (CLAUDE.md: gh は upstream を既定に解決することがあるため常に --repo を付ける)
 - ``gh pr|issue <書き込み系>`` で ``--repo`` に upstream を指定したもの
+- 日本語を含むコミットメッセージ、PR / Issue のタイトル・本文・コメント
+  (英語で書く。日本語の語句はバッククォートで囲めば引用できる)
 
 完全な防御ではなく、取り違えを防ぐためのガードレール。
 """
 
 import json
+import os
 import re
 import shlex
 import sys
@@ -19,6 +22,14 @@ UPSTREAM_REPO = "redhatquickcourses/ocp-virt-cookbook"
 WRAPPERS = {"command", "env", "sudo", "time", "nohup", "exec"}
 GIT_OPTS_WITH_ARG = {"-C", "-c", "--git-dir", "--work-tree", "--namespace"}
 PUSH_OPTS_WITH_ARG = {"-o", "--push-option", "--receive-pack", "--exec"}
+# メッセージ (タイトル・本文・コメント) を書く gh のサブコマンド
+GH_MESSAGE = {
+    "pr": {"create", "edit", "comment", "review"},
+    "issue": {"create", "edit", "comment"},
+}
+# 日本語 (かな、漢字、全角記号)。バッククォートで囲んだ部分は対象外
+_RE_JAPANESE = re.compile(r"[\u3000-\u303f\u3040-\u30ff\u3400-\u9fff\uff00-\uffef]")
+_RE_BACKTICK_SPAN = re.compile(r"`[^`\n]*`")
 GH_WRITE = {
     "pr": {"create", "merge", "close", "edit", "comment", "review", "ready", "reopen"},
     "issue": {"create", "close", "edit", "comment", "reopen", "delete", "transfer"},
@@ -43,6 +54,24 @@ def _strip_heredocs(command: str) -> str:
                 i += 1
             i += 1  # 終端行
     return "\n".join(out)
+
+
+def _heredoc_bodies(command: str) -> list[str]:
+    """ヒアドキュメントの本文 (コミットメッセージや PR 本文が入ることがある)。"""
+    lines = command.split("\n")
+    bodies: list[str] = []
+    i = 0
+    while i < len(lines):
+        line = lines[i]
+        i += 1
+        for _, delim in _RE_HEREDOC.findall(line):
+            body: list[str] = []
+            while i < len(lines) and lines[i].strip() != delim:
+                body.append(lines[i])
+                i += 1
+            i += 1
+            bodies.append("\n".join(body))
+    return bodies
 
 
 def _segments(command: str) -> list[list[str]]:
@@ -150,12 +179,64 @@ def _check_gh(tokens: list[str]) -> str | None:
     return None
 
 
+def _writes_message(tokens: list[str]) -> bool:
+    """コミットメッセージ、または PR / Issue のメッセージを書くコマンドか。"""
+    name = tokens[0].rsplit("/", 1)[-1]
+    if name == "git":
+        i = 1
+        while i < len(tokens) and tokens[i].startswith("-"):
+            i += 2 if tokens[i] in GIT_OPTS_WITH_ARG else 1
+        return i < len(tokens) and tokens[i] == "commit"
+    if name == "gh":
+        positional = [t for t in tokens[1:] if not t.startswith("-")]
+        return (len(positional) >= 2
+                and positional[1] in GH_MESSAGE.get(positional[0], set()))
+    return False
+
+
+def _message_files(tokens: list[str], cwd: str) -> list[str]:
+    """``-F`` / ``--file`` / ``--body-file`` で渡したファイルの内容。"""
+    texts: list[str] = []
+    for i, t in enumerate(tokens):
+        path = None
+        if t in ("-F", "--file", "--body-file") and i + 1 < len(tokens):
+            path = tokens[i + 1]
+        elif t.startswith(("--file=", "--body-file=")):
+            path = t.split("=", 1)[1]
+        if path and path != "-":
+            try:
+                with open(os.path.join(cwd, path), encoding="utf-8") as fh:
+                    texts.append(fh.read())
+            except OSError:
+                pass
+    return texts
+
+
+def _check_language(tokens: list[str], command: str, cwd: str) -> str | None:
+    if not _writes_message(tokens):
+        return None
+    texts = list(tokens[1:]) + _message_files(tokens, cwd)
+    # 標準入力 (-F - / --body-file -) や $(cat <<EOF) で渡した本文
+    if any(t == "-" or "<<" in t for t in tokens):
+        texts += _heredoc_bodies(command)
+    for text in texts:
+        if _RE_JAPANESE.search(_RE_BACKTICK_SPAN.sub("", text)):
+            return (
+                "コミットメッセージと、PR / Issue のタイトル・本文・コメントは"
+                "英語で書いてください (CLAUDE.md の Git Workflow)。"
+                "日本語の語句を引用するときはバッククォートで囲んでください。"
+            )
+    return None
+
+
 def main() -> None:
     data = json.load(sys.stdin)
     command = (data.get("tool_input") or {}).get("command") or ""
+    cwd = data.get("cwd") or os.getcwd()
     for tokens in _segments(command):
         name = tokens[0].rsplit("/", 1)[-1]
         reason = _check_git(tokens) if name == "git" else _check_gh(tokens) if name == "gh" else None
+        reason = reason or _check_language(tokens, command, cwd)
         if reason:
             print(json.dumps({
                 "hookSpecificOutput": {
