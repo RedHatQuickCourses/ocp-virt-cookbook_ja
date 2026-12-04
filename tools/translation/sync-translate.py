@@ -150,6 +150,8 @@ _TERM_GLOSSARY: tuple[tuple[str, str], ...] = (
     ("network policy / network policies / multi-network policy",
      "英語のまま、原文の表記どおり (「ネットワークポリシー」にしない。"
      "NetworkPolicy リソースは上のリソース種別と同じく英語のまま)"),
+    ("Layer 2 / Layer 3 (Layer 1 なども同じ)",
+     "Layer 2 / Layer 3 (頭文字を大文字にする。「レイヤー 2」にしない)"),
     ("Hugepages", "Hugepages"),
     ("production (environment)", "本番環境 (「実稼働環境」にしない)"),
     ("SSH key", "SSH 鍵 (「SSH キー」にしない)"),
