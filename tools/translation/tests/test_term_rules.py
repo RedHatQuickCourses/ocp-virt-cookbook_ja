@@ -121,6 +121,10 @@ class TestTermFixes(unittest.TestCase):
                 .replace("# ワーカーノードで実行", "# Worker Node で実行"),
         )
 
+    def test_double_backtick_code_is_untouched(self):
+        self.assertEqual(_fix("``kind: Namespace`` を名前空間に作成します。"),
+                         "``kind: Namespace`` を namespace に作成します。")
+
     def test_hash_inside_quotes_is_not_a_comment(self):
         text = (
             "[source,bash]\n----\n"
@@ -184,6 +188,35 @@ class TestCheckTermsCli(unittest.TestCase):
         self.assertIn("TERMFIX", r.stdout)
         self.assertIn("見出しの中なので手で直す", r.stdout)
         self.assertEqual(result, "== ワーカーノード\n\nWorker Node (例) を使います。\n")
+
+    def test_changed_checks_only_changed_pages(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            def git(*a):
+                subprocess.run(["git", *a], cwd=tmp, check=True, capture_output=True)
+            git("init", "-q", "-b", "main")
+            git("config", "user.email", "test@example.invalid")
+            git("config", "user.name", "test")
+            git("config", "commit.gpgsign", "false")
+            os.makedirs(os.path.join(tmp, "modules", "m", "pages"))
+            old = os.path.join("modules", "m", "pages", "old.adoc")
+            new = os.path.join("modules", "m", "pages", "日本語.adoc")
+            with open(os.path.join(tmp, old), "w", encoding="utf-8") as fh:
+                fh.write("ワーカーノードを使います。\n")
+            git("add", "-A")
+            git("commit", "-q", "-m", "c")
+            run = lambda: subprocess.run(
+                [sys.executable, os.path.join(_TOOL_ROOT, "check-terms.py"), "--changed", "main"],
+                cwd=tmp, capture_output=True, text=True,
+            )
+            r0 = run()
+            with open(os.path.join(tmp, new), "w", encoding="utf-8") as fh:
+                fh.write("名前空間を使います。\n")
+            r1 = run()
+        self.assertEqual(r0.returncode, 0, r0.stdout)
+        self.assertIn("変えたページはありません", r0.stdout)
+        self.assertEqual(r1.returncode, 1)
+        self.assertIn("日本語.adoc", r1.stdout)
+        self.assertNotIn("old.adoc", r1.stdout)
 
     def test_clean_tree_exits_zero(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -385,6 +418,24 @@ class TestSyncNavOrder(unittest.TestCase):
         self.assertEqual(len(prompts), 1)
         self.assertIn("Profiles again", prompts[0])
         self.assertIn("+1 xref lines added", out)
+
+    def test_directives_follow_upstream(self):
+        up = "ifdef::new[]\n* xref:a.adoc[A]\nendif::[]\n"
+        result, out, _ = self._sync(up, "ifdef::old[]\n* xref:a.adoc[エー]\nendif::[]\n")
+        self.assertEqual(result, "ifdef::new[]\n* xref:a.adoc[エー]\nendif::[]\n")
+        self.assertNotIn("WARNING", out)
+
+    def test_label_key_repeated_upstream_is_not_reused(self):
+        up = ("* Section A\n** xref:a.adoc[]\n"
+              "* Section A2\n** xref:a.adoc[]\n")
+        result, out, _ = self._sync(up, "* セクション A\n** xref:a.adoc[]\n")
+        self.assertEqual(result, up)
+        self.assertIn("2 non-xref line(s)", out)
+
+    def test_removed_occurrence_is_counted(self):
+        _, out, _ = self._sync("* xref:a.adoc[]\n",
+                               "* xref:a.adoc[]\n** xref:a.adoc[]\n")
+        self.assertIn("-1 removed", out)
 
     def test_list_markers_follow_upstream(self):
         result, _, _ = self._sync("* xref:i.adoc[]\n** xref:a.adoc[A]\n",

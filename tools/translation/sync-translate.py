@@ -3510,10 +3510,12 @@ def _sync_nav(
     - xref の行: JA で同じ参照先を持つ行の表示名 (訳) を、EN の行に入れる。
       同じページを 2 か所から参照する nav があるため、参照先ごとに出現順で
       対応させる。JA より多い分は、新しい xref として表示名を訳す
-    - xref でない行 (区切りの見出しなど): 行頭の記号と、その後の最初の
-      xref の参照先が同じ JA の行を使う。順番では対応させない (upstream で
-      セクションを入れ替えると、見出しが別のセクションに付くため)。
-      対応する JA の行がなければ EN の行を使って警告する
+    - xref でない見出しの行 (``*`` のリスト項目、``.`` のタイトル): 行頭の
+      記号と、その後の最初の xref の参照先が同じ JA の行を使う。順番では
+      対応させない (upstream でセクションを入れ替えると、見出しが別の
+      セクションに付くため)。この手がかりが EN か JA で重複している場合や、
+      対応する JA の行がない場合は、EN の行を使って警告する
+    - それ以外の行 (``ifdef::`` などの指示、コメント) は EN の行をそのまま使う
     """
     nav_path = os.path.join(module_path, "nav.adoc")
     up_nav = git_show(upstream_ref, nav_path)
@@ -3533,7 +3535,7 @@ def _sync_nav(
     ja_labels = _nav_labels_by_key(ja_lines)
 
     up_lines = up_nav.rstrip("\n").split("\n")
-    up_targets: set[str] = set()
+    up_labels = _nav_labels_by_key(up_lines)
     up_seen: dict[str, int] = {}
     new_lines: list[str] = []
     added = 0
@@ -3541,8 +3543,6 @@ def _sync_nav(
 
     for i, up_line in enumerate(up_lines):
         t = _extract_xref_target(up_line)
-        if t:
-            up_targets.add(t)
         k = up_seen.get(t, 0) if t else 0
         if t:
             up_seen[t] = k + 1
@@ -3570,8 +3570,9 @@ def _sync_nav(
             else:
                 new_lines.append(up_line)
             added += 1
-        elif up_line.strip():
-            ja_label = ja_labels.get(_nav_label_key(up_lines, i))
+        elif _RE_NAV_LABEL.match(up_line):
+            key = _nav_label_key(up_lines, i)
+            ja_label = ja_labels.get(key) if key in up_labels else None
             if ja_label is None:
                 untranslated_labels += 1
                 new_lines.append(up_line)
@@ -3583,7 +3584,9 @@ def _sync_nav(
     if untranslated_labels:
         print(f"  WARNING     {nav_path}  ({untranslated_labels} non-xref "
               "line(s) had no matching JA line and were left in EN)")
-    removed = sum(1 for t in ja_by_target if t not in up_targets)
+    removed = sum(
+        max(0, len(occ) - up_seen.get(t, 0)) for t, occ in ja_by_target.items()
+    )
 
     if new_lines != ja_lines:
         if not dry_run:
@@ -3602,6 +3605,8 @@ def _sync_nav(
 
 _RE_XREF_LABEL = re.compile(r"(xref:[^\[]+\[)([^\]]*)(\])")
 _RE_NAV_MARKER = re.compile(r"^\s*([*.]*)")
+# 訳した表示を持つ、xref でない nav の行 (リスト項目とブロックタイトル)
+_RE_NAV_LABEL = re.compile(r"^\s*(\*+\s+|\.(?!\.)\S)")
 
 
 def _nav_line_with_ja_label(up_line: str, ja_line: str) -> str:
@@ -3627,10 +3632,10 @@ def _nav_label_key(lines: list[str], i: int) -> tuple[str, str] | None:
 
 
 def _nav_labels_by_key(lines: list[str]) -> dict[tuple[str, str], str]:
-    """xref でない nav の行を ``_nav_label_key`` ごとに返す (重複する手がかりは除く)。"""
+    """xref でない見出しの行を ``_nav_label_key`` ごとに返す (重複する手がかりは除く)。"""
     found: dict[tuple[str, str], list[str]] = {}
     for i, line in enumerate(lines):
-        if line.strip() and not _extract_xref_target(line):
+        if _RE_NAV_LABEL.match(line) and not _extract_xref_target(line):
             key = _nav_label_key(lines, i)
             if key is not None:
                 found.setdefault(key, []).append(line)

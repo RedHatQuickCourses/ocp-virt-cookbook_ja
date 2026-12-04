@@ -27,7 +27,8 @@ _RE_SOURCE_LANG = re.compile(r"^\[source,\s*([^,\]\s]+)")
 _RE_JA = re.compile(r"[぀-ヿ㐀-鿿＀-￯]")
 _RE_HEADING = re.compile(r"^=+\s")
 _RE_SKIP = re.compile(
-    r"`[^`\n]*`"
+    r"``.*?``"
+    r"|`[^`\n]*`"
     r"|https?://[^\s\[]+"
     r"|(?:xref|link|image|include)::?[^\s\[]*\["
     r"|<<[^,>]*"

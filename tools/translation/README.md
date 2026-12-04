@@ -131,6 +131,7 @@ python3 tools/translation/find-duplicates.py --base <ref>
 python3 tools/translation/check-terms.py                  # modules/ 全体
 python3 tools/translation/check-terms.py modules/storage  # 一部だけ
 python3 tools/translation/check-terms.py --fix            # 直せるものを直す (見出しの中は除く)
+python3 tools/translation/check-terms.py --changed main   # main から変えたページだけ (未追跡の新規ページを含む)
 ```
 
 報告するものが残れば終了コード 1。

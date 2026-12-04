@@ -40,7 +40,7 @@ GEMINI_API_KEY="$(security find-generic-password -s GEMINI_API_KEY -w)" \
 3. **構造**: `python3 tools/translation/validate-structure.py` でエラーが出ないこと。
 4. **重複**: `python3 tools/translation/find-duplicates.py` で、翻訳で追加された行が同じファイル内で重複していないか調べる。重複は、照合の取り違え (手がかりのない箇条書きなど) で起きることが多く、近くで別の項目が欠落している。英語の原文と比べて直す。英語自体が重複している場合 (nav.adoc など) はそのままにする。
 5. **整形**: `convert-fullwidth-parens.py --dry-run` と `add-jp-lat-spaces.py --dry-run` の結果が 0 件であること。
-6. **用語**: 訳語の正本は `sync-translate.py` の `_TERM_GLOSSARY` と `_KATAKANA_STYLE`。変更したファイルを対象に `python3 tools/translation/check-terms.py $(git diff --name-only main -- modules; git ls-files --others --exclude-standard -- modules)` を実行し、0 件であること。翻訳の実行時に機械的に直せるものは直してあるため、残るのは見出しの中のもの (`見出しの中なので手で直す`) と、原文を見て直すもの (`原文を見て手で直す`。例: 「ストレージクラス」は原文のスペースの有無で `StorageClass` か `Storage Class` に)。見出しを直すときは、その見出しへのページ内参照 (`<<_...>>`) がないか確かめる。規則にできない誤訳 (reconcile を「調整」と訳すなど) はレビューで確認する。
+6. **用語**: 訳語の正本は `sync-translate.py` の `_TERM_GLOSSARY` と `_KATAKANA_STYLE`。変更したページを対象に `python3 tools/translation/check-terms.py --changed main` を実行し、0 件であること (未追跡の新規ページも含む)。翻訳の実行時に機械的に直せるものは直してあるため、残るのは見出しの中のもの (`見出しの中なので手で直す`) と、原文を見て直すもの (`原文を見て手で直す`。例: 「ストレージクラス」は原文のスペースの有無で `StorageClass` か `Storage Class` に)。見出しを直すときは、その見出しへのページ内参照 (`<<_...>>`) がないか確かめる。規則にできない誤訳 (reconcile を「調整」と訳すなど) はレビューで確認する。
 7. **ビルド**: `npm run build` が成功すること。
 8. **レビュー**: 変更したファイルをモジュールごとに分け、`ja-translation-reviewer` サブエージェントを並列で起動してレビューする。次の点は必ず確認する。
    - `modules/getting-started/pages/install-openshift-virtualization.adoc` の目次に、重複した項目がないか
