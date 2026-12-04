@@ -123,6 +123,7 @@ _TERM_GLOSSARY: tuple[tuple[str, str], ...] = (
      "英語のまま (カタカナにしない)"),
     ("guest agent / QEMU guest agent", "英語のまま"),
     ("volume group", "英語のまま"),
+    ("bond / bonds (ネットワークのボンディング)", "英語のまま (「ボンド」にしない)"),
     ("Hugepages", "Hugepages"),
     ("production (environment)", "本番環境 (「実稼働環境」にしない)"),
     ("SSH key", "SSH 鍵 (「SSH キー」にしない)"),
