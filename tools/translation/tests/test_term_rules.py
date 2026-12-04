@@ -41,6 +41,82 @@ def _init(r: _Repos, en: str, ja: str) -> None:
     r.commit(r.ja, {}, "init manifest")
 
 
+# 判断ツリー: JA は本文の一部を訳し、説明の行 (Use this ...) を訳に含めて省いている
+TREE_EN = (
+    "[source,text]\n----\n"
+    "Does the VM need to run?\n"
+    "├── Yes → runStrategy: Always\n"
+    "│   Use this to park a VM during maintenance.\n"
+    "└── No → runStrategy: Halted\n"
+    "----\n"
+)
+TREE_JA = (
+    "[source,text]\n----\n"
+    "VM は常に稼働している必要がありますか? (メンテナンス中の停止にも使います)\n"
+    "├── Yes → runStrategy: Always\n"
+    "└── No → runStrategy: Halted\n"
+    "----\n"
+)
+
+
+class TestKeepJaTextCode(unittest.TestCase):
+    def test_kept_when_untranslated_lines_match_en(self):
+        en, ja = TREE_EN.splitlines(), TREE_JA.splitlines()
+        self.assertEqual(st._keep_ja_text_code(en, ja), ja)
+
+    def test_not_kept_for_code_languages(self):
+        en = TREE_EN.replace("[source,text]", "[source,bash]").splitlines()
+        ja = TREE_JA.replace("[source,text]", "[source,bash]").splitlines()
+        self.assertIsNone(st._keep_ja_text_code(en, ja))
+
+    def test_not_kept_when_untranslated_line_differs(self):
+        ja = TREE_JA.replace("runStrategy: Halted", "runStrategy: Manual").splitlines()
+        self.assertIsNone(st._keep_ja_text_code(TREE_EN.splitlines(), ja))
+
+    def test_not_kept_without_japanese(self):
+        self.assertIsNone(st._keep_ja_text_code(TREE_EN.splitlines(), TREE_EN.splitlines()))
+
+    def test_embedded_code_kept_only_when_asked(self):
+        en = [". Decide:", "+"] + TREE_EN.splitlines()
+        ja = [". 判断します:", "+"] + TREE_JA.splitlines()
+        self.assertEqual(st._restore_embedded_code(en, ja, keep_text=True), ja)
+        self.assertEqual(st._restore_embedded_code(en, ja), [ja[0]] + en[1:])
+
+
+class TestKeepJaTextCodeInSync(unittest.TestCase):
+    """同期のたびに、訳した判断ツリーやエージェントの出力が EN に戻らない。"""
+
+    def _run(self, en_old: str, en_new: str, ja: str) -> tuple[str, str]:
+        with tempfile.TemporaryDirectory() as tmp:
+            r = _Repos(tmp)
+            _init(r, en_old, ja)
+            r.commit(r.up, {PAGE: en_new})
+            out = _run_main(r, "--branch", "translate/test", fake=_FakeAI())
+            return r.read(PAGE), out
+
+    def test_synced_code_block_keeps_japanese_text(self):
+        en_old = EN + "\n" + TREE_EN
+        en_new = en_old.replace("Third paragraph", "Updated third paragraph")
+        result, out = self._run(en_old, en_new, JA + "\n" + TREE_JA)
+        self.assertIn(TREE_JA, result)
+        self.assertIn("KEPT", out)
+
+    def test_synced_list_item_keeps_japanese_text(self):
+        en_old = EN + "\n. Decide:\n+\n" + TREE_EN
+        en_new = en_old.replace("Third paragraph", "Updated third paragraph")
+        result, out = self._run(en_old, en_new, JA + "\n. 判断します:\n+\n" + TREE_JA)
+        self.assertIn(". 判断します:\n+\n" + TREE_JA, result)
+        self.assertIn("KEPT", out)
+
+    def test_changed_code_block_falls_back_to_en_with_warning(self):
+        en_old = EN + "\n" + TREE_EN
+        en_new = en_old.replace("runStrategy: Halted", "runStrategy: Manual")
+        result, out = self._run(en_old, en_new, JA + "\n" + TREE_JA)
+        self.assertIn("└── No → runStrategy: Manual", result)
+        self.assertNotIn("VM は常に稼働", result)
+        self.assertIn("Japanese text in the code block was replaced with EN", out)
+
+
 class TestSyncNavOrder(unittest.TestCase):
     NAV_PATH = os.path.join("modules", "m", "nav.adoc")
 

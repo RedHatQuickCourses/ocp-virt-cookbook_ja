@@ -1302,6 +1302,8 @@ AsciiDoc のインラインアドモニション (`NOTE:`, `WARNING:`, `IMPORTAN
 - `[source,text]` の出力例や言語指定のないブロックで、`#` で始まる行 (cyclictest の出力、root のプロンプト、エージェント出力の見出し) がコメントとして翻訳される
 - 再処理のたびにタイトルの訳が英語に戻る
 
+例外: 出力例や図 (`[source,text]` や言語の指定がないブロック) で、本文の一部を日本語に訳したものは、EN が変わらない限り JA の本文を残す (9.33)。
+
 #### 方式: 行の対応づけによる結合 (`_merge_code_block`)
 
 1. ブロックを `(header, body, footer)` に分ける (`_split_code_block`)。header は属性行・タイトル行・開始デリミタ、footer は終了デリミタ
@@ -1777,6 +1779,25 @@ Git のファイル一覧は NUL 区切り (`-z`) で読む。改行区切りの
 - EN と JA でコードブロックの数が異なり対応づけられない場合 (AI がデリミタを Markdown のフェンスに変えた、など) は、訳文をそのまま使い、`WARNING ... code inside the block did not match EN` を出す
 
 既知の限界: 処理の対象にならないファイル (upstream も JA も変わっていないページ) の崩れは直らない。翻訳後のレビューで確認する。
+
+### 9.33 出力例や図で訳した本文の保持
+
+9.19 の方式では、コードブロックの本文に常に EN の行を使う。そのため、判断ツリーの説明 (`vm-lifecycle-states`) やエージェントの出力の見出し (`agentic-vm-management` の `getting-started`、`vm-clone`) のように、出力例や図の本文の一部を日本語に訳したものが、ページを処理するたびに EN に戻っていた。step 10a の事後補正 (9.20) も、コードブロックを位置で EN と対応させて同じように戻していた。
+
+次の条件をすべて満たすコードブロックは、JA の本文をそのまま使う (`_keep_ja_text_code`)。
+
+- 言語が `_TEXT_LANGS` (`text`、`txt`、`plaintext`、`markdown`、`md`、言語の指定なし) のもの
+- EN が前回の同期から変わっていない (`synced`) こと
+- JA の本文に日本語がある
+- JA の本文のうち、日本語を含まない行がすべて EN の本文にある (空白の違いは無視)。訳していない行が崩れていないことの確認。訳に含めて省いた行はあってもよい
+
+適用する箇所:
+
+- 単独のコードブロック (step 7 のコードブロックの処理): 残したときはログに `KEPT` を出す
+- ブロックの中のコードブロック (9.32): `synced` のブロックの訳を引き継ぐとき (`_restore_kept_code`) だけ。AI が訳したブロック (`_finalize_translation`) では使わない
+- step 10a の事後補正: 上の条件のうち EN と照らし合わせる条件を満たすものは EN に戻さない。step 7 で EN が変わったブロックの本文は EN になっているため、ここで古い訳が残ることはない
+
+EN が変わったブロック (`outdated`) では、古い訳を残さずに EN の本文を使い、`WARNING ... was replaced with EN` を出す (単独のコードブロックは `Japanese text in the code block was replaced with EN`、ブロックの中のコードブロックは `Japanese text in a code block inside the block was replaced with EN`)。必要なら手で訳し直す。
 
 ## 10. 既存翻訳の初期化手順
 
