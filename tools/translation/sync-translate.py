@@ -138,7 +138,7 @@ _TERM_GLOSSARY: tuple[tuple[str, str], ...] = (
      "英語のまま、原文の表記どおり (「ホストされたコントロールプレーン」にしない)"),
     ("hosted cluster / hosted clusters",
      "英語のまま、原文の表記どおり (「ホストされたクラスター」にしない)"),
-    # 次の 5 語は、原文が小文字や複数形でも、頭文字を大文字にした単数形に揃える
+    # 次の語は、原文が小文字や複数形でも、頭文字を大文字にした単数形に揃える
     ("control plane / control planes",
      "Control Plane (「コントロールプレーン」にしない)"),
     ("control plane node / control plane nodes",
@@ -150,6 +150,16 @@ _TERM_GLOSSARY: tuple[tuple[str, str], ...] = (
     ("virtualization operator / virtualization operators / Virtualization Operator",
      "Virtualization Operator (「仮想化 Operator」にしない。"
      "OpenShift Virtualization Operator はそのまま)"),
+    ("reclaim policy / reclaim policies",
+     "Reclaim Policy (「回収ポリシー」「リクレームポリシー」にしない)"),
+    ("eviction strategy / eviction strategies",
+     "Eviction Strategy (「エビクション戦略」「退避戦略」にしない)"),
+    ("evict / evicted / eviction",
+     "Evict / Eviction (「エビクト」「エビクション」にしない。例: 「VM が Evict されます」)"),
+    ("StorageClass / StorageClasses / storage class / storage classes",
+     "原文がスペースなしなら StorageClass、スペースありなら Storage Class "
+     "(単数形にする。「ストレージクラス」にしない)"),
+    # ここから下は、原文の表記どおりにするもの・訳語を決めたもの
     ("virtualization API / Virtualization APIs",
      "英語のまま、原文の表記どおり (「仮想化 API」にしない)"),
     ("network policy / network policies / multi-network policy",
