@@ -126,6 +126,8 @@ _TERM_GLOSSARY: tuple[tuple[str, str], ...] = (
     ("bond / bonds (ネットワークのボンディング)", "英語のまま (「ボンド」にしない)"),
     ("hosted control plane / hosted control planes / Hosted Control Planes",
      "英語のまま、原文の表記どおり (「ホストされたコントロールプレーン」にしない)"),
+    ("hosted cluster / hosted clusters",
+     "英語のまま、原文の表記どおり (「ホストされたクラスター」にしない)"),
     ("Hugepages", "Hugepages"),
     ("production (environment)", "本番環境 (「実稼働環境」にしない)"),
     ("SSH key", "SSH 鍵 (「SSH キー」にしない)"),
