@@ -122,6 +122,15 @@ python3 tools/translation/find-duplicates.py            # main との差分と�
 python3 tools/translation/find-duplicates.py --base <ref>
 ```
 
+### check-diagrams.py — 罫線図のずれの検出
+
+コードブロック内の罫線図 (┌───┐ / │ ... │ / └───┘) で、枠の右端の桁が揃っていない箇所を報告する。ずれはブラウザでしか気づきにくいが、サイトの CSS (`supplemental-ui/css/vendor/diagram-font.css`) で罫線を英数字と同じ幅で表示しているため、桁数を数えれば検出できる。枠の中に日本語がある場合 (全角文字の幅は英数字 2 文字分と一致しないため、桁数が揃っていても崩れる) と、upstream の英語にも同じずれがある場合も表示する。
+
+```bash
+python3 tools/translation/check-diagrams.py              # modules/ 配下
+python3 tools/translation/check-diagrams.py modules/networking
+```
+
 ### add-jp-lat-spaces.py — 日本語↔アルファベット間スペース挿入
 
 日本語文字 (ひらがな・カタカナ・漢字) とアルファベット/数字の間に半角スペースを挿入する。`sync-translate.py` で自動実行される。
