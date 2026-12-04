@@ -659,7 +659,7 @@ python3 tools/translation/sync-translate.py --resume
    i. 画像ファイルの同期: upstream のページが参照する画像 (`image::`) のうち、日本語リポジトリに存在しないものを `git show upstream/main:<path>` で取得してコピーする。upstream で削除された画像 (日本語側に存在するが upstream に存在しない) は削除する
    j. attachments/images の更新同期: 処理対象ファイル (変更ブロックを持つファイル)、新規ファイル、および削除されたファイルが属するモジュールの `attachments/` および `images/` 配下を upstream と比較し、新規ファイルの追加・既存ファイルの更新・削除済みファイルの削除を行う (9.11 参照)
    k. 日本語ファイルを書き出し
-8. **nav.adoc の同期**: 各モジュールの `nav.adoc` を upstream と比較し、差分を反映する。新規ページへの xref 行を追加し、削除されたページの xref 行を削除する。xref の表示テキスト (`[]` 内) がある場合は AI API で翻訳する
+8. **nav.adoc の同期**: 各モジュールの `nav.adoc` を upstream と比較し、差分を反映する。新規ページへの xref 行を追加し、削除されたページの xref 行を削除する。行の順序も upstream に合わせる (9.13)。xref の表示テキスト (`[]` 内) がある場合は AI API で翻訳する
 9. **antora.yml の同期**: upstream の `antora.yml` と比較し、`nav` セクションに新規モジュールの追加・削除を反映する。`name` フィールドなどリポジトリ固有の値は変更しない
 9a. **antora-playbook.yml の同期**: upstream の `antora-playbook.yml` をベースに、JA 固有フィールド (`site.start_page` のコンポーネント名、`asciidoc.attributes.build-date`) のみ上書き保持して同期する (9.14.1 参照)
 10. 書式整形 (`_lib/formatting.py`: `convert-fullwidth-parens.py` → `add-jp-lat-spaces.py` の順。逆順だと半角化した括弧の前後にスペースが入らない) を `modules/` 配下に適用
@@ -1094,6 +1094,8 @@ upstream に対応するファイルが存在しない日本語ファイルは�
 - upstream で削除された xref 行は、日本語側からも削除する
 - upstream で新規モジュールが追加された場合、そのモジュールの `nav.adoc` を upstream からコピーし、表示テキストを翻訳する
 - `nav.adoc` 自体もマニフェストで管理対象にできるが、xref 行の追加削除は構造変更に該当するため、ステータス管理ではなく upstream との直接比較で同期する
+- 行の順序と構成は upstream に合わせる。項目の追加や削除がなくても、順序が違えば書き直し、ログに `reordered to match upstream` を出す。旧実装は追加か削除があるときだけ書き込んでいたため、upstream で項目を並べ替えても JA に反映されなかった (例: `agentic-vm-management` の最後の 2 項目)
+- xref の行は、JA にある同じ参照先の行 (訳した表示名) を使う。xref でない行 (区切りの見出しなど) は、EN と JA で行数が同じなら同じ順番の JA の行を使う。行数が違えば EN の行を使い、`WARNING ... non-xref lines differ in number from upstream` を出す
 
 ### 9.14 antora.yml の同期
 

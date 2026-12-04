@@ -3293,7 +3293,13 @@ def _sync_nav(
     skipped: list,
     dry_run: bool,
 ) -> None:
-    """Sync a module's nav.adoc with upstream (step 8)."""
+    """Sync a module's nav.adoc with upstream (step 8).
+
+    行の順序と構成は upstream に合わせる。xref の行は、JA にある同じ参照先の
+    行 (訳した表示名) を使う。項目の追加・削除がなくても、順序が違えば
+    書き直す。xref でない行 (区切りの見出しなど) は、EN と JA で行数が
+    同じなら同じ順番の JA の行を使い、違えば EN の行を使って警告する。
+    """
     nav_path = os.path.join(module_path, "nav.adoc")
     up_nav = git_show(upstream_ref, nav_path)
     if up_nav is None:
@@ -3301,17 +3307,29 @@ def _sync_nav(
 
     # build JA xref-target -> line mapping
     ja_by_target: dict[str, str] = {}
+    ja_lines: list[str] = []
     if os.path.exists(nav_path):
         with open(nav_path, encoding="utf-8") as fh:
-            for line in fh.read().rstrip("\n").split("\n"):
-                t = _extract_xref_target(line)
-                if t:
-                    ja_by_target[t] = line
+            ja_lines = fh.read().rstrip("\n").split("\n")
+        for line in ja_lines:
+            t = _extract_xref_target(line)
+            if t:
+                ja_by_target[t] = line
 
     up_lines = up_nav.rstrip("\n").split("\n")
     up_targets: set[str] = set()
     new_lines: list[str] = []
     added = 0
+
+    def other_lines(lines: list[str]) -> list[str]:
+        return [ln for ln in lines if ln.strip() and not _extract_xref_target(ln)]
+
+    ja_other = other_lines(ja_lines)
+    use_ja_other = len(ja_other) == len(other_lines(up_lines))
+    if ja_other and not use_ja_other:
+        print(f"  WARNING     {nav_path}  (non-xref lines differ in number "
+              "from upstream; they were replaced with EN)")
+    other_idx = 0
 
     for up_line in up_lines:
         t = _extract_xref_target(up_line)
@@ -3338,12 +3356,15 @@ def _sync_nav(
             else:
                 new_lines.append(up_line)
             added += 1
+        elif up_line.strip() and use_ja_other:
+            new_lines.append(ja_other[other_idx])
+            other_idx += 1
         else:
             new_lines.append(up_line)
 
     removed = sum(1 for t in ja_by_target if t not in up_targets)
 
-    if added or removed:
+    if new_lines != ja_lines:
         if not dry_run:
             with open(nav_path, "w", encoding="utf-8") as fh:
                 fh.write("\n".join(new_lines) + "\n")
@@ -3352,6 +3373,8 @@ def _sync_nav(
             parts.append(f"+{added} xref lines added")
         if removed:
             parts.append(f"-{removed} removed")
+        if not parts:
+            parts.append("reordered to match upstream")
         print(f"NAV SYNC    {nav_path}: {', '.join(parts)}")
         stats["nav_synced"] += 1
 
