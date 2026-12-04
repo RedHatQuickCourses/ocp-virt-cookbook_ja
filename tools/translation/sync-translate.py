@@ -154,6 +154,9 @@ _TERM_GLOSSARY: tuple[tuple[str, str], ...] = (
      "Layer 2 / Layer 3 (頭文字を大文字にする。「レイヤー 2」にしない)"),
     ("addressing (IP addressing など)",
      "アドレスの割り当て (「アドレス指定」「アドレッシング」にしない)"),
+    ("reconcile / reconciles / reconciled / reconciliation (Operator や controller の動作)",
+     "整合性をとる (受け身は「整合性がとられる」、名詞は「整合性をとる処理」。"
+     "「調整」「リコンサイル」「リコンシリエーション」にしない)"),
     ("Hugepages", "Hugepages"),
     ("production (environment)", "本番環境 (「実稼働環境」にしない)"),
     ("SSH key", "SSH 鍵 (「SSH キー」にしない)"),
