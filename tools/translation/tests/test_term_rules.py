@@ -91,6 +91,11 @@ class TestTermFixes(unittest.TestCase):
         ):
             self.assertEqual(_fix(text), text)
 
+    def test_expected_output(self):
+        self.assertEqual(_fix(".想定される出力"), ".期待される出力")
+        self.assertEqual(_fix("初回適用時の想定出力:"), "初回適用時の期待される出力:")
+        self.assertEqual(_fix("出力例:"), "出力例:")    # Example output の訳
+
     def test_long_vowel_style(self):
         self.assertEqual(_fix("クラスタ内のサーバとユーザ"), "クラスター内のサーバーとユーザー")
         self.assertEqual(_fix("メモリーとプライマリーのインタフェース"),
@@ -166,6 +171,10 @@ class TestTermChecks(unittest.TestCase):
             ("ホステッドコントロールプレーン", "check"),
             ("ホストされたクラスター", "check"),
         ])
+
+    def test_expected_result_reported(self):
+        self.assertEqual([(i.found, i.kind) for i in _issues("想定される結果: VMI が表示されます。")],
+                         [("想定される結果", "check")])
 
     def test_similar_words_not_reported(self):
         self.assertEqual(_issues("準仮想化 APIC を使います。"), [])

@@ -178,6 +178,10 @@ _TERM_GLOSSARY: tuple[tuple[str, str], ...] = (
     ("carry / carries (トラフィック、VLAN、ルートなどを運ぶ意味)",
      "伝送する (「運ぶ」「送信する」にしない。carry forward (引き継ぐ)、"
      "carry annotations (持つ)、carry a risk (伴う) などの別の意味は文脈どおりに訳す)"),
+    ("Expected output (コードブロックのタイトルや「Expected output:」)",
+     "期待される出力 (「想定される出力」「予想される出力」にしない。「出力例」は "
+     "Example output の訳なので使わない)"),
+    ("Expected result / Expected:", "期待される結果 (「想定される結果」にしない)"),
     ("Hugepages", "Hugepages"),
     ("production (environment)", "本番環境 (「実稼働環境」にしない)"),
     ("SSH key", "SSH 鍵 (「SSH キー」にしない)"),
@@ -235,6 +239,7 @@ _TERM_FIXES: tuple[tuple[str, str], ...] = (
     (r"オペレーター", "Operator"),
     (r"実稼働環境", "本番環境"),
     (r"SSH ?キー", "SSH 鍵"),
+    (r"想定される出力例|(?:想定|予想|予期)される出力|想定出力", "期待される出力"),
     # 長音符の有無 (_KATAKANA_STYLE)。後ろにカタカナが続くもの
     # (「クラスタリング」など) は別の語なので直さない
     (r"(サーバ|ユーザ|ドライバ|パラメータ|コントローラ|アダプタ|クラスタ|セカンダリ)"
@@ -257,6 +262,7 @@ _TERM_CHECKS: tuple[tuple[str, str], ...] = (
     (r"リコンサイル|リコンシル|リコンシリエーション", "整合性をとる"),
     (r"(?:トラフィック|VLAN|ルート|パケット) ?を運", "伝送する"),
     (r"ストレージクラス", "原文に合わせて StorageClass または Storage Class"),
+    (r"(?:想定|予想|予期)される結果", "期待される結果 (Expected result の場合)"),
     (r"ゲストエージェント", "guest agent"),
     (r"ボリュームグループ", "volume group"),
 )
