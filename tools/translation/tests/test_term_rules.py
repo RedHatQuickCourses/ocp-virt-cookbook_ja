@@ -1,0 +1,468 @@
+#!/usr/bin/env python3
+"""用語の自動修正と検査、text 系コードブロックの訳の保持、nav.adoc の順序のテスト。"""
+
+from __future__ import annotations
+
+import contextlib
+import importlib.util
+import io
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest import mock
+
+_TOOL_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if _TOOL_ROOT not in sys.path:
+    sys.path.insert(0, _TOOL_ROOT)
+
+from _lib.terms import apply_fixes, find_issues  # noqa: E402
+
+from .test_sync_e2e import EN, PAGE, _FakeAI, _Repos, _run_main  # noqa: E402
+from .test_sync_e2e import JA_FULL as JA  # noqa: E402
+
+
+def _load_sync_translate():
+    spec = importlib.util.spec_from_file_location(
+        "sync_translate", os.path.join(_TOOL_ROOT, "sync-translate.py"),
+    )
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+st = _load_sync_translate()
+
+
+def _fix(text: str) -> str:
+    return apply_fixes(text, st._TERM_FIXES, st._COMMENT_LANGS)[0]
+
+
+def _issues(text: str):
+    return find_issues(text, st._TERM_FIXES, st._TERM_CHECKS, st._COMMENT_LANGS)
+
+
+def _init(r: _Repos, en: str, ja: str) -> None:
+    r.commit(r.up, {PAGE: en})
+    r.commit(r.ja, {PAGE: ja})
+    r.run_script("sync-init.py", PAGE)
+    r.commit(r.ja, {}, "init manifest")
+
+
+class TestTermFixes(unittest.TestCase):
+    """_TERM_FIXES: 日本語の本文だけを直す。"""
+
+    def test_katakana_terms_in_prose(self):
+        self.assertEqual(
+            _fix("コントロールプレーンノードとワーカーノードを確認します。"),
+            "Control Plane Node と Worker Node を確認します。",
+        )
+        self.assertEqual(_fix("レイヤー 2 のネットワーク"), "Layer 2 のネットワーク")
+        self.assertEqual(_fix("仮想化 Operator を入れます。"),
+                         "Virtualization Operator を入れます。")
+        self.assertEqual(_fix("VM がエビクトされます。エビクション戦略を見ます。"),
+                         "VM が Evict されます。Eviction Strategy を見ます。")
+        self.assertEqual(_fix("名前空間を作成し、プローブを削除します。"),
+                         "namespace を作成し、Probe を削除します。")
+
+    def test_rules_that_depend_on_each_other_settle_in_one_call(self):
+        # 「オペレーター」の規則が先に当たっても Virtualization Operator になる
+        self.assertEqual(_fix("仮想化オペレーターを入れます。"),
+                         "Virtualization Operator を入れます。")
+        self.assertEqual(_fix("virtualization オペレーターを入れます。"),
+                         "Virtualization Operator を入れます。")
+
+    def test_english_forms_in_japanese_lines(self):
+        self.assertEqual(
+            _fix("control plane nodes と worker nodes を見ます。"),
+            "Control Plane Node と Worker Node を見ます。",
+        )
+        self.assertEqual(_fix("Namespaces を一覧します。"), "namespaces を一覧します。")
+        self.assertEqual(_fix("reclaim policies を確認します。"),
+                         "Reclaim Policy を確認します。")
+
+    def test_names_that_stay_as_written(self):
+        for text in (
+            "hosted control plane を使います。",
+            "Hosted Control Planes を使います。",
+            "OpenShift Virtualization Operator を入れます。",
+            "クラスタリングを使います。",
+        ):
+            self.assertEqual(_fix(text), text)
+
+    def test_expected_output(self):
+        self.assertEqual(_fix(".想定される出力"), ".期待される出力")
+        self.assertEqual(_fix("初回適用時の想定出力:"), "初回適用時の期待される出力:")
+        self.assertEqual(_fix("出力例:"), "出力例:")    # Example output の訳
+
+    def test_long_vowel_style(self):
+        self.assertEqual(_fix("クラスタ内のサーバとユーザ"), "クラスター内のサーバーとユーザー")
+        self.assertEqual(_fix("メモリーとプライマリーのインタフェース"),
+                         "メモリとプライマリのインターフェース")
+
+    def test_lines_without_japanese_are_untouched(self):
+        text = "The control plane nodes run here.\n"
+        self.assertEqual(_fix(text), text)
+
+    def test_code_and_references_are_untouched(self):
+        text = (
+            "`名前空間` と link:https://example.com/コントロールプレーン[説明] と "
+            "xref:ワーカーノード.adoc[ワーカーノード] と「control plane」\n"
+            "\n"
+            "[source,text]\n"
+            "----\n"
+            "## ワーカーノード一覧\n"
+            "----\n"
+            "\n"
+            "[source,bash]\n"
+            "----\n"
+            "echo コントロールプレーン  # ワーカーノードで実行\n"
+            "----\n"
+        )
+        self.assertEqual(
+            _fix(text),
+            text.replace("[ワーカーノード]", "[Worker Node]")
+                .replace("# ワーカーノードで実行", "# Worker Node で実行"),
+        )
+
+    def test_double_backtick_code_is_untouched(self):
+        self.assertEqual(_fix("``kind: Namespace`` を名前空間に作成します。"),
+                         "``kind: Namespace`` を namespace に作成します。")
+
+    def test_hash_inside_quotes_is_not_a_comment(self):
+        text = (
+            "[source,bash]\n----\n"
+            'echo "status # ワーカーノード"\n'
+            'echo "say \\"hello # 名前空間\\""\n'
+            "echo \\# 名前空間\n"
+            "echo 'a # コントロールプレーン'  # ワーカーノードで実行\n"
+            "----\n"
+        )
+        self.assertEqual(_fix(text), text.replace(
+            "# ワーカーノードで実行", "# Worker Node で実行"))
+
+    def test_heading_is_reported_not_fixed(self):
+        text = "== ワーカーノードの確認\n\nワーカーノードを見ます。\n"
+        self.assertEqual(_fix(text), "== ワーカーノードの確認\n\nWorker Node を見ます。\n")
+        kinds = [(i.line, i.kind) for i in _issues(text)]
+        self.assertEqual(kinds, [(1, "heading"), (3, "fix")])
+        self.assertEqual([(i.line, i.kind) for i in _issues(_fix(text))], [(1, "heading")])
+
+    def test_fixing_twice_changes_nothing(self):
+        once, count = apply_fixes("ワーカーノードとレイヤー 3", st._TERM_FIXES, st._COMMENT_LANGS)
+        self.assertEqual(count, 2)
+        self.assertEqual(apply_fixes(once, st._TERM_FIXES, st._COMMENT_LANGS)[1], 0)
+
+
+class TestTermChecks(unittest.TestCase):
+    """_TERM_CHECKS: 直さずに報告する。"""
+
+    def test_reported(self):
+        issues = _issues("ネットワークポリシーとストレージクラスを使います。")
+        self.assertEqual([(i.found, i.kind) for i in issues],
+                         [("ネットワークポリシー", "check"), ("ストレージクラス", "check")])
+
+    def test_hosted_spellings_reported(self):
+        self.assertEqual(_fix("ホステッドコントロールプレーンノード"),
+                         "ホステッドコントロールプレーンノード")
+        issues = _issues("ホステッドコントロールプレーンとホストされたクラスター")
+        self.assertEqual([(i.found, i.kind) for i in issues], [
+            ("ホステッドコントロールプレーン", "check"),
+            ("ホストされたクラスター", "check"),
+        ])
+
+    def test_expected_result_reported(self):
+        self.assertEqual([(i.found, i.kind) for i in _issues("想定される結果: VMI が表示されます。")],
+                         [("想定される結果", "check")])
+
+    def test_similar_words_not_reported(self):
+        self.assertEqual(_issues("準仮想化 APIC を使います。"), [])
+        self.assertEqual(_issues("ボンディングを設定します。"), [])
+
+
+class TestCheckTermsCli(unittest.TestCase):
+    def test_fix_formats_and_reports_what_is_left(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "p.adoc")
+            with open(path, "w", encoding="utf-8") as fh:
+                fh.write("== ワーカーノード\n\nワーカーノード（例）を使います。\n")
+            r = subprocess.run(
+                [sys.executable, os.path.join(_TOOL_ROOT, "check-terms.py"), "--fix", tmp],
+                capture_output=True, text=True,
+            )
+            with open(path, encoding="utf-8") as fh:
+                result = fh.read()
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("TERMFIX", r.stdout)
+        self.assertIn("見出しの中なので手で直す", r.stdout)
+        self.assertEqual(result, "== ワーカーノード\n\nWorker Node (例) を使います。\n")
+
+    def test_changed_checks_only_changed_pages(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            def git(*a):
+                subprocess.run(["git", *a], cwd=tmp, check=True, capture_output=True)
+            git("init", "-q", "-b", "main")
+            git("config", "user.email", "test@example.invalid")
+            git("config", "user.name", "test")
+            git("config", "commit.gpgsign", "false")
+            os.makedirs(os.path.join(tmp, "modules", "m", "pages"))
+            old = os.path.join("modules", "m", "pages", "old.adoc")
+            new = os.path.join("modules", "m", "pages", "日本語.adoc")
+            with open(os.path.join(tmp, old), "w", encoding="utf-8") as fh:
+                fh.write("ワーカーノードを使います。\n")
+            git("add", "-A")
+            git("commit", "-q", "-m", "c")
+            run = lambda: subprocess.run(
+                [sys.executable, os.path.join(_TOOL_ROOT, "check-terms.py"), "--changed", "main"],
+                cwd=tmp, capture_output=True, text=True,
+            )
+            r0 = run()
+            with open(os.path.join(tmp, new), "w", encoding="utf-8") as fh:
+                fh.write("名前空間を使います。\n")
+            r1 = run()
+        self.assertEqual(r0.returncode, 0, r0.stdout)
+        self.assertIn("変えたページはありません", r0.stdout)
+        self.assertEqual(r1.returncode, 1)
+        self.assertIn("日本語.adoc", r1.stdout)
+        self.assertNotIn("old.adoc", r1.stdout)
+
+    def test_clean_tree_exits_zero(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            with open(os.path.join(tmp, "p.adoc"), "w", encoding="utf-8") as fh:
+                fh.write("Worker Node を使います。\n")
+            r = subprocess.run(
+                [sys.executable, os.path.join(_TOOL_ROOT, "check-terms.py"), tmp],
+                capture_output=True, text=True,
+            )
+        self.assertEqual(r.returncode, 0, r.stdout)
+
+
+class TestTermFixesInSync(unittest.TestCase):
+    def test_translations_get_term_fixes(self):
+        """step 10: AI がカタカナで訳しても、用語集の表記に直して整形する。"""
+        with tempfile.TemporaryDirectory() as tmp:
+            r = _Repos(tmp)
+            _init(r, EN, JA)
+            r.commit(r.up, {PAGE: EN.replace("Third paragraph", "Updated third paragraph")})
+            out = _run_main(r, "--branch", "translate/test", fake=_FakeAI(
+                template="訳文{n}はワーカーノードで動くネットワークポリシー。"))
+            ja = r.read(PAGE)
+        self.assertIn("訳文 1 は Worker Node で動くネットワークポリシー。", ja)
+        self.assertIn(f"TERMFIX     {PAGE} (1 replaced)", out)
+        self.assertIn("「ネットワークポリシー」", out)
+        self.assertIn("TERMCHECK   1 term issue(s) left", out)
+
+
+# 判断ツリー: JA は本文の一部を訳し、説明の行 (Use this ...) を訳に含めて省いている
+TREE_EN = (
+    "[source,text]\n----\n"
+    "Does the VM need to run?\n"
+    "├── Yes → runStrategy: Always\n"
+    "│   Use this to park a VM during maintenance.\n"
+    "└── No → runStrategy: Halted\n"
+    "----\n"
+)
+TREE_JA = (
+    "[source,text]\n----\n"
+    "VM は常に稼働している必要がありますか? (メンテナンス中の停止にも使います)\n"
+    "├── Yes → runStrategy: Always\n"
+    "└── No → runStrategy: Halted\n"
+    "----\n"
+)
+
+
+class TestKeepJaTextCode(unittest.TestCase):
+    def test_kept_when_untranslated_lines_match_en(self):
+        en, ja = TREE_EN.splitlines(), TREE_JA.splitlines()
+        self.assertEqual(st._keep_ja_text_code(en, ja), ja)
+
+    def test_not_kept_for_code_languages(self):
+        en = TREE_EN.replace("[source,text]", "[source,bash]").splitlines()
+        ja = TREE_JA.replace("[source,text]", "[source,bash]").splitlines()
+        self.assertIsNone(st._keep_ja_text_code(en, ja))
+
+    def test_not_kept_when_untranslated_line_differs(self):
+        ja = TREE_JA.replace("runStrategy: Halted", "runStrategy: Manual").splitlines()
+        self.assertIsNone(st._keep_ja_text_code(TREE_EN.splitlines(), ja))
+
+    def test_not_kept_without_japanese(self):
+        self.assertIsNone(st._keep_ja_text_code(TREE_EN.splitlines(), TREE_EN.splitlines()))
+
+    def test_embedded_code_kept_only_when_asked(self):
+        en = [". Decide:", "+"] + TREE_EN.splitlines()
+        ja = [". 判断します:", "+"] + TREE_JA.splitlines()
+        self.assertEqual(st._restore_embedded_code(en, ja, keep_text=True), ja)
+        self.assertEqual(st._restore_embedded_code(en, ja), [ja[0]] + en[1:])
+
+
+class TestKeepJaTextCodeInSync(unittest.TestCase):
+    """同期のたびに、訳した判断ツリーやエージェントの出力が EN に戻らない。"""
+
+    def _run(self, en_old: str, en_new: str, ja: str) -> tuple[str, str]:
+        with tempfile.TemporaryDirectory() as tmp:
+            r = _Repos(tmp)
+            _init(r, en_old, ja)
+            r.commit(r.up, {PAGE: en_new})
+            out = _run_main(r, "--branch", "translate/test", fake=_FakeAI())
+            return r.read(PAGE), out
+
+    def test_synced_code_block_keeps_japanese_text(self):
+        en_old = EN + "\n" + TREE_EN
+        en_new = en_old.replace("Third paragraph", "Updated third paragraph")
+        result, out = self._run(en_old, en_new, JA + "\n" + TREE_JA)
+        self.assertIn(TREE_JA, result)
+        self.assertIn("KEPT", out)
+
+    def test_synced_list_item_keeps_japanese_text(self):
+        en_old = EN + "\n. Decide:\n+\n" + TREE_EN
+        en_new = en_old.replace("Third paragraph", "Updated third paragraph")
+        result, out = self._run(en_old, en_new, JA + "\n. 判断します:\n+\n" + TREE_JA)
+        self.assertIn(". 判断します:\n+\n" + TREE_JA, result)
+        self.assertIn("KEPT", out)
+
+    def test_changed_code_block_falls_back_to_en_with_warning(self):
+        en_old = EN + "\n" + TREE_EN
+        en_new = en_old.replace("runStrategy: Halted", "runStrategy: Manual")
+        result, out = self._run(en_old, en_new, JA + "\n" + TREE_JA)
+        self.assertIn("└── No → runStrategy: Manual", result)
+        self.assertNotIn("VM は常に稼働", result)
+        self.assertIn("Japanese text in the code block was replaced with EN", out)
+
+
+class TestSyncNavOrder(unittest.TestCase):
+    NAV_PATH = os.path.join("modules", "m", "nav.adoc")
+
+    def _sync(self, up_nav: str, ja_nav: str, ai=None) -> tuple[str, str, int]:
+        cwd = os.getcwd()
+        out = io.StringIO()
+        stats = {"nav_synced": 0}
+        with tempfile.TemporaryDirectory() as tmp:
+            os.chdir(tmp)
+            try:
+                os.makedirs(os.path.dirname(self.NAV_PATH))
+                with open(self.NAV_PATH, "w", encoding="utf-8") as fh:
+                    fh.write(ja_nav)
+                with mock.patch.object(st, "git_show", lambda ref, p: up_nav), \
+                     mock.patch.object(st, "_call_ai", side_effect=ai or AssertionError("AI call")), \
+                     contextlib.redirect_stdout(out):
+                    st._sync_nav(os.path.join("modules", "m"), "upstream/main",
+                                 ("k", "m"), stats, [], False)
+                with open(self.NAV_PATH, encoding="utf-8") as fh:
+                    result = fh.read()
+            finally:
+                os.chdir(cwd)
+        return result, out.getvalue(), stats["nav_synced"]
+
+    UP = (
+        "* xref:index.adoc[Agentic VM Management]\n"
+        "** xref:vm-clone.adoc[]\n"
+        "** xref:ai-vm-rebalance.adoc[]\n"
+        "** xref:ai-skill-chaining.adoc[Skill Chaining]\n"
+    )
+    JA = (
+        "* xref:index.adoc[AI エージェントによる VM 管理]\n"
+        "** xref:ai-vm-rebalance.adoc[]\n"
+        "** xref:vm-clone.adoc[]\n"
+        "** xref:ai-skill-chaining.adoc[スキルの連携]\n"
+    )
+
+    def test_reordered_to_match_upstream(self):
+        result, out, synced = self._sync(self.UP, self.JA)
+        self.assertEqual(result, (
+            "* xref:index.adoc[AI エージェントによる VM 管理]\n"
+            "** xref:vm-clone.adoc[]\n"
+            "** xref:ai-vm-rebalance.adoc[]\n"
+            "** xref:ai-skill-chaining.adoc[スキルの連携]\n"
+        ))
+        self.assertIn("reordered to match upstream", out)
+        self.assertEqual(synced, 1)
+
+    def test_same_order_is_left_alone(self):
+        ja = self.JA.replace(
+            "** xref:ai-vm-rebalance.adoc[]\n** xref:vm-clone.adoc[]\n",
+            "** xref:vm-clone.adoc[]\n** xref:ai-vm-rebalance.adoc[]\n",
+        )
+        result, out, synced = self._sync(self.UP, ja)
+        self.assertEqual(result, ja)
+        self.assertEqual((out, synced), ("", 0))
+
+    def test_section_labels_follow_their_sections(self):
+        up = ("* Section A\n** xref:a.adoc[]\n"
+              "* Section B\n** xref:b.adoc[]\n")
+        ja = ("* セクション B\n** xref:b.adoc[]\n"
+              "* セクション A\n** xref:a.adoc[]\n")
+        result, out, _ = self._sync(up, ja)
+        self.assertEqual(result, ("* セクション A\n** xref:a.adoc[]\n"
+                                  "* セクション B\n** xref:b.adoc[]\n"))
+        self.assertNotIn("WARNING", out)
+
+    def test_unmatched_label_left_in_english_with_warning(self):
+        up = "* Section A\n** xref:a.adoc[]\n"
+        result, out, _ = self._sync(up, "** xref:a.adoc[]\n")
+        self.assertEqual(result, up)
+        self.assertIn("left in EN", out)
+
+    def test_same_target_twice_keeps_both_labels(self):
+        ja = ("* xref:p.adoc[プロファイル]\n* xref:q.adoc[]\n"
+              "** xref:p.adoc[もう一度]\n")
+        up = ("* xref:p.adoc[Profiles]\n* xref:q.adoc[]\n"
+              "** xref:p.adoc[Profiles again]\n")
+        result, out, synced = self._sync(up, ja)
+        self.assertEqual(result, ja)
+        self.assertEqual((out, synced), ("", 0))
+
+    def test_added_occurrence_of_same_target_is_translated(self):
+        prompts = []
+
+        def ai(info, prompt, *a, **k):
+            prompts.append(prompt)
+            return "もう一度"
+
+        up = ("* xref:p.adoc[Profiles]\n* xref:q.adoc[]\n"
+              "** xref:p.adoc[Profiles again]\n")
+        ja = "* xref:p.adoc[プロファイル]\n* xref:q.adoc[]\n"
+        result, out, _ = self._sync(up, ja, ai=ai)
+        self.assertEqual(result, ja + "** xref:p.adoc[もう一度]\n")
+        self.assertEqual(len(prompts), 1)
+        self.assertIn("Profiles again", prompts[0])
+        self.assertIn("+1 xref lines added", out)
+
+    def test_directives_follow_upstream(self):
+        up = "ifdef::new[]\n* xref:a.adoc[A]\nendif::[]\n"
+        result, out, _ = self._sync(up, "ifdef::old[]\n* xref:a.adoc[エー]\nendif::[]\n")
+        self.assertEqual(result, "ifdef::new[]\n* xref:a.adoc[エー]\nendif::[]\n")
+        self.assertNotIn("WARNING", out)
+
+    def test_label_key_repeated_upstream_is_not_reused(self):
+        up = ("* Section A\n** xref:a.adoc[]\n"
+              "* Section A2\n** xref:a.adoc[]\n")
+        result, out, _ = self._sync(up, "* セクション A\n** xref:a.adoc[]\n")
+        self.assertEqual(result, up)
+        self.assertIn("2 non-xref line(s)", out)
+
+    def test_removed_occurrence_is_counted(self):
+        _, out, _ = self._sync("* xref:a.adoc[]\n",
+                               "* xref:a.adoc[]\n** xref:a.adoc[]\n")
+        self.assertIn("-1 removed", out)
+
+    def test_list_markers_follow_upstream(self):
+        result, _, _ = self._sync("* xref:i.adoc[]\n** xref:a.adoc[A]\n",
+                                  "* xref:i.adoc[]\n* xref:a.adoc[エー]\n")
+        self.assertEqual(result, "* xref:i.adoc[]\n** xref:a.adoc[エー]\n")
+
+    def test_translated_non_xref_lines_are_kept(self):
+        up = ".Agentic\n" + self.UP
+        ja = ".AI エージェント\n" + self.JA
+        result, _, _ = self._sync(up, ja)
+        self.assertEqual(result, (
+            ".AI エージェント\n"
+            "* xref:index.adoc[AI エージェントによる VM 管理]\n"
+            "** xref:vm-clone.adoc[]\n"
+            "** xref:ai-vm-rebalance.adoc[]\n"
+            "** xref:ai-skill-chaining.adoc[スキルの連携]\n"
+        ))
+
+
+if __name__ == "__main__":
+    unittest.main()

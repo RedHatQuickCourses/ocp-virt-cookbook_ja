@@ -79,6 +79,7 @@ from _lib.coverage import (
     stale_refs,
 )
 from _lib.formatting import format_paths
+from _lib.terms import find_issues, fix_paths
 from _lib.manifest import (
     MANIFEST_PATH,
     add_file_entry,
@@ -126,13 +127,61 @@ _TERM_GLOSSARY: tuple[tuple[str, str], ...] = (
     ("VM", "VM のまま (「仮想マシン」に言い換えない。原文が virtual machine の場合は「仮想マシン」)"),
     ("Operator", "Operator のまま (「オペレーター」にしない)"),
     ("Kubernetes / KubeVirt のリソース種別 (Pod, DataVolume, DataSource, "
-     "StorageClass, PersistentVolumeClaim, VirtualMachine, Namespace など)",
+     "StorageClass, PersistentVolumeClaim, VirtualMachine など)",
      "英語のまま (カタカナにしない)"),
+    ("namespace / namespaces / Namespace",
+     "namespace (頭文字は小文字。「名前空間」にしない。コードと `kind: Namespace` などの"
+     "バッククォート内はそのまま)"),
     ("guest agent / QEMU guest agent", "英語のまま"),
     ("volume group", "英語のまま"),
     ("bond / bonds (ネットワークのボンディング)", "英語のまま (「ボンド」にしない)"),
     ("hosted control plane / hosted control planes / Hosted Control Planes",
      "英語のまま、原文の表記どおり (「ホストされたコントロールプレーン」にしない)"),
+    ("hosted cluster / hosted clusters",
+     "英語のまま、原文の表記どおり (「ホストされたクラスター」にしない)"),
+    # 次の語は、原文が小文字や複数形でも、頭文字を大文字にした単数形に揃える
+    ("control plane / control planes",
+     "Control Plane (「コントロールプレーン」にしない)"),
+    ("control plane node / control plane nodes",
+     "Control Plane Node (「コントロールプレーンノード」にしない)"),
+    ("worker node / worker nodes",
+     "Worker Node (「ワーカーノード」にしない)"),
+    ("nested virtualization / Nested Virtualization",
+     "Nested Virtualization (「ネストされた仮想化」にしない)"),
+    ("virtualization operator / virtualization operators / Virtualization Operator",
+     "Virtualization Operator (「仮想化 Operator」にしない。"
+     "OpenShift Virtualization Operator はそのまま)"),
+    ("reclaim policy / reclaim policies",
+     "Reclaim Policy (「回収ポリシー」「リクレームポリシー」「リクレイムポリシー」にしない)"),
+    ("eviction strategy / eviction strategies",
+     "Eviction Strategy (「エビクション戦略」「退避戦略」にしない)"),
+    ("evict / evicted / eviction",
+     "Evict / Eviction (「エビクト」「エビクション」にしない。例: 「VM が Evict されます」)"),
+    ("StorageClass / StorageClasses / storage class / storage classes",
+     "原文がスペースなしなら StorageClass、スペースありなら Storage Class "
+     "(単数形にする。「ストレージクラス」にしない)"),
+    ("probe / probes (kubelet の probe、確認用に作るリソースなど)",
+     "Probe (「プローブ」にしない。例: 「kubelet Probe」「Probe リソース」)"),
+    # ここから下は、原文の表記どおりにするもの・訳語を決めたもの
+    ("virtualization API / Virtualization APIs",
+     "英語のまま、原文の表記どおり (「仮想化 API」にしない)"),
+    ("network policy / network policies / multi-network policy",
+     "英語のまま、原文の表記どおり (「ネットワークポリシー」にしない。"
+     "NetworkPolicy リソースは上のリソース種別と同じく英語のまま)"),
+    ("Layer 2 / Layer 3 (Layer 1 なども同じ)",
+     "Layer 2 / Layer 3 (頭文字を大文字にする。「レイヤー 2」にしない)"),
+    ("addressing (IP addressing など)",
+     "アドレスの割り当て (「アドレス指定」「アドレッシング」にしない)"),
+    ("reconcile / reconciles / reconciled / reconciliation (Operator や controller の動作)",
+     "整合性をとる (受け身は「整合性がとられる」、名詞は「整合性をとる処理」。"
+     "「調整」「リコンサイル」「リコンシリエーション」にしない)"),
+    ("carry / carries (トラフィック、VLAN、ルートなどを運ぶ意味)",
+     "伝送する (「運ぶ」「送信する」にしない。carry forward (引き継ぐ)、"
+     "carry annotations (持つ)、carry a risk (伴う) などの別の意味は文脈どおりに訳す)"),
+    ("Expected output (コードブロックのタイトルや「Expected output:」)",
+     "期待される出力 (「想定される出力」「予想される出力」にしない。「出力例」は "
+     "Example output の訳なので使わない)"),
+    ("Expected result / Expected:", "期待される結果 (「想定される結果」にしない)"),
     ("Hugepages", "Hugepages"),
     ("production (environment)", "本番環境 (「実稼働環境」にしない)"),
     ("SSH key", "SSH 鍵 (「SSH キー」にしない)"),
@@ -156,6 +205,91 @@ _TERM_GLOSSARY_RULES = (
     + "".join(f"  - {en} → {ja}\n" for en, ja in _TERM_GLOSSARY)
     + f"  - カタカナ表記: {_KATAKANA_STYLE}\n"
 )
+
+# 用語集のうち、機械的に直せる表記 — ``(正規表現, 置換)``。翻訳の後
+# (step 10) と ``check-terms.py --fix`` で、日本語の本文に当てる (コード、
+# バッククォート、URL、見出しなどは除く。範囲は _lib/terms.py)。上から
+# 順に当てるので、長い語を先に置く。用語集を変えたら、ここも合わせる。
+_EN = r"(?<![A-Za-z0-9_-])"       # 英単語の前の境界 (\b は日本語でも単語扱い)
+_EN_END = r"(?![A-Za-z0-9_-])"
+_TERM_FIXES: tuple[tuple[str, str], ...] = (
+    (r"(?<!ホストされた)(?<!ホステッド)コントロールプレーンノード", "Control Plane Node"),
+    (r"(?<!ホストされた)(?<!ホステッド)コントロールプレーン", "Control Plane"),
+    (r"ワーカーノード", "Worker Node"),
+    (rf"(?<![Hh]osted ){_EN}[Cc]ontrol [Pp]lane [Nn]odes?{_EN_END}",
+     "Control Plane Node"),
+    (rf"(?<![Hh]osted ){_EN}[Cc]ontrol [Pp]lanes?{_EN_END}(?! [Nn]ode)",
+     "Control Plane"),
+    (rf"{_EN}[Ww]orker [Nn]odes?{_EN_END}", "Worker Node"),
+    (r"仮想化 ?(?:Operator|オペレーター)", "Virtualization Operator"),
+    (rf"(?<!OpenShift ){_EN}[Vv]irtualization [Oo]perators?{_EN_END}",
+     "Virtualization Operator"),
+    (r"ネストされた仮想化", "Nested Virtualization"),
+    (rf"{_EN}[Nn]ested [Vv]irtualization{_EN_END}", "Nested Virtualization"),
+    (r"レイヤー ?([1-7])(?![0-9])", r"Layer \1"),
+    (r"名前空間", "namespace"),
+    (rf"{_EN}Namespace(s?){_EN_END}", r"namespace\1"),
+    (r"回収ポリシー|リクレー?ムポリシー|リクレイムポリシー", "Reclaim Policy"),
+    (rf"{_EN}[Rr]eclaim [Pp]olic(?:y|ies){_EN_END}", "Reclaim Policy"),
+    (r"エビクション戦略|退避戦略", "Eviction Strategy"),
+    (rf"{_EN}[Ee]viction [Ss]trateg(?:y|ies){_EN_END}", "Eviction Strategy"),
+    (r"エビクト", "Evict"),
+    (r"エビクション", "Eviction"),
+    (r"プローブ", "Probe"),
+    (r"オペレーター", "Operator"),
+    (r"実稼働環境", "本番環境"),
+    (r"SSH ?キー", "SSH 鍵"),
+    (r"想定される出力例|(?:想定|予想|予期)される出力|想定出力", "期待される出力"),
+    # 長音符の有無 (_KATAKANA_STYLE)。後ろにカタカナが続くもの
+    # (「クラスタリング」など) は別の語なので直さない
+    (r"(サーバ|ユーザ|ドライバ|パラメータ|コントローラ|アダプタ|クラスタ|セカンダリ)"
+     r"(?![ァ-ヿ])", r"\1ー"),
+    (r"(メモリ|コンテナ|ディレクトリ|リポジトリ|レジストリ|プロキシ|エントリ|プライマリ)ー",
+     r"\1"),
+    (r"インタフェース|インターフェイス", "インターフェース"),
+)
+# 用語集のうち、文脈や原文によって直し方が変わるため報告だけする表記 —
+# ``(正規表現, 正しい表記)``
+_TERM_CHECKS: tuple[tuple[str, str], ...] = (
+    (r"(?:ホストされた|ホステッド)コントロールプレーン",
+     "hosted control plane (原文の表記どおり)"),
+    (r"(?:ホストされた|ホステッド)クラスター", "hosted cluster (原文の表記どおり)"),
+    (r"ボンド", "bond"),
+    (r"(?:マルチ)?ネットワークポリシー",
+     "network policy / multi-network policy (原文の表記どおり)"),
+    (rf"仮想化 ?APIs?{_EN_END}", "virtualization API (原文の表記どおり)"),
+    (r"アドレス指定|アドレッシング", "アドレスの割り当て"),
+    (r"リコンサイル|リコンシル|リコンシリエーション", "整合性をとる"),
+    (r"(?:トラフィック|VLAN|ルート|パケット) ?を運", "伝送する"),
+    (r"ストレージクラス", "原文に合わせて StorageClass または Storage Class"),
+    (r"(?:想定|予想|予期)される結果", "期待される結果 (Expected result の場合)"),
+    (r"ゲストエージェント", "guest agent"),
+    (r"ボリュームグループ", "volume group"),
+)
+
+
+def _report_term_issues(paths: list[str]) -> int:
+    """自動修正の後に残った、用語集に反する表記を ``TERMCHECK`` で表示する。
+
+    残るのは、見出しの中のもの (直すと自動 ID が変わるため) と
+    ``_TERM_CHECKS`` に当たるもの。件数を返す。
+    """
+    total = 0
+    for path in paths:
+        with open(path, encoding="utf-8") as fh:
+            text = fh.read()
+        for issue in find_issues(text, _TERM_FIXES, _TERM_CHECKS, _COMMENT_LANGS):
+            total += 1
+            print(
+                f"TERMCHECK   {path}:{issue.line} "
+                f"「{issue.found}」→ {issue.expected} ({issue.kind})"
+            )
+    if total:
+        print(
+            f"TERMCHECK   {total} term issue(s) left; fix them by hand "
+            "(python3 tools/translation/check-terms.py lists them again)"
+        )
+    return total
 
 # ---------------------------------------------------------------------------
 # Progress file for --resume
@@ -608,11 +742,11 @@ def _build_new_file_prompt(en_text: str) -> str:
 def _build_code_comment_prompt(en_code: str, current_ja: str | None = None) -> str:
     base = (
         "あなたは技術文書の翻訳者です。以下のコードブロック内の"
-        "コメント行 (# で始まる行) のみを日本語に翻訳してください。\n\n"
+        "コメント (# で始まる行と、行末の # 以降) のみを日本語に翻訳してください。\n\n"
         "## ルール\n"
-        "- コメント行 (# で始まる行) のみを翻訳すること\n"
-        "- コメント行以外のすべての行 (コマンド、YAML、変数、空行等) は"
-        "一切変更せず、そのまま出力すること\n"
+        "- コメント (# で始まる行と、行末の # 以降) のみを翻訳すること\n"
+        "- コメント以外の部分 (コマンド、YAML、変数、空行、行末のコメントの"
+        "前のコード等) は一切変更せず、そのまま出力すること\n"
         "- コメント内の技術用語 (CLI コマンド、YAML キー、API 名、製品名) は"
         "英語のまま残すこと\n"
         + _TERM_GLOSSARY_RULES +
@@ -1046,15 +1180,30 @@ def _is_code_comment(line: str) -> bool:
     return bool(_RE_COMMENT_LINE.match(line)) and not _RE_NOT_COMMENT.match(line)
 
 
+def _has_inline_comment(line: str) -> bool:
+    """``code  # comment`` の形の行末コメントがあるか (コールアウトは除く)。"""
+    _, tail = _split_inline_comment(line)
+    if not tail or _RE_CALLOUT.search(tail):
+        return False
+    return bool(re.search(r"[^\W\d_]", tail.lstrip().lstrip("#")))
+
+
 def _comments_translatable(lines: list[str]) -> bool:
-    """コメントを訳すべきコードブロックか (言語が対象で、コメント行がある)。"""
+    """コメントを訳すべきコードブロックか。
+
+    言語がコメントを持つもの (``_COMMENT_LANGS``) で、コメント行か行末の
+    コメントがある場合。行末のコメントだけのブロック (``enp1s0:  # Not eth0``)
+    も対象にする。対象にしないと、JA のコメント訳が EN に戻される。
+    """
     parts = _split_code_block(lines)
     if parts is None:
         return False
     header, body, _ = parts
     if _code_block_lang(header) not in _COMMENT_LANGS:
         return False
-    return any(_is_code_comment(line) for line in body)
+    return any(
+        _is_code_comment(line) or _has_inline_comment(line) for line in body
+    )
 
 
 def _has_comments(lines: list[str]) -> bool:
@@ -1176,6 +1325,17 @@ def _merge_code_block(
     else:
         ja_head, ja_body, _ = ja
 
+    head = _with_ja_title(en_head, ja_head, keep_title)
+    body = _merge_code_body(en_body, ja_body, translate_comments)
+    if body is None:
+        return None
+    return head + body + en_foot
+
+
+def _with_ja_title(
+    en_head: list[str], ja_head: list[str], keep_title: bool
+) -> list[str]:
+    """EN のヘッダー行のタイトルを、JA のタイトル訳に置き換える。"""
     head = list(en_head)
     ja_title = next((ln for ln in ja_head if _RE_TITLE_LINE.match(ln)), None)
     if keep_title and ja_title is not None:
@@ -1183,11 +1343,149 @@ def _merge_code_block(
             if _RE_TITLE_LINE.match(line):
                 head[i] = ja_title
                 break
+    return head
 
-    body = _merge_code_body(en_body, ja_body, translate_comments)
-    if body is None:
+
+# 出力例や図を書くコードブロックの言語 (言語の指定なしを含む)。本文の一部を
+# 日本語に訳したもの (判断ツリーの説明、エージェントの出力の見出しなど) は、
+# EN が変わらない限り訳を残す (_keep_ja_text_code)。
+_TEXT_LANGS = frozenset({None, "text", "txt", "plaintext", "markdown", "md"})
+_RE_JA_CHAR = re.compile(r"[぀-ヿ㐀-鿿]")
+
+
+def _split_ja_code(ja_lines: list[str]):
+    return _split_code_block(
+        [line for line in ja_lines if not _RE_MD_FENCE.match(line)]
+    )
+
+
+def _keep_ja_text_code(
+    en_lines: list[str], ja_lines: list[str], keep_title: bool = True
+) -> list[str] | None:
+    """text 系のコードブロックで、JA が本文を訳していれば、その本文を残す。
+
+    ``_merge_code_block`` は本文に EN の行を使うため、判断ツリーや
+    エージェントの出力のように本文の一部を日本語に訳したブロックが、同期の
+    たびに EN に戻ってしまう。次の条件をすべて満たすときは JA の本文を使う。
+
+    - 言語が ``_TEXT_LANGS`` のもの (コードではなく、出力例や図)
+    - JA の本文に日本語がある
+    - JA の本文のうち、日本語を含まない行はすべて EN の本文にある (空白の
+      違いは無視)。訳していない行が崩れていないことの確認。JA で省いた行
+      (訳に含めた説明の行など) があってもよい
+
+    EN が変わったブロックには使わないこと (古い訳が残る)。呼び出し側で、
+    EN が前回の同期から変わっていないことを確かめる。
+
+    Returns:
+        EN の属性行とデリミタに、JA のタイトルと本文を入れた行。条件を
+        満たさなければ None。
+    """
+    en = _split_code_block(en_lines)
+    ja = _split_ja_code(ja_lines)
+    if en is None or ja is None:
         return None
-    return head + body + en_foot
+    en_head, en_body, en_foot = en
+    ja_head, ja_body, _ = ja
+    if _code_block_lang(en_head) not in _TEXT_LANGS:
+        return None
+    if not any(_RE_JA_CHAR.search(line) for line in ja_body):
+        return None
+    en_set = {_norm_code(line) for line in en_body}
+    if any(
+        not _RE_JA_CHAR.search(line) and _norm_code(line) not in en_set
+        for line in ja_body
+    ):
+        return None
+    return _with_ja_title(en_head, ja_head, keep_title) + list(ja_body) + list(en_foot)
+
+
+def _drops_ja_text(en_lines: list[str], ja_lines: list[str]) -> bool:
+    """text 系のコードブロックで、JA の本文にある日本語の訳が EN に戻るか。"""
+    en = _split_code_block(en_lines)
+    ja = _split_ja_code(ja_lines)
+    if en is None or ja is None or _code_block_lang(en[0]) not in _TEXT_LANGS:
+        return False
+    return any(_RE_JA_CHAR.search(line) for line in ja[1])
+
+
+_RE_BLOCK_ATTR_LINE = re.compile(r"^\[[^\]]*\]\s*$")
+
+
+def _embedded_code_ranges(lines: list[str]) -> list[tuple[int, int]]:
+    """ブロックの中にあるコードブロック (リスト継続 ``+`` の後など) の範囲。
+
+    Returns:
+        ``(start, end)`` のリスト。``lines[start:end]`` が、直前の属性行
+        (``[source,yaml]``)・タイトル行と、開始・終了デリミタを含む
+        コードブロック全体。
+    """
+    ranges: list[tuple[int, int]] = []
+    i = 0
+    while i < len(lines):
+        if not _RE_DELIM_LINE.match(lines[i]):
+            i += 1
+            continue
+        delim = lines[i].strip()
+        end = next(
+            (k for k in range(i + 1, len(lines)) if lines[k].strip() == delim),
+            None,
+        )
+        if end is None:
+            break
+        start = i
+        floor = ranges[-1][1] if ranges else 0
+        while start > floor and (
+            _RE_BLOCK_ATTR_LINE.match(lines[start - 1])
+            or _RE_TITLE_LINE.match(lines[start - 1])
+        ):
+            start -= 1
+        ranges.append((start, end + 1))
+        i = end + 1
+    return ranges
+
+
+def _restore_embedded_code(
+    en_lines: list[str], ja_lines: list[str], keep_text: bool = False
+) -> list[str] | None:
+    """ブロックの中にあるコードブロックのコードを EN に戻す。
+
+    リスト項目の中のコードブロックは、リスト項目ごと AI に渡して訳すため、
+    表の空白が詰まる、インデントが崩れる、コードが訳されるといったことが
+    起きる。単独のコードブロック (``_merge_code_block``) と同じく、コードは
+    EN の行を使い、タイトルとコメントの訳だけを JA から取り込む。
+
+    Args:
+        keep_text: True なら、text 系のコードブロックで本文を訳したものは
+            JA の本文を残す (``_keep_ja_text_code``)。EN が前回の同期から
+            変わっていないブロックにだけ使う。
+
+    Returns:
+        コードを戻した行。EN にコードブロックがなければ ``ja_lines`` の
+        コピー。EN と JA でコードブロックの数が異なり、対応づけられない
+        場合は None。
+    """
+    en_ranges = _embedded_code_ranges(en_lines)
+    if not en_ranges:
+        return list(ja_lines)
+    ja_ranges = _embedded_code_ranges(ja_lines)
+    if len(en_ranges) != len(ja_ranges):
+        return None
+    out: list[str] = []
+    pos = 0
+    for (es, ee), (js, je) in zip(en_ranges, ja_ranges):
+        out.extend(ja_lines[pos:js])
+        en_seg = list(en_lines[es:ee])
+        ja_seg = list(ja_lines[js:je])
+        merged = _keep_ja_text_code(en_seg, ja_seg) if keep_text else None
+        if merged is None and _comments_translatable(en_seg):
+            merged = _merge_code_block(en_seg, ja_seg, True)
+        if merged is None:
+            merged = _merge_code_block(en_seg, ja_seg, False)
+        out.extend(merged if merged is not None else en_seg)
+        pos = je
+    out.extend(ja_lines[pos:])
+    return out
 
 
 def _set_code_title(lines: list[str], title_text: str) -> list[str]:
@@ -1920,8 +2218,14 @@ def _finalize_translation(
     translated: str,
     prefix: str,
     ja_ref: list[str] | None = None,
+    warnings: list[str] | None = None,
 ) -> list[str]:
-    """AI の訳文を、ブロック種別ごとの規則で整えて行のリストにする。"""
+    """AI の訳文を、ブロック種別ごとの規則で整えて行のリストにする。
+
+    Args:
+        warnings: 指定した場合、警告をすぐに表示せずにこのリストへ追加する
+            (進捗の ``.`` を表示している間に割り込まないようにするため)。
+    """
     result_lines = translated.strip().split("\n")
     result_lines = _strip_inner_blank_lines(list(block.lines), result_lines)
     bt = block.block_type
@@ -1943,7 +2247,66 @@ def _finalize_translation(
         result_lines = _ensure_dash_list(list(block.lines), result_lines)
     elif bt == "document_header":
         result_lines = _ensure_doc_header_attrs(list(block.lines), result_lines)
+    if bt != "code_block":
+        msgs: list[str] = []
+        restored = _restore_embedded_code(list(block.lines), result_lines)
+        if restored is None:
+            msgs.append(f"  WARNING     {block.block_id}  (code inside the "
+                        "block did not match EN; review needed)")
+        else:
+            result_lines = restored
+            if ja_ref is not None and _has_embedded_ja_text(ja_ref):
+                msgs.append(f"  WARNING     {block.block_id}  (EN changed, so "
+                            "the Japanese text in a code block inside the "
+                            "block was replaced with EN; translate it again "
+                            "by hand if needed)")
+        for msg in msgs:
+            if warnings is not None:
+                warnings.append(msg)
+            else:
+                print(msg)
     return result_lines
+
+
+def _has_embedded_ja_text(lines: list[str]) -> bool:
+    """ブロックの中に、本文を日本語に訳した text 系のコードブロックがあるか。"""
+    return any(
+        _drops_ja_text(lines[s:e], lines[s:e])
+        for s, e in _embedded_code_ranges(lines)
+    )
+
+
+def _restore_kept_code(
+    block: Block, ja_lines: list[str], en_unchanged: bool = False
+) -> list[str]:
+    """AI を通さずに引き継ぐ JA の訳で、ブロック内のコードを EN に戻す。
+
+    以前の翻訳で崩れたコード (リスト項目の中の表など) は、EN が変わらない
+    限り ``synced`` のまま残るため、引き継ぐたびに EN と照らし合わせる。
+
+    Args:
+        en_unchanged: EN が前回の同期から変わっていないブロックなら True。
+            text 系のコードブロックで本文を訳したものを残す
+            (``_keep_ja_text_code``)。
+    """
+    if block.block_type in ("code_block", "section_header"):
+        return ja_lines
+    restored = _restore_embedded_code(
+        list(block.lines), ja_lines, keep_text=en_unchanged
+    )
+    if restored is None:
+        print(f"  WARNING     {block.block_id}  (code inside the block "
+              "did not match EN; review needed)")
+        return ja_lines
+    if en_unchanged and restored != _restore_embedded_code(
+        list(block.lines), ja_lines
+    ):
+        print(f"  KEPT        {block.block_id}  (Japanese text in a code "
+              "block inside the block kept)")
+    if restored != list(ja_lines):
+        print(f"  CODEFIX     {block.block_id}  "
+              "(code inside the block restored from EN)")
+    return restored
 
 
 def _strip_prefix_for_prompt(block: Block) -> tuple[str, list[str]]:
@@ -2121,7 +2484,18 @@ def _process_file(
             )
             translatable = _comments_translatable(en_lines)
             result = None
-            if ja_ref is not None and (status == "synced" or not translatable):
+            if ja_ref is not None and status == "synced":
+                # 出力例や図で本文を訳したものは、EN が変わらない限り残す
+                result = _keep_ja_text_code(en_lines, ja_ref, keep_title)
+                if result is not None:
+                    print(f"  KEPT        {up_id}  "
+                          "(Japanese text in the code block kept)")
+            elif ja_ref is not None and _drops_ja_text(en_lines, ja_ref):
+                print(f"  WARNING     {up_id}  (EN changed, so the Japanese "
+                      "text in the code block was replaced with EN; "
+                      "translate it again by hand if needed)")
+            if (result is None and ja_ref is not None
+                    and (status == "synced" or not translatable)):
                 result = _merge_code_block(
                     en_lines, ja_ref, translatable, keep_title
                 )
@@ -2264,6 +2638,9 @@ def _process_file(
                                     "(synced heading was mismatched)"
                                 )
                                 stats["blocks_translated"] += 1
+                    kept_lines = _restore_kept_code(
+                        up_block, kept_lines, en_unchanged=True
+                    )
                     emit(up_idx, (up_block.block_type, kept_lines))
                 elif snap_idx in absorbed:
                     # 隣の JA ブロックに統合済み → 何も出力しない (重複防止)
@@ -2313,6 +2690,7 @@ def _process_file(
                 old_id = old_sec + suffix
                 old_lines = ja_for(snap_id_to_idx.get(old_id))
                 if old_lines is not None:
+                    old_lines = _restore_kept_code(up_block, old_lines)
                     emit(up_idx, (up_block.block_type, old_lines))
                 else:
                     prompt, prefix = new_prompt(up_idx, up_block)
@@ -2566,7 +2944,9 @@ def _translate_new_file(
             if translated:
                 new_contents[idx] = (
                     block.block_type,
-                    _finalize_translation(block, translated, prefix),
+                    _finalize_translation(
+                        block, translated, prefix, warnings=warnings
+                    ),
                 )
                 translated_count += 1
             else:
@@ -2838,8 +3218,16 @@ def _postprocess_admonitions_and_headings(
                     add(bi, block.block_type, original)
             elif block.block_type == "code_block":
                 fixed = original
-                if is_current and code_aligned:
-                    en_lines = en_code_blocks[code_block_idx]
+                en_lines = (
+                    en_code_blocks[code_block_idx]
+                    if code_block_idx < len(en_code_blocks) else None
+                )
+                if (en_lines is not None
+                        and _keep_ja_text_code(en_lines, original) is not None):
+                    # 本文を訳した出力例や図は、step 7 で EN が変わっていない
+                    # ことを確かめて残したもの。ここで EN に戻さない
+                    pass
+                elif is_current and code_aligned:
                     merged = _merge_code_block(
                         en_lines, original, _comments_translatable(en_lines)
                     )
@@ -3120,33 +3508,56 @@ def _sync_nav(
     skipped: list,
     dry_run: bool,
 ) -> None:
-    """Sync a module's nav.adoc with upstream (step 8)."""
+    """Sync a module's nav.adoc with upstream (step 8).
+
+    行の順序と構成 (リスト記号の階層を含む) は upstream に合わせ、項目の
+    追加・削除がなくても、内容が違えば書き直す。
+
+    - xref の行: JA で同じ参照先を持つ行の表示名 (訳) を、EN の行に入れる。
+      同じページを 2 か所から参照する nav があるため、参照先ごとに出現順で
+      対応させる。JA より多い分は、新しい xref として表示名を訳す
+    - xref でない見出しの行 (``*`` のリスト項目、``.`` のタイトル): 行頭の
+      記号と、その後の最初の xref の参照先が同じ JA の行を使う。順番では
+      対応させない (upstream でセクションを入れ替えると、見出しが別の
+      セクションに付くため)。この手がかりが EN か JA で重複している場合や、
+      対応する JA の行がない場合は、EN の行を使って警告する
+    - それ以外の行 (``ifdef::`` などの指示、コメント) は EN の行をそのまま使う
+    """
     nav_path = os.path.join(module_path, "nav.adoc")
     up_nav = git_show(upstream_ref, nav_path)
     if up_nav is None:
         return
 
-    # build JA xref-target -> line mapping
-    ja_by_target: dict[str, str] = {}
+    # JA の xref 行を、参照先ごとに出現順で持つ
+    ja_by_target: dict[str, list[str]] = {}
+    ja_lines: list[str] = []
     if os.path.exists(nav_path):
         with open(nav_path, encoding="utf-8") as fh:
-            for line in fh.read().rstrip("\n").split("\n"):
-                t = _extract_xref_target(line)
-                if t:
-                    ja_by_target[t] = line
+            ja_lines = fh.read().rstrip("\n").split("\n")
+        for line in ja_lines:
+            t = _extract_xref_target(line)
+            if t:
+                ja_by_target.setdefault(t, []).append(line)
+    ja_labels = _nav_labels_by_key(ja_lines)
 
     up_lines = up_nav.rstrip("\n").split("\n")
-    up_targets: set[str] = set()
+    up_labels = _nav_labels_by_key(up_lines)
+    up_seen: dict[str, int] = {}
     new_lines: list[str] = []
     added = 0
+    untranslated_labels = 0
 
-    for up_line in up_lines:
+    for i, up_line in enumerate(up_lines):
         t = _extract_xref_target(up_line)
+        k = up_seen.get(t, 0) if t else 0
         if t:
-            up_targets.add(t)
-        if t and t in ja_by_target:
-            new_lines.append(ja_by_target[t])
+            up_seen[t] = k + 1
+        if t and k < len(ja_by_target.get(t, [])):
+            new_lines.append(
+                _nav_line_with_ja_label(up_line, ja_by_target[t][k])
+            )
         elif t:
+            # JA にない xref (同じ参照先の 2 つ目以降が増えた場合を含む)
             # new xref — translate display text
             display = _extract_xref_display(up_line)
             if display:
@@ -3165,12 +3576,25 @@ def _sync_nav(
             else:
                 new_lines.append(up_line)
             added += 1
+        elif _RE_NAV_LABEL.match(up_line):
+            key = _nav_label_key(up_lines, i)
+            ja_label = ja_labels.get(key) if key in up_labels else None
+            if ja_label is None:
+                untranslated_labels += 1
+                new_lines.append(up_line)
+            else:
+                new_lines.append(ja_label)
         else:
             new_lines.append(up_line)
 
-    removed = sum(1 for t in ja_by_target if t not in up_targets)
+    if untranslated_labels:
+        print(f"  WARNING     {nav_path}  ({untranslated_labels} non-xref "
+              "line(s) had no matching JA line and were left in EN)")
+    removed = sum(
+        max(0, len(occ) - up_seen.get(t, 0)) for t, occ in ja_by_target.items()
+    )
 
-    if added or removed:
+    if new_lines != ja_lines:
         if not dry_run:
             with open(nav_path, "w", encoding="utf-8") as fh:
                 fh.write("\n".join(new_lines) + "\n")
@@ -3179,8 +3603,49 @@ def _sync_nav(
             parts.append(f"+{added} xref lines added")
         if removed:
             parts.append(f"-{removed} removed")
+        if not parts:
+            parts.append("reordered to match upstream")
         print(f"NAV SYNC    {nav_path}: {', '.join(parts)}")
         stats["nav_synced"] += 1
+
+
+_RE_XREF_LABEL = re.compile(r"(xref:[^\[]+\[)([^\]]*)(\])")
+_RE_NAV_MARKER = re.compile(r"^\s*([*.]*)")
+# 訳した表示を持つ、xref でない nav の行 (リスト項目とブロックタイトル)
+_RE_NAV_LABEL = re.compile(r"^\s*(\*+\s+|\.(?!\.)\S)")
+
+
+def _nav_line_with_ja_label(up_line: str, ja_line: str) -> str:
+    """EN の nav の xref 行に、JA の行の表示名 (``[]`` の中) を入れる。"""
+    um = _RE_XREF_LABEL.search(up_line)
+    jm = _RE_XREF_LABEL.search(ja_line)
+    if not um or not jm:
+        return ja_line
+    return up_line[:um.start(2)] + jm.group(2) + up_line[um.end(2):]
+
+
+def _nav_label_key(lines: list[str], i: int) -> tuple[str, str] | None:
+    """xref でない nav の行を、JA の行と対応させるための手がかり。
+
+    行頭の記号 (``*`` や ``.``) と、その後の最初の xref の参照先の組。
+    後ろに xref がなければ None。
+    """
+    for line in lines[i + 1:]:
+        t = _extract_xref_target(line)
+        if t:
+            return _RE_NAV_MARKER.match(lines[i]).group(1), t
+    return None
+
+
+def _nav_labels_by_key(lines: list[str]) -> dict[tuple[str, str], str]:
+    """xref でない見出しの行を ``_nav_label_key`` ごとに返す (重複する手がかりは除く)。"""
+    found: dict[tuple[str, str], list[str]] = {}
+    for i, line in enumerate(lines):
+        if _RE_NAV_LABEL.match(line) and not _extract_xref_target(line):
+            key = _nav_label_key(lines, i)
+            if key is not None:
+                found.setdefault(key, []).append(line)
+    return {k: v[0] for k, v in found.items() if len(v) == 1}
 
 
 # ---------------------------------------------------------------------------
@@ -3742,13 +4207,23 @@ def main() -> None:
     # ---- step 9a: antora-playbook.yml sync ----
     _sync_antora_playbook_yml(UPSTREAM_REF, stats, args.dry_run)
 
-    # ---- step 10: format (順序は _lib/formatting.py で定義) ----
+    # ---- step 10: 用語の自動修正と format (順序は _lib/formatting.py で定義) ----
+    # 用語の自動修正 (_TERM_FIXES) は今回翻訳したファイルだけに当てる。
+    # 置き換えた英語の前後のスペースは、続く format で入る。
     if not args.dry_run:
+        term_targets = sorted(
+            p for p in (completed_files | processed_files)
+            if os.path.exists(p)
+        )
+        term_fixed = fix_paths(term_targets, _TERM_FIXES, _COMMENT_LANGS)
+        for path, count in sorted(term_fixed.items()):
+            print(f"TERMFIX     {path} ({count} replaced)")
         formatted = format_paths(["modules"])
         print(
             f"FORMATTED   {len(formatted)} files "
             "(fullwidth parens, JA/Latin spacing)"
         )
+        _report_term_issues(term_targets)
 
     # ---- step 10a: postprocess admonition/heading fixes ----
     if not args.dry_run:

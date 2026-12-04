@@ -39,6 +39,7 @@ upstream との差分を検出し、AI API で自動翻訳して日本語ファ�
 - 削除されたファイル・モジュールの削除
 - 変更・追加・削除されたブロックの翻訳・挿入・削除
 - コードブロック内コメントの英語復元
+- 用語の自動修正 (`TERMFIX`) と、手で直す必要があるものの報告 (`TERMCHECK`)。規則は `sync-translate.py` の `_TERM_FIXES` と `_TERM_CHECKS`
 - 構造不一致 (欠損・余剰ブロック) の自動修正
 - nav.adoc / antora.yml の同期
 - attachments / images の同期
@@ -121,6 +122,19 @@ python3 tools/translation/validate-structure.py
 python3 tools/translation/find-duplicates.py            # main との差分と未追跡の新規ページ
 python3 tools/translation/find-duplicates.py --base <ref>
 ```
+
+### check-terms.py — 用語集に反する表記の検出
+
+日本語の本文から、用語集に反する表記 (「ワーカーノード」「名前空間」「ストレージクラス」など) を探す。規則は `sync-translate.py` の `_TERM_FIXES` (機械的に直せるもの) と `_TERM_CHECKS` (原文を見て手で直すもの)。コードブロック、バッククォートの中、URL などは対象外。翻訳の実行時にも自動で使われる。
+
+```bash
+python3 tools/translation/check-terms.py                  # modules/ 全体
+python3 tools/translation/check-terms.py modules/storage  # 一部だけ
+python3 tools/translation/check-terms.py --fix            # 直せるものを直す (見出しの中は除く)
+python3 tools/translation/check-terms.py --changed main   # main から変えたページだけ (未追跡の新規ページを含む)
+```
+
+報告するものが残れば終了コード 1。
 
 ### add-jp-lat-spaces.py — 日本語↔アルファベット間スペース挿入
 
