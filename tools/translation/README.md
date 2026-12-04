@@ -73,7 +73,7 @@ python3 tools/translation/sync-translate.py --resume
 
 upstream との差分をブロック単位で検出し、マニフェストのステータスを更新する。`sync-translate.py` が内部的に呼び出すため、通常は単体で実行する必要はない。
 
-あわせて、マニフェストで `synced` なのに日本語ファイルに対応するブロックがないもの (訳漏れ) を `MISSING` として報告し `new` に戻す。前回までに検知済みで未翻訳のブロックは `PENDING` として報告する。隣の段落に統合されているだけのブロック (空行の削除や段落の結合) は訳漏れとして扱わない。
+あわせて、マニフェストで `synced` なのに日本語ファイルに対応するブロックがないもの (訳漏れ) を `MISSING` として報告し `new` に戻す。前回までに検知済みで未翻訳のブロックは `PENDING` として報告する。隣の段落に統合されているだけのブロック (空行の削除や段落の結合) は訳漏れとして扱わない。英語にある属性参照 (`{ocp-min-version}` など) や URL が日本語にないブロック (古い訳) は `STALE` として報告し `new` に戻す。`sync-translate.py` が現在の訳をもとに英語に合わせて更新する。
 
 翻訳せずに差分の状況だけ確認したい場合に単体実行できる。
 
@@ -118,7 +118,7 @@ python3 tools/translation/validate-structure.py
 翻訳で追加された行のうち、同じファイル内に同じ行がすでにあるものを報告する。照合の取り違えで既存の訳が重複して挿入された箇所を見つけるために、翻訳の実行後に使う。
 
 ```bash
-python3 tools/translation/find-duplicates.py            # main との差分
+python3 tools/translation/find-duplicates.py            # main との差分と未追跡の新規ページ
 python3 tools/translation/find-duplicates.py --base <ref>
 ```
 

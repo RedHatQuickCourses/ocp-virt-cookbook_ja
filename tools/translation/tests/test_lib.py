@@ -793,37 +793,29 @@ class TestSyncTranslateHelpers(unittest.TestCase):
         result = self.mod._apply_heading_glossary(["== Cleanup"])
         self.assertEqual(result, ["== クリーンアップ"])
 
-    # ---- code fence strip/restore ----
-    def test_strip_code_fences_standard(self):
+    # ---- code block split ----
+    def test_split_code_block_standard(self):
         lines = ["----", "# comment", "code", "----"]
-        opening, closing, content = self.mod._strip_code_fences(lines)
-        self.assertEqual(opening, "----")
-        self.assertEqual(closing, "----")
-        self.assertEqual(content, ["# comment", "code"])
-
-    def test_strip_code_fences_dots(self):
-        lines = ["....", "text", "...."]
-        opening, closing, content = self.mod._strip_code_fences(lines)
-        self.assertEqual(opening, "....")
-        self.assertEqual(closing, "....")
-        self.assertEqual(content, ["text"])
-
-    def test_strip_code_fences_no_fences(self):
-        lines = ["just text"]
-        opening, closing, content = self.mod._strip_code_fences(lines)
-        self.assertEqual(opening, "")
-        self.assertEqual(closing, "")
-        self.assertEqual(content, ["just text"])
-
-    def test_restore_code_fences(self):
-        result = self.mod._restore_code_fences(
-            "----", "----", ["# コメント", "code"]
+        self.assertEqual(
+            self.mod._split_code_block(lines),
+            (["----"], ["# comment", "code"], ["----"]),
         )
-        self.assertEqual(result, ["----", "# コメント", "code", "----"])
 
-    def test_restore_code_fences_no_opening(self):
-        result = self.mod._restore_code_fences("", "", ["code"])
-        self.assertEqual(result, ["code"])
+    def test_split_code_block_dots(self):
+        lines = ["....", "text", "...."]
+        self.assertEqual(
+            self.mod._split_code_block(lines), (["...."], ["text"], ["...."])
+        )
+
+    def test_split_code_block_with_attr_and_title(self):
+        lines = ["[source,yaml]", ".Example", "----", "a: 1", "----"]
+        self.assertEqual(
+            self.mod._split_code_block(lines),
+            (["[source,yaml]", ".Example", "----"], ["a: 1"], ["----"]),
+        )
+
+    def test_split_code_block_no_delimiter(self):
+        self.assertIsNone(self.mod._split_code_block(["just text"]))
 
     def test_has_comments_with_bash_comment(self):
         lines = ["----", "# Delete VMs", "oc delete vm", "----"]

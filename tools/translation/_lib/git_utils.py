@@ -28,6 +28,7 @@ def git_show(ref: str, path: str) -> str | None:
             ["git", "show", f"{ref}:{path}"],
             capture_output=True,
             text=True,
+            encoding="utf-8",
             check=True,
         )
         return result.stdout
@@ -110,8 +111,13 @@ def git_rev_parse(ref: str) -> str:
 def git_ls_tree(ref: str, path: str = "modules/") -> list[str]:
     """指定された ref のファイル一覧を取得する。
 
-    ``git ls-tree -r --name-only <ref> <path>`` を実行し、
+    ``git ls-tree -r -z --name-only <ref> <path>`` を実行し、
     ファイルパスのリストを返す。
+
+    ``-z`` (NUL 区切り) を使う。改行区切りの出力では、core.quotePath が
+    既定の true のとき日本語などの非 ASCII 文字を含むパスが
+    ``"modules/x/\\346\\247\\213.png"`` のように引用・エスケープされ、
+    実際のパスと一致しなくなるため。
 
     Args:
         ref: Git の参照。
@@ -121,16 +127,14 @@ def git_ls_tree(ref: str, path: str = "modules/") -> list[str]:
         ファイルパスの文字列リスト。該当ファイルがない場合は空リスト。
     """
     result = subprocess.run(
-        ["git", "ls-tree", "-r", "--name-only", ref, path],
+        ["git", "ls-tree", "-r", "-z", "--name-only", ref, path],
         capture_output=True,
         text=True,
+        encoding="utf-8",
     )
     if result.returncode != 0:
         return []
-    output = result.stdout.strip()
-    if not output:
-        return []
-    return output.split("\n")
+    return [p for p in result.stdout.split("\0") if p]
 
 
 def git_remote_exists(remote: str) -> bool:

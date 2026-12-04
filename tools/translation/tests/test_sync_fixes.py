@@ -1,0 +1,596 @@
+#!/usr/bin/env python3
+"""翻訳同期ツールの不具合修正のテスト。
+
+各テストは、修正前のコードで実際に起きていた問題を再現する入力を使う。
+"""
+
+from __future__ import annotations
+
+import contextlib
+import importlib.util
+import io
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+
+_TOOL_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if _TOOL_ROOT not in sys.path:
+    sys.path.insert(0, _TOOL_ROOT)
+
+from _lib.anchor_matching import (  # noqa: E402
+    _RE_LATIN_TOKEN,
+    split_absorbed_blocks,
+)
+from _lib.block_parser import generate_block_ids, parse_blocks  # noqa: E402
+from _lib.coverage import (  # noqa: E402
+    audit_stale_blocks,
+    find_stale_block_ids,
+    stale_refs,
+)
+from _lib.git_utils import git_ls_tree  # noqa: E402
+
+from .test_sync_e2e import (  # noqa: E402
+    EN,
+    MANIFEST,
+    PAGE,
+    PROGRESS,
+    _FakeAI,
+    _git,
+    _Repos,
+    _run_main,
+)
+
+ORIGINALS = "tools/translation/originals"
+
+
+def _load_sync_translate():
+    spec = importlib.util.spec_from_file_location(
+        "sync_translate_fixes", os.path.join(_TOOL_ROOT, "sync-translate.py"),
+    )
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+st = _load_sync_translate()
+
+
+def _blocks(text: str):
+    blocks = parse_blocks(text)
+    generate_block_ids(blocks)
+    return blocks
+
+
+@contextlib.contextmanager
+def _chdir(path: str):
+    cwd = os.getcwd()
+    os.chdir(path)
+    try:
+        yield
+    finally:
+        os.chdir(cwd)
+
+
+def _init_repo(path: str) -> None:
+    _git(path, "init", "-q", "-b", "main")
+    _git(path, "config", "user.email", "test@example.invalid")
+    _git(path, "config", "user.name", "test")
+    _git(path, "config", "commit.gpgsign", "false")
+    _git(path, "config", "core.hooksPath", "/dev/null")
+
+
+def _write(root: str, rel: str, content: str | bytes) -> None:
+    path = os.path.join(root, rel)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    mode = "wb" if isinstance(content, bytes) else "w"
+    with open(path, mode, **({} if isinstance(content, bytes) else {"encoding": "utf-8"})) as fh:
+        fh.write(content)
+
+
+# ---------------------------------------------------------------------------
+# Git: 日本語や空白を含むパス
+# ---------------------------------------------------------------------------
+
+
+class TestNonAsciiPaths(unittest.TestCase):
+    def _repo(self, tmp: str) -> None:
+        _init_repo(tmp)
+        _write(tmp, "modules/demo/images/構成.png", b"\x89PNG")
+        _write(tmp, "modules/demo/images/with space.png", b"\x89PNG")
+        _git(tmp, "add", "-A")
+        _git(tmp, "commit", "-q", "-m", "c")
+
+    def test_ls_tree_returns_real_paths(self):
+        with tempfile.TemporaryDirectory() as tmp, _chdir(tmp):
+            self._repo(tmp)
+            paths = git_ls_tree("HEAD", "modules/")
+        self.assertIn("modules/demo/images/構成.png", paths)
+        self.assertIn("modules/demo/images/with space.png", paths)
+
+    def test_asset_sync_keeps_identical_non_ascii_image(self):
+        with tempfile.TemporaryDirectory() as tmp, _chdir(tmp):
+            self._repo(tmp)
+            stats = {"assets_updated": 0, "assets_deleted": 0}
+            with contextlib.redirect_stdout(io.StringIO()) as out:
+                st._sync_module_assets("modules/demo", "HEAD", stats, False)
+            self.assertTrue(os.path.exists("modules/demo/images/構成.png"))
+        self.assertEqual(stats, {"assets_updated": 0, "assets_deleted": 0})
+        self.assertNotIn("deleted", out.getvalue())
+
+
+class TestFindDuplicates(unittest.TestCase):
+    LINE = "これは重複して挿入された十分に長い日本語の文です。"
+
+    def _run(self, cwd: str) -> str:
+        r = subprocess.run(
+            [sys.executable, os.path.join(_TOOL_ROOT, "find-duplicates.py")],
+            cwd=cwd, capture_output=True, text=True,
+        )
+        return r.stdout
+
+    def test_untracked_new_page_is_checked(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            _init_repo(tmp)
+            _write(tmp, "modules/demo/pages/old.adoc", "= Old\n")
+            _git(tmp, "add", "-A")
+            _git(tmp, "commit", "-q", "-m", "c")
+            _write(tmp, "modules/demo/pages/new.adoc",
+                   f"= New\n\n{self.LINE}\n\n{self.LINE}\n")
+            out = self._run(tmp)
+        self.assertIn("modules/demo/pages/new.adoc:3,5:", out)
+
+    def test_path_with_space_is_checked(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            _init_repo(tmp)
+            _write(tmp, "modules/demo/pages/with space.adoc", "= Page\n")
+            _git(tmp, "add", "-A")
+            _git(tmp, "commit", "-q", "-m", "c")
+            _write(tmp, "modules/demo/pages/with space.adoc",
+                   f"= Page\n\n{self.LINE}\n\n{self.LINE}\n")
+            out = self._run(tmp)
+        self.assertIn("modules/demo/pages/with space.adoc:3,5:", out)
+
+
+# ---------------------------------------------------------------------------
+# --resume: 再開先ブランチの manifest を使う
+# ---------------------------------------------------------------------------
+
+
+class TestResumeLoadsBranchManifest(unittest.TestCase):
+    def test_resume_from_main_keeps_translation_branch_manifest(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            r = _Repos(tmp)
+            r.init_synced(JA)
+            # 翻訳ブランチにだけある manifest の記録
+            _git(r.ja, "switch", "-q", "-c", "translate/test")
+            data = r.manifest()
+            data["resume_marker"] = "translate-branch"
+            r.commit(r.ja, {MANIFEST: json.dumps(data)}, "progress")
+            _git(r.ja, "switch", "-q", "main")
+            r.write(r.ja, PROGRESS, json.dumps({
+                "branch": "translate/test", "model": "m",
+                "started_at": "2026-01-01T00:00:00",
+                "sync_check_done": True, "completed_files": [PAGE],
+                "completed_nav": [], "completed_modules": [],
+                "completed_assets": [],
+            }))
+            _run_main(r, "--resume", fake=_FakeAI())
+
+            self.assertEqual(
+                _git(r.ja, "branch", "--show-current").strip(), "translate/test"
+            )
+            self.assertEqual(r.manifest().get("resume_marker"), "translate-branch")
+
+
+# ---------------------------------------------------------------------------
+# 照合: 英数字の語
+# ---------------------------------------------------------------------------
+
+
+class TestLatinTokens(unittest.TestCase):
+    def test_trailing_period_and_hyphen_are_not_part_of_token(self):
+        self.assertEqual(
+            _RE_LATIN_TOKEN.findall("Check results. Use api-v1- on 4.20."),
+            ["Check", "results", "Use", "api-v1", "on", "4.20"],
+        )
+
+
+# ---------------------------------------------------------------------------
+# 古い訳 (英語の属性参照・URL が訳にない)
+# ---------------------------------------------------------------------------
+
+
+class TestStaleRefs(unittest.TestCase):
+    def test_attribute_and_url_missing_in_ja(self):
+        en = ["* link:https://docs.example.com/{ocp-docs-version}/x[Docs]",
+              "* OpenShift {ocp-min-version}+"]
+        ja = ["* link:https://docs.example.com/4.20/x[ドキュメント]",
+              "* OpenShift 4.18 以上"]
+        self.assertEqual(
+            stale_refs(en, ja),
+            {"{ocp-docs-version}", "{ocp-min-version}",
+             "https://docs.example.com/{ocp-docs-version}/x"},
+        )
+
+    def test_builtin_attributes_are_ignored(self):
+        self.assertEqual(stale_refs(["a{nbsp}b{empty}"], ["ab"]), set())
+
+    def test_audit_marks_only_synced_stale_blocks_new(self):
+        en = ("= T\n\n== Intro\n\n"
+              "Requires `virtctl` on OpenShift {ocp-min-version}.\n\n"
+              "Uses `StorageClass` objects.\n")
+        ja = ("= T\n\n== はじめに\n\n"
+              "OpenShift 4.18 の `virtctl` が必要です。\n\n"
+              "`StorageClass` を使います。\n")
+        self.assertEqual(find_stale_block_ids(en, ja), {"intro/prose/0"})
+        entry = {"blocks": {
+            "intro/prose/0": {"status": "synced", "en_hash": "x",
+                              "synced_at": "t", "type": "prose"},
+            "intro/prose/1": {"status": "synced", "en_hash": "y",
+                              "synced_at": "t", "type": "prose"},
+        }}
+        self.assertEqual(audit_stale_blocks(entry, en, ja), ["intro/prose/0"])
+        self.assertEqual(entry["blocks"]["intro/prose/0"]["status"], "new")
+        self.assertEqual(entry["blocks"]["intro/prose/1"]["status"], "synced")
+
+
+# ---------------------------------------------------------------------------
+# 統合された JA ブロックの分割
+# ---------------------------------------------------------------------------
+
+
+class TestSplitAbsorbedBlocks(unittest.TestCase):
+    def test_dash_list_merged_into_label_is_split(self):
+        en = _blocks(
+            "== Causes\n\n**Common Causes** for `DataVolume`:\n\n"
+            "- Source `DataSource` not available\n"
+            "- `StorageClass` issues\n\nCheck the `CDI` logs.\n"
+        )
+        ja = _blocks(
+            "== 原因\n\n`DataVolume` の**一般的な原因**:\n"
+            "- ソース `DataSource` が利用不可\n"
+            "- `StorageClass` の問題\n\n`CDI` のログを確認します。\n"
+        )
+        result = split_absorbed_blocks(en, ja)
+        self.assertEqual(result[1], ["`DataVolume` の**一般的な原因**:"])
+        self.assertEqual(
+            result[2],
+            ["- ソース `DataSource` が利用不可", "- `StorageClass` の問題"],
+        )
+
+    def test_line_count_mismatch_is_not_split(self):
+        en = _blocks(
+            "== C\n\n**Causes** for `DataVolume`:\n\n"
+            "- `DataSource` missing\n- `StorageClass` issues\n"
+        )
+        ja = _blocks(
+            "== C\n\n`DataVolume` の原因: `DataSource` がない、"
+            "`StorageClass` の問題\n"
+        )
+        self.assertEqual(split_absorbed_blocks(en, ja), {})
+
+
+# ---------------------------------------------------------------------------
+# コードブロック: コードは EN、タイトルとコメントだけ JA
+# ---------------------------------------------------------------------------
+
+
+class TestMergeCodeBlock(unittest.TestCase):
+    EN = [
+        "[source,yaml]", ".Example VM", "----",
+        "metadata:", "  name: vm  # VM name", "  # Labels below", "  labels: {}",
+        "----",
+    ]
+
+    def test_restores_code_and_keeps_translations(self):
+        ja = [
+            "[source,yaml]", ".VM の例", "----", "```yaml",
+            "metadata:", " name: vm  # VM 名", "# 以下はラベル", " labels: {}",
+            "```", "----",
+        ]
+        self.assertEqual(
+            st._merge_code_block(self.EN, ja, True),
+            ["[source,yaml]", ".VM の例", "----",
+             "metadata:", "  name: vm  # VM 名", "  # 以下はラベル",
+             "  labels: {}", "----"],
+        )
+
+    def test_title_not_kept_when_en_title_changed(self):
+        ja = ["[source,yaml]", ".古いタイトル", "----", "metadata:",
+              "  name: vm  # VM 名", "  # 以下はラベル", "  labels: {}", "----"]
+        merged = st._merge_code_block(self.EN, ja, True, keep_title=False)
+        self.assertEqual(merged[1], ".Example VM")
+        self.assertEqual(merged[4], "  name: vm  # VM 名")
+
+    def test_output_block_hash_lines_are_not_comments(self):
+        en = ["[source,text]", "----", "# Virtual Machines", "| vm-1 | Running |",
+              "----"]
+        ja = ["[source,text]", "----", "# 仮想マシン", "| vm-1 | Running |", "----"]
+        self.assertFalse(st._comments_translatable(en))
+        self.assertEqual(st._merge_code_block(en, ja, False), en)
+
+    def test_cloud_config_header_is_not_a_comment(self):
+        en = ["[source,yaml]", "----", "#cloud-config", "user: fedora", "----"]
+        self.assertFalse(st._comments_translatable(en))
+
+    def test_unrelated_ja_block_is_rejected(self):
+        ja = ["[source,yaml]", "----", "kind: Service", "spec:", "  ports: []",
+              "----"]
+        self.assertIsNone(st._merge_code_block(self.EN, ja, True))
+
+    def test_set_code_title(self):
+        self.assertEqual(
+            st._set_code_title(["[source,text]", ".Expected output", "----",
+                                "x", "----"], "想定される出力\n"),
+            ["[source,text]", ".想定される出力", "----", "x", "----"],
+        )
+
+    def test_title_needs_translation(self):
+        self.assertTrue(st._title_needs_translation(".Expected output"))
+        self.assertFalse(st._title_needs_translation(".vm.yaml"))
+
+
+# ---------------------------------------------------------------------------
+# 空行: EN の入れ方を再現する
+# ---------------------------------------------------------------------------
+
+
+class TestBlockGaps(unittest.TestCase):
+    def test_reconstruct_reproduces_en_layout(self):
+        en = (
+            "= T\n\n== Section\n* one `a`\n* two `b`\n\n\nText:\n"
+            "[source,bash]\n----\noc get vm\n----\n"
+        )
+        blocks = _blocks(en)
+        entries = [(b.block_type, list(b.lines)) for b in blocks]
+        self.assertEqual(
+            st._reconstruct_file(entries, st._block_gaps(blocks)), en
+        )
+
+    def test_blank_line_forced_when_blocks_would_merge(self):
+        self.assertEqual(
+            st._reconstruct_file([("prose", ["a"]), ("prose", ["b"])], [0, 0]),
+            "a\n\nb\n",
+        )
+
+    def test_strip_inner_blank_lines(self):
+        self.assertEqual(
+            st._strip_inner_blank_lines(["* item", "+", "detail"],
+                                        ["* 項目", "+", "", "詳細"]),
+            ["* 項目", "+", "詳細"],
+        )
+        self.assertEqual(
+            st._strip_inner_blank_lines(["a", "", "b"], ["あ", "", "い"]),
+            ["あ", "", "い"],
+        )
+
+    def test_ensure_dash_list(self):
+        self.assertEqual(
+            st._ensure_dash_list(["- one", "- two"], ["- 1 つ目", "・2 つ目"]),
+            ["- 1 つ目", "- 2 つ目"],
+        )
+
+
+# ---------------------------------------------------------------------------
+# 重複セクション: 子セクションを持つ見出しは本文ありとみなす
+# ---------------------------------------------------------------------------
+
+
+class TestDedupHasBody(unittest.TestCase):
+    def test_heading_with_child_section_is_kept(self):
+        en = _blocks("== A\n\n=== Common\n\n==== Child\n\nbody\n")
+        contents = [
+            ("section_header", ["== A"]),
+            ("section_header", ["=== 共通"]),
+            ("section_header", ["==== 子"]),
+            ("prose", ["本文"]),
+            ("section_header", ["=== 共通"]),
+        ]
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(st._dedup_section_indices(contents, en), {4})
+
+
+# ---------------------------------------------------------------------------
+# アドモニション: NOTE と Note の表記を EN の同じ位置に合わせる
+# ---------------------------------------------------------------------------
+
+
+class TestAdmonitionCase(unittest.TestCase):
+    EN = "= T\n\nNOTE: Upper `a`.\n\nNote: lower `b`.\n"
+
+    def test_plan_follows_en_position(self):
+        ja = _blocks("= T\n\nNOTE: 大文字 `a`。\n\nNOTE: 小文字 `b`。\n")
+        self.assertEqual(
+            st._admonition_case_plan(_blocks(self.EN), ja), {1: "NOTE", 2: "Note"}
+        )
+
+    def test_plan_empty_when_counts_differ(self):
+        ja = _blocks("= T\n\nNOTE: 大文字 `a`。\n")
+        self.assertEqual(st._admonition_case_plan(_blocks(self.EN), ja), {})
+
+    def test_postprocess_fixes_case_and_keeps_layout(self):
+        ja = "= T\n\nNOTE: 大文字 `a`。\n\n\nNOTE: 小文字 `b`。\n"
+        with tempfile.TemporaryDirectory() as tmp, _chdir(tmp):
+            _write(tmp, "modules/m/pages/p.adoc", ja)
+            _write(tmp, f"{ORIGINALS}/modules/m/pages/p.adoc", self.EN)
+            with contextlib.redirect_stdout(io.StringIO()):
+                st._postprocess_admonitions_and_headings()
+            with open("modules/m/pages/p.adoc", encoding="utf-8") as fh:
+                result = fh.read()
+        # 2 つ目だけを小文字に。JA の空行 (2 行) はそのまま
+        self.assertEqual(
+            result, "= T\n\nNOTE: 大文字 `a`。\n\n\nNote: 小文字 `b`。\n"
+        )
+
+
+# ---------------------------------------------------------------------------
+# アンカーとページ内参照
+# ---------------------------------------------------------------------------
+
+
+class TestAnchors(unittest.TestCase):
+    def test_keep_ja_heading_anchor(self):
+        self.assertEqual(
+            st._keep_ja_heading_anchor(["== 旧 [[params]]"], ["== 新"], ["== New"]),
+            ["== 新 [[params]]"],
+        )
+        # EN にもあるアンカーは、訳に含まれていれば二重に付けない
+        self.assertEqual(
+            st._keep_ja_heading_anchor(
+                ["== 旧 [[params]]"], ["== 新 [[params]]"], ["== New [[params]]"]
+            ),
+            ["== 新 [[params]]"],
+        )
+
+    def test_title_reference_is_rewritten_to_id(self):
+        en = "= T\n\n<<Storage Profile Parameters>>\n\n== Storage Profile Parameters\n\nx\n"
+        ja = "= T\n\n<<Storage Profile Parameters>>\n\n== ストレージプロファイルのパラメーター\n\nx\n"
+        text, notes = st._repair_xref_anchors(ja, en)
+        self.assertEqual(notes, [])
+        self.assertIn("<<_storage_profile_parameters>>", text)
+        self.assertIn(
+            "== ストレージプロファイルのパラメーター [[_storage_profile_parameters]]",
+            text,
+        )
+
+    def test_auto_id_reference_gets_anchor(self):
+        en = "= T\n\n<<_check_vm,see>>\n\n== Check VM\n"
+        ja = "= T\n\n<<_check_vm,参照>>\n\n== VM の確認\n"
+        text, notes = st._repair_xref_anchors(ja, en)
+        self.assertEqual(notes, [])
+        self.assertIn("== VM の確認 [[_check_vm]]", text)
+        self.assertIn("<<_check_vm,参照>>", text)
+
+    def test_resolved_references_are_untouched(self):
+        ja = "= T\n\n<<quick,確認>>\n\n[[quick]]\n== 確認\n"
+        self.assertEqual(st._repair_xref_anchors(ja, "= T\n\n== Check\n"), (ja, []))
+
+    def test_ja_only_anchor_blocks(self):
+        ja = _blocks("= T\n\n[[quick]]\n== 確認\n\n本文\n")
+        self.assertEqual(st._ja_only_anchor_blocks(ja, {0, 2, 3}), {2: ["[[quick]]"]})
+
+
+# ---------------------------------------------------------------------------
+# 照合の取り違えによる重複
+# ---------------------------------------------------------------------------
+
+
+class TestConflictingDuplicates(unittest.TestCase):
+    def test_same_ja_for_different_en_is_reported(self):
+        src = _blocks("* Configure the `DataVolume` source\n"
+                      "* Verify the golden image was created\n")
+        contents = [("list_item", ["* `DataVolume` のソースを設定します"]),
+                    ("list_item", ["* `DataVolume` のソースを設定します"])]
+        self.assertEqual(st._find_conflicting_duplicates(contents, src), [0, 1])
+
+    def test_paraphrased_en_is_not_reported(self):
+        src = _blocks("Verify the filesystem reflects the expanded size:\n\n"
+                      "Confirm the filesystem now reflects the expanded size:\n")
+        contents = [("prose", ["ファイルシステムに拡張後のサイズが反映されたことを確認します。"]),
+                    ("prose", ["ファイルシステムに拡張後のサイズが反映されたことを確認します。"])]
+        self.assertEqual(st._find_conflicting_duplicates(contents, src), [])
+
+    def test_ja_reference_fits(self):
+        self.assertFalse(st._ja_reference_fits(
+            ["* Configure `DataVolume` source"], ["* `StorageClass` を確認"]))
+        self.assertTrue(st._ja_reference_fits(
+            ["* Configure `DataVolume` source"], ["* `DataVolume` のソースを設定"]))
+        self.assertTrue(st._ja_reference_fits(["* Configure it"], ["* 設定します"]))
+
+
+# ---------------------------------------------------------------------------
+# end-to-end: sync-translate.py main()
+# ---------------------------------------------------------------------------
+
+JA = (
+    "= タイトル\n\n== はじめに\n\n"
+    "`virtctl` に関する最初の段落。\n\n"
+    "`StorageClass` オブジェクトに関する 2 番目の段落。\n\n"
+    "`VolumeSnapshot` オブジェクトに関する 3 番目の段落。\n"
+)
+CHANGED_EN = EN.replace("Third paragraph", "Updated third paragraph")
+
+
+def _init(r: _Repos, en: str, ja: str) -> None:
+    r.commit(r.up, {PAGE: en})
+    r.commit(r.ja, {PAGE: ja})
+    r.run_script("sync-init.py", PAGE)
+    r.commit(r.ja, {}, "init manifest")
+
+
+class TestSyncTranslateFixes(unittest.TestCase):
+    def test_layout_only_upstream_change_is_applied(self):
+        """ブロックの内容が同じで空行だけが変わった場合も JA に反映する。"""
+        with tempfile.TemporaryDirectory() as tmp:
+            r = _Repos(tmp)
+            _init(r, EN, JA)
+            r.commit(r.up, {PAGE: EN.replace("== Intro\n\n", "== Intro\n")})
+            fake = _FakeAI()
+            _run_main(r, "--branch", "translate/test", fake=fake)
+
+            self.assertEqual(fake.calls, [])
+            self.assertIn("== はじめに\n`virtctl`", r.read(PAGE))
+            self.assertEqual(r.read(f"{ORIGINALS}/{PAGE}"),
+                             EN.replace("== Intro\n\n", "== Intro\n"))
+
+    def test_stale_translation_is_refreshed(self):
+        en = EN.replace("about `virtctl`.", "about `virtctl` on OpenShift {ocp-min-version}.")
+        ja = JA.replace("`virtctl` に関する", "OpenShift 4.18 の `virtctl` に関する")
+        with tempfile.TemporaryDirectory() as tmp:
+            r = _Repos(tmp)
+            _init(r, en, ja)
+            fake = _FakeAI(template="OpenShift {{ocp-min-version}} の訳文{n}。")
+            out = _run_main(r, "--branch", "translate/test", fake=fake)
+
+            self.assertIn(f"STALE       {PAGE}: 1 blocks", out)
+            self.assertEqual(len(fake.calls), 1)
+            self.assertIn("現在の日本語翻訳 (古い)", fake.calls[0])
+            self.assertIn("OpenShift {ocp-min-version} の訳文", r.read(PAGE))
+            self.assertEqual(set(r.statuses().values()), {"synced"})
+
+    def test_code_block_restored_and_comments_translated(self):
+        en = CHANGED_EN.rstrip("\n") + (
+            "\n\n[source,bash]\n.Create the VM\n----\n# Create the VM\n"
+            "oc apply -f vm.yaml\n----\n"
+        )
+        en_old = EN.rstrip("\n") + (
+            "\n\n[source,bash]\n.Create the VM\n----\n# Create the VM\n"
+            "oc apply -f vm.yaml\n----\n"
+        )
+        # JA のコードは崩れている (Markdown のフェンス、余分な空白)
+        ja = JA.rstrip("\n") + (
+            "\n\n[source,bash]\n.VM を作成する\n----\n```bash\n# VM を作成します\n"
+            "oc apply -f  vm.yaml\n```\n----\n"
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            r = _Repos(tmp)
+            _init(r, en_old, ja)
+            r.commit(r.up, {PAGE: en})
+            _run_main(r, "--branch", "translate/test", fake=_FakeAI())
+            result = r.read(PAGE)
+
+        self.assertIn(
+            "[source,bash]\n.VM を作成する\n----\n# VM を作成します\n"
+            "oc apply -f vm.yaml\n----\n",
+            result,
+        )
+        self.assertNotIn("```", result)
+
+    def test_ja_only_anchor_is_kept(self):
+        ja = JA.replace("== はじめに", "[[intro]]\n== はじめに").replace(
+            "最初の段落。", "最初の段落 (<<intro,はじめに>>)。")
+        with tempfile.TemporaryDirectory() as tmp:
+            r = _Repos(tmp)
+            _init(r, EN, ja)
+            r.commit(r.up, {PAGE: CHANGED_EN})
+            out = _run_main(r, "--branch", "translate/test", fake=_FakeAI())
+            result = r.read(PAGE)
+        self.assertIn("[[intro]]\n== はじめに", result)
+        self.assertNotIn("unresolved reference", out)
+
+
+if __name__ == "__main__":
+    unittest.main()

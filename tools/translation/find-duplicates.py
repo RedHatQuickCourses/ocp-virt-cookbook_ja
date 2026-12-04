@@ -10,7 +10,7 @@ upstream の英語自体が重複している場合 (例: nav.adoc に同じ xre
 も報告されるので、英語の原文を見て判断する。
 
 使い方:
-  # main との差分で追加された行を調べる
+  # main との差分で追加された行と、未追跡の新規ページを調べる
   python3 tools/translation/find-duplicates.py
 
   # 比較の基準を指定する
@@ -55,8 +55,34 @@ def duplicated_added_lines(
 
 def _git(*args: str) -> str:
     return subprocess.run(
-        ["git", *args], capture_output=True, text=True, check=True
+        ["git", *args], capture_output=True, text=True, encoding="utf-8",
+        check=True,
     ).stdout
+
+
+def _git_paths(*args: str) -> list[str]:
+    """``-z`` 付きの git コマンドの出力を NUL で区切ってパスのリストにする。
+
+    改行区切りの出力では、空白を含むパスが分割され、非 ASCII 文字を含む
+    パスは引用・エスケープされるため、実際のファイルを開けない。
+    """
+    return [p for p in _git(*args).split("\0") if p]
+
+
+def target_files(base: str, paths: list[str]) -> tuple[list[str], list[str]]:
+    """調べるファイルを ``(変更されたファイル, 未追跡のファイル)`` で返す。
+
+    翻訳で新しく作られたページは、ステージするまで未追跡のため
+    ``git diff`` には現れない。未追跡のファイルは全行を追加行として扱う。
+    """
+    changed = _git_paths("diff", "-z", "--name-only", base, "--", *paths)
+    untracked = _git_paths(
+        "ls-files", "-z", "--others", "--exclude-standard", "--", *paths
+    )
+    return (
+        [p for p in changed if p.endswith(".adoc")],
+        [p for p in untracked if p.endswith(".adoc")],
+    )
 
 
 def main() -> None:
@@ -67,20 +93,22 @@ def main() -> None:
     parser.add_argument("paths", nargs="*", default=["modules"], help="対象 (デフォルト: modules)")
     args = parser.parse_args()
 
+    changed, untracked = target_files(args.base, args.paths)
     found = 0
-    for path in _git("diff", "--name-only", args.base, "--", *args.paths).split():
-        if not path.endswith(".adoc"):
-            continue
+    for path in changed + untracked:
         try:
             with open(path, encoding="utf-8") as fh:
                 lines = fh.read().splitlines()
         except FileNotFoundError:
             continue  # 削除されたファイル
-        diff = _git("diff", "-U0", args.base, "--", path)
-        added = {
-            line[1:] for line in diff.splitlines()
-            if line.startswith("+") and not line.startswith("+++")
-        }
+        if path in untracked:
+            added = set(lines)
+        else:
+            diff = _git("diff", "-U0", args.base, "--", path)
+            added = {
+                line[1:] for line in diff.splitlines()
+                if line.startswith("+") and not line.startswith("+++")
+            }
         for line, nums in duplicated_added_lines(lines, added).items():
             print(f"{path}:{','.join(map(str, nums))}: {line[:100]}")
             found += 1

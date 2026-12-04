@@ -35,8 +35,8 @@ GEMINI_API_KEY="$(security find-generic-password -s GEMINI_API_KEY -w)" \
 
 ## 完了の条件 (順に確認し、結果をユーザーに報告する)
 
-1. **ログ**: 最後に `MARKED` が出ていて、SKIP が残っていないこと。`WARNING`、`DEDUP`、`MERGED`、`MISSING` の各行は、対象のファイルを一覧にして報告する。
-2. **カバレッジ**: `python3 tools/translation/sync-check.py --dry-run` を実行し、今回翻訳したファイルに `MISSING` と `PENDING` が残っていないこと。
+1. **ログ**: 最後に `MARKED` が出ていて、SKIP が残っていないこと。`WARNING` (`unresolved reference`、`still lacks`、`translated code did not match EN` を含む)、`DEDUP`、`MERGED`、`SPLIT`、`MISSING`、`STALE`、`REFSKIP`、`RETRANSLATE` の各行は、対象のファイルを一覧にして報告する。
+2. **カバレッジ**: `python3 tools/translation/sync-check.py --dry-run` を実行し、今回翻訳したファイルに `MISSING`、`STALE`、`PENDING` が残っていないこと。
 3. **構造**: `python3 tools/translation/validate-structure.py` でエラーが出ないこと。
 4. **重複**: `python3 tools/translation/find-duplicates.py` で、翻訳で追加された行が同じファイル内で重複していないか調べる。重複は、照合の取り違え (手がかりのない箇条書きなど) で起きることが多く、近くで別の項目が欠落している。英語の原文と比べて直す。英語自体が重複している場合 (nav.adoc など) はそのままにする。
 5. **整形**: `convert-fullwidth-parens.py --dry-run` と `add-jp-lat-spaces.py --dry-run` の結果が 0 件であること。
@@ -45,6 +45,7 @@ GEMINI_API_KEY="$(security find-generic-password -s GEMINI_API_KEY -w)" \
 8. **レビュー**: 変更したファイルをモジュールごとに分け、`ja-translation-reviewer` サブエージェントを並列で起動してレビューする。次の点は必ず確認する。
    - `modules/getting-started/pages/install-openshift-virtualization.adoc` の目次に、重複した項目がないか
    - `MERGED` と判定されたブロックの周辺で、内容が重複または欠落していないか
+   - `SPLIT` で分割したブロックと `RETRANSLATE` で訳し直したブロックが、英語と対応しているか
    - `WARNING duplicate headings` が出たファイルの見出しの構成
 
 問題が見つかったら、日本語ファイルを直接直す。そのときは、EN と JA のブロックを 1 対 1 に保つ (段落を結合しない、空行を消さない)。結合すると、次回の同期で照合がずれて、内容の重複や欠落の原因になるため。
