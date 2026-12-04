@@ -31,6 +31,7 @@ from __future__ import annotations
 
 import argparse
 import datetime
+import difflib
 import json
 import os
 import re
@@ -51,6 +52,7 @@ from _lib.anchor_matching import (
     classify_unmatched_en_blocks,
     extract_fingerprint,
     match_blocks,
+    split_absorbed_blocks,
 )
 from _lib.block_parser import (
     Block,
@@ -70,7 +72,12 @@ from _lib.git_utils import (
     git_status_clean,
     git_switch_create_branch,
 )
-from _lib.coverage import audit_file_entry, find_missing_block_ids
+from _lib.coverage import (
+    audit_file_entry,
+    audit_stale_blocks,
+    find_missing_block_ids,
+    stale_refs,
+)
 from _lib.formatting import format_paths
 from _lib.manifest import (
     MANIFEST_PATH,
@@ -618,21 +625,6 @@ def _build_code_comment_prompt(en_code: str, current_ja: str | None = None) -> s
     return base
 
 
-def _has_comments(lines: list[str]) -> bool:
-    """コードブロック内にコメント行があるか判定する。
-
-    フェンスマーカー (---- / ....) を除いた内部コンテンツのみを検査する。
-    """
-    _, _, content = _strip_code_fences(lines)
-    for line in content:
-        stripped = line.strip()
-        if stripped.startswith("[") and stripped.endswith("]"):
-            continue
-        if _RE_COMMENT_LINE.match(stripped):
-            return True
-    return False
-
-
 def _strip_list_prefix(lines: list[str]) -> tuple[str, list[str]]:
     """リスト項目の構造プレフィックスを分離して返す。"""
     if not lines:
@@ -664,30 +656,6 @@ def _ensure_list_prefix(original_lines: list[str], translated_lines: list[str]) 
     if not re.match(r"^(\*+\s+|\.+\s+)", translated_lines[0]):
         translated_lines[0] = prefix + translated_lines[0]
     return translated_lines
-
-
-def _strip_code_fences(
-    lines: list[str],
-) -> tuple[str, str, list[str]]:
-    """コードブロックのフェンスマーカーを分離する。"""
-    if len(lines) < 2:
-        return "", "", lines
-    first = lines[0].strip()
-    last = lines[-1].strip()
-    if (first.startswith("----") or first.startswith("....")) and (
-        last.startswith("----") or last.startswith("....")
-    ):
-        return lines[0], lines[-1], lines[1:-1]
-    return "", "", lines
-
-
-def _restore_code_fences(
-    opening: str, closing: str, lines: list[str]
-) -> list[str]:
-    """翻訳後のコンテンツにフェンスマーカーを再付与する。"""
-    if not opening:
-        return lines
-    return [opening] + lines + [closing]
 
 
 def _strip_admonition_prefix(lines: list[str]) -> tuple[str, list[str]]:
@@ -831,10 +799,26 @@ def _dedup_sections(
 ) -> list[tuple[str, list[str]]]:
     """new_contents から、内容を失わない重複セクションだけを除去する。
 
+    除去する位置は :func:`_dedup_section_indices` で決める。
+    """
+    remove = _dedup_section_indices(new_contents, up_blocks)
+    if not remove:
+        return new_contents
+    return [entry for i, entry in enumerate(new_contents) if i not in remove]
+
+
+def _dedup_section_indices(
+    new_contents: list[tuple[str, list[str]]],
+    up_blocks: list,
+) -> set[int]:
+    """内容を失わない重複セクションとして除去する new_contents の位置を返す。
+
     JA のセクション見出し総数が EN を超える場合のみ処理する。除去するのは
     同じテキスト・同じレベルの見出しのうち、次のどちらかに当たるものだけ:
 
-    - 本文を持たない見出し (直後が別の見出し、または末尾) — 見出し行のみ除去
+    - 本文を持たない見出し (直後が同じか上のレベルの見出し、または末尾)
+      — 見出し行のみ除去。直後が下位の見出しなら、子セクションを持つ
+      見出しなので本文ありとみなす
     - 先に出現した同じ見出しのセクションと本文まで完全に一致するもの
       — セクション全体を除去
 
@@ -863,7 +847,7 @@ def _dedup_sections(
     )
     excess = ja_section_count - en_section_count
     if excess <= 0:
-        return new_contents
+        return set()
 
     n = len(new_contents)
 
@@ -875,7 +859,13 @@ def _dedup_sections(
         return n
 
     def _has_body(i: int) -> bool:
-        return i + 1 < n and new_contents[i + 1][0] != "section_header"
+        if i + 1 >= n:
+            return False
+        nxt_type, nxt_lines = new_contents[i + 1]
+        if nxt_type != "section_header":
+            return True
+        # 下位の見出しが続く = 子セクションを持つ
+        return _heading_level(nxt_lines) > _heading_level(new_contents[i][1])
 
     # key -> 出現位置 (見出しレベル 2 以上)
     occurrences: dict[str, list[int]] = {}
@@ -935,9 +925,7 @@ def _dedup_sections(
             f"(review needed): {', '.join(unresolved)}",
             flush=True,
         )
-    if not remove:
-        return new_contents
-    return [entry for i, entry in enumerate(new_contents) if i not in remove]
+    return remove
 
 
 def _enforce_heading_structure(
@@ -995,6 +983,595 @@ def _apply_heading_glossary(lines: list[str]) -> list[str] | None:
 
 
 # ---------------------------------------------------------------------------
+# Code blocks — keep code identical to EN, take only titles and comments
+# ---------------------------------------------------------------------------
+
+_RE_DELIM_LINE = re.compile(r"^(-{4,}|\.{4,})\s*$")
+_RE_MD_FENCE = re.compile(r"^\s*```")
+_RE_SOURCE_LANG = re.compile(r"^\[source,\s*([^,\]\s]+)")
+_RE_TITLE_LINE = re.compile(r"^\.[^.\s]")
+# コメントを訳すコードの言語 (``#`` で始まる行がコメントになる言語)。
+# 言語の指定がないブロックや text / console などは出力例であることが多く、
+# ``#`` で始まる行もコメントではない (例: cyclictest の出力、root の
+# プロンプト、エージェントの出力の見出し) ため訳さない。
+_COMMENT_LANGS = frozenset({
+    "bash", "sh", "shell", "zsh", "yaml", "yml", "powershell", "ps1",
+    "python", "py", "ini", "toml", "conf", "dockerfile", "ruby", "perl",
+    "makefile", "terraform", "hcl",
+})
+# ``#`` で始まってもコメントではない行 (cloud-init のヘッダー、シバン)
+_RE_NOT_COMMENT = re.compile(r"^\s*#(cloud-config|cloud-boothook|include|!)")
+
+
+def _split_code_block(
+    lines: list[str],
+) -> tuple[list[str], list[str], list[str]] | None:
+    """コードブロックを ``(header, body, footer)`` に分ける。
+
+    header は属性行 (``[source,yaml]``)・タイトル行・開始デリミタ、footer は
+    終了デリミタ。デリミタ (``----`` / ``....``) がなければ None。
+    """
+    start = next(
+        (i for i, line in enumerate(lines) if _RE_DELIM_LINE.match(line)), None
+    )
+    if start is None:
+        return None
+    delim = lines[start].strip()
+    end = next(
+        (i for i in range(len(lines) - 1, start, -1)
+         if lines[i].strip() == delim),
+        None,
+    )
+    if end is None:
+        return None
+    return list(lines[:start + 1]), list(lines[start + 1:end]), list(lines[end:])
+
+
+def _code_block_lang(header: list[str]) -> str | None:
+    for line in header:
+        m = _RE_SOURCE_LANG.match(line.strip())
+        if m:
+            return m.group(1).lower()
+    return None
+
+
+def _code_title(lines: list[str]) -> str | None:
+    """コードブロックのタイトル行 (``.Expected output``) を返す。"""
+    parts = _split_code_block(lines)
+    header = parts[0] if parts else lines
+    return next((line for line in header if _RE_TITLE_LINE.match(line)), None)
+
+
+def _is_code_comment(line: str) -> bool:
+    return bool(_RE_COMMENT_LINE.match(line)) and not _RE_NOT_COMMENT.match(line)
+
+
+def _comments_translatable(lines: list[str]) -> bool:
+    """コメントを訳すべきコードブロックか (言語が対象で、コメント行がある)。"""
+    parts = _split_code_block(lines)
+    if parts is None:
+        return False
+    header, body, _ = parts
+    if _code_block_lang(header) not in _COMMENT_LANGS:
+        return False
+    return any(_is_code_comment(line) for line in body)
+
+
+def _has_comments(lines: list[str]) -> bool:
+    """コードブロック内にコメント行があるか判定する (言語は問わない)。"""
+    parts = _split_code_block(lines)
+    body = parts[1] if parts else lines
+    return any(_is_code_comment(line) for line in body)
+
+
+def _norm_code(line: str) -> str:
+    return " ".join(line.split())
+
+
+def _split_inline_comment(line: str) -> tuple[str, str]:
+    """``code  # comment`` を ``("code ", " # comment")`` に分ける。"""
+    idx = line.find(" #")
+    if idx <= 0 or not line[:idx].strip():
+        return line, ""
+    return line[:idx], line[idx:]
+
+
+def _merge_code_body(
+    en_body: list[str], ja_body: list[str], translate_comments: bool
+) -> list[str] | None:
+    """EN のコード本体に、JA のコメント訳だけを取り込む。
+
+    行の対応は、コメント行を同じものとみなし、コード行は空白を正規化して
+    比べる (インデントが崩れた行や、空白が詰まった表も対応づく)。EN の
+    コード行のうち、JA の対応行と一致するものが半分未満なら、別のブロック
+    と取り違えているとみなして None を返す。
+    """
+    if not translate_comments:
+        return list(en_body)
+
+    def key(line: str) -> str:
+        if _is_code_comment(line):
+            return "\0#"
+        return _norm_code(_split_inline_comment(line)[0])
+
+    en_keys = [key(line) for line in en_body]
+    ja_keys = [key(line) for line in ja_body]
+    pair: dict[int, int] = {}
+    sm = difflib.SequenceMatcher(None, en_keys, ja_keys, autojunk=False)
+    for tag, i1, i2, j1, j2 in sm.get_opcodes():
+        if tag == "equal" or (tag == "replace" and i2 - i1 == j2 - j1):
+            for k in range(i2 - i1):
+                pair[i1 + k] = j1 + k
+
+    code_idx = [
+        i for i, line in enumerate(en_body)
+        if line.strip() and not _is_code_comment(line)
+    ]
+    same = sum(
+        1 for i in code_idx if i in pair and en_keys[i] == ja_keys[pair[i]]
+    )
+    if code_idx and same * 2 < len(code_idx):
+        return None
+
+    out: list[str] = []
+    for i, en_line in enumerate(en_body):
+        j = pair.get(i)
+        if j is None:
+            out.append(en_line)
+            continue
+        ja_line = ja_body[j]
+        if _is_code_comment(en_line):
+            if _is_code_comment(ja_line):
+                indent = en_line[: len(en_line) - len(en_line.lstrip())]
+                out.append(indent + ja_line.lstrip())
+            else:
+                out.append(en_line)
+            continue
+        en_code, en_tail = _split_inline_comment(en_line)
+        ja_code, ja_tail = _split_inline_comment(ja_line)
+        if (
+            en_tail and ja_tail
+            and _norm_code(en_code) == _norm_code(ja_code)
+            and not _RE_CALLOUT.search(en_tail)
+        ):
+            out.append(en_code + ja_tail)
+        else:
+            out.append(en_line)
+    return out
+
+
+def _merge_code_block(
+    en_lines: list[str],
+    ja_lines: list[str],
+    translate_comments: bool,
+    keep_title: bool = True,
+) -> list[str] | None:
+    """EN のコードブロックに、JA のタイトル訳とコメント訳だけを取り込む。
+
+    属性行、デリミタ、コメント以外の行 (コマンド、YAML、出力) は常に EN の
+    行を使う。そのため、JA で Markdown のフェンス (```) が混入していても、
+    デリミタが置き換わっていても、インデントが崩れていても EN に戻る。
+
+    Args:
+        translate_comments: False なら JA のコメント訳を取り込まない
+            (出力例など、``#`` で始まる行がコメントではないブロック)。
+        keep_title: False なら JA のタイトル訳を取り込まない
+            (EN のタイトルが変わり、JA の訳が古い場合)。
+
+    Returns:
+        結合した行。JA のコードが EN とほとんど対応しない場合は None。
+    """
+    en = _split_code_block(en_lines)
+    if en is None:
+        return None
+    en_head, en_body, en_foot = en
+    ja_clean = [line for line in ja_lines if not _RE_MD_FENCE.match(line)]
+    ja = _split_code_block(ja_clean)
+    if ja is None:
+        ja_head: list[str] = []
+        ja_body = [
+            line for line in ja_clean
+            if not _RE_DELIM_LINE.match(line) and not _RE_SOURCE_LANG.match(line)
+        ]
+    else:
+        ja_head, ja_body, _ = ja
+
+    head = list(en_head)
+    ja_title = next((ln for ln in ja_head if _RE_TITLE_LINE.match(ln)), None)
+    if keep_title and ja_title is not None:
+        for i, line in enumerate(head):
+            if _RE_TITLE_LINE.match(line):
+                head[i] = ja_title
+                break
+
+    body = _merge_code_body(en_body, ja_body, translate_comments)
+    if body is None:
+        return None
+    return head + body + en_foot
+
+
+def _set_code_title(lines: list[str], title_text: str) -> list[str]:
+    """コードブロックのタイトル行を ``.<title_text>`` に置き換える。"""
+    text = title_text.strip().split("\n")[0].strip().lstrip(".").strip()
+    if not text:
+        return lines
+    out = list(lines)
+    for i, line in enumerate(out):
+        if _RE_DELIM_LINE.match(line):
+            break
+        if _RE_TITLE_LINE.match(line):
+            out[i] = "." + text
+            break
+    return out
+
+
+_TITLE_MARK = "\0title"
+
+
+def _title_needs_translation(title_line: str) -> bool:
+    """コードブロックのタイトルを訳すべきか。
+
+    ファイル名だけのタイトル (``.vm.yaml``) のように空白を含まないものは
+    訳さない (訳しても変わらず、処理のたびに AI を呼ぶことになるため)。
+    """
+    text = title_line.lstrip(".").strip()
+    return " " in text and bool(re.search(r"[A-Za-z]", text))
+
+
+# ---------------------------------------------------------------------------
+# Block layout — blank lines between blocks follow the EN source
+# ---------------------------------------------------------------------------
+
+
+def _block_gaps(blocks: list[Block]) -> list[int]:
+    """各ブロックの直前にある空行の数を返す (先頭のブロックは 0)。"""
+    gaps: list[int] = []
+    prev_end: int | None = None
+    for b in blocks:
+        gaps.append(0 if prev_end is None else max(0, b.start_line - prev_end - 1))
+        prev_end = b.end_line
+    return gaps
+
+
+def _strip_inner_blank_lines(
+    en_lines: list[str], ja_lines: list[str]
+) -> list[str]:
+    """EN のブロックに空行がないのに訳に空行がある場合、空行を除く。
+
+    訳に空行が入ると、1 つのブロックが 2 つに分かれ (例: ``+`` の直後の
+    空行でリストの継続が切れる)、表示も EN との対応も崩れる。
+    """
+    if any(not line.strip() for line in en_lines):
+        return ja_lines
+    stripped = [line for line in ja_lines if line.strip()]
+    return stripped or ja_lines
+
+
+def _ensure_dash_list(en_lines: list[str], ja_lines: list[str]) -> list[str]:
+    """``- `` で始まる行だけの段落 (箇条書き) の訳で、記号を補う。
+
+    ``- `` の箇条書きはブロック解析では段落として扱われるため、リスト記号の
+    補正 (:func:`_ensure_list_prefix`) が効かない。行数が同じときだけ補う。
+    """
+    if not en_lines or not all(line.startswith("- ") for line in en_lines):
+        return ja_lines
+    if len(ja_lines) != len(en_lines):
+        return ja_lines
+    return [
+        line if line.startswith("- ") else "- " + line.lstrip("-・* ").lstrip()
+        for line in ja_lines
+    ]
+
+
+def _ja_reference_fits(en_lines: list[str], ja_lines: list[str]) -> bool:
+    """JA の訳が、その EN ブロックの訳として妥当か (英数字語の共通度)。
+
+    照合を取り違えると、更新の参考として別の項目の訳を渡してしまい、
+    隣の項目の訳が重複したり、古い訳が残ったりする。JA に残っている
+    英数字語の半分以上が EN にも現れれば妥当とみなす。JA に英数字語が
+    なければ判断できないため妥当とみなす。
+    """
+    ja_tok = set(t.lower() for t in _RE_LATIN_WORD.findall("\n".join(ja_lines)))
+    if not ja_tok:
+        return True
+    en_tok = set(t.lower() for t in _RE_LATIN_WORD.findall("\n".join(en_lines)))
+    return len(ja_tok & en_tok) * 2 >= len(ja_tok)
+
+
+_RE_LATIN_WORD = re.compile(r"[A-Za-z][A-Za-z0-9_.-]*[A-Za-z0-9_]|\d+(?:\.\d+)*")
+_DUP_CHECK_TYPES = frozenset({"prose", "list_item", "admonition_inline"})
+_DUP_SIMILAR_RATIO = 0.7
+
+
+def _find_conflicting_duplicates(
+    contents: list[tuple[str, list[str]] | None],
+    sources: list[Block],
+) -> list[int]:
+    """EN の内容が異なるのに JA が同じになったブロックの位置を返す。
+
+    箇条書きなどで照合を取り違えると、隣の項目の訳がそのまま使われ、
+    同じ訳が 2 回現れる (そして本来の項目の訳が欠ける)。どちらが正しいか
+    は判断できないため、該当するすべての位置を返す (EN から訳し直す)。
+    短い行 (12 文字以下) は対象外。EN が言い回しだけ異なる場合
+    (``Verify the filesystem reflects ...`` と ``Confirm the filesystem now
+    reflects ...`` など、文字の一致率が :data:`_DUP_SIMILAR_RATIO` 以上)
+    は、同じ訳で正しいため対象外。
+    """
+    seen: dict[str, list[int]] = {}
+    for i, entry in enumerate(contents):
+        if entry is None or entry[0] not in _DUP_CHECK_TYPES:
+            continue
+        text = "\n".join(entry[1]).strip()
+        if len(text) <= 12:
+            continue
+        seen.setdefault(text, []).append(i)
+    result: set[int] = set()
+    for idxs in seen.values():
+        if len(idxs) < 2:
+            continue
+        en = {i: "\n".join(sources[i].lines).strip().lower() for i in idxs}
+        for a in idxs:
+            for b in idxs:
+                if a < b and difflib.SequenceMatcher(
+                    None, en[a], en[b], autojunk=False
+                ).ratio() < _DUP_SIMILAR_RATIO:
+                    result.update((a, b))
+    return sorted(result)
+
+
+# ---------------------------------------------------------------------------
+# Anchors — keep JA-only heading anchors and repair broken internal refs
+# ---------------------------------------------------------------------------
+
+_RE_TRAILING_ANCHOR = re.compile(r"\s*\[\[([^\],\]]+)(?:,[^\]]*)?\]\]\s*$")
+_RE_INTERNAL_REF = re.compile(r"<<([^,>\n]+)(,[^>\n]*)?>>")
+_RE_EXPLICIT_ID = re.compile(r"\[\[([^\],\]]+)(?:,[^\]]*)?\]\]|\[#([^\],.\]]+)")
+_RE_HEADING_LINE = re.compile(r"^(={1,5})\s+(.+?)\s*$")
+
+
+def _keep_ja_heading_anchor(
+    old_ja: list[str] | None, new_lines: list[str], en_lines: list[str]
+) -> list[str]:
+    """訳し直した見出しに、JA にだけあった見出し末尾のアンカーを付け直す。
+
+    JA では、EN の見出しの自動 ID (``_storage_profile_parameters``) で参照
+    できるよう、見出し末尾にアンカーを付けていることがある。EN にはない
+    ため、EN から訳し直すと消えてしまう。
+    """
+    if not old_ja or not new_lines:
+        return new_lines
+    m = _RE_TRAILING_ANCHOR.search(old_ja[0])
+    if not m:
+        return new_lines
+    anchor = m.group(0).strip()
+    if anchor in new_lines[0] or (en_lines and anchor in en_lines[0]):
+        return new_lines
+    return [new_lines[0].rstrip() + " " + anchor] + new_lines[1:]
+
+
+_RE_ANCHOR_ONLY = re.compile(r"^\s*(\[\[[^\]]+\]\]|\[#[^\]]+\])\s*$")
+
+
+def _ja_only_anchor_blocks(
+    ja_blocks: list[Block], matched_ja: set[int]
+) -> dict[int, list[str]]:
+    """EN に対応しないアンカーだけのブロックを、直後の JA ブロックに対応づける。
+
+    Returns:
+        ``{直後の JA ブロックのインデックス: アンカー行}``。
+    """
+    out: dict[int, list[str]] = {}
+    for j, b in enumerate(ja_blocks):
+        if (
+            j in matched_ja
+            or b.block_type != "block_attribute"
+            or not b.lines
+            or not all(_RE_ANCHOR_ONLY.match(line) for line in b.lines)
+            or j + 1 >= len(ja_blocks)
+        ):
+            continue
+        nxt = ja_blocks[j + 1]
+        if nxt.start_line != b.end_line + 1:
+            continue
+        out.setdefault(j + 1, [])
+        out[j + 1] = list(b.lines) + out[j + 1]
+    return out
+
+
+def _auto_id(title: str) -> str:
+    """Asciidoctor が見出しに付ける自動 ID (idprefix / idseparator は ``_``)。"""
+    text = re.sub(r"<[^>]+>", "", title).lower()
+    text = re.sub(r"&[a-z][a-z]+\d{0,2};|&#\d+;|[^\w\s.-]", "", text)
+    return "_" + re.sub(r"[\s.-]+", "_", text.strip()).strip("_")
+
+
+def _headings(text: str) -> list[tuple[int, str, str | None]]:
+    """``(行番号, 見出しテキスト, 末尾アンカー)`` のリスト (コードブロック外)。"""
+    out: list[tuple[int, str, str | None]] = []
+    in_code = False
+    delim = ""
+    for n, line in enumerate(text.split("\n")):
+        if _RE_DELIM_LINE.match(line):
+            if not in_code:
+                in_code, delim = True, line.strip()
+            elif line.strip() == delim:
+                in_code = False
+            continue
+        if in_code:
+            continue
+        m = _RE_HEADING_LINE.match(line)
+        if m and len(m.group(1)) >= 2:
+            title = m.group(2)
+            am = _RE_TRAILING_ANCHOR.search(title)
+            anchor = am.group(1) if am else None
+            if am:
+                title = title[: am.start()].strip()
+            out.append((n, title, anchor))
+    return out
+
+
+def _repair_xref_anchors(ja_text: str, en_text: str) -> tuple[str, list[str]]:
+    """JA のページ内参照 (``<<id>>``) のうち解決できないものを直す。
+
+    EN の見出しの自動 ID を参照しているのに、JA の見出しは日本語なので
+    自動 ID が異なり、参照先が見つからない場合がある (EN の見出しが変わって
+    ID が変わった場合も含む)。見出しの数が EN と同じときに限り、同じ位置の
+    JA の見出しの末尾に ``[[id]]`` を付ける。EN の見出しテキストで参照
+    している (``<<Title Text>>``) 場合は、参照を ID の形に書き換える。
+
+    Returns:
+        ``(修正後のテキスト, 対応できなかった参照の説明のリスト)``。
+    """
+    ja_heads = _headings(ja_text)
+    en_heads = _headings(en_text)
+    defined: set[str] = set()
+    for m in _RE_EXPLICIT_ID.finditer(ja_text):
+        defined.add(m.group(1) or m.group(2))
+    ja_titles = {title for _, title, _ in ja_heads}
+    defined |= {_auto_id(title) for title in ja_titles}
+
+    def resolved(ref: str) -> bool:
+        is_title = " " in ref or any(c.isupper() for c in ref)
+        return ref in defined or (is_title and ref in ja_titles)
+
+    # コードブロック外の参照だけを対象にする
+    lines = ja_text.split("\n")
+    in_code = False
+    delim = ""
+    unresolved: list[str] = []
+    for line in lines:
+        if _RE_DELIM_LINE.match(line):
+            if not in_code:
+                in_code, delim = True, line.strip()
+            elif line.strip() == delim:
+                in_code = False
+            continue
+        if in_code:
+            continue
+        for m in _RE_INTERNAL_REF.finditer(line):
+            ref = m.group(1).strip()
+            if "#" in ref or ref.endswith(".adoc") or resolved(ref):
+                continue
+            if ref not in unresolved:
+                unresolved.append(ref)
+    if not unresolved:
+        return ja_text, []
+
+    notes: list[str] = []
+    if len(ja_heads) != len(en_heads):
+        return ja_text, [f"<<{r}>> (headings differ from EN)" for r in unresolved]
+
+    rename: dict[str, str] = {}
+    add_anchor: dict[int, str] = {}
+    for ref in unresolved:
+        pos = next(
+            (k for k, (_, title, anchor) in enumerate(en_heads)
+             if ref in (_auto_id(title), anchor, title)),
+            None,
+        )
+        if pos is None:
+            notes.append(f"<<{ref}>> (no matching EN heading)")
+            continue
+        _, en_title, en_anchor = en_heads[pos]
+        target = ref if ref in (_auto_id(en_title), en_anchor) else (
+            en_anchor or _auto_id(en_title)
+        )
+        line_no, _, ja_anchor = ja_heads[pos]
+        if ja_anchor and ja_anchor != target and target != ref:
+            target = ja_anchor
+        elif ja_anchor != target:
+            add_anchor.setdefault(line_no, target)
+        if target != ref:
+            rename[ref] = target
+
+    for line_no, anchor in add_anchor.items():
+        line = lines[line_no]
+        lines[line_no] = _RE_TRAILING_ANCHOR.sub("", line).rstrip() + f" [[{anchor}]]"
+
+    def _sub(m: re.Match) -> str:
+        ref = m.group(1).strip()
+        if ref not in rename:
+            return m.group(0)
+        # 表示テキストのない参照 (<<Title Text>>) は ID だけにする。
+        # Asciidoctor が参照先の JA の見出しを表示する
+        return f"<<{rename[ref]}{m.group(2) or ''}>>"
+
+    in_code = False
+    for n, line in enumerate(lines):
+        if _RE_DELIM_LINE.match(line):
+            if not in_code:
+                in_code, delim = True, line.strip()
+            elif line.strip() == delim:
+                in_code = False
+            continue
+        if not in_code and rename:
+            lines[n] = _RE_INTERNAL_REF.sub(_sub, line)
+    return "\n".join(lines), notes
+
+
+# ---------------------------------------------------------------------------
+# Admonition keyword case — follow EN by position
+# ---------------------------------------------------------------------------
+
+_LOWER_ADMON_KWS = {
+    "NOTE": "Note", "TIP": "Tip", "IMPORTANT": "Important",
+    "WARNING": "Warning", "CAUTION": "Caution",
+}
+_RE_ANY_ADMON_PREFIX = re.compile(
+    r"^(NOTE|WARNING|IMPORTANT|CAUTION|TIP|Note|Warning|Important|Caution|Tip"
+    + "".join("|" + re.escape(k) for k in _TRANSLATED_ADMONITION_MAP)
+    + r"):\s*"
+)
+
+
+def _admonition_keyword(block: Block, allow_translated: bool) -> str | None:
+    """ブロック先頭のアドモニションキーワードを EN の表記で返す。
+
+    ``NOTE`` (大文字、アドモニション) と ``Note`` (小文字、通常の段落) を
+    区別する。``allow_translated`` なら日本語に訳されたキーワード
+    (``注記:``) も ``NOTE`` として扱う。
+    """
+    if not block.lines or block.block_type not in ("admonition_inline", "prose"):
+        return None
+    m = _RE_ANY_ADMON_PREFIX.match(block.lines[0])
+    if not m:
+        return None
+    kw = m.group(1)
+    if kw in _TRANSLATED_ADMONITION_MAP:
+        return _TRANSLATED_ADMONITION_MAP[kw] if allow_translated else None
+    return kw
+
+
+def _admonition_case_plan(
+    en_blocks: list[Block], ja_blocks: list[Block]
+) -> dict[int, str]:
+    """JA ブロックのインデックス → EN と同じ表記のキーワード。
+
+    EN と JA のアドモニション候補を出現順に対応づける。候補の数か
+    キーワードの種類の並びが一致しない場合は、位置を特定できないため
+    空の dict を返す (どのブロックも変更しない)。
+    """
+    en_seq = [k for b in en_blocks if (k := _admonition_keyword(b, False))]
+    ja_seq = [
+        (i, k) for i, b in enumerate(ja_blocks)
+        if (k := _admonition_keyword(b, True))
+    ]
+    if len(en_seq) != len(ja_seq):
+        return {}
+    plan: dict[int, str] = {}
+    for en_kw, (i, ja_kw) in zip(en_seq, ja_seq):
+        if en_kw.upper() != ja_kw.upper():
+            return {}
+        plan[i] = en_kw
+    return plan
+
+
+def _set_admonition_keyword(lines: list[str], keyword: str) -> list[str]:
+    rest = _RE_ANY_ADMON_PREFIX.sub("", lines[0], count=1)
+    return [f"{keyword}: {rest}"] + list(lines[1:])
+
+
+# ---------------------------------------------------------------------------
 # Utility helpers
 # ---------------------------------------------------------------------------
 
@@ -1032,21 +1609,42 @@ def _find_adjacent_ja(
 
 def _reconstruct_file(
     entries: list[tuple[str, list[str]]],
+    gaps: list[int] | None = None,
 ) -> str:
-    """Rebuild file text from ``(block_type, lines)`` pairs."""
+    """Rebuild file text from ``(block_type, lines)`` pairs.
+
+    ``gaps`` を渡した場合は、各ブロックの直前に ``gaps[i]`` 行の空行を置く
+    (EN の空行の入れ方をそのまま再現する)。空行なしで続けると前のブロックと
+    1 つにつながってしまう場合だけは、空行を 1 行入れる。``gaps`` がなければ
+    従来の規則 (ブロック間に空行 1 行、リスト項目の間と属性・タイトルの後は
+    空行なし) を使う。
+    """
     parts: list[str] = []
     for i, (btype, lines) in enumerate(entries):
         if i > 0:
-            prev_type = entries[i - 1][0]
-            need_blank = True
-            if prev_type in _NO_TRAILING_BLANK:
-                need_blank = False
-            elif prev_type == "list_item" and btype == "list_item":
-                need_blank = False
-            if need_blank:
-                parts.append("")
+            prev_type, prev_lines = entries[i - 1]
+            if gaps is not None:
+                n_blank = gaps[i]
+                if n_blank == 0 and _would_merge(prev_lines, lines):
+                    n_blank = 1
+                parts.extend([""] * n_blank)
+            else:
+                need_blank = True
+                if prev_type in _NO_TRAILING_BLANK:
+                    need_blank = False
+                elif prev_type == "list_item" and btype == "list_item":
+                    need_blank = False
+                if need_blank:
+                    parts.append("")
         parts.extend(lines)
     return "\n".join(parts) + "\n" if parts else ""
+
+
+def _would_merge(prev_lines: list[str], lines: list[str]) -> bool:
+    """2 つのブロックを空行なしで続けると 1 つのブロックとして解析されるか。"""
+    if not prev_lines or not lines:
+        return False
+    return len(parse_blocks("\n".join(prev_lines + lines))) < 2
 
 
 _RE_XREF_TARGET = re.compile(r"xref:([^\[]+)\[")
@@ -1127,6 +1725,15 @@ def _sync_check_inline(manifest: dict, upstream_ref: str) -> int:
             print(
                 f"MISSING     {rel_path}: {len(missing)} blocks not found "
                 "in JA -> new"
+            )
+            changed = True
+        # synced なのに訳が英語より古いブロック (英語にある属性参照や URL が
+        # 訳にない) を new に戻す。_process_file が現在の訳をもとに更新する
+        stale = audit_stale_blocks(entry, snap_content, ja_content)
+        if stale:
+            print(
+                f"STALE       {rel_path}: {len(stale)} blocks lack EN "
+                "attribute/URL in JA -> new"
             )
             changed = True
 
@@ -1308,6 +1915,71 @@ def _detect_section_renames(
 # ---------------------------------------------------------------------------
 
 
+def _finalize_translation(
+    block: Block,
+    translated: str,
+    prefix: str,
+    ja_ref: list[str] | None = None,
+) -> list[str]:
+    """AI の訳文を、ブロック種別ごとの規則で整えて行のリストにする。"""
+    result_lines = translated.strip().split("\n")
+    result_lines = _strip_inner_blank_lines(list(block.lines), result_lines)
+    bt = block.block_type
+    if bt == "list_item":
+        if prefix:
+            result_lines = _restore_list_prefix(prefix, result_lines)
+        result_lines = _ensure_list_prefix(block.lines, result_lines)
+    elif bt == "admonition_inline":
+        if prefix:
+            result_lines = _restore_admonition_prefix(prefix, result_lines)
+        result_lines = _ensure_admonition_prefix(block.lines, result_lines)
+    elif bt == "section_header":
+        result_lines = _ensure_heading_level(list(block.lines), result_lines)
+        result_lines = _keep_ja_heading_anchor(
+            ja_ref, result_lines, list(block.lines)
+        )
+    elif bt == "prose":
+        result_lines = _ensure_admonition_case(list(block.lines), result_lines)
+        result_lines = _ensure_dash_list(list(block.lines), result_lines)
+    elif bt == "document_header":
+        result_lines = _ensure_doc_header_attrs(list(block.lines), result_lines)
+    return result_lines
+
+
+def _strip_prefix_for_prompt(block: Block) -> tuple[str, list[str]]:
+    """プロンプトに渡す前に、リスト記号・アドモニションキーワードを外す。"""
+    en_lines = list(block.lines)
+    if block.block_type == "admonition_inline":
+        return _strip_admonition_prefix(en_lines)
+    if block.block_type == "list_item":
+        return _strip_list_prefix(en_lines)
+    return "", en_lines
+
+
+def _build_refresh_prompt(section_title: str, en: str, current_ja: str) -> str:
+    return (
+        "あなたは技術文書の翻訳者です。OpenShift Virtualization に関する"
+        "英語ドキュメントの日本語翻訳を、現在の英語に合わせて更新して"
+        "ください。現在の日本語は古い版の英語を訳したもので、英語と"
+        "食い違う箇所があります。\n\n"
+        "## ルール\n"
+        "- AsciiDoc の構文 (マークアップ、xref、コードブロック参照、"
+        "リンク等) はそのまま維持すること\n"
+        "- 英語にある属性参照 (`{ocp-min-version}` など波括弧で囲んだもの) と "
+        "URL は、英語と同じ表記で必ず含めること。数値に置き換えないこと\n"
+        "- 技術用語 (CLI コマンド、YAML キー、API 名、製品名) は"
+        "英語のまま残すこと\n"
+        + _TERM_GLOSSARY_RULES +
+        "- AsciiDoc のアドモニションキーワード (NOTE:, WARNING:, "
+        "IMPORTANT:, TIP:, CAUTION:) は英語のまま維持すること\n"
+        "- 英語と食い違わない部分は、現在の日本語の表現を維持すること\n"
+        "- 翻訳文のみを出力し、説明や注記は付けないこと\n\n"
+        f"## セクション: {section_title}\n\n"
+        f"## 現在の英語:\n{en}\n\n"
+        f"## 現在の日本語翻訳 (古い):\n{current_ja}"
+    )
+
+
 def _process_file(
     rel_path: str,
     file_entry: dict,
@@ -1353,11 +2025,28 @@ def _process_file(
     matches = match_blocks(snap_blocks, ja_blocks)
     match_map: dict[int, int] = dict(matches)
     snap_id_to_idx = {b.block_id: i for i, b in enumerate(snap_blocks)}
-    # JA で隣の段落に統合済みのブロック (翻訳して挿入すると重複する)
+    # JA で隣の段落に統合済みのブロック。行の境界で分割できるものは分割して
+    # EN と同じブロック構成に戻し、分割できないものは何も出力しない
+    # (翻訳して挿入すると重複する)
     _, absorbed_list = classify_unmatched_en_blocks(
         snap_blocks, ja_blocks, matches
     )
-    absorbed = set(absorbed_list)
+    split_map = split_absorbed_blocks(snap_blocks, ja_blocks, matches)
+    absorbed = set(absorbed_list) - set(split_map)
+    for i in sorted(set(absorbed_list) & set(split_map)):
+        print(f"  SPLIT       {snap_blocks[i].block_id}  "
+              "(merged JA block split to match EN)")
+
+    def ja_for(snap_idx: int | None) -> list[str] | None:
+        """スナップショットのブロックに対応する JA の行。"""
+        if snap_idx is None:
+            return None
+        if snap_idx in split_map:
+            return list(split_map[snap_idx])
+        j = match_map.get(snap_idx)
+        if j is not None and 0 <= j < len(ja_blocks):
+            return list(ja_blocks[j].lines)
+        return None
 
     # 7c — section rename detection
     renames = _detect_section_renames(file_entry, snap_blocks, up_blocks)
@@ -1366,9 +2055,42 @@ def _process_file(
     print(f"{rel_path}:")
 
     # 7d-7g — iterate upstream blocks and build new file
-    new_contents: list[tuple[str, list[str]]] = []
+    new_contents: list[tuple[str, list[str]] | None] = []
+    nc_up: list[int] = []          # new_contents[i] の元の upstream ブロック
+    nc_gaps: list[int] = []        # new_contents[i] の直前の空行数
+    up_gaps = _block_gaps(up_blocks)
+    ja_anchors = _ja_only_anchor_blocks(ja_blocks, set(match_map.values()))
+    nc_ja_ref: dict[int, list[str]] = {}
     # Deferred translation requests: (idx_in_new_contents, up_block, prompt, prefix)
     pending_translate: list[tuple[int, Block, str, str]] = []
+    # コードブロックのタイトル: (idx_in_new_contents, EN のタイトル)
+    pending_titles: list[tuple[int, str]] = []
+    stale_nc: set[int] = set()     # 古い訳を更新する new_contents の位置
+
+    def emit(up_idx: int, entry: tuple[str, list[str]] | None,
+             gap: int | None = None) -> int:
+        new_contents.append(entry)
+        nc_up.append(up_idx)
+        nc_gaps.append(up_gaps[up_idx] if gap is None else gap)
+        return len(new_contents) - 1
+
+    def defer(up_idx: int, block: Block, prompt: str, prefix: str,
+              ja_ref: list[str] | None = None) -> None:
+        nc_idx = emit(up_idx, None)
+        if ja_ref:
+            nc_ja_ref[nc_idx] = ja_ref
+        pending_translate.append((nc_idx, block, prompt, prefix))
+
+    def new_prompt(up_idx: int, block: Block) -> tuple[str, str]:
+        prefix, en_lines = _strip_prefix_for_prompt(block)
+        prompt = _build_new_prompt(
+            _get_section_title(up_blocks, block), "\n".join(en_lines),
+            _find_adjacent_ja(up_blocks, up_idx, -1,
+                              snap_id_to_idx, match_map, ja_blocks),
+            _find_adjacent_ja(up_blocks, up_idx, 1,
+                              snap_id_to_idx, match_map, ja_blocks),
+        )
+        return prompt, prefix
 
     for up_idx, up_block in enumerate(up_blocks):
         up_id = up_block.block_id
@@ -1377,41 +2099,66 @@ def _process_file(
         status = bi.get("status", "new")
         snap_idx = snap_id_to_idx.get(up_id)
 
+        # JA にだけある直前のアンカー行 ([[id]]) を引き継ぐ。日本語の見出しは
+        # 自動 ID が EN と異なるため、JA ではアンカーを付けて参照している
+        anchor_lines = ja_anchors.get(match_map.get(snap_idx, -1))
+        if anchor_lines:
+            emit(up_idx, ("block_attribute", list(anchor_lines)))
+            up_gaps[up_idx] = 0     # ブロック本体はアンカー行の直後に続ける
+
         # ---- immutable types (literal_block, block_attribute) ----
         if up_block.block_type in _IMMUTABLE_TYPES:
-            new_contents.append((up_block.block_type, list(up_block.lines)))
+            emit(up_idx, (up_block.block_type, list(up_block.lines)))
             continue
 
-        # ---- code_block: translate comments only ----
+        # ---- code_block: code from EN, title and comments from JA / AI ----
         if up_block.block_type == "code_block":
-            opening, closing, content = _strip_code_fences(up_block.lines)
-            if _has_comments(up_block.lines):
-                cur_ja_code = None
-                if snap_idx is not None:
-                    ja_idx = match_map.get(snap_idx)
-                    if ja_idx is not None and 0 <= ja_idx < len(ja_blocks):
-                        _, _, ja_content = _strip_code_fences(
-                            ja_blocks[ja_idx].lines
-                        )
-                        cur_ja_code = "\n".join(ja_content)
-                prompt = _build_code_comment_prompt(
-                    "\n".join(content), cur_ja_code
+            en_lines = list(up_block.lines)
+            ja_ref = ja_for(snap_idx) if status != "new" else None
+            keep_title = (
+                snap_idx is not None
+                and _code_title(snap_blocks[snap_idx].lines) == _code_title(en_lines)
+            )
+            translatable = _comments_translatable(en_lines)
+            result = None
+            if ja_ref is not None and (status == "synced" or not translatable):
+                result = _merge_code_block(
+                    en_lines, ja_ref, translatable, keep_title
                 )
+            if result is None and translatable:
+                header, body, footer = _split_code_block(en_lines)
+                cur_ja_code = None
+                if ja_ref is not None:
+                    ja_parts = _split_code_block(ja_ref)
+                    cur_ja_code = "\n".join(ja_parts[1] if ja_parts else ja_ref)
+                prompt = _build_code_comment_prompt("\n".join(body), cur_ja_code)
                 translated = _call_ai(gemini_info, prompt)
                 if translated:
-                    result = translated.strip().split("\n")
-                    result = _restore_code_fences(opening, closing, result)
-                    new_contents.append(("code_block", result))
-                    print(
-                        f"  TRANSLATED  {up_id}  "
-                        "(code block comments translated)"
-                    )
-                    stats["blocks_translated"] += 1
+                    candidate = header + translated.strip().split("\n") + footer
+                    if ja_ref is not None and keep_title:
+                        ja_title = _code_title(ja_ref)
+                        if ja_title:
+                            candidate = _set_code_title(candidate, ja_title)
+                    result = _merge_code_block(en_lines, candidate, True)
+                    if result is None:
+                        print(f"  WARNING     {up_id}  (translated code did not "
+                              "match EN; comments left in English)")
+                    else:
+                        print(f"  TRANSLATED  {up_id}  "
+                              "(code block comments translated)")
+                        stats["blocks_translated"] += 1
                 else:
-                    new_contents.append(("code_block", list(up_block.lines)))
                     skipped.append((rel_path, up_id))
-            else:
-                new_contents.append(("code_block", list(up_block.lines)))
+            if result is None and ja_ref is not None:
+                # コメントは英語のまま、タイトルの訳だけは引き継ぐ
+                result = _merge_code_block(en_lines, ja_ref, False, keep_title)
+            if result is None:
+                result = en_lines
+            nc_idx = emit(up_idx, ("code_block", result))
+            en_title = _code_title(en_lines)
+            if (en_title is not None and _code_title(result) == en_title
+                    and _title_needs_translation(en_title)):
+                pending_titles.append((nc_idx, en_title[1:]))
             continue
 
         # ---- section_header: apply heading glossary ----
@@ -1421,7 +2168,10 @@ def _process_file(
                 glossary_lines = _ensure_heading_level(
                     list(up_block.lines), glossary_lines
                 )
-                new_contents.append(("section_header", glossary_lines))
+                glossary_lines = _keep_ja_heading_anchor(
+                    ja_for(snap_idx), glossary_lines, list(up_block.lines)
+                )
+                emit(up_idx, ("section_header", glossary_lines))
                 if status in ("outdated", "new"):
                     print(f"  GLOSSARY    {up_id}  (heading from glossary)")
                     stats["blocks_translated"] += 1
@@ -1429,20 +2179,25 @@ def _process_file(
 
         # ---- block exists in snapshot (synced / outdated) ----
         # status "new" のブロックはスナップショットにあっても JA に訳がない
-        # (訳漏れ、または前回の翻訳失敗で英語のまま残っている) ため、
-        # 対応する JA ブロックを使わず、新規ブロックとして翻訳する。
+        # (訳漏れ、または前回の翻訳失敗で英語のまま残っている) か、訳が
+        # 英語より古い (STALE) ため、新規ブロックとして訳す。
         if snap_idx is not None and status != "new":
-            ja_idx = match_map.get(snap_idx)
+            cur_ja_lines = ja_for(snap_idx)
 
             if status == "outdated":
                 snap_block = snap_blocks[snap_idx]
+                if cur_ja_lines is not None and not _ja_reference_fits(
+                    snap_block.lines, cur_ja_lines
+                ):
+                    # 照合の取り違え: 別の項目の訳を参考にすると重複する
+                    print(f"  REFSKIP     {up_id}  "
+                          "(JA reference does not match EN; translating from EN)")
+                    prompt, prefix = new_prompt(up_idx, up_block)
+                    defer(up_idx, up_block, prompt, prefix)
+                    continue
                 old_en = "\n".join(snap_block.lines)
                 new_en = "\n".join(up_block.lines)
-                cur_ja = (
-                    "\n".join(ja_blocks[ja_idx].lines)
-                    if ja_idx is not None and 0 <= ja_idx < len(ja_blocks)
-                    else ""
-                )
+                cur_ja = "\n".join(cur_ja_lines) if cur_ja_lines else ""
                 adm_prefix = ""
                 if up_block.block_type == "admonition_inline":
                     kw, stripped = _strip_admonition_prefix(
@@ -1478,15 +2233,11 @@ def _process_file(
                 prompt = _build_outdated_prompt(
                     sec_title, old_en, new_en, cur_ja
                 )
-                nc_idx = len(new_contents)
-                new_contents.append(None)
-                pending_translate.append(
-                    (nc_idx, up_block, prompt, adm_prefix)
-                )
+                defer(up_idx, up_block, prompt, adm_prefix, cur_ja_lines)
             else:
                 # synced — keep JA
-                if ja_idx is not None and 0 <= ja_idx < len(ja_blocks):
-                    kept_lines = list(ja_blocks[ja_idx].lines)
+                if cur_ja_lines is not None:
+                    kept_lines = cur_ja_lines
                     if up_block.block_type == "section_header":
                         kept_lines = _ensure_heading_level(
                             list(up_block.lines), kept_lines
@@ -1505,18 +2256,15 @@ def _process_file(
                             )
                             translated = _call_ai(gemini_info, prompt)
                             if translated:
-                                kept_lines = translated.strip().split("\n")
-                                kept_lines = _ensure_heading_level(
-                                    list(up_block.lines), kept_lines
+                                kept_lines = _finalize_translation(
+                                    up_block, translated, "", cur_ja_lines
                                 )
                                 print(
                                     f"  RETRANSLATE {up_id}  "
                                     "(synced heading was mismatched)"
                                 )
                                 stats["blocks_translated"] += 1
-                    new_contents.append(
-                        (up_block.block_type, kept_lines)
-                    )
+                    emit(up_idx, (up_block.block_type, kept_lines))
                 elif snap_idx in absorbed:
                     # 隣の JA ブロックに統合済み → 何も出力しない (重複防止)
                     print(
@@ -1525,25 +2273,32 @@ def _process_file(
                     )
                 else:
                     # structure mismatch: block missing from JA → defer
-                    adm_prefix = ""
-                    en_lines = list(up_block.lines)
-                    if up_block.block_type == "admonition_inline":
-                        adm_prefix, en_lines = _strip_admonition_prefix(
-                            en_lines
-                        )
-                    if up_block.block_type == "list_item":
-                        adm_prefix, en_lines = _strip_list_prefix(
-                            en_lines
-                        )
-                    prompt = _build_new_file_prompt(
-                        "\n".join(en_lines)
-                    )
-                    nc_idx = len(new_contents)
-                    new_contents.append(None)
-                    pending_translate.append(
-                        (nc_idx, up_block, prompt, adm_prefix)
-                    )
+                    prefix, en_lines = _strip_prefix_for_prompt(up_block)
+                    prompt = _build_new_file_prompt("\n".join(en_lines))
+                    defer(up_idx, up_block, prompt, prefix)
             continue
+
+        # ---- stale translation (EN unchanged, JA out of date) ----
+        if snap_idx is not None:
+            cur_ja_lines = ja_for(snap_idx)
+            if cur_ja_lines and stale_refs(up_block.lines, cur_ja_lines):
+                prefix, en_lines = _strip_prefix_for_prompt(up_block)
+                cur_ja = cur_ja_lines
+                if prefix:
+                    cur_ja = (
+                        _strip_admonition_prefix(cur_ja_lines)[1]
+                        if up_block.block_type == "admonition_inline"
+                        else _strip_list_prefix(cur_ja_lines)[1]
+                    )
+                prompt = _build_refresh_prompt(
+                    _get_section_title(up_blocks, up_block),
+                    "\n".join(en_lines), "\n".join(cur_ja),
+                )
+                print(f"  STALE       {up_id}  (JA lacks EN attribute/URL; "
+                      "updating to match EN)")
+                defer(up_idx, up_block, prompt, prefix, cur_ja_lines)
+                stale_nc.add(len(new_contents) - 1)
+                continue
 
         # ---- new block (not in snapshot) ----
         # check section rename first
@@ -1551,140 +2306,66 @@ def _process_file(
             old_sec = renames[section_path]
             if up_block.block_type == "section_header":
                 prompt = _build_new_file_prompt("\n".join(up_block.lines))
-                nc_idx = len(new_contents)
-                new_contents.append(None)
-                pending_translate.append(
-                    (nc_idx, up_block, prompt, "")
-                )
+                defer(up_idx, up_block, prompt, "")
             else:
                 # reuse JA from old section
                 suffix = up_id[len(section_path):]  # /type/ordinal
                 old_id = old_sec + suffix
-                old_snap_idx = snap_id_to_idx.get(old_id)
-                reused = False
-                if old_snap_idx is not None:
-                    old_ja_idx = match_map.get(old_snap_idx)
-                    if (
-                        old_ja_idx is not None
-                        and 0 <= old_ja_idx < len(ja_blocks)
-                    ):
-                        new_contents.append(
-                            (
-                                up_block.block_type,
-                                list(ja_blocks[old_ja_idx].lines),
-                            )
-                        )
-                        reused = True
-                if not reused:
-                    adm_prefix = ""
-                    en_lines = list(up_block.lines)
-                    if up_block.block_type == "admonition_inline":
-                        adm_prefix, en_lines = _strip_admonition_prefix(
-                            en_lines
-                        )
-                    if up_block.block_type == "list_item":
-                        adm_prefix, en_lines = _strip_list_prefix(
-                            en_lines
-                        )
-                    sec_title = _get_section_title(up_blocks, up_block)
-                    prev_ja = _find_adjacent_ja(
-                        up_blocks, up_idx, -1,
-                        snap_id_to_idx, match_map, ja_blocks,
-                    )
-                    next_ja = _find_adjacent_ja(
-                        up_blocks, up_idx, 1,
-                        snap_id_to_idx, match_map, ja_blocks,
-                    )
-                    prompt = _build_new_prompt(
-                        sec_title, "\n".join(en_lines),
-                        prev_ja, next_ja,
-                    )
-                    nc_idx = len(new_contents)
-                    new_contents.append(None)
-                    pending_translate.append(
-                        (nc_idx, up_block, prompt, adm_prefix)
-                    )
+                old_lines = ja_for(snap_id_to_idx.get(old_id))
+                if old_lines is not None:
+                    emit(up_idx, (up_block.block_type, old_lines))
+                else:
+                    prompt, prefix = new_prompt(up_idx, up_block)
+                    defer(up_idx, up_block, prompt, prefix)
             continue
 
         # regular new block
-        adm_prefix = ""
-        en_lines = list(up_block.lines)
-        if up_block.block_type == "admonition_inline":
-            adm_prefix, en_lines = _strip_admonition_prefix(en_lines)
-        if up_block.block_type == "list_item":
-            adm_prefix, en_lines = _strip_list_prefix(en_lines)
-        sec_title = _get_section_title(up_blocks, up_block)
-        prev_ja = _find_adjacent_ja(
-            up_blocks, up_idx, -1,
-            snap_id_to_idx, match_map, ja_blocks,
-        )
-        next_ja = _find_adjacent_ja(
-            up_blocks, up_idx, 1,
-            snap_id_to_idx, match_map, ja_blocks,
-        )
-        prompt = _build_new_prompt(
-            sec_title, "\n".join(en_lines), prev_ja, next_ja,
-        )
-        nc_idx = len(new_contents)
-        new_contents.append(None)
-        pending_translate.append(
-            (nc_idx, up_block, prompt, adm_prefix)
-        )
+        prompt, prefix = new_prompt(up_idx, up_block)
+        defer(up_idx, up_block, prompt, prefix)
 
     # ---- batch translate pending blocks (gaps 3, 4, 5) ----
-    if pending_translate:
+    def run_batches(items: list[tuple[int, Block, str, str]]) -> None:
         batch_size = _rate_state.batch_size
-        for batch_start in range(0, len(pending_translate), batch_size):
-            batch = pending_translate[
-                batch_start:batch_start + batch_size
-            ]
-            full_prompts = [prompt for _, _, prompt, _ in batch]
-            results = _call_ai_batch_full(gemini_info, full_prompts)
-            for (nc_idx, block, _prompt, pfx), translated in zip(
-                batch, results
-            ):
+        for batch_start in range(0, len(items), batch_size):
+            batch = items[batch_start:batch_start + batch_size]
+            results = _call_ai_batch_full(
+                gemini_info, [prompt for _, _, prompt, _ in batch]
+            )
+            for (nc_idx, block, _prompt, pfx), translated in zip(batch, results):
                 if translated:
-                    result_lines = translated.strip().split("\n")
-                    if block.block_type == "list_item" and pfx:
-                        result_lines = _restore_list_prefix(
-                            pfx, result_lines
-                        )
-                    if block.block_type == "list_item":
-                        result_lines = _ensure_list_prefix(
-                            block.lines, result_lines
-                        )
-                    if block.block_type == "admonition_inline" and pfx:
-                        result_lines = _restore_admonition_prefix(
-                            pfx, result_lines
-                        )
-                    if block.block_type == "admonition_inline":
-                        result_lines = _ensure_admonition_prefix(
-                            block.lines, result_lines
-                        )
-                    if block.block_type == "section_header":
-                        result_lines = _ensure_heading_level(
-                            list(block.lines), result_lines
-                        )
-                    if block.block_type == "prose":
-                        result_lines = _ensure_admonition_case(
-                            list(block.lines), result_lines
-                        )
-                    if block.block_type == "document_header":
-                        result_lines = _ensure_doc_header_attrs(
-                            list(block.lines), result_lines
-                        )
                     new_contents[nc_idx] = (
-                        block.block_type, result_lines
+                        block.block_type,
+                        _finalize_translation(
+                            block, translated, pfx, nc_ja_ref.get(nc_idx)
+                        ),
                     )
-                    print(
-                        f"  TRANSLATED  {block.block_id}"
-                    )
+                    print(f"  TRANSLATED  {block.block_id}")
                     stats["blocks_translated"] += 1
-                else:
-                    new_contents[nc_idx] = (
-                        block.block_type, list(block.lines)
+                    left = (
+                        stale_refs(block.lines, new_contents[nc_idx][1])
+                        if nc_idx in stale_nc else None
                     )
+                    if left:
+                        print(f"  WARNING     {block.block_id}  (still lacks "
+                              f"{', '.join(sorted(left))}; review needed)")
+                else:
+                    new_contents[nc_idx] = (block.block_type, list(block.lines))
                     skipped.append((rel_path, block.block_id))
+
+    if pending_translate:
+        run_batches(pending_translate)
+
+    # ---- code block titles ----
+    if pending_titles:
+        results = _call_ai_batch_full(
+            gemini_info,
+            [_build_new_file_prompt(title) for _, title in pending_titles],
+        )
+        for (nc_idx, _title), translated in zip(pending_titles, results):
+            if translated:
+                btype, lines = new_contents[nc_idx]
+                new_contents[nc_idx] = (btype, _set_code_title(lines, translated))
+                stats["blocks_translated"] += 1
 
     # fill any remaining None placeholders (shouldn't happen)
     new_contents = [
@@ -1692,6 +2373,23 @@ def _process_file(
         else ("prose", [])
         for entry in new_contents
     ]
+
+    # ---- 異なる EN が同じ訳になったブロックを EN から訳し直す ----
+    nc_blocks = [up_blocks[u] for u in nc_up]
+    dup_idx = _find_conflicting_duplicates(new_contents, nc_blocks)
+    if dup_idx:
+        retry: list[tuple[int, Block, str, str]] = []
+        for i in dup_idx:
+            block = nc_blocks[i]
+            prefix, en_lines = _strip_prefix_for_prompt(block)
+            prompt = _build_new_prompt(
+                _get_section_title(up_blocks, block), "\n".join(en_lines),
+                "(なし)", "(なし)",
+            )
+            print(f"  RETRANSLATE {block.block_id}  "
+                  "(same translation as a different EN block)")
+            retry.append((i, block, prompt, prefix))
+        run_batches(retry)
 
     # report removed blocks
     for bid, bi in file_entry["blocks"].items():
@@ -1704,15 +2402,23 @@ def _process_file(
                 stats["blocks_removed"] += 1
 
     # deduplicate sections before writing
-    new_contents = _dedup_sections(new_contents, up_blocks)
+    remove = _dedup_section_indices(new_contents, up_blocks)
+    if remove:
+        new_contents = [e for i, e in enumerate(new_contents) if i not in remove]
+        nc_up = [u for i, u in enumerate(nc_up) if i not in remove]
+        nc_gaps = [g for i, g in enumerate(nc_gaps) if i not in remove]
 
     # enforce heading structure (position-based level correction)
     new_contents = _enforce_heading_structure(new_contents, up_blocks)
 
-    # 7k — write
+    # 7k — write (空行は EN の入れ方に合わせる)
+    text = _reconstruct_file(new_contents, nc_gaps)
+    text, notes = _repair_xref_anchors(text, up_content)
+    for note in notes:
+        print(f"  WARNING     unresolved reference {note}")
     if not dry_run and new_contents:
         with open(rel_path, "w", encoding="utf-8") as fh:
-            fh.write(_reconstruct_file(new_contents))
+            fh.write(text)
 
     stats["files_updated"] += 1
     return True
@@ -1761,35 +2467,45 @@ def _translate_new_file(
 
     new_contents: list[tuple[str, list[str]]] = []
     translated_count = 0
+    warnings: list[str] = []
 
     # Phase 1: handle non-batchable blocks immediately, collect batchable ones
-    _BATCHABLE = frozenset({
-        "prose", "list_item", "admonition_inline",
-        "section_header", "table", "example_block",
-        "block_title", "document_header", "attribute_entry",
-    })
     pending: list[tuple[int, Block, str, str]] = []
     # (index_in_new_contents, block, stripped_text, prefix_or_keyword)
+    # prefix が _TITLE_MARK のものはコードブロックのタイトル
 
     for block in blocks:
         idx = len(new_contents)
         if block.block_type in _IMMUTABLE_TYPES:
             new_contents.append((block.block_type, list(block.lines)))
         elif block.block_type == "code_block":
-            opening, closing, content = _strip_code_fences(block.lines)
-            if _has_comments(block.lines):
-                prompt = _build_code_comment_prompt("\n".join(content))
+            # コード・属性行・デリミタは EN のまま。訳すのはコメントとタイトル
+            en_lines = list(block.lines)
+            result = en_lines
+            if _comments_translatable(en_lines):
+                header, body, footer = _split_code_block(en_lines)
+                prompt = _build_code_comment_prompt("\n".join(body))
                 translated = _call_ai(gemini_info, prompt)
                 if translated:
-                    result = translated.strip().split("\n")
-                    result = _restore_code_fences(opening, closing, result)
-                    new_contents.append(("code_block", result))
-                    translated_count += 1
+                    merged = _merge_code_block(
+                        en_lines,
+                        header + translated.strip().split("\n") + footer,
+                        True,
+                    )
+                    if merged is None:
+                        warnings.append(
+                            f"  WARNING     {block.block_id}  (translated code "
+                            "did not match EN; comments left in English)"
+                        )
+                    else:
+                        result = merged
+                        translated_count += 1
                 else:
-                    new_contents.append(("code_block", list(block.lines)))
                     skipped.append((rel_path, block.block_id))
-            else:
-                new_contents.append(("code_block", list(block.lines)))
+            new_contents.append(("code_block", result))
+            title = _code_title(en_lines)
+            if title is not None and _title_needs_translation(title):
+                pending.append((idx, block, title[1:], _TITLE_MARK))
             print(".", end="", flush=True)
         elif block.block_type == "section_header":
             glossary_lines = _apply_heading_glossary(block.lines)
@@ -1802,27 +2518,11 @@ def _translate_new_file(
                 pending.append(
                     (idx, block, "\n".join(block.lines), "")
                 )
-        elif block.block_type == "admonition_inline":
-            keyword, content_lines = _strip_admonition_prefix(block.lines)
-            new_contents.append(("admonition_inline", list(block.lines)))
-            pending.append(
-                (idx, block, "\n".join(content_lines), keyword)
-            )
-        elif block.block_type == "list_item":
-            prefix, content_lines = _strip_list_prefix(block.lines)
-            new_contents.append(("list_item", list(block.lines)))
+        else:
+            prefix, content_lines = _strip_prefix_for_prompt(block)
+            new_contents.append((block.block_type, list(block.lines)))
             pending.append(
                 (idx, block, "\n".join(content_lines), prefix)
-            )
-        elif block.block_type in _BATCHABLE:
-            new_contents.append((block.block_type, list(block.lines)))
-            pending.append(
-                (idx, block, "\n".join(block.lines), "")
-            )
-        else:
-            new_contents.append((block.block_type, list(block.lines)))
-            pending.append(
-                (idx, block, "\n".join(block.lines), "")
             )
 
     # Phase 2: batch translate pending blocks
@@ -1856,47 +2556,42 @@ def _translate_new_file(
         results = _call_ai_batch(gemini_info, texts, base_rules)
 
         for (idx, block, _text, prefix), translated in zip(batch, results):
+            if prefix == _TITLE_MARK:
+                # タイトルの訳に失敗しても、次回の処理で英語のタイトルを
+                # 訳し直すため、ブロックは失敗扱いにしない
+                if translated:
+                    btype, lines = new_contents[idx]
+                    new_contents[idx] = (btype, _set_code_title(lines, translated))
+                continue
             if translated:
-                result_lines = translated.strip().split("\n")
-                if block.block_type == "list_item" and prefix:
-                    result_lines = _restore_list_prefix(prefix, result_lines)
-                    result_lines = _ensure_list_prefix(
-                        block.lines, result_lines
-                    )
-                elif block.block_type == "admonition_inline" and prefix:
-                    result_lines = _restore_admonition_prefix(
-                        prefix, result_lines
-                    )
-                    result_lines = _ensure_admonition_prefix(
-                        block.lines, result_lines
-                    )
-                if block.block_type == "section_header":
-                    result_lines = _ensure_heading_level(
-                        list(block.lines), result_lines
-                    )
-                if block.block_type == "prose":
-                    result_lines = _ensure_admonition_case(
-                        list(block.lines), result_lines
-                    )
-                if block.block_type == "document_header":
-                    result_lines = _ensure_doc_header_attrs(
-                        list(block.lines), result_lines
-                    )
-                new_contents[idx] = (block.block_type, result_lines)
+                new_contents[idx] = (
+                    block.block_type,
+                    _finalize_translation(block, translated, prefix),
+                )
                 translated_count += 1
             else:
                 skipped.append((rel_path, block.block_id))
         print("." * len(batch), end="", flush=True)
 
     print()  # newline after dots
+    for w in warnings:
+        print(w)
 
-    new_contents = _dedup_sections(new_contents, blocks)
+    gaps = _block_gaps(blocks)
+    remove = _dedup_section_indices(new_contents, blocks)
+    if remove:
+        new_contents = [e for i, e in enumerate(new_contents) if i not in remove]
+        gaps = [g for i, g in enumerate(gaps) if i not in remove]
     new_contents = _enforce_heading_structure(new_contents, blocks)
 
     if not dry_run and new_contents:
+        text = _reconstruct_file(new_contents, gaps)
+        text, notes = _repair_xref_anchors(text, en_content)
+        for note in notes:
+            print(f"  WARNING     unresolved reference {note}")
         os.makedirs(os.path.dirname(rel_path), exist_ok=True)
         with open(rel_path, "w", encoding="utf-8") as fh:
-            fh.write(_reconstruct_file(new_contents))
+            fh.write(text)
 
         # 翻訳に成功したブロックだけを synced にする
         failed_ids = {bid for _, bid in skipped[skipped_before:]}
@@ -2015,223 +2710,174 @@ def _verify_code_block_content(
     return result if modified else ja_lines
 
 
-def _postprocess_admonitions_and_headings() -> int:
+def _postprocess_admonitions_and_headings(
+    upstream_ref: str | None = None,
+    current_files: dict[str, str] | None = None,
+) -> int:
     """Walk all JA .adoc files, fix admonition keywords and heading glossary.
 
-    For heading glossary, compares with the originals/ snapshot to find the
-    English heading text and applies the glossary if it matches.
+    EN の比較対象は、今回の実行で処理したファイル (``current_files``:
+    JA のパス → upstream のパス) では upstream の現在の内容、それ以外では
+    originals/ のスナップショット。この後段の sync-mark でスナップショットが
+    更新されるため、処理したファイルをスナップショットと比べると、古い EN
+    と比べることになる。
+
+    - アドモニションキーワード: 日本語に訳されたものを英語に戻し、
+      ``NOTE`` (アドモニション) と ``Note`` (通常の段落) の表記は EN の同じ
+      位置のものに合わせる
+    - 見出し: EN のレベルと見出し用語集に合わせる
+    - コードブロック: コードを EN に戻す (処理したファイルではコメント・
+      タイトルの訳以外をすべて EN にする)
+    - 内容を失わない重複セクションを除去する
+
+    ブロック間の空行は JA ファイルのものをそのまま使う。
 
     Returns the number of files modified.
     """
+    current_files = current_files or {}
     files_fixed = 0
     for adoc_path in sorted(glob.glob("modules/*/pages/*.adoc")):
         with open(adoc_path, encoding="utf-8") as fh:
             content = fh.read()
         blocks = parse_blocks(content)
 
-        en_headers: list[list[str]] = []
-        en_doc_header: list[str] = []
-        en_code_blocks: list[list[str]] = []
-        snap_path = os.path.join(ORIGINALS_DIR, adoc_path)
-        if os.path.exists(snap_path):
-            with open(snap_path, encoding="utf-8") as fh:
-                en_blocks = parse_blocks(fh.read())
-            en_headers = [
-                list(b.lines) for b in en_blocks
-                if b.block_type == "section_header"
-            ]
-            en_code_blocks = [
-                list(b.lines) for b in en_blocks
-                if b.block_type == "code_block"
-            ]
-            for b in en_blocks:
-                if b.block_type == "document_header":
-                    en_doc_header = list(b.lines)
-                    break
+        en_content: str | None = None
+        is_current = bool(upstream_ref) and adoc_path in current_files
+        if is_current:
+            en_content = git_show(upstream_ref, current_files[adoc_path])
+        if en_content is None:
+            is_current = False
+            snap_path = os.path.join(ORIGINALS_DIR, adoc_path)
+            if os.path.exists(snap_path):
+                with open(snap_path, encoding="utf-8") as fh:
+                    en_content = fh.read()
+        en_blocks = parse_blocks(en_content) if en_content is not None else []
 
-        _LOWER_ADMON_KWS = {
-            "NOTE": "Note", "TIP": "Tip", "IMPORTANT": "Important",
-            "WARNING": "Warning", "CAUTION": "Caution",
-        }
-        en_has_lower_admon: set[str] = set()
-        if os.path.exists(snap_path):
-            for b in en_blocks:
-                if b.block_type == "prose" and b.lines:
-                    for lower_kw in _LOWER_ADMON_KWS.values():
-                        if b.lines[0].startswith(lower_kw + ":"):
-                            en_has_lower_admon.add(lower_kw)
+        en_headers = [
+            list(b.lines) for b in en_blocks if b.block_type == "section_header"
+        ]
+        en_code_blocks = [
+            list(b.lines) for b in en_blocks if b.block_type == "code_block"
+        ]
+        en_doc_header = next(
+            (list(b.lines) for b in en_blocks
+             if b.block_type == "document_header"),
+            [],
+        )
+        admon_plan = _admonition_case_plan(en_blocks, blocks) if en_blocks else {}
 
         ja_header_count = sum(
             1 for b in blocks if b.block_type == "section_header"
         )
         headers_aligned = ja_header_count == len(en_headers)
+        ja_code_count = sum(1 for b in blocks if b.block_type == "code_block")
+        code_aligned = ja_code_count == len(en_code_blocks)
 
-        changed = False
         new_contents: list[tuple[str, list[str]]] = []
+        sources: list[int] = []          # new_contents[i] の元の JA ブロック
         header_idx = 0
         code_block_idx = 0
         doc_header_attrs: set[str] = set()
 
-        for block in blocks:
-            if block.block_type == "admonition_inline":
-                fixed = _ensure_admonition_prefix(
-                    block.lines, list(block.lines)
-                )
-                restored = False
-                if fixed and en_has_lower_admon:
-                    m = _RE_ADMONITION_PREFIX.match(fixed[0])
-                    if m:
-                        upper_kw = m.group(1)
-                        lower_kw = _LOWER_ADMON_KWS.get(upper_kw)
-                        if lower_kw and lower_kw in en_has_lower_admon:
-                            fixed = [
-                                lower_kw + ":" + fixed[0][len(upper_kw) + 1:]
-                            ] + fixed[1:]
-                            new_contents.append(("prose", fixed))
-                            changed = True
-                            restored = True
-                            en_has_lower_admon.discard(lower_kw)
-                if not restored:
-                    if fixed != list(block.lines):
-                        new_contents.append(("admonition_inline", fixed))
-                        changed = True
-                    else:
-                        new_contents.append(
-                            ("admonition_inline", list(block.lines))
-                        )
-            elif block.block_type == "prose":
-                fixed = _fix_translated_admonition(block.lines)
-                if fixed is not None:
-                    m = _RE_ADMONITION_PREFIX.match(fixed[0]) if fixed else None
-                    upper_kw = m.group(1) if m else None
-                    lower_kw = (
-                        _LOWER_ADMON_KWS.get(upper_kw)
-                        if upper_kw else None
-                    )
-                    if lower_kw and lower_kw in en_has_lower_admon:
-                        restored = [
-                            lower_kw + ":" + fixed[0][len(upper_kw) + 1:]
-                        ] + fixed[1:]
-                        new_contents.append(("prose", restored))
-                        changed = True
-                        en_has_lower_admon.discard(lower_kw)
-                    else:
-                        new_contents.append(("admonition_inline", fixed))
-                        changed = True
+        def add(src: int, btype: str, lines: list[str]) -> None:
+            new_contents.append((btype, lines))
+            sources.append(src)
+
+        for bi, block in enumerate(blocks):
+            original = list(block.lines)
+            if block.block_type in ("admonition_inline", "prose"):
+                if block.block_type == "admonition_inline":
+                    fixed = _ensure_admonition_prefix(original, list(original))
+                    btype = "admonition_inline"
                 else:
-                    new_contents.append(("prose", list(block.lines)))
+                    restored = _fix_translated_admonition(original)
+                    fixed = restored if restored is not None else original
+                    btype = "admonition_inline" if restored is not None else "prose"
+                kw = admon_plan.get(bi)
+                if kw is not None and fixed:
+                    fixed = _set_admonition_keyword(fixed, kw)
+                    btype = "admonition_inline" if kw.isupper() else "prose"
+                add(bi, btype, fixed)
             elif block.block_type == "section_header":
-                result = list(block.lines)
-                if headers_aligned and header_idx < len(en_headers):
-                    result = _ensure_heading_level(
-                        en_headers[header_idx], result
-                    )
+                result = original
+                en_head = (
+                    en_headers[header_idx]
+                    if headers_aligned and header_idx < len(en_headers)
+                    else None
+                )
+                if en_head is not None:
+                    result = _ensure_heading_level(en_head, result)
                 glossary = _apply_heading_glossary(result)
-                if glossary is not None and glossary != list(block.lines):
-                    new_contents.append(("section_header", glossary))
-                    changed = True
-                elif (
-                    headers_aligned
-                    and header_idx < len(en_headers)
-                ):
-                    en_glossary = _apply_heading_glossary(
-                        en_headers[header_idx]
-                    )
+                if glossary is not None:
+                    result = glossary
+                elif en_head is not None:
+                    en_glossary = _apply_heading_glossary(en_head)
                     ja_text = re.sub(
                         r"^={1,5}\s+", "", result[0]
                     ).strip() if result else ""
                     if (
                         en_glossary is not None
-                        and en_glossary != list(block.lines)
                         and ja_text not in _HEADING_GLOSSARY.values()
                     ):
-                        new_contents.append(
-                            ("section_header", en_glossary)
+                        result = _keep_ja_heading_anchor(
+                            original, en_glossary, en_head
                         )
-                        changed = True
-                    elif result != list(block.lines):
-                        new_contents.append(("section_header", result))
-                        changed = True
-                    else:
-                        new_contents.append(
-                            ("section_header", list(block.lines))
-                        )
-                elif glossary is None and result != list(block.lines):
-                    new_contents.append(("section_header", result))
-                    changed = True
-                else:
-                    new_contents.append(
-                        ("section_header", list(block.lines))
-                    )
+                add(bi, "section_header", result)
                 header_idx += 1
             elif block.block_type == "document_header" and en_doc_header:
-                fixed = _ensure_doc_header_attrs(
-                    en_doc_header, list(block.lines)
-                )
+                fixed = _ensure_doc_header_attrs(en_doc_header, original)
                 doc_header_attrs = set()
                 for line in fixed:
                     m = _RE_ATTR_LINE.match(line)
                     if m:
                         doc_header_attrs.add(m.group(1))
-                if fixed != list(block.lines):
-                    new_contents.append(("document_header", fixed))
-                    changed = True
-                else:
-                    new_contents.append(
-                        ("document_header", list(block.lines))
-                    )
+                add(bi, "document_header", fixed)
             elif block.block_type == "attribute_entry" and block.lines:
                 m = _RE_ATTR_LINE.match(block.lines[0])
-                if m and m.group(1) in doc_header_attrs:
-                    changed = True
-                else:
-                    new_contents.append(
-                        (block.block_type, list(block.lines))
-                    )
+                if not (m and m.group(1) in doc_header_attrs):
+                    add(bi, block.block_type, original)
             elif block.block_type == "code_block":
-                fixed = list(block.lines)
-                if code_block_idx < len(en_code_blocks):
+                fixed = original
+                if is_current and code_aligned:
                     en_lines = en_code_blocks[code_block_idx]
+                    merged = _merge_code_block(
+                        en_lines, original, _comments_translatable(en_lines)
+                    )
+                    if merged is not None:
+                        fixed = merged
+                elif code_block_idx < len(en_code_blocks):
                     fixed = _verify_code_block_content(
-                        fixed, en_lines
+                        original, en_code_blocks[code_block_idx]
                     )
-                if fixed != list(block.lines):
-                    new_contents.append(("code_block", fixed))
-                    changed = True
-                else:
-                    new_contents.append(
-                        ("code_block", list(block.lines))
-                    )
+                add(bi, "code_block", fixed)
                 code_block_idx += 1
             else:
-                new_contents.append(
-                    (block.block_type, list(block.lines))
-                )
+                add(bi, block.block_type, original)
 
         # Section dedup in postprocess pass (spec 9.22 対策 3)
-        # _dedup_sections と同じ規則で、内容を失わない重複だけを除去する
-        # (本文が異なる同名セクションは残す — Bug 2)
+        # 内容を失わない重複だけを除去する (本文が異なる同名セクションは残す)
         if en_headers:
-            deduped = _dedup_sections(new_contents, en_blocks)
-            if deduped is not new_contents:
-                new_contents = deduped
-                changed = True
+            remove = _dedup_section_indices(new_contents, en_blocks)
+            if remove:
+                new_contents = [
+                    e for i, e in enumerate(new_contents) if i not in remove
+                ]
+                sources = [s for i, s in enumerate(sources) if i not in remove]
 
-        if changed:
-            blocks_corrected = sum(
-                1 for (bt1, l1), (bt2, l2) in zip(
-                    [(b.block_type, list(b.lines)) for b in blocks],
-                    new_contents,
-                )
-                if bt1 != bt2 or l1 != l2
-            ) + abs(len(blocks) - len(new_contents))
-            with open(adoc_path, "w", encoding="utf-8") as fh:
-                fh.write(_reconstruct_file(new_contents))
-            print(
-                f"POSTFIX     {adoc_path} "
-                f"({blocks_corrected} blocks corrected)"
-            )
-            files_fixed += 1
+        before = [(b.block_type, list(b.lines)) for b in blocks]
+        if new_contents == before:
+            continue
+        blocks_corrected = sum(
+            1 for i, entry in zip(sources, new_contents) if before[i] != entry
+        ) + (len(blocks) - len(new_contents))
+        ja_gaps = _block_gaps(blocks)
+        with open(adoc_path, "w", encoding="utf-8") as fh:
+            fh.write(_reconstruct_file(new_contents, [ja_gaps[s] for s in sources]))
+        print(
+            f"POSTFIX     {adoc_path} "
+            f"({blocks_corrected} blocks corrected)"
+        )
+        files_fixed += 1
 
     return files_fixed
 
@@ -2844,8 +3490,6 @@ def main() -> None:
         )
         sys.exit(1)
 
-    manifest = load_manifest()
-
     # ---- install SIGINT handler ----
     if not args.dry_run:
         signal.signal(signal.SIGINT, _sigint_handler)
@@ -2903,6 +3547,11 @@ def main() -> None:
             start = git_current_branch()
             git_switch_create_branch(branch, start)
             print(f"BRANCH      Created branch '{branch}' from {start}")
+
+    # manifest は再開先・新規ブランチへの切り替えが済んでから読み込む。
+    # 切り替え前に読むと、起動時のブランチ (例: main) の古い manifest で
+    # 翻訳ブランチの記録を上書きしてしまう。
+    manifest = load_manifest()
 
     # ---- step 3: inline sync-check ----
     if args.resume and progress.get("sync_check_done"):
@@ -2962,6 +3611,8 @@ def main() -> None:
 
     completed_files = set(progress.get("completed_files", []))
     completed_modules = set(progress.get("completed_modules", []))
+    # 今回の実行で書き出したファイル (翻訳に失敗したブロックがあっても含む)
+    processed_files: set[str] = set()
 
     for mod in new_modules:
         if mod in completed_modules:
@@ -2988,6 +3639,8 @@ def main() -> None:
             fpath, UPSTREAM_REF, upstream_commit, manifest,
             gemini_info, stats, skipped, args.dry_run,
         )
+        if ok:
+            processed_files.add(fpath)
         if not args.dry_run:
             # 翻訳に失敗したブロックがあるファイルは完了扱いにしない
             # (--resume で再処理される。失敗ブロックは new のまま残る)
@@ -3013,13 +3666,31 @@ def main() -> None:
         save_manifest(manifest)
 
     # ---- step 6: find files with changes ----
+    # ブロックの状態に変化がなくても、upstream がスナップショットと異なる
+    # ファイル (空行の増減などレイアウトだけの変更) も処理する。JA の空行を
+    # EN に合わせ直し、sync-mark でスナップショットを更新するため。
+    def _has_changes(path: str) -> bool:
+        entry = manifest["files"][path]
+        if any(
+            b["status"] in ("outdated", "new", "removed")
+            for b in entry["blocks"].values()
+        ):
+            return True
+        if "/pages/" not in path:
+            return False
+        snap_file = os.path.join(ORIGINALS_DIR, path)
+        if not os.path.exists(snap_file) or not os.path.exists(path):
+            return False
+        up = git_show(UPSTREAM_REF, entry.get("upstream_path", path))
+        if up is None:
+            return False
+        with open(snap_file, encoding="utf-8") as fh:
+            return fh.read() != up
+
     files_to_process = [
         (path, manifest["files"][path])
         for path in sorted(manifest["files"])
-        if _in_scope(path) and any(
-            b["status"] in ("outdated", "new", "removed")
-            for b in manifest["files"][path]["blocks"].values()
-        )
+        if _in_scope(path) and _has_changes(path)
     ]
 
     has_work = bool(
@@ -3043,6 +3714,8 @@ def main() -> None:
             rel_path, file_entry, UPSTREAM_REF,
             gemini_info, stats, skipped, args.dry_run,
         )
+        if ok:
+            processed_files.add(rel_path)
         if not args.dry_run:
             # 処理できなかったファイルや翻訳に失敗したブロックがある
             # ファイルは完了扱いにしない (--resume で再処理される)
@@ -3079,7 +3752,14 @@ def main() -> None:
 
     # ---- step 10a: postprocess admonition/heading fixes ----
     if not args.dry_run:
-        fixed_count = _postprocess_admonitions_and_headings()
+        current = {
+            path: manifest["files"][path].get("upstream_path", path)
+            for path in (completed_files | processed_files)
+            if path in manifest["files"]
+        }
+        fixed_count = _postprocess_admonitions_and_headings(
+            UPSTREAM_REF, current
+        )
         if fixed_count:
             print(
                 f"POSTFIX     {fixed_count} files corrected "

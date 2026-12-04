@@ -187,8 +187,12 @@ def extract_fingerprint(block: Block) -> tuple | None:
 # ブロック照合
 # ---------------------------------------------------------------------------
 
-# 日本語訳にもそのまま残る英数字の語 (製品名、リソース名、コマンド、数値)
-_RE_LATIN_TOKEN = re.compile(r"[A-Za-z][A-Za-z0-9_.-]+|\d+(?:\.\d+)*")
+# 日本語訳にもそのまま残る英数字の語 (製品名、リソース名、コマンド、数値)。
+# 語末は英数字か ``_`` に限る。末尾の ``.`` や ``-`` を含めると、英語の
+# 文末の語 (``results.``) と日本語に残った語 (``results``) が一致しない。
+_RE_LATIN_TOKEN = re.compile(
+    r"[A-Za-z][A-Za-z0-9_.-]*[A-Za-z0-9_]|\d+(?:\.\d+)*"
+)
 
 
 def _latin_tokens(block: Block) -> frozenset[str]:
@@ -440,6 +444,91 @@ def classify_unmatched_en_blocks(
     missing.sort()
     absorbed.sort()
     return missing, absorbed
+
+
+_RE_LIST_MARKER = re.compile(r"^(\*+|\.+|-)\s")
+
+
+def _list_marker(line: str) -> str | None:
+    m = _RE_LIST_MARKER.match(line)
+    return m.group(1) if m else None
+
+
+def split_absorbed_blocks(
+    en_blocks: list[Block],
+    ja_blocks: list[Block],
+    matches: list[tuple[int, int]] | None = None,
+) -> dict[int, list[str]]:
+    """統合済みの JA ブロックを、EN のブロック単位に分割した行を返す。
+
+    :func:`classify_unmatched_en_blocks` で「統合済み」とされたブロックは、
+    JA では空行が消えて隣のブロックとつながっている (例: 説明文の直後に
+    空行なしで箇条書きが続き、1 つの段落として表示される)。統合先の JA
+    ブロックの行数が、統合された EN ブロックの行数の合計と一致し、各部分の
+    先頭行のリスト記号 (``*``、``.``、``-``) も EN と一致する場合に限り、
+    行の境界で分割できると判断する。
+
+    Returns:
+        ``{EN ブロックのインデックス: その EN ブロックに対応する JA の行}``。
+        統合先のブロックも含む。分割できない統合は含めない。
+    """
+    if matches is None:
+        matches = match_blocks(en_blocks, ja_blocks)
+    en_to_ja = dict(matches)
+    _, absorbed = classify_unmatched_en_blocks(en_blocks, ja_blocks, matches)
+
+    segments: list[list[int]] = []
+    for i in absorbed:
+        if segments and segments[-1][-1] == i - 1:
+            segments[-1].append(i)
+        else:
+            segments.append([i])
+
+    def n_lines(i: int) -> int:
+        return len(en_blocks[i].lines)
+
+    def slices(ids: list[int], host: list[str]) -> dict[int, list[str]] | None:
+        if len(host) != sum(n_lines(i) for i in ids):
+            return None
+        out: dict[int, list[str]] = {}
+        pos = 0
+        for i in ids:
+            part = host[pos:pos + n_lines(i)]
+            pos += n_lines(i)
+            if _list_marker(part[0]) != _list_marker(en_blocks[i].lines[0]):
+                return None
+            out[i] = part
+        return out
+
+    result: dict[int, list[str]] = {}
+    used_hosts: set[int] = set()
+    for seg in segments:
+        prev_nb, next_nb = seg[0] - 1, seg[-1] + 1
+        for k in range(len(seg) + 1):
+            left, right = seg[:k], seg[k:]
+            plan: dict[int, list[str]] = {}
+            hosts: list[int] = []
+            ok = True
+            for part, nb, ids in (
+                (left, prev_nb, [prev_nb] + left),
+                (right, next_nb, right + [next_nb]),
+            ):
+                if not part:
+                    continue
+                if nb not in en_to_ja or en_to_ja[nb] in used_hosts:
+                    ok = False
+                    break
+                got = slices(ids, ja_blocks[en_to_ja[nb]].lines)
+                if got is None:
+                    ok = False
+                    break
+                plan.update(got)
+                hosts.append(en_to_ja[nb])
+            if ok and plan:
+                result.update(plan)
+                used_hosts.update(hosts)
+                break
+    return result
 
 
 def find_unmatched_en_blocks(
