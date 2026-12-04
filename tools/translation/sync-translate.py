@@ -138,13 +138,15 @@ _TERM_GLOSSARY: tuple[tuple[str, str], ...] = (
      "英語のまま、原文の表記どおり (「ホストされたコントロールプレーン」にしない)"),
     ("hosted cluster / hosted clusters",
      "英語のまま、原文の表記どおり (「ホストされたクラスター」にしない)"),
-    # 次の 4 語は、原文が小文字や複数形でも、頭文字を大文字にした単数形に揃える
+    # 次の 5 語は、原文が小文字や複数形でも、頭文字を大文字にした単数形に揃える
     ("control plane / control planes",
      "Control Plane (「コントロールプレーン」にしない)"),
     ("control plane node / control plane nodes",
      "Control Plane Node (「コントロールプレーンノード」にしない)"),
     ("worker node / worker nodes",
      "Worker Node (「ワーカーノード」にしない)"),
+    ("nested virtualization / Nested Virtualization",
+     "Nested Virtualization (「ネストされた仮想化」にしない)"),
     ("virtualization operator / virtualization operators / Virtualization Operator",
      "Virtualization Operator (「仮想化 Operator」にしない。"
      "OpenShift Virtualization Operator はそのまま)"),
