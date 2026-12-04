@@ -1,7 +1,7 @@
 = スキルチェイニングを使用した Day-2 オペレーション
 :navtitle: Day-2 スキルチェイニング
 
-この高度なチュートリアルでは、単一の会話内で複数の `rh-virt` スキルを連携(チェーン)させて複雑な Day-2 オペレーションを実行する方法を説明します。6 つのスキル呼び出しを順番に行う完全なノードメンテナンスワークフローと、4 つのスキル呼び出しを順番に行うテスト環境のスケールアウトワークフローを順を追って体験します。その過程で、エージェントが各リクエストを適切なスキルにルーティングし、状態遷移間でコンテキストを保持し、プロセス全体を通じて human-in-the-loop(人間の介入による安全性確保)を維持する方法について学びます。
+この高度なチュートリアルでは、単一の会話内で複数の `rh-virt` スキルを連携 (チェーン) させて複雑な Day-2 オペレーションを実行する方法を説明します。6 つのスキル呼び出しを順番に行う完全なノードメンテナンスワークフローと、4 つのスキル呼び出しを順番に行うテスト環境のスケールアウトワークフローを順を追って体験します。その過程で、エージェントが各リクエストを適切なスキルにルーティングし、状態遷移間でコンテキストを保持し、プロセス全体を通じて human-in-the-loop (人間の介入による安全性確保) を維持する方法について学びます。
 
 == 前提条件
 
@@ -49,10 +49,10 @@ oc get vm -n production-vms
 出力例:
 
 ----
-NAME      AGE  STATUS  READY
-api-server   3m  Running  True
-cache-node   2m  Running  True
-web-frontend  5m  Running  True
+NAME           AGE   STATUS    READY
+api-server     3m    Running   True
+cache-node     2m    Running   True
+web-frontend   5m    Running   True
 ----
 
 == スキルチェーンとは
@@ -145,11 +145,11 @@ List all VMs in namespace production-vms and show which node each VM is running 
 ----
 ## Virtual Machines in production-vms
 
-| VM Name   | Status | Node   | vCPU | Memory | Age |
+| VM Name      | Status  | Node      | vCPU | Memory | Age  |
 |--------------|---------|-----------|------|--------|------|
-| web-frontend | Running | worker-01 | 1  | 4Gi  | 25m |
-| api-server  | Running | worker-02 | 1  | 4Gi  | 23m |
-| cache-node  | Running | worker-02 | 1  | 4Gi  | 22m |
+| web-frontend | Running | worker-01 | 1    | 4Gi    | 25m  |
+| api-server   | Running | worker-02 | 1    | 4Gi    | 23m  |
+| cache-node   | Running | worker-02 | 1    | 4Gi    | 22m  |
 
 Summary:
 - Total VMs: 3
@@ -176,13 +176,13 @@ Create snapshots of api-server and cache-node in namespace production-vms before
 
 ### Snapshot 1 of 2: api-server
 
-| Parameter    | Value             |
+| Parameter       | Value                          |
 |-----------------|--------------------------------|
-| VM Name     | api-server           |
-| Namespace    | production-vms         |
-| Snapshot Name  | api-server-pre-maintenance   |
-| Storage Class  | lvms-vg1 (CSI snapshots: yes) |
-| VM Status    | Running (online snapshot)   |
+| VM Name         | api-server                     |
+| Namespace       | production-vms                 |
+| Snapshot Name   | api-server-pre-maintenance     |
+| Storage Class   | lvms-vg1 (CSI snapshots: yes)  |
+| VM Status       | Running (online snapshot)      |
 
 Confirm: yes/no
 ----
@@ -191,12 +191,12 @@ Confirm: yes/no
 ----
 ## Snapshots Created
 
-api-server-pre-maintenance - Ready (32s)
-cache-node-pre-maintenance - Ready (28s)
+api-server-pre-maintenance  - Ready (32s)
+cache-node-pre-maintenance  - Ready (28s)
 
 Both VMs have pre-maintenance snapshots.
 If maintenance causes issues, restore with:
- "Restore api-server from snapshot api-server-pre-maintenance"
+  "Restore api-server from snapshot api-server-pre-maintenance"
 ----
 
 スナップショットは次のように確認できます。
@@ -207,9 +207,9 @@ oc get virtualmachinesnapshot -n production-vms
 ----
 
 ----
-NAME             SOURCEKIND    SOURCENAME  PHASE    READYTOUSE  AGE
-api-server-pre-maintenance  VirtualMachine  api-server  Succeeded  true     1m
-cache-node-pre-maintenance  VirtualMachine  cache-node  Succeeded  true     1m
+NAME                          SOURCEKIND       SOURCENAME   PHASE       READYTOUSE   AGE
+api-server-pre-maintenance    VirtualMachine   api-server   Succeeded   true         1m
+cache-node-pre-maintenance    VirtualMachine   cache-node   Succeeded   true         1m
 ----
 
 === ステップ 3: vm-rebalance を使用してノードから VM を移行する
@@ -229,10 +229,10 @@ Migrate all VMs off worker-02 in namespace production-vms
 **Source Node**: worker-02
 **Target**: Available nodes (worker-01, worker-03)
 
-| VM      | Current Node | Target Node | Migration Type |
+| VM           | Current Node | Target Node | Migration Type |
 |--------------|--------------|-------------|----------------|
-| api-server  | worker-02  | worker-01  | Live      |
-| cache-node  | worker-02  | worker-03  | Live      |
+| api-server   | worker-02    | worker-01   | Live           |
+| cache-node   | worker-02    | worker-03   | Live           |
 
 **Migration Type**: Live (zero downtime)
 **Impact**: VMs remain running during migration. Brief network blip possible.
@@ -244,8 +244,8 @@ Proceed with migration? (yes/no)
 ----
 ## Migration Complete
 
-api-server - Migrated to worker-01 (live, 45s)
-cache-node - Migrated to worker-03 (live, 38s)
+api-server  - Migrated to worker-01 (live, 45s)
+cache-node  - Migrated to worker-03 (live, 38s)
 
 worker-02 now has 0 VMs. Safe for maintenance.
 ----
@@ -266,11 +266,11 @@ Verify no VMs are running on worker-02
 ----
 ## Virtual Machines in production-vms
 
-| VM Name   | Status | Node   | vCPU | Memory | Age |
+| VM Name      | Status  | Node      | vCPU | Memory | Age  |
 |--------------|---------|-----------|------|--------|------|
-| web-frontend | Running | worker-01 | 1  | 4Gi  | 35m |
-| api-server  | Running | worker-01 | 1  | 4Gi  | 33m |
-| cache-node  | Running | worker-03 | 1  | 4Gi  | 32m |
+| web-frontend | Running | worker-01 | 1    | 4Gi    | 35m  |
+| api-server   | Running | worker-01 | 1    | 4Gi    | 33m  |
+| cache-node   | Running | worker-03 | 1    | 4Gi    | 32m  |
 
 Summary:
 - worker-01: 2 VMs
@@ -317,8 +317,8 @@ oc get node worker-02
 ----
 
 ----
-NAME    STATUS  ROLES  AGE  VERSION
-worker-02  Ready  worker  30d  v1.28.6+openshift.1
+NAME        STATUS   ROLES    AGE   VERSION
+worker-02   Ready    worker   30d   v1.28.6+openshift.1
 ----
 
 === ステップ 6: vm-rebalance による VM のリバランス
@@ -336,18 +336,18 @@ Rebalance VMs in namespace production-vms across all nodes
 ## VM Rebalance Plan
 
 **Current Distribution**:
- worker-01: 2 VMs (web-frontend, api-server)
- worker-02: 0 VMs
- worker-03: 1 VM (cache-node)
+  worker-01: 2 VMs (web-frontend, api-server)
+  worker-02: 0 VMs
+  worker-03: 1 VM (cache-node)
 
 **Proposed Distribution** (balanced):
- worker-01: 1 VM (web-frontend)
- worker-02: 1 VM (api-server)
- worker-03: 1 VM (cache-node)
+  worker-01: 1 VM (web-frontend)
+  worker-02: 1 VM (api-server)
+  worker-03: 1 VM (cache-node)
 
-| VM      | Current Node | Target Node | Migration Type |
+| VM           | Current Node | Target Node | Migration Type |
 |--------------|--------------|-------------|----------------|
-| api-server  | worker-01  | worker-02  | Live      |
+| api-server   | worker-01    | worker-02   | Live           |
 
 **Migrations Required**: 1
 **Impact**: Live migration, zero downtime
@@ -359,12 +359,12 @@ Proceed with rebalancing? (yes/no)
 ----
 ## Rebalance Complete
 
-api-server - Migrated to worker-02 (live, 42s)
+api-server  - Migrated to worker-02 (live, 42s)
 
 **Final Distribution**:
- worker-01: 1 VM (web-frontend)
- worker-02: 1 VM (api-server)
- worker-03: 1 VM (cache-node)
+  worker-01: 1 VM (web-frontend)
+  worker-02: 1 VM (api-server)
+  worker-03: 1 VM (cache-node)
 
 Cluster is balanced. All VMs running.
 ----
@@ -387,11 +387,11 @@ List VMs in namespace production-vms
 ----
 ## Virtual Machines in production-vms
 
-| VM Name   | Status | Node   | vCPU | Memory | Age |
+| VM Name      | Status  | Node      | vCPU | Memory | Age  |
 |--------------|---------|-----------|------|--------|------|
-| web-frontend | Running | worker-01 | 1  | 4Gi  | 1h  |
-| api-server  | Running | worker-02 | 1  | 4Gi  | 1h  |
-| cache-node  | Running | worker-03 | 1  | 4Gi  | 1h  |
+| web-frontend | Running | worker-01 | 1    | 4Gi    | 1h   |
+| api-server   | Running | worker-02 | 1    | 4Gi    | 1h   |
+| cache-node   | Running | worker-03 | 1    | 4Gi    | 1h   |
 
 Summary: 3 VMs, all Running
 ----
@@ -453,13 +453,13 @@ Start all loadtest VMs in namespace production-vms
 
 Starting 5 VMs in namespace production-vms:
 
-| VM Name   | Action | Impact       |
+| VM Name     | Action | Impact              |
 |-------------|--------|---------------------|
-| loadtest-01 | start | consumes resources |
-| loadtest-02 | start | consumes resources |
-| loadtest-03 | start | consumes resources |
-| loadtest-04 | start | consumes resources |
-| loadtest-05 | start | consumes resources |
+| loadtest-01 | start  | consumes resources  |
+| loadtest-02 | start  | consumes resources  |
+| loadtest-03 | start  | consumes resources  |
+| loadtest-04 | start  | consumes resources  |
+| loadtest-05 | start  | consumes resources  |
 
 **Total Impact**: 5 vCPU, 20Gi RAM
 
@@ -491,13 +491,13 @@ Show all loadtest VMs with their IPs
 ----
 ## Virtual Machines - Load Test Fleet
 
-| VM Name   | Status | Node   | IP      | vCPU | Memory |
+| VM Name     | Status  | Node      | IP            | vCPU | Memory |
 |-------------|---------|-----------|---------------|------|--------|
-| loadtest-01 | Running | worker-01 | 10.128.0.110 | 1  | 4Gi  |
-| loadtest-02 | Running | worker-02 | 10.128.1.85  | 1  | 4Gi  |
-| loadtest-03 | Running | worker-03 | 10.128.2.42  | 1  | 4Gi  |
-| loadtest-04 | Running | worker-01 | 10.128.0.111 | 1  | 4Gi  |
-| loadtest-05 | Running | worker-02 | 10.128.1.86  | 1  | 4Gi  |
+| loadtest-01 | Running | worker-01 | 10.128.0.110  | 1    | 4Gi    |
+| loadtest-02 | Running | worker-02 | 10.128.1.85   | 1    | 4Gi    |
+| loadtest-03 | Running | worker-03 | 10.128.2.42   | 1    | 4Gi    |
+| loadtest-04 | Running | worker-01 | 10.128.0.111  | 1    | 4Gi    |
+| loadtest-05 | Running | worker-02 | 10.128.1.86   | 1    | 4Gi    |
 
 Summary: 5 VMs, all Running, distributed across 3 nodes
 ----
@@ -509,7 +509,7 @@ Summary: 5 VMs, all Running, distributed across 3 nodes
 単一の会話内でスキルをチェーンさせる場合、エージェントは前のステップからのコンテキストを保持します。これは以下を意味します。
 
 * **VM 名が引き継がれます。** `vm-inventory` がノード上の VM を一覧表示した後は、名前を繰り返すことなく「それらの VM のスナップショットを作成して」と指示できます。エージェントは、インベントリの結果からどの VM を指しているかを認識します。
-* **Namespace が記憶されます。** 最初のプロンプトで `production-vms` を指定すると、「worker-02 からすべての VM を移行して」などの後続のプロンプトでその Namespace が継承されます。変更する場合を除き、再度指定する必要はありません。
+* **namespace が記憶されます。** 最初のプロンプトで `production-vms` を指定すると、「worker-02 からすべての VM を移行して」などの後続のプロンプトでその namespace が継承されます。変更する場合を除き、再度指定する必要はありません。
 * **ノードの割り当てが追跡されます。** `vm-rebalance` が VM を移行した後、エージェントは新しいノード配置で内部コンテキストを更新します。後続の `vm-inventory` の呼び出しには、移行後の状態が反映されます。
 * **スナップショット名が利用可能です。** `vm-snapshot-create` でスナップショットに `api-server-pre-maintenance` という名前が付けられた後、正確な名前を調べなくても、後から「restore api-server from its pre-maintenance snapshot」と指示して参照できます。
 * **操作結果が次のステップに反映されます。** `vm-rebalance` で移行の失敗が報告された場合、エージェントはその失敗のコンテキストを次のプロンプトに引き継ぎます。「try migrating it to worker-03 instead」と指示するだけで、エージェントはどの VM が失敗し、何がすでに試行されたかを把握します。

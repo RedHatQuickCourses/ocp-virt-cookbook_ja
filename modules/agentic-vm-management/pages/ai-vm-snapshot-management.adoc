@@ -35,8 +35,8 @@ oc get vm -n my-vms
 想定される出力:
 
 ----
-NAME     AGE  STATUS  READY
-database-01  5m  Running  True
+NAME          AGE   STATUS    READY
+database-01   5m    Running   True
 ----
 
 ストレージバックエンドがスナップショットをサポートしていることを確認します。
@@ -49,8 +49,8 @@ oc get volumesnapshotclass
 想定される出力 (ドライバー名およびクラス名は異なる場合があります):
 
 ----
-NAME       DRIVER    DELETIONPOLICY  AGE
-lvms-snapclass  topolvm.io  Delete      17d
+NAME              DRIVER       DELETIONPOLICY   AGE
+lvms-snapclass    topolvm.io   Delete           17d
 ----
 
 `VolumeSnapshotClass` が返されない場合は、続行する前にクラスター管理者に連絡して設定してください。
@@ -103,7 +103,7 @@ lvms-snapclass  topolvm.io  Delete      17d
 | Running | Not connected | クラッシュ整合性 -- 電源コードを抜いた状態と同等。使用可能ですが、リストア時にファイルシステムのリカバリーが必要になる場合があります
 |===
 
-実稼働 VM の場合、アプリケーション整合性のあるキャプチャーを確保するために、スナップショットを作成する前に QEMU guest agent をインストールしてください。Linux VM の場合:
+本番環境の VM の場合、アプリケーション整合性のあるキャプチャーを確保するために、スナップショットを作成する前に QEMU guest agent をインストールしてください。Linux VM の場合:
 
 [source,bash,role=execute]
 ----
@@ -161,16 +161,16 @@ my-vms
 
 **YAML to be applied:**
 
-  apiVersion: snapshot.kubevirt.io/v1beta1
-  kind: VirtualMachineSnapshot
-  metadata:
-   name: database-01-snapshot-20260714-100000
-   namespace: my-vms
-  spec:
-   source:
-    apiGroup: kubevirt.io
-    kind: VirtualMachine
-    name: database-01
+    apiVersion: snapshot.kubevirt.io/v1beta1
+    kind: VirtualMachineSnapshot
+    metadata:
+      name: database-01-snapshot-20260714-100000
+      namespace: my-vms
+    spec:
+      source:
+        apiGroup: kubevirt.io
+        kind: VirtualMachine
+        name: database-01
 
 **Proceed with snapshot creation? (yes/no)**
 ----
@@ -186,10 +186,10 @@ Creating VM snapshot...
 Snapshot `database-01-snapshot-20260714-100000` created for VM `database-01`
 
 Snapshot creation in progress...
- Status: InProgress
+  Status: InProgress
 
 Snapshot creation in progress...
- Status: Succeeded
+  Status: Succeeded
 
 ## VM Snapshot Created Successfully
 
@@ -227,8 +227,8 @@ oc get virtualmachinesnapshot -n my-vms
 ----
 
 ----
-NAME                   SOURCEVMNAME  PHASE    READYTOUSE  CREATIONTIMESTAMP      AGE
-database-01-snapshot-20260714-100000   database-01  Succeeded  true     2026-07-14T10:00:22Z    2m
+NAME                                     SOURCEVMNAME   PHASE       READYTOUSE   CREATIONTIMESTAMP            AGE
+database-01-snapshot-20260714-100000      database-01    Succeeded   true         2026-07-14T10:00:22Z        2m
 ----
 
 == サンプルシナリオ 2: スナップショットの一覧表示
@@ -250,10 +250,10 @@ List snapshots for VM database-01 in namespace my-vms
 
 ### Available Snapshots
 
-| Snapshot Name             | VM Name    | Status   | Created     | Age   | ReadyToUse |
+| Snapshot Name                          | VM Name       | Status      | Created          | Age     | ReadyToUse |
 |----------------------------------------|---------------|-------------|------------------|---------|------------|
-| `database-01-snapshot-20260714-100000` | `database-01` | Succeeded  | 2026-07-14 10:00 | 30 min | true    |
-| `database-01-weekly-backup`      | `database-01` | Succeeded  | 2026-07-07 02:00 | 7 days | true    |
+| `database-01-snapshot-20260714-100000` | `database-01` | Succeeded   | 2026-07-14 10:00 | 30 min  | true       |
+| `database-01-weekly-backup`            | `database-01` | Succeeded   | 2026-07-07 02:00 | 7 days  | true       |
 
 **Total Snapshots**: 2
 
@@ -333,7 +333,7 @@ THIS WILL REPLACE CURRENT VM STATE WITH SNAPSHOT DATA
 **Current VM State** (WILL BE LOST):
 - **Last Modified**: 2026-07-14 10:35:00 UTC
 - **Changes Since Snapshot**: ALL changes made after
- 2026-07-14 10:00:22 UTC WILL BE PERMANENTLY LOST
+  2026-07-14 10:00:22 UTC WILL BE PERMANENTLY LOST
 
 **Snapshot State** (WILL BE RESTORED):
 - **Created**: 2026-07-14 10:00:22 UTC
@@ -426,8 +426,8 @@ oc get vm database-01 -n my-vms
 ----
 
 ----
-NAME     AGE  STATUS  READY
-database-01  45m  Stopped  False
+NAME          AGE   STATUS    READY
+database-01   45m   Stopped   False
 ----
 
 IDE チャットで次のように入力し、`vm-lifecycle-manager` スキルを使用して VM を起動します。
@@ -518,8 +518,8 @@ oc get virtualmachinesnapshot -n my-vms
 ----
 
 ----
-NAME                   SOURCEVMNAME  PHASE    READYTOUSE  CREATIONTIMESTAMP      AGE
-database-01-snapshot-20260714-100000   database-01  Succeeded  true     2026-07-14T10:00:22Z    40m
+NAME                                     SOURCEVMNAME   PHASE       READYTOUSE   CREATIONTIMESTAMP            AGE
+database-01-snapshot-20260714-100000      database-01    Succeeded   true         2026-07-14T10:00:22Z        40m
 ----
 
 == シナリオ例 5: 最後のスナップショットに対する警告
