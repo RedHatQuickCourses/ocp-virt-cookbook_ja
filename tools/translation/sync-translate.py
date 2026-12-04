@@ -152,6 +152,8 @@ _TERM_GLOSSARY: tuple[tuple[str, str], ...] = (
      "NetworkPolicy リソースは上のリソース種別と同じく英語のまま)"),
     ("Layer 2 / Layer 3 (Layer 1 なども同じ)",
      "Layer 2 / Layer 3 (頭文字を大文字にする。「レイヤー 2」にしない)"),
+    ("addressing (IP addressing など)",
+     "アドレスの割り当て (「アドレス指定」「アドレッシング」にしない)"),
     ("Hugepages", "Hugepages"),
     ("production (environment)", "本番環境 (「実稼働環境」にしない)"),
     ("SSH key", "SSH 鍵 (「SSH キー」にしない)"),
