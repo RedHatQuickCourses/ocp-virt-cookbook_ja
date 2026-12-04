@@ -608,11 +608,11 @@ def _build_new_file_prompt(en_text: str) -> str:
 def _build_code_comment_prompt(en_code: str, current_ja: str | None = None) -> str:
     base = (
         "あなたは技術文書の翻訳者です。以下のコードブロック内の"
-        "コメント行 (# で始まる行) のみを日本語に翻訳してください。\n\n"
+        "コメント (# で始まる行と、行末の # 以降) のみを日本語に翻訳してください。\n\n"
         "## ルール\n"
-        "- コメント行 (# で始まる行) のみを翻訳すること\n"
-        "- コメント行以外のすべての行 (コマンド、YAML、変数、空行等) は"
-        "一切変更せず、そのまま出力すること\n"
+        "- コメント (# で始まる行と、行末の # 以降) のみを翻訳すること\n"
+        "- コメント以外の部分 (コマンド、YAML、変数、空行、行末のコメントの"
+        "前のコード等) は一切変更せず、そのまま出力すること\n"
         "- コメント内の技術用語 (CLI コマンド、YAML キー、API 名、製品名) は"
         "英語のまま残すこと\n"
         + _TERM_GLOSSARY_RULES +
@@ -1046,15 +1046,30 @@ def _is_code_comment(line: str) -> bool:
     return bool(_RE_COMMENT_LINE.match(line)) and not _RE_NOT_COMMENT.match(line)
 
 
+def _has_inline_comment(line: str) -> bool:
+    """``code  # comment`` の形の行末コメントがあるか (コールアウトは除く)。"""
+    _, tail = _split_inline_comment(line)
+    if not tail or _RE_CALLOUT.search(tail):
+        return False
+    return bool(re.search(r"[^\W\d_]", tail.lstrip().lstrip("#")))
+
+
 def _comments_translatable(lines: list[str]) -> bool:
-    """コメントを訳すべきコードブロックか (言語が対象で、コメント行がある)。"""
+    """コメントを訳すべきコードブロックか。
+
+    言語がコメントを持つもの (``_COMMENT_LANGS``) で、コメント行か行末の
+    コメントがある場合。行末のコメントだけのブロック (``enp1s0:  # Not eth0``)
+    も対象にする。対象にしないと、JA のコメント訳が EN に戻される。
+    """
     parts = _split_code_block(lines)
     if parts is None:
         return False
     header, body, _ = parts
     if _code_block_lang(header) not in _COMMENT_LANGS:
         return False
-    return any(_is_code_comment(line) for line in body)
+    return any(
+        _is_code_comment(line) or _has_inline_comment(line) for line in body
+    )
 
 
 def _has_comments(lines: list[str]) -> bool:
@@ -1188,6 +1203,80 @@ def _merge_code_block(
     if body is None:
         return None
     return head + body + en_foot
+
+
+_RE_BLOCK_ATTR_LINE = re.compile(r"^\[[^\]]*\]\s*$")
+
+
+def _embedded_code_ranges(lines: list[str]) -> list[tuple[int, int]]:
+    """ブロックの中にあるコードブロック (リスト継続 ``+`` の後など) の範囲。
+
+    Returns:
+        ``(start, end)`` のリスト。``lines[start:end]`` が、直前の属性行
+        (``[source,yaml]``)・タイトル行と、開始・終了デリミタを含む
+        コードブロック全体。
+    """
+    ranges: list[tuple[int, int]] = []
+    i = 0
+    while i < len(lines):
+        if not _RE_DELIM_LINE.match(lines[i]):
+            i += 1
+            continue
+        delim = lines[i].strip()
+        end = next(
+            (k for k in range(i + 1, len(lines)) if lines[k].strip() == delim),
+            None,
+        )
+        if end is None:
+            break
+        start = i
+        floor = ranges[-1][1] if ranges else 0
+        while start > floor and (
+            _RE_BLOCK_ATTR_LINE.match(lines[start - 1])
+            or _RE_TITLE_LINE.match(lines[start - 1])
+        ):
+            start -= 1
+        ranges.append((start, end + 1))
+        i = end + 1
+    return ranges
+
+
+def _restore_embedded_code(
+    en_lines: list[str], ja_lines: list[str]
+) -> list[str] | None:
+    """ブロックの中にあるコードブロックのコードを EN に戻す。
+
+    リスト項目の中のコードブロックは、リスト項目ごと AI に渡して訳すため、
+    表の空白が詰まる、インデントが崩れる、コードが訳されるといったことが
+    起きる。単独のコードブロック (``_merge_code_block``) と同じく、コードは
+    EN の行を使い、タイトルとコメントの訳だけを JA から取り込む。
+
+    Returns:
+        コードを戻した行。EN にコードブロックがなければ ``ja_lines`` の
+        コピー。EN と JA でコードブロックの数が異なり、対応づけられない
+        場合は None。
+    """
+    en_ranges = _embedded_code_ranges(en_lines)
+    if not en_ranges:
+        return list(ja_lines)
+    ja_ranges = _embedded_code_ranges(ja_lines)
+    if len(en_ranges) != len(ja_ranges):
+        return None
+    out: list[str] = []
+    pos = 0
+    for (es, ee), (js, je) in zip(en_ranges, ja_ranges):
+        out.extend(ja_lines[pos:js])
+        en_seg = list(en_lines[es:ee])
+        ja_seg = list(ja_lines[js:je])
+        merged = None
+        if _comments_translatable(en_seg):
+            merged = _merge_code_block(en_seg, ja_seg, True)
+        if merged is None:
+            merged = _merge_code_block(en_seg, ja_seg, False)
+        out.extend(merged if merged is not None else en_seg)
+        pos = je
+    out.extend(ja_lines[pos:])
+    return out
 
 
 def _set_code_title(lines: list[str], title_text: str) -> list[str]:
@@ -1920,8 +2009,14 @@ def _finalize_translation(
     translated: str,
     prefix: str,
     ja_ref: list[str] | None = None,
+    warnings: list[str] | None = None,
 ) -> list[str]:
-    """AI の訳文を、ブロック種別ごとの規則で整えて行のリストにする。"""
+    """AI の訳文を、ブロック種別ごとの規則で整えて行のリストにする。
+
+    Args:
+        warnings: 指定した場合、警告をすぐに表示せずにこのリストへ追加する
+            (進捗の ``.`` を表示している間に割り込まないようにするため)。
+    """
     result_lines = translated.strip().split("\n")
     result_lines = _strip_inner_blank_lines(list(block.lines), result_lines)
     bt = block.block_type
@@ -1943,7 +2038,37 @@ def _finalize_translation(
         result_lines = _ensure_dash_list(list(block.lines), result_lines)
     elif bt == "document_header":
         result_lines = _ensure_doc_header_attrs(list(block.lines), result_lines)
+    if bt != "code_block":
+        restored = _restore_embedded_code(list(block.lines), result_lines)
+        if restored is None:
+            msg = (f"  WARNING     {block.block_id}  (code inside the block "
+                   "did not match EN; review needed)")
+            if warnings is not None:
+                warnings.append(msg)
+            else:
+                print(msg)
+        else:
+            result_lines = restored
     return result_lines
+
+
+def _restore_kept_code(block: Block, ja_lines: list[str]) -> list[str]:
+    """AI を通さずに引き継ぐ JA の訳で、ブロック内のコードを EN に戻す。
+
+    以前の翻訳で崩れたコード (リスト項目の中の表など) は、EN が変わらない
+    限り ``synced`` のまま残るため、引き継ぐたびに EN と照らし合わせる。
+    """
+    if block.block_type in ("code_block", "section_header"):
+        return ja_lines
+    restored = _restore_embedded_code(list(block.lines), ja_lines)
+    if restored is None:
+        print(f"  WARNING     {block.block_id}  (code inside the block "
+              "did not match EN; review needed)")
+        return ja_lines
+    if restored != list(ja_lines):
+        print(f"  CODEFIX     {block.block_id}  "
+              "(code inside the block restored from EN)")
+    return restored
 
 
 def _strip_prefix_for_prompt(block: Block) -> tuple[str, list[str]]:
@@ -2264,6 +2389,7 @@ def _process_file(
                                     "(synced heading was mismatched)"
                                 )
                                 stats["blocks_translated"] += 1
+                    kept_lines = _restore_kept_code(up_block, kept_lines)
                     emit(up_idx, (up_block.block_type, kept_lines))
                 elif snap_idx in absorbed:
                     # 隣の JA ブロックに統合済み → 何も出力しない (重複防止)
@@ -2313,6 +2439,7 @@ def _process_file(
                 old_id = old_sec + suffix
                 old_lines = ja_for(snap_id_to_idx.get(old_id))
                 if old_lines is not None:
+                    old_lines = _restore_kept_code(up_block, old_lines)
                     emit(up_idx, (up_block.block_type, old_lines))
                 else:
                     prompt, prefix = new_prompt(up_idx, up_block)
@@ -2566,7 +2693,9 @@ def _translate_new_file(
             if translated:
                 new_contents[idx] = (
                     block.block_type,
-                    _finalize_translation(block, translated, prefix),
+                    _finalize_translation(
+                        block, translated, prefix, warnings=warnings
+                    ),
                 )
                 translated_count += 1
             else:
