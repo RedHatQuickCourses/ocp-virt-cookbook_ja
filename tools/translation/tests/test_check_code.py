@@ -127,6 +127,29 @@ class TestCompare(unittest.TestCase):
         [d] = cc.compare(en, ja).drifts
         self.assertEqual(d.kind, "mismatch")
 
+    def test_ascii_change_after_quoted_hash_is_reported(self):
+        en = _page("[source,bash]\n----\n# Show the ticket\necho \"ticket #123\"\n----")
+        ja = _page("[source,bash]\n----\n# チケットを表示する\necho \"ticket #456\"\n----")
+        [d] = cc.compare(en, ja).drifts
+        self.assertEqual(d.kind, "mismatch")
+
+    def test_identical_block_with_quoted_hash_is_clean(self):
+        block = "[source,bash]\n----\n# Show it\necho \"ticket #確認\"\n----"
+        self.assertEqual(cc.compare(_page(block), _page(block)).drifts, [])
+
+    def test_prompt_lines_count_in_similarity(self):
+        # console の # はコメントではなく root のプロンプト
+        en = _page("[source,console]\n----\n# oc get nodes\n----")
+        ja = _page("[source,console]\n----\n# virtctl console vm1\n----")
+        [d] = cc.compare(en, ja).drifts
+        self.assertEqual(d.kind, "mismatch")
+
+    def test_comment_removed_upstream_is_manual(self):
+        en = _page("[source,bash]\n----\noc get nodes\n----")
+        ja = _page("[source,bash]\n----\n# ノードを確認します\noc get nodes\n----")
+        [d] = cc.compare(en, ja).drifts
+        self.assertEqual(d.kind, "mismatch")
+
     def test_different_number_of_blocks(self):
         ja = _page("テスト済みのバージョン:", "----\nOpenShift 4.20\n----", BASH_JA)
         result = cc.compare(_page(BASH_EN), ja)

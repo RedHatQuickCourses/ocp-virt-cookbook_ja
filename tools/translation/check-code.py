@@ -77,18 +77,51 @@ class Result:
     count_mismatch: tuple[int, int] | None = None
 
 
-def _code_keys(lines: list[str]) -> list[str]:
-    """本文のコード行を、比べるための形にする (コメントと空行は除く)。
+def _has_comment_syntax(seg: list[str]) -> bool:
+    """``#`` をコメントとする言語のブロックか (``_COMMENT_LANGS``)。"""
+    parts = st._split_code_block(seg)
+    return bool(parts) and st._code_block_lang(parts[0]) in st._COMMENT_LANGS
 
-    ``_merge_code_body`` と同じく、空白を正規化し、行末のコメントを外す。
+
+def _body(seg: list[str]) -> list[str]:
+    parts = st._split_code_block(seg)
+    return parts[1] if parts else seg
+
+
+def _code_keys(lines: list[str]) -> list[str]:
+    """本文のコード行を、比べるための形にする (空行は除く)。
+
+    空白を正規化する。``#`` をコメントとする言語では、``_merge_code_body``
+    と同じくコメントの行を除き、行末のコメントを外す。それ以外の言語
+    (``console`` など) の ``#`` で始まる行は、root のプロンプトや出力の
+    一部なので残す。
     """
-    parts = st._split_code_block(lines)
-    body = parts[1] if parts else lines
-    return [
-        st._norm_code(st._split_inline_comment(line)[0])
-        for line in body
-        if line.strip() and not st._is_code_comment(line)
-    ]
+    comments = _has_comment_syntax(lines)
+    keys = []
+    for line in _body(lines):
+        if not line.strip():
+            continue
+        if comments:
+            if st._is_code_comment(line):
+                continue
+            line = st._split_inline_comment(line)[0]
+        keys.append(st._norm_code(line))
+    return keys
+
+
+def _code_parts(seg: list[str]) -> list[str]:
+    """コメント以外の部分を、引用符を見てコメントを外して並べる。
+
+    ``#`` が引用符の中にあれば、コメントではなくコードの一部とみなす
+    (``_comment_start``)。
+    """
+    out = []
+    for line in _body(seg):
+        if st._is_code_comment(line):
+            continue
+        c = _comment_start(line)
+        out.append(st._norm_code(line[:c] if c is not None else line))
+    return out
 
 
 def _classify(ja: list[str], fixed: list[str], en: list[str], how: str) -> str:
@@ -129,10 +162,8 @@ def _canonical_header(seg: list[str]) -> list[str]:
 
 def _ja_comments(seg: list[str]) -> list[str]:
     """本文にある、日本語のコメント (行頭のコメント行と行末のコメント)。"""
-    parts = st._split_code_block(seg)
-    body = parts[1] if parts else seg
     out: list[str] = []
-    for line in body:
+    for line in _body(seg):
         text = line if st._is_code_comment(line) else st._split_inline_comment(line)[1]
         if st._RE_JA_CHAR.search(text):
             out.append(text.strip())
@@ -149,25 +180,6 @@ def _loses_ja_comment(ja_seg: list[str], fixed: list[str]) -> bool:
     return False
 
 
-def _unsure_inline_comment(fixed: list[str]) -> bool:
-    """JA から取り込んだ行末の ``#`` 以降が、コメントではないかもしれないか。
-
-    ``_merge_code_body`` は、引用符を見ずに最初の `` #`` で行を分ける。
-    ``echo "ticket #123"`` の ``#123"`` を JA から取り込むと、コマンドの
-    違いを見逃す。引用符の外の ``#`` (``_comment_start``) と位置が合わない
-    ものは、コメントとみなさない。
-    """
-    parts = st._split_code_block(fixed)
-    body = parts[1] if parts else fixed
-    for line in body:
-        if st._is_code_comment(line):
-            continue
-        code, tail = st._split_inline_comment(line)
-        if tail and st._RE_JA_CHAR.search(tail) and _comment_start(line) != len(code) + 1:
-            return True
-    return False
-
-
 def _expected(en_seg: list[str], ja_seg: list[str]) -> tuple[list[str], str]:
     """JA のブロックを EN の行に戻したものと、その戻し方。
 
@@ -178,20 +190,27 @@ def _expected(en_seg: list[str], ja_seg: list[str]) -> tuple[list[str], str]:
           (SYNC-SPEC 9.33)。本文は JA のまま、属性行とデリミタを EN にした
         - ``"lost"``: 戻すと日本語のコメントの訳が消える (JA のコードが EN
           とほとんど対応しない、コメントのある行が EN と違う、など)
-        - ``"unsure"``: JA から取り込んだ行末の ``#`` 以降が、引用符の中に
-          あってコメントではないかもしれない。戻したものは EN の行だけ
+        - ``"unsure"``: JA から取り込んだ行末の ``#`` 以降が、コメントでは
+          ないかもしれない。``_merge_code_body`` は引用符を見ずに最初の
+          `` #`` で行を分けるため、``echo "ticket #123"`` の ``#123"`` を JA
+          から取り込むと、コマンドの違いを見逃す。引用符を見て分けた
+          コメント以外の部分 (``_code_parts``) が EN と違えばこれにする。
+          戻したものは EN の行だけ
         - ``"merged"``: コードを EN にし、タイトルとコメントの訳を残した
     """
     kept = st._keep_ja_text_code(en_seg, ja_seg)
     if kept is not None:
         return kept, "kept"
     plain = st._merge_code_block(en_seg, ja_seg, False) or en_seg
-    if not st._comments_translatable(en_seg):
+    if not _has_comment_syntax(en_seg):
         return plain, "merged"
-    merged = st._merge_code_block(en_seg, ja_seg, True)
+    merged = None
+    if st._comments_translatable(en_seg):
+        merged = st._merge_code_block(en_seg, ja_seg, True)
     if merged is None:
+        # EN にコメントがない、または JA のコードが EN と対応しない
         return plain, "lost" if _ja_comments(ja_seg) else "merged"
-    if _unsure_inline_comment(merged):
+    if _code_parts(merged) != _code_parts(en_seg):
         return plain, "unsure"
     if _loses_ja_comment(ja_seg, merged):
         return merged, "lost"
@@ -211,6 +230,8 @@ def compare(en_text: str, ja_text: str) -> Result:
         en_seg = _canonical_header(en_lines[es:ee])
         ja_raw = ja_lines[js:je]
         ja_seg = _canonical_header(ja_raw)
+        if ja_seg == en_seg:
+            continue
         fixed, how = _expected(en_seg, ja_seg)
         if fixed == ja_seg and how != "unsure":
             continue
@@ -245,7 +266,9 @@ def _first_difference(a: list[str], b: list[str]) -> tuple[str, str]:
             return x, y
     if len(a) > len(b):
         return a[len(b)], "(なし)"
-    return "(なし)", b[len(a)]
+    if len(b) > len(a):
+        return "(なし)", b[len(a)]
+    return "(違いなし)", "(違いなし)"
 
 
 def main(argv: list[str] | None = None) -> int:
