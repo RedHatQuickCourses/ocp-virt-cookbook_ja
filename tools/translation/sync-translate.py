@@ -1566,8 +1566,15 @@ def _setext_title_delims(lines: list[str]) -> list[int]:
     ]
 
 
-def _guard_setext_titles(text: str) -> tuple[str, list[int]]:
+def _guard_setext_titles(
+    text: str, en_text: str | None = None
+) -> tuple[str, list[int]]:
     """setext 形式の見出しになる行の後に、``[source,text]`` を補う。
+
+    ``en_text`` (EN の原文) を渡すと、EN でも同じ位置のコードブロックの
+    直前の行が見出しになるものは補わない。``----`` を下線にした本物の
+    見出しが 2 つあると、2 つの下線をコードブロックの開始と終了と取り
+    違えるため。EN と JA でコードブロックの数が違うときは、すべて補う。
 
     CRLF の行 (行末に ``\r`` が残る) も扱う。補う行の改行コードは、
     直後のデリミタの行に合わせる (ほかの行は変えない)。
@@ -1577,17 +1584,30 @@ def _guard_setext_titles(text: str) -> tuple[str, list[int]]:
     """
     lines = text.split("\n")
     delims = _setext_title_delims(lines)
+    if delims and en_text is not None:
+        en_lines = en_text.split("\n")
+        en_ranges = _embedded_code_ranges(en_lines)
+        ja_ranges = _embedded_code_ranges(lines)
+        if len(en_ranges) == len(ja_ranges):
+            en_titles = set(_setext_title_delims(en_lines))
+            same_in_en = {
+                js for (js, _), (es, _) in zip(ja_ranges, en_ranges)
+                if es in en_titles
+            }
+            delims = [i for i in delims if i not in same_in_en]
     for i in reversed(delims):
         cr = "\r" if lines[i].endswith("\r") else ""
         lines.insert(i, SETEXT_GUARD_ATTR + cr)
     return "\n".join(lines), [i + 1 + k for k, i in enumerate(delims)]
 
 
-def _guard_setext_titles_in_file(path: str) -> list[int]:
+def _guard_setext_titles_in_file(
+    path: str, en_text: str | None = None
+) -> list[int]:
     """``_guard_setext_titles`` をファイルに当て、補った行を表示する。"""
     with open(path, encoding="utf-8", newline="") as fh:
         raw = fh.read()
-    text, added = _guard_setext_titles(raw)
+    text, added = _guard_setext_titles(raw, en_text)
     if not added:
         return []
     with open(path, "w", encoding="utf-8", newline="") as fh:
@@ -4328,7 +4348,8 @@ def main() -> None:
     if not args.dry_run:
         for path in sorted(completed_files | processed_files):
             if os.path.exists(path):
-                _guard_setext_titles_in_file(path)
+                up_path = manifest["files"].get(path, {}).get("upstream_path", path)
+                _guard_setext_titles_in_file(path, git_show(UPSTREAM_REF, up_path))
 
     # ---- step 11: sync-mark ----
     # 今回 (と --resume 前の実行) で翻訳を完了したファイルだけを synced にする。

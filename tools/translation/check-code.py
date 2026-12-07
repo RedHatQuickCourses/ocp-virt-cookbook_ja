@@ -198,20 +198,15 @@ def _ascii_comment_changed(merged: list[str], en_seg: list[str]) -> bool:
 
     日本語のないコメントは訳ではない。EN と違えば、コメントに見える行が
     データ (Python の三重引用符の中の ``#`` の行、ヒアドキュメントなど)
-    で、その値が変わったのかもしれない。
+    で、その値が変わったのかもしれない。``_merge_code_body`` は EN の 1 行
+    に 1 行を出すため、同じ位置の EN の行と比べる (同じ値の行がほかに
+    あっても見逃さない)。
     """
     norm = st._norm_code
-    en_comments = set()
-    for line in _body(en_seg):
-        if st._is_code_comment(line):
-            en_comments.add(norm(line))
-        else:
-            en_comments.add(norm(st._split_inline_comment(line)[1]))
-    for line in _body(merged):
-        text = line if st._is_code_comment(line) else st._split_inline_comment(line)[1]
-        if text and not st._RE_JA_CHAR.search(text) and norm(text) not in en_comments:
-            return True
-    return False
+    return any(
+        norm(m) != norm(e) and not st._RE_JA_CHAR.search(m)
+        for m, e in zip(_body(merged), _body(en_seg))
+    )
 
 
 def _expected(en_seg: list[str], ja_seg: list[str]) -> tuple[list[str], str]:
@@ -254,7 +249,8 @@ def _expected(en_seg: list[str], ja_seg: list[str]) -> tuple[list[str], str]:
 
 
 def _setext_guard(
-    en_seg: list[str], ja_seg: list[str], ja_lines: list[str], js: int
+    en_seg: list[str], ja_seg: list[str], ja_lines: list[str], js: int,
+    en_lines: list[str], es: int,
 ) -> list[str]:
     """EN の行に戻したブロックの前に置く ``[source,text]`` (SYNC-SPEC 9.36)。
 
@@ -264,11 +260,14 @@ def _setext_guard(
     - JA に ``[source,text]`` があり、直前の行が段落の行 (同期の組み立て
       直しと同じく残す)
     - 直前の行が、開始デリミタの直前に来ると見出しになる (JA の別の属性行
-      を ``--fix`` で外したとき、または JA に属性行がないとき)
+      を ``--fix`` で外したとき、または JA に属性行がないとき)。ただし、
+      EN でも直前の行が見出しになるものは除く (``----`` を下線にした本物の
+      見出し。``_guard_setext_titles``)
     """
     guard = st._keeps_ja_attrs(en_seg, ja_seg, ja_lines[js - 1] if js > 0 else None)
     if (not guard and st._RE_DELIM_LINE.match(en_seg[0])
-            and st._makes_setext_title(ja_lines, js, en_seg[0])):
+            and st._makes_setext_title(ja_lines, js, en_seg[0])
+            and not st._makes_setext_title(en_lines, es, en_lines[es])):
         guard = [st.SETEXT_GUARD_ATTR]
     return guard
 
@@ -286,7 +285,7 @@ def compare(en_text: str, ja_text: str) -> Result:
         en_seg = _canonical_header(en_lines[es:ee])
         ja_raw = ja_lines[js:je]
         ja_seg = _canonical_header(ja_raw)
-        guard = _setext_guard(en_seg, ja_seg, ja_lines, js)
+        guard = _setext_guard(en_seg, ja_seg, ja_lines, js, en_lines, es)
         en_seg = guard + en_seg
         if ja_seg == en_seg:
             continue

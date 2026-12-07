@@ -217,11 +217,25 @@ class TestCompare(unittest.TestCase):
         ja2 = _page("次のように表示されます。\n出力例:\n----\nNAME   STATUS\nvm1    Running\n----")
         self.assertEqual(cc.compare(_page("Text.\n" + self.OUTPUT_EN), ja2).drifts, [])
 
+    def test_real_setext_headings_are_not_given_a_guard(self):
+        en = "= T\n\nUsage\n-----\n\nText.\n\nSetup\n-----\n\nMore.\n"
+        ja = "= T\n\n使用方法\n-----\n\n本文。\n\n設定手順\n-----\n\n続き。\n"
+        self.assertEqual(cc.compare(en, ja).drifts, [])
+
     def test_ja_only_attribute_after_blank_line_is_drift(self):
         en = _page("Example output:", "----\nNAME   STATUS\n----")
         ja = _page("出力例:", "[source,text]\n----\nNAME   STATUS\n----")
         [d] = cc.compare(en, ja).drifts
         self.assertEqual(d.fixed, ["----", "NAME   STATUS", "----"])
+
+    def test_hash_data_changed_to_a_value_used_elsewhere_is_reported(self):
+        """ヒアドキュメントの # の行は、同じ位置の EN の行と比べる。"""
+        en = _page("[source,bash]\n----\n# Create the config\ncat <<EOF > cfg\n"
+                   "# first\n# second\nEOF\n----")
+        ja = _page("[source,bash]\n----\n# 設定ファイルを作る\ncat <<EOF > cfg\n"
+                   "# first\n# first\nEOF\n----")
+        [d] = cc.compare(en, ja).drifts
+        self.assertEqual(d.kind, "mismatch")
 
     def test_different_number_of_blocks(self):
         ja = _page("テスト済みのバージョン:", "----\nOpenShift 4.20\n----", BASH_JA)

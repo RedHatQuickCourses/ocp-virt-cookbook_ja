@@ -509,6 +509,17 @@ class TestSetextGuard(unittest.TestCase):
         stale = ["[source,bash,role=execute]"] + en
         self.assertEqual(st._keeps_ja_attrs(en, stale, "期待される出力:"), [])
 
+    def test_real_setext_headings_in_en_are_not_guarded(self):
+        """EN でも ---- が見出しの下線なら補わない (2 つの下線をコードブロック
+        の開始と終了と取り違えるため)。"""
+        en = "= T\n\nUsage\n-----\n\nText.\n\nSetup\n-----\n\nMore.\n"
+        ja = "= T\n\n使用方法\n-----\n\n本文。\n\n設定手順\n-----\n\n続き。\n"
+        self.assertEqual(st._guard_setext_titles(ja, en), (ja, []))
+        # EN がコードブロックなら補う
+        en_code = "= T\n\nExample output:\n-----\nText.\n-----\n"
+        ja_code = "= T\n\n使用方法\n-----\nText.\n-----\n"
+        self.assertEqual(st._guard_setext_titles(ja_code, en_code)[1], [4])
+
     def test_guard_keeps_crlf_line_endings(self):
         text = "= T\r\n\r\n出力:\r\n----\r\nx\r\n----\r\n\nLF の行\n"
         guarded, added = st._guard_setext_titles(text)
