@@ -203,9 +203,13 @@ _TERM_GLOSSARY: tuple[tuple[str, str], ...] = (
      "単一の Worker Node を持つクラスター (「シングルワーカークラスター」にしない)"),
     ("multi-worker cluster / multi worker cluster",
      "複数の Worker Node を持つクラスター (「マルチワーカークラスター」にしない)"),
+    ("export pod / export pods (VirtualMachineExport が起動する Pod)",
+     "Export Pod (名詞なので英語にし、頭文字を大文字にする。「エクスポート Pod」にしない)"),
     ("launcher / launcher pod / VM launcher (virt-launcher の略)",
      "launcher (英語のまま。「ランチャー」にしない。launcher pod は「launcher Pod」、"
      "VM launcher は「VM launcher」。virt-launcher Pod も英語のまま)"),
+    ("cross-cluster mobility",
+     "クラスター間での VM の移動 (「クラスター間モビリティ」「クラスター間の移動性」にしない)"),
     ("addressing (IP addressing など)",
      "アドレスの割り当て (「アドレス指定」「アドレッシング」にしない)"),
     ("reconcile / reconciles / reconciled / reconciliation (Operator や controller の動作)",
@@ -318,10 +322,19 @@ _TERM_FIXES: tuple[tuple[str, str], ...] = (
     (r"プローブ", "Probe"),
     (r"オペレーター", "Operator"),
     (r"ランチャー", "launcher"),
+    # virt-export-pod などのハイフンでつないだ名前は直さない
+    (r"エクスポート ?(?:Pods?|ポッド)(?![A-Za-z0-9_-])", "Export Pod"),
+    (rf"{_EN}[Ee]xport [Pp]ods?{_EN_END}", "Export Pod"),
     (r"シングル ?ワーカー ?クラスター?", "単一の Worker Node を持つクラスター"),
     (r"マルチ ?ワーカー ?クラスター?", "複数の Worker Node を持つクラスター"),
     (r"実稼働環境", "本番環境"),
     (r"SSH ?キー", "SSH 鍵"),
+    # cross-cluster mobility は「クラスター間での VM の移動」と訳す
+    (r"クラスター?間 ?の? ?(?:モビリティー?|移動性)|クロス ?クラスター? ?モビリティー?",
+     "クラスター間での VM の移動"),
+    # 英語のまま残ったもの。日本語との間のスペースも取る
+    (rf"(?:(?<=[^\x00-\x7F]) )?{_EN}[Cc]ross[- ][Cc]luster [Mm]obility{_EN_END}"
+     r"(?: (?=[^\x00-\x7F]))?", "クラスター間での VM の移動"),
     # Expected output は「出力例」と意訳する。「X に期待される出力」は「X の出力例」
     (r"に(?:想定|予想|予期|期待)される出力(?:例)?", "の出力例"),
     (r"(?:想定|予想|予期|期待)される出力(?:例)?|想定出力(?:例)?", "出力例"),

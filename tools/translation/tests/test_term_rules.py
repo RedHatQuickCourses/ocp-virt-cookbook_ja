@@ -238,6 +238,16 @@ class TestTermFixes(unittest.TestCase):
         self.assertEqual(_fix("マルチ ワーカー クラスタの場合"),
                          "複数の Worker Node を持つクラスターの場合")
 
+    def test_export_pod(self):
+        for text in ("エクスポート Pod を起動します", "エクスポートPodを起動します",
+                     "エクスポートポッドを起動します", "export pod を起動します",
+                     "Export pods を起動します", "エクスポート Pods を起動します"):
+            self.assertEqual(_fix(text), "Export Pod を起動します", text)
+        # 動詞のエクスポート、ほかの語、ハイフンでつないだ名前は直さない
+        for text in ("VM をエクスポートします", "エクスポートコントローラーが起動します",
+                     "virt-export-pod を確認します", "エクスポート PodSpec を確認します"):
+            self.assertEqual(_fix(text), text)
+
     def test_launcher_stays_in_english(self):
         self.assertEqual(_fix("既存のランチャー Pod を確認します。"),
                          "既存の launcher Pod を確認します。")
@@ -245,6 +255,21 @@ class TestTermFixes(unittest.TestCase):
                          "VM launcher のイベントを調査します。")
         self.assertEqual(_fix("ランチャーの `network-status` アノテーション"),
                          "launcher の `network-status` アノテーション")
+
+    def test_cross_cluster_mobility(self):
+        for text in ("クラスター間モビリティのために使います", "クラスター間のモビリティのために使います",
+                     "クラスター間の移動性のために使います", "クラスタ間モビリティーのために使います",
+                     "クロスクラスターモビリティのために使います",
+                     "cross-cluster mobility のために使います",
+                     "Cross-Cluster Mobility のために使います"):
+            self.assertEqual(_fix(text), "クラスター間での VM の移動のために使います", text)
+        self.assertEqual(_fix("VM を Cross-Cluster Mobility のためにエクスポートします"),
+                         "VM をクラスター間での VM の移動のためにエクスポートします")
+        # ほかの mobility は別のもの
+        for text in ("ネットワークが MAC モビリティをサポートしている必要があります",
+                     "ワークロードのモビリティを必要とするシナリオ",
+                     "クラスター間での VM の移動のために使います"):
+            self.assertEqual(_fix(text), text)
 
     def test_expected_output(self):
         """Expected output は「出力例」と意訳する。"""
