@@ -227,6 +227,16 @@ class TestCheckTermsCli(unittest.TestCase):
         self.assertIn("日本語.adoc", r1.stdout)
         self.assertNotIn("old.adoc", r1.stdout)
 
+    def test_missing_path_is_an_error(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            r = subprocess.run(
+                [sys.executable, os.path.join(_TOOL_ROOT, "check-terms.py"),
+                 os.path.join(tmp, "typo.adoc")],
+                capture_output=True, text=True,
+            )
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("見つかりません", r.stderr)
+
     def test_clean_tree_exits_zero(self):
         with tempfile.TemporaryDirectory() as tmp:
             with open(os.path.join(tmp, "p.adoc"), "w", encoding="utf-8") as fh:

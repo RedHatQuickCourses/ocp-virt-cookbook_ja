@@ -150,6 +150,21 @@ class TestCompare(unittest.TestCase):
         [d] = cc.compare(en, ja).drifts
         self.assertEqual(d.kind, "mismatch")
 
+    def test_comment_after_tab_is_not_dropped(self):
+        en = _page("[source,bash]\n----\n# Pods\noc get pods\t# List pods\n"
+                   "oc get vm\noc get vmi\n----")
+        ja = _page("[source,bash]\n----\n# Pod\noc get pods\t# Pod を一覧表示\n"
+                   "oc get vm\noc get vmi\n----")
+        drifts = cc.compare(en, ja).drifts
+        self.assertTrue(all(not d.fixable for d in drifts), drifts)
+        self.assertEqual(len(drifts), 1)
+
+    def test_spaces_inside_quotes_after_hash_count(self):
+        en = _page("[source,bash]\n----\n# Show\necho \"ticket #a  b\"\n----")
+        ja = _page("[source,bash]\n----\n# 表示する\necho \"ticket #a b\"\n----")
+        [d] = cc.compare(en, ja).drifts
+        self.assertEqual(d.kind, "mismatch")
+
     def test_different_number_of_blocks(self):
         ja = _page("テスト済みのバージョン:", "----\nOpenShift 4.20\n----", BASH_JA)
         result = cc.compare(_page(BASH_EN), ja)
@@ -237,6 +252,14 @@ class TestCli(unittest.TestCase):
             r = self._run(tmp)
         self.assertIn("JA: oc get  vm", r.stdout)
         self.assertIn("EN: oc get vm", r.stdout)
+
+    def test_missing_path_is_an_error(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            r1 = self._run(tmp, "modules/m/pages/typo.adoc")
+            r2 = self._run(tmp)                      # modules がない
+        self.assertNotEqual(r1.returncode, 0)
+        self.assertIn("見つかりません", r1.stderr)
+        self.assertNotEqual(r2.returncode, 0)
 
     def test_diff_option_prints_unified_diff(self):
         with tempfile.TemporaryDirectory() as tmp:

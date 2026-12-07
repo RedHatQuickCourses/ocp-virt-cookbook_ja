@@ -113,14 +113,15 @@ def _code_parts(seg: list[str]) -> list[str]:
     """コメント以外の部分を、引用符を見てコメントを外して並べる。
 
     ``#`` が引用符の中にあれば、コメントではなくコードの一部とみなす
-    (``_comment_start``)。
+    (``_comment_start``)。引用符の中の空白も意味を持つため、行末の空白
+    以外は正規化しない。
     """
     out = []
     for line in _body(seg):
         if st._is_code_comment(line):
             continue
         c = _comment_start(line)
-        out.append(st._norm_code(line[:c] if c is not None else line))
+        out.append((line[:c] if c is not None else line).rstrip())
     return out
 
 
@@ -164,7 +165,14 @@ def _ja_comments(seg: list[str]) -> list[str]:
     """本文にある、日本語のコメント (行頭のコメント行と行末のコメント)。"""
     out: list[str] = []
     for line in _body(seg):
-        text = line if st._is_code_comment(line) else st._split_inline_comment(line)[1]
+        if st._is_code_comment(line):
+            text = line
+        else:
+            # タブの後の # も行末のコメント。引用符を閉じない行 (YAML の
+            # Don't など) では _comment_start が見つけないため、最初の " #"
+            # 以降も見る
+            c = _comment_start(line)
+            text = line[c:] if c is not None else st._split_inline_comment(line)[1]
         if st._RE_JA_CHAR.search(text):
             out.append(text.strip())
     return out
@@ -299,6 +307,13 @@ def main(argv: list[str] | None = None) -> int:
         if not args.paths:
             print(f"{args.changed} から変えたページはありません")
             return 0
+    missing = [p for p in args.paths if not os.path.exists(p)]
+    if missing:
+        parser.error("見つかりません (リポジトリのルートで実行しているか確かめる): "
+                     + ", ".join(missing))
+    if not adoc_files(args.paths):
+        print("対象の .adoc ファイルがありません")
+        return 1
 
     left = 0
     fixed_blocks = 0

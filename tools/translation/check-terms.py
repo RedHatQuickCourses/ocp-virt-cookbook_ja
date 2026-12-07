@@ -65,6 +65,13 @@ def main(argv: list[str] | None = None) -> int:
         if not args.paths:
             print(f"{args.changed} から変えたページはありません")
             return 0
+    missing = [p for p in args.paths if not os.path.exists(p)]
+    if missing:
+        parser.error("見つかりません (リポジトリのルートで実行しているか確かめる): "
+                     + ", ".join(missing))
+    if not adoc_files(args.paths):
+        print("対象の .adoc ファイルがありません")
+        return 1
 
     fixes, checks, comment_langs = _load_rules()
     if args.fix:
