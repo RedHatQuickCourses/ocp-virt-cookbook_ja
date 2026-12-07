@@ -441,6 +441,72 @@ class TestEmbeddedCode(unittest.TestCase):
         self.assertIn("code inside the block did not match EN", warnings[0])
 
 
+# ---------------------------------------------------------------------------
+# setext 形式の見出し: 短い行の直後の ---- (SYNC-SPEC 9.36)
+# ---------------------------------------------------------------------------
+
+class TestSetextGuard(unittest.TestCase):
+    def test_setext_title_rule(self):
+        """Asciidoctor の setext_section_title? と同じ条件で判定する。"""
+        cases = [
+            ("出力例:", "----", True),           # 4 文字と 4 文字
+            ("出力:", "----", True),             # 差が 1
+            ("例:", "----", False),              # 差が 2
+            ("期待される出力:", "----", False),
+            ("Example output:", "----", False),
+            ("出力例:", "-----", True),
+            ("出力例:", "....", False),          # . は見出しの下線にならない
+            ("出力例:", "~~~~", True),
+            ("出力例:", "--=-", False),          # 1 文字の繰り返しではない
+            (".出力", "----", False),            # . で始まる行 (タイトル行)
+            ("-->", "---", False),               # 英数字がない
+            ("出力例:  ", "----", True),         # 行末の空白は数えない
+            # Asciidoctor.js は UTF-16 の単位で数える (絵文字は 2)
+            ("a😀😀😀", "----", False),
+        ]
+        for line1, line2, expected in cases:
+            with self.subTest(line1=line1, line2=line2):
+                self.assertIs(st._is_setext_title(line1, line2), expected)
+
+    def test_only_the_first_line_of_a_paragraph_becomes_a_title(self):
+        code = "----\nx\n----"
+        cases = {
+            "本文。\n\n出力:\n" + code: [3],            # 空行の後
+            "== 節\n出力:\n" + code: [2],                # 見出しの直後
+            "[[a]]\n出力:\n" + code: [2],                # アンカーの後
+            "----\ny\n----\n出力:\n" + code: [4],       # 閉じたブロックの後
+            "// コメント\n出力:\n" + code: [2],
+            "前の行です。\n出力:\n" + code: [],          # 段落の 2 行目
+            "NOTE: 注意。\n出力:\n" + code: [],
+            "出力:\n[source,text]\n" + code: [],         # 属性行がある
+            "出力:\n.タイトル\n" + code: [],
+            "本文。\n\n[source,text]\n----\nabc\n----": [],  # 閉じるデリミタは見ない
+        }
+        for text, expected in cases.items():
+            with self.subTest(text=text):
+                self.assertEqual(st._setext_title_delims(text.split("\n")), expected)
+
+    def test_guard_inserts_source_text(self):
+        text = "= T\n\n出力:\n----\nNAME\n----\n\n事象:\n----\nx\n----\n"
+        guarded, added = st._guard_setext_titles(text)
+        self.assertEqual(guarded, (
+            "= T\n\n出力:\n[source,text]\n----\nNAME\n----\n\n"
+            "事象:\n[source,text]\n----\nx\n----\n"
+        ))
+        self.assertEqual(added, [4, 10])
+        self.assertEqual(st._guard_setext_titles(guarded), (guarded, []))
+
+    def test_keeps_ja_only_attrs_after_paragraph_line(self):
+        en = ["----", "x", "----"]
+        ja = ["[source,text]", "----", "x", "----"]
+        self.assertEqual(st._keeps_ja_attrs(en, ja, "期待される出力:"), ["[source,text]"])
+        self.assertEqual(st._keeps_ja_attrs(en, ja, ""), [])
+        self.assertEqual(st._keeps_ja_attrs(en, ja, None), [])
+        self.assertEqual(st._keeps_ja_attrs(en, ja, "+"), [])
+        # EN に属性行があれば、EN の属性行を使う
+        self.assertEqual(st._keeps_ja_attrs(["[source,bash]"] + en, ja, "出力:"), [])
+
+
 class TestBlockGaps(unittest.TestCase):
     def test_reconstruct_reproduces_en_layout(self):
         en = (
@@ -700,6 +766,43 @@ class TestSyncTranslateFixes(unittest.TestCase):
             result,
         )
         self.assertNotIn("```", result)
+
+    def test_rebuilt_code_block_keeps_ja_only_attribute(self):
+        """EN の行で組み立て直しても、直前が段落の行なら JA の属性行を残す。"""
+        out_en = "\n\nExpected output:\n----\nNAME   STATUS\nvm1    {0}\n----\n"
+        out_ja = ("\n\n期待される出力:\n[source,text]\n----\nNAME   STATUS\n"
+                  "vm1    Running\n----\n")
+        with tempfile.TemporaryDirectory() as tmp:
+            r = _Repos(tmp)
+            _init(r, EN.rstrip("\n") + out_en.format("Running"),
+                  JA.rstrip("\n") + out_ja)
+            r.commit(r.up, {PAGE: EN.rstrip("\n") + out_en.format("Stopped")})
+            out = _run_main(r, "--branch", "translate/test", fake=_FakeAI())
+            result = r.read(PAGE)
+        self.assertTrue(result.endswith(
+            "期待される出力:\n[source,text]\n----\nNAME   STATUS\n"
+            "vm1    Stopped\n----\n"
+        ), result)
+        self.assertNotIn("SETEXT", out)     # 見出しにならない長さの行
+
+    def test_source_text_added_where_a_new_line_becomes_a_title(self):
+        """新しく訳した短い行の直後に ---- があれば、[source,text] を補う。
+
+        訳文「例1」(2 文字) は、書式整形で「例 1」(3 文字) になってから見出しに
+        なる長さになる。そのため書式整形の後に調べる。
+        """
+        new_en = EN + "\nExample output:\n----\nNAME   STATUS\n----\n"
+        with tempfile.TemporaryDirectory() as tmp:
+            r = _Repos(tmp)
+            _init(r, EN, JA)
+            r.commit(r.up, {PAGE: new_en})
+            out = _run_main(r, "--branch", "translate/test",
+                            fake=_FakeAI(template="例{n}"))
+            result = r.read(PAGE)
+        self.assertTrue(result.endswith(
+            "\n例 1\n[source,text]\n----\nNAME   STATUS\n----\n"
+        ), result)
+        self.assertIn(f"SETEXT      {PAGE}:", out)
 
     def test_code_in_unprocessed_page_is_left_alone(self):
         """処理しないページのコードも、EN の行に戻さない (以前は step 10a で戻していた)。"""

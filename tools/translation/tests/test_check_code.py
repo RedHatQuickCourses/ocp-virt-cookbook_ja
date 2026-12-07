@@ -177,6 +177,29 @@ class TestCompare(unittest.TestCase):
         [d] = cc.compare(en, ja).drifts
         self.assertEqual(d.kind, "mismatch")
 
+    OUTPUT_EN = "Example output:\n----\nNAME   STATUS\nvm1    Running\n----"
+
+    def test_ja_only_attribute_after_paragraph_line_is_kept(self):
+        """直前が段落の行なら、JA にだけある [source,text] はずれとみなさない。
+
+        ないと「出力例:」が setext 形式の見出しになる (SYNC-SPEC 9.36)。
+        """
+        ja = _page("出力例:\n[source,text]\n----\nNAME   STATUS\nvm1    Running\n----")
+        self.assertEqual(cc.compare(_page(self.OUTPUT_EN), ja).drifts, [])
+
+    def test_kept_attribute_does_not_hide_code_drift(self):
+        ja = _page("出力例:\n[source,text]\n----\nNAME STATUS\nvm1 Running\n----")
+        [d] = cc.compare(_page(self.OUTPUT_EN), ja).drifts
+        self.assertEqual(d.kind, "whitespace")
+        self.assertEqual(d.fixed, ["[source,text]", "----", "NAME   STATUS",
+                                   "vm1    Running", "----"])
+
+    def test_ja_only_attribute_after_blank_line_is_drift(self):
+        en = _page("Example output:", "----\nNAME   STATUS\n----")
+        ja = _page("出力例:", "[source,text]\n----\nNAME   STATUS\n----")
+        [d] = cc.compare(en, ja).drifts
+        self.assertEqual(d.fixed, ["----", "NAME   STATUS", "----"])
+
     def test_different_number_of_blocks(self):
         ja = _page("テスト済みのバージョン:", "----\nOpenShift 4.20\n----", BASH_JA)
         result = cc.compare(_page(BASH_EN), ja)

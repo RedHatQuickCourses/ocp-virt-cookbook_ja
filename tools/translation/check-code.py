@@ -13,6 +13,8 @@ JA のまま残し、EN の行に戻さない (SYNC-SPEC 9.19)。以前の翻訳
 - タイトルとコメントの訳 (コードを EN の行に戻しても残るもの)
 - text 系のコードブロックで、本文を意図して日本語に訳したもの
   (判断ツリーなど。訳していない行がすべて EN にあるもの)
+- EN に属性行がないブロックで、JA にだけある属性行 (``[source,text]``)。
+  JA の直前の行が段落の行のときだけ (短い行が見出しになるのを防ぐもの)
 
 使い方:
     python3 tools/translation/check-code.py                  # modules/ 全体
@@ -262,6 +264,12 @@ def compare(en_text: str, ja_text: str) -> Result:
         en_seg = _canonical_header(en_lines[es:ee])
         ja_raw = ja_lines[js:je]
         ja_seg = _canonical_header(ja_raw)
+        # EN に属性行がなく、JA の直前の行が段落の行なら、JA にだけある
+        # 属性行 ([source,text]) は残す。ないと、その行が setext 形式の
+        # 見出しになることがある (SYNC-SPEC 9.36)
+        en_seg = st._keeps_ja_attrs(
+            en_seg, ja_seg, ja_lines[js - 1] if js > 0 else None
+        ) + en_seg
         if ja_seg == en_seg:
             continue
         fixed, how = _expected(en_seg, ja_seg)

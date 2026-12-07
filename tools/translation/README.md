@@ -41,6 +41,7 @@ upstream との差分を検出し、AI API で自動翻訳して日本語ファ�
 - コードブロック内コメントの英語復元
 - 用語の自動修正 (`TERMFIX`) と、手で直す必要があるものの報告 (`TERMCHECK`)。規則は `sync-translate.py` の `_TERM_FIXES` と `_TERM_CHECKS`
 - 構造不一致 (欠損・余剰ブロック) の自動修正
+- 「出力例:」のような短い行の直後のコードブロックに `[source,text]` を補う (`SETEXT`)。ないと、その行が見出しとして読まれる (SYNC-SPEC 9.36)
 - nav.adoc / antora.yml の同期
 - attachments / images の同期
 - マニフェスト・スナップショットの更新
@@ -138,7 +139,7 @@ python3 tools/translation/check-terms.py --changed main   # main から変えた
 
 ### check-code.py — 英語原文からずれたコードブロックの検出
 
-`sync-translate.py` は、英語原文が変わっていないコードブロックを日本語のまま残す (英語の行に戻さない)。以前の翻訳で崩れたコード (空白が詰まった表、訳されたコマンド、古い版のコード) は残り続けるため、このコマンドで見つける。比べる英語は `originals/` のスナップショット。タイトルとコメントの訳、出力例や図で意図して訳した本文はずれとみなさない。翻訳の実行後と、`sync-init.py` で manifest を作り直した後に使う。
+`sync-translate.py` は、英語原文が変わっていないコードブロックを日本語のまま残す (英語の行に戻さない)。以前の翻訳で崩れたコード (空白が詰まった表、訳されたコマンド、古い版のコード) は残り続けるため、このコマンドで見つける。比べる英語は `originals/` のスナップショット。タイトルとコメントの訳、出力例や図で意図して訳した本文、短い段落の行の直後に日本語版にだけある `[source,text]` (見出しになるのを防ぐもの) はずれとみなさない。翻訳の実行後と、`sync-init.py` で manifest を作り直した後に使う。
 
 ```bash
 python3 tools/translation/check-code.py                  # modules/ 全体

@@ -42,6 +42,7 @@ import subprocess
 import sys
 import threading
 import time
+import unicodedata
 import urllib.error
 import urllib.request
 
@@ -1465,6 +1466,166 @@ def _embedded_code_ranges(lines: list[str]) -> list[tuple[int, int]]:
     return ranges
 
 
+# ---------------------------------------------------------------------------
+# setext 形式の見出しを防ぐ (SYNC-SPEC 9.36)
+# ---------------------------------------------------------------------------
+
+# Asciidoctor の setext 形式 (2 行) の見出しの下線に使える記号
+# (SETEXT_SECTION_LEVELS)
+_SETEXT_CHARS = frozenset("=-~^+")
+# Asciidoctor の英数字 (CG_ALNUM: 文字、字母数字、10 進数字)
+_ALNUM_CATEGORIES = frozenset({"Lu", "Ll", "Lt", "Lm", "Lo", "Nl", "Nd"})
+_RE_SECTION_TITLE_LINE = re.compile(r"^=+\s")
+_RE_BLOCK_MACRO_LINE = re.compile(r"^[A-Za-z][\w-]*::[^\s\[]*\[.*\]$")
+# setext の見出しを防ぐために、JA のコードブロックに補う属性行
+SETEXT_GUARD_ATTR = "[source,text]"
+
+
+def _js_len(text: str) -> int:
+    """JavaScript の文字列の長さ (UTF-16 の単位数)。
+
+    サイトをビルドする Asciidoctor.js は、行の長さをこれで比べる。
+    """
+    return len(text.encode("utf-16-le")) // 2
+
+
+def _is_setext_title(line1: str, line2: str) -> bool:
+    """Asciidoctor が ``line1`` を、下線 ``line2`` の見出しとして読むか。
+
+    Asciidoctor の ``setext_section_title?`` と同じ条件。``line2`` が
+    ``_SETEXT_CHARS`` の 1 文字だけでできていて、``line1`` が ``.`` で
+    始まらず英数字を含み、2 行の長さの差が 2 未満。コードブロックの開始
+    デリミタ ``----`` も下線になるため、「出力例:」のような短い日本語の
+    行の直後に ``----`` があると、その行が見出しになる (英語の
+    「Example output:」は長いため見出しにならない)。
+    """
+    line1 = line1.rstrip()
+    line2 = line2.rstrip()
+    if not line1 or not line2 or line1.startswith("."):
+        return False
+    if line2[0] not in _SETEXT_CHARS or line2.count(line2[0]) != len(line2):
+        return False
+    if not any(unicodedata.category(c) in _ALNUM_CATEGORIES for c in line1):
+        return False
+    return abs(_js_len(line1) - _js_len(line2)) < 2
+
+
+def _is_text_line(line: str) -> bool:
+    """段落の行 (本文、リスト項目、アドモニションの行) か。
+
+    空行、属性行、タイトル行、アンカー、コメント、見出し、属性の定義、
+    ブロックマクロ (``image::``)、リスト継続 (``+``)、デリミタは段落の
+    行ではない。
+    """
+    s = line.rstrip()
+    if not s.strip():
+        return False
+    if (_RE_BLOCK_ATTR_LINE.match(s) or _RE_TITLE_LINE.match(s)
+            or (s.startswith("[[") and s.endswith("]]"))
+            or s.startswith("//") or s == "+"
+            or _RE_SECTION_TITLE_LINE.match(s) or _RE_ATTR_LINE.match(s)
+            or _RE_BLOCK_MACRO_LINE.match(s) or s.startswith("|===")):
+        return False
+    # デリミタ (----、....、====、****、____、++++ など)
+    return not (len(s) >= 4 and s.count(s[0]) == len(s) and not s[0].isalnum())
+
+
+def _setext_title_delims(lines: list[str]) -> list[int]:
+    """直前の行が setext 形式の見出しになる、コードブロックの開始デリミタ。
+
+    Asciidoctor は、ブロックの始まり (空行、見出し、属性行、閉じた
+    ブロックの後など) で、次の 2 行が見出しかどうかを調べる。段落の 1 行
+    目の直後に開始デリミタがあり、2 行が ``_is_setext_title`` を満たすと、
+    その行を見出しとして読む。見出しの後のデリミタがずれて対応するため、
+    コードの ``# ...`` の行がレベル 0 の見出しとして読まれてビルドが
+    エラーになるか、エラーなしでページに余分な節ができる。段落の 2 行目
+    以降の直後にあるデリミタは段落を閉じるだけで、見出しにはならない。
+
+    リスト継続 (``+``) の後と、デリミタ付きブロック (``====``) の中では
+    見出しにならないが、区別せずに含める (属性行を補っても表示は同じ)。
+
+    Returns:
+        ``lines`` での開始デリミタの位置 (0 始まり)。
+    """
+    out: list[int] = []
+    for start, _end in _embedded_code_ranges(lines):
+        if start == 0 or not _RE_DELIM_LINE.match(lines[start]):
+            continue        # 属性行かタイトル行がある
+        prev = lines[start - 1]
+        if not _is_text_line(prev):
+            continue
+        if start >= 2 and _is_text_line(lines[start - 2]):
+            continue        # 段落の 2 行目以降
+        if _is_setext_title(prev, lines[start]):
+            out.append(start)
+    return out
+
+
+def _guard_setext_titles(text: str) -> tuple[str, list[int]]:
+    """setext 形式の見出しになる行の後に、``[source,text]`` を補う。
+
+    Returns:
+        ``(補った本文, 補った属性行の行番号 (1 始まり) のリスト)``。
+    """
+    lines = text.split("\n")
+    delims = _setext_title_delims(lines)
+    for i in reversed(delims):
+        lines.insert(i, SETEXT_GUARD_ATTR)
+    return "\n".join(lines), [i + 1 + k for k, i in enumerate(delims)]
+
+
+def _guard_setext_titles_in_file(path: str) -> list[int]:
+    """``_guard_setext_titles`` をファイルに当て、補った行を表示する。"""
+    with open(path, encoding="utf-8", newline="") as fh:
+        raw = fh.read()
+    crlf = "\r\n" in raw
+    text, added = _guard_setext_titles(raw.replace("\r\n", "\n"))
+    if not added:
+        return []
+    if crlf:
+        text = text.replace("\n", "\r\n")
+    with open(path, "w", encoding="utf-8", newline="") as fh:
+        fh.write(text)
+    for n in added:
+        print(f"SETEXT      {path}:{n} ({SETEXT_GUARD_ATTR} added so that "
+              "the line above the code block is not read as a heading)")
+    return added
+
+
+def _code_attr_lines(lines: list[str]) -> list[str]:
+    """コードブロックの開始デリミタより前にある属性行 (``[source,yaml]`` など)。"""
+    start = next(
+        (i for i, line in enumerate(lines) if _RE_DELIM_LINE.match(line)),
+        len(lines),
+    )
+    return [line for line in lines[:start] if _RE_BLOCK_ATTR_LINE.match(line)]
+
+
+def _ja_only_attrs(en_lines: list[str], ja_lines: list[str]) -> list[str]:
+    """EN のコードブロックに属性行がないときの、JA にだけある属性行。
+
+    JA の直前の行が段落の行なら、この属性行は残す (``_keeps_ja_attrs``)。
+    ``[source,text]`` がないと、その行が見出しになることがあるため
+    (``_setext_title_delims``)。
+    """
+    if _code_attr_lines(en_lines):
+        return []
+    return _code_attr_lines(ja_lines)
+
+
+def _keeps_ja_attrs(
+    en_lines: list[str], ja_lines: list[str], prev_line: str | None
+) -> list[str]:
+    """EN の行で組み立て直したコードブロックに残す、JA の属性行。
+
+    EN のコードブロックに属性行がなく、JA の直前の行 (``prev_line``) が
+    段落の行のときは、JA にだけある属性行を残す。それ以外は空のリスト。
+    """
+    if prev_line is None or not _is_text_line(prev_line):
+        return []
+    return _ja_only_attrs(en_lines, ja_lines)
+
+
 def _restore_embedded_code(
     en_lines: list[str], ja_lines: list[str]
 ) -> list[str] | None:
@@ -2427,6 +2588,8 @@ def _process_file(
     # コードブロックのタイトル: (idx_in_new_contents, EN のタイトル)
     pending_titles: list[tuple[int, str]] = []
     stale_nc: set[int] = set()     # 古い訳を更新する new_contents の位置
+    # JA にだけ属性行があるコードブロック: new_contents の位置 -> (EN, JA)
+    nc_code_ref: dict[int, tuple[list[str], list[str]]] = {}
 
     def emit(up_idx: int, entry: tuple[str, list[str]] | None,
              gap: int | None = None) -> int:
@@ -2528,6 +2691,9 @@ def _process_file(
             if result is None:
                 result = en_lines
             nc_idx = emit(up_idx, ("code_block", result))
+            if ja_ref is not None and _ja_only_attrs(en_lines, ja_ref):
+                # 直前の行が決まってから、JA の属性行を残すか決める
+                nc_code_ref[nc_idx] = (en_lines, ja_ref)
             en_title = _code_title(en_lines)
             if (en_title is not None and _code_title(result) == en_title
                     and _title_needs_translation(en_title)):
@@ -2766,6 +2932,17 @@ def _process_file(
                   "(same translation as a different EN block)")
             retry.append((i, block, prompt, prefix))
         run_batches(retry)
+
+    # ---- JA にだけある属性行を、組み立て直したコードブロックに残す ----
+    # EN の行で組み立て直すと JA の [source,text] が消え、直前の短い行が
+    # setext 形式の見出しになることがある (SYNC-SPEC 9.36)
+    for i, (en_lines, ja_ref) in nc_code_ref.items():
+        btype, lines = new_contents[i]
+        prev = new_contents[i - 1][1] if i > 0 else []
+        prev_line = prev[-1] if prev and nc_gaps[i] == 0 else None
+        attrs = _keeps_ja_attrs(en_lines, ja_ref, prev_line)
+        if attrs and not _code_attr_lines(lines):
+            new_contents[i] = (btype, attrs + lines)
 
     # report removed blocks
     for bid, bi in file_entry["blocks"].items():
@@ -4138,6 +4315,13 @@ def main() -> None:
                 f"POSTFIX     {fixed_count} files corrected "
                 "(admonition/heading glossary)"
             )
+
+    # ---- step 10b: setext 形式の見出しになる行の後に [source,text] を補う ----
+    # 行の長さで決まるため、書式整形と見出しの補正の後に行う (SYNC-SPEC 9.36)
+    if not args.dry_run:
+        for path in sorted(completed_files | processed_files):
+            if os.path.exists(path):
+                _guard_setext_titles_in_file(path)
 
     # ---- step 11: sync-mark ----
     # 今回 (と --resume 前の実行) で翻訳を完了したファイルだけを synced にする。
