@@ -488,13 +488,13 @@ class TestSetextGuard(unittest.TestCase):
 
     def test_guard_inserts_source_text(self):
         text = "= T\n\n出力:\n----\nNAME\n----\n\n事象:\n----\nx\n----\n"
-        guarded, added = st._guard_setext_titles(text)
+        guarded, added, _ = st._guard_setext_titles(text)
         self.assertEqual(guarded, (
             "= T\n\n出力:\n[source,text]\n----\nNAME\n----\n\n"
             "事象:\n[source,text]\n----\nx\n----\n"
         ))
         self.assertEqual(added, [4, 10])
-        self.assertEqual(st._guard_setext_titles(guarded), (guarded, []))
+        self.assertEqual(st._guard_setext_titles(guarded), (guarded, [], []))
 
     def test_keeps_ja_only_attrs_after_paragraph_line(self):
         en = ["----", "x", "----"]
@@ -514,15 +514,25 @@ class TestSetextGuard(unittest.TestCase):
         の開始と終了と取り違えるため)。"""
         en = "= T\n\nUsage\n-----\n\nText.\n\nSetup\n-----\n\nMore.\n"
         ja = "= T\n\n使用方法\n-----\n\n本文。\n\n設定手順\n-----\n\n続き。\n"
-        self.assertEqual(st._guard_setext_titles(ja, en), (ja, []))
+        self.assertEqual(st._guard_setext_titles(ja, en), (ja, [], []))
         # EN がコードブロックなら補う
         en_code = "= T\n\nExample output:\n-----\nText.\n-----\n"
         ja_code = "= T\n\n使用方法\n-----\nText.\n-----\n"
         self.assertEqual(st._guard_setext_titles(ja_code, en_code)[1], [4])
 
+    def test_unmatched_page_with_real_headings_is_reported_not_guarded(self):
+        """コードブロックの数が違い、EN に見出しになる形があれば、補わずに報告する。"""
+        en = "= T\n\nUsage\n-----\n\nText.\n\nSetup\n-----\n\nMore.\n"
+        ja = ("= T\n\n使用方法\n-----\n\n本文。\n\n設定手順\n-----\n\n続き。\n\n"
+              "[source,bash]\n----\noc get vm\n----\n")
+        self.assertEqual(st._guard_setext_titles(ja, en), (ja, [], [3]))
+        # EN に見出しになる形がなければ、数が違っても補う
+        en_plain = "= T\n\nExample output:\n-----\nText.\n-----\n"
+        self.assertEqual(st._guard_setext_titles(ja, en_plain)[1], [4])
+
     def test_guard_keeps_crlf_line_endings(self):
         text = "= T\r\n\r\n出力:\r\n----\r\nx\r\n----\r\n\nLF の行\n"
-        guarded, added = st._guard_setext_titles(text)
+        guarded, added, _ = st._guard_setext_titles(text)
         self.assertEqual(guarded, text.replace("出力:\r\n", "出力:\r\n[source,text]\r\n"))
         self.assertEqual(added, [4])
 

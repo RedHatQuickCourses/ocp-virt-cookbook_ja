@@ -1568,37 +1568,50 @@ def _setext_title_delims(lines: list[str]) -> list[int]:
 
 def _guard_setext_titles(
     text: str, en_text: str | None = None
-) -> tuple[str, list[int]]:
+) -> tuple[str, list[int], list[int]]:
     """setext 形式の見出しになる行の後に、``[source,text]`` を補う。
 
     ``en_text`` (EN の原文) を渡すと、EN でも同じ位置のコードブロックの
     直前の行が見出しになるものは補わない。``----`` を下線にした本物の
     見出しが 2 つあると、2 つの下線をコードブロックの開始と終了と取り
-    違えるため。EN と JA でコードブロックの数が違うときは、すべて補う。
+    違えるため。EN と JA でコードブロックの数が違い、位置を対応づけられ
+    ないときは、EN に見出しになる形が 1 つもなければすべて補い (JA の
+    ものはどれも偶然できたもの)、あれば補わずに判断できないものとして
+    返す。
 
     CRLF の行 (行末に ``\r`` が残る) も扱う。補う行の改行コードは、
     直後のデリミタの行に合わせる (ほかの行は変えない)。
 
     Returns:
-        ``(補った本文, 補った属性行の行番号 (1 始まり) のリスト)``。
+        ``(補った本文, 補った属性行の行番号, 判断できなかった行の行番号)``。
+        行番号は 1 始まり。判断できなかった行は、見出しになるかもしれない
+        JA の行 (``text`` での位置)。
     """
     lines = text.split("\n")
     delims = _setext_title_delims(lines)
+    unsure: list[int] = []
     if delims and en_text is not None:
         en_lines = en_text.split("\n")
+        en_titles = set(_setext_title_delims(en_lines))
         en_ranges = _embedded_code_ranges(en_lines)
         ja_ranges = _embedded_code_ranges(lines)
         if len(en_ranges) == len(ja_ranges):
-            en_titles = set(_setext_title_delims(en_lines))
             same_in_en = {
                 js for (js, _), (es, _) in zip(ja_ranges, en_ranges)
                 if es in en_titles
             }
             delims = [i for i in delims if i not in same_in_en]
+        elif en_titles:
+            unsure = list(delims)
+            delims = []
     for i in reversed(delims):
         cr = "\r" if lines[i].endswith("\r") else ""
         lines.insert(i, SETEXT_GUARD_ATTR + cr)
-    return "\n".join(lines), [i + 1 + k for k, i in enumerate(delims)]
+    return (
+        "\n".join(lines),
+        [i + 1 + k for k, i in enumerate(delims)],
+        unsure,
+    )
 
 
 def _guard_setext_titles_in_file(
@@ -1607,7 +1620,12 @@ def _guard_setext_titles_in_file(
     """``_guard_setext_titles`` をファイルに当て、補った行を表示する。"""
     with open(path, encoding="utf-8", newline="") as fh:
         raw = fh.read()
-    text, added = _guard_setext_titles(raw, en_text)
+    text, added, unsure = _guard_setext_titles(raw, en_text)
+    for n in unsure:
+        print(f"WARNING     {path}:{n} (this line may be read as a heading; "
+              "the English page has a heading of the same shape and its code "
+              f"blocks could not be matched, so {SETEXT_GUARD_ATTR} was not "
+              "added. Check it by hand)")
     if not added:
         return []
     with open(path, "w", encoding="utf-8", newline="") as fh:
