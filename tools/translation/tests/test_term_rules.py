@@ -119,11 +119,14 @@ class TestTermFixes(unittest.TestCase):
                      "namespace selector はネットワークをまたげません",
                      "Namespace selectors はネットワークをまたげません",
                      "Namespace Selector はネットワークをまたげません",
-                     "NamespaceSelector はネットワークをまたげません"):
-            self.assertEqual(_fix(text), "Namespace Selector はネットワークをまたげません", text)
-        # namespace は小文字のまま。フィールド名は直さない
+                     "namespace Selector はネットワークをまたげません",
+                     "NamespaceSelector はネットワークをまたげません",
+                     "ネームスペースセレクタはネットワークをまたげません"):
+            self.assertEqual(_fix(text), "namespace selector はネットワークをまたげません", text)
+        # namespace も小文字。フィールド名は直さない
         self.assertEqual(_fix("Namespace を作成します"), "namespace を作成します")
-        for text in ("namespaceSelector を使います", "namespace を選択します"):
+        for text in ("namespaceSelector を使います", "namespace を選択します",
+                     "namespace selector はネットワークをまたげません"):
             self.assertEqual(_fix(text), text)
 
     def test_node_selector(self):
@@ -186,7 +189,7 @@ class TestTermFixes(unittest.TestCase):
             ("セレクタを確認します", "Selector を確認します"),
             # 複合語は専用の規則で直す
             ("ノードセレクターを確認します", "Node Selector を確認します"),
-            ("namespace セレクターを確認します", "Namespace Selector を確認します"),
+            ("namespace セレクターを確認します", "namespace selector を確認します"),
         ):
             self.assertEqual(_fix(text), expected, text)
         # フィールド名とオプションは直さない

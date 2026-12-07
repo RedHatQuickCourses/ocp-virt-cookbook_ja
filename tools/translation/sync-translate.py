@@ -132,7 +132,7 @@ _TERM_GLOSSARY: tuple[tuple[str, str], ...] = (
      "英語のまま (カタカナにしない)"),
     ("namespace / namespaces / Namespace",
      "namespace (頭文字は小文字。「名前空間」にしない。コードと `kind: Namespace` などの"
-     "バッククォート内はそのまま。namespace selector は例外で Namespace Selector)"),
+     "バッククォート内はそのまま。namespace selector も小文字)"),
     ("guest agent / QEMU guest agent", "英語のまま"),
     ("volume group", "英語のまま"),
     ("bond / bonds (ネットワークのボンディング)", "英語のまま (「ボンド」にしない)"),
@@ -184,8 +184,8 @@ _TERM_GLOSSARY: tuple[tuple[str, str], ...] = (
     ("pod selector / pod selectors (フィールド名 podSelector は除く)",
      "Pod Selector (頭文字を大文字にする。「Pod セレクター」にしない)"),
     ("namespace selector / namespace selectors (フィールド名 namespaceSelector は除く)",
-     "Namespace Selector (頭文字を大文字にする。namespace を小文字にする規則の例外。"
-     "「namespace セレクター」にしない)"),
+     "namespace selector (namespace と同じく小文字。「namespace セレクター」"
+     "「Namespace Selector」にしない)"),
     ("node affinity / NodeAffinity (VM の配置の規則。フィールド名 nodeAffinity は除く)",
      "Node Affinity (頭文字を大文字にする。「ノードアフィニティー」「NodeAffinity」にしない)"),
     ("pod affinity / Pod Affinity (VM の配置の規則。フィールド名 podAffinity は除く)",
@@ -285,22 +285,24 @@ _TERM_FIXES: tuple[tuple[str, str], ...] = (
     (r"(?<!アンチ)(?<!ノード)(?<!ノード )(?<!Pod)(?<!Pod )(?<!ポッド)(?<!ポッド )"
      r"アフィニティー?(?! ?マスク)", "Affinity"),
     (r"レイヤー ?([1-7])(?![0-9])", r"Layer \1"),
-    # namespace selector は例外で、頭文字を大文字にする。フィールド名の
-    # namespaceSelector は直さない
-    (rf"{_EN}(?:NamespaceSelectors?|[Nn]amespace [Ss]electors?){_EN_END}", "Namespace Selector"),
-    (rf"(?:{_EN}[Nn]amespace|名前空間|ネームスペース) ?セレクター?", "Namespace Selector"),
+    # namespace selector は namespace と同じく小文字にする (Node Selector など
+    # とは違う)。フィールド名の namespaceSelector は直さない
+    (rf"{_EN}(?:NamespaceSelectors?|[Nn]amespace [Ss]electors?){_EN_END}", "namespace selector"),
+    (rf"(?:{_EN}[Nn]amespace|名前空間|ネームスペース) ?セレクター?", "namespace selector"),
     (r"名前空間", "namespace"),
-    (rf"{_EN}Namespace(s?){_EN_END}(?! [Ss]electors?{_EN_END})", r"namespace\1"),
+    (rf"{_EN}Namespace(s?){_EN_END}", r"namespace\1"),
     # label selector と pod selector。フィールド名の labelSelector と
     # podSelector は直さない
     (rf"{_EN}(?:LabelSelectors?|[Ll]abel [Ss]electors?){_EN_END}", "Label Selector"),
     (r"ラベル ?(?:セレクター?|Selector(?![A-Za-z0-9_-]))", "Label Selector"),
     (rf"{_EN}(?:PodSelectors?|[Pp]od [Ss]electors?){_EN_END}", "Pod Selector"),
     (r"(?:Pod|ポッド) ?セレクター?", "Pod Selector"),
-    # 単独の selector。Node Selector、Namespace Selector、Label Selector、
-    # Pod Selector は上の規則で直す。フィールド名 (deviceSelector など) と
-    # --selector などのオプションは直さない
-    (rf"(?<![Ll]abel )(?<![Pp]od ){_EN}(?:selectors?|Selectors){_EN_END}", "Selector"),
+    # 単独の selector。Node Selector、namespace selector、Label Selector、
+    # Pod Selector は上の規則で直す (namespace selector の小文字の selector は
+    # 大文字にしない)。フィールド名 (deviceSelector など) と --selector などの
+    # オプションは直さない
+    (rf"(?<![Ll]abel )(?<![Pp]od )(?<![Nn]amespace ){_EN}(?:selectors?|Selectors){_EN_END}",
+     "Selector"),
     (r"(?<!ノード)(?<!ノード )(?<!ラベル)(?<!ラベル )(?<![Ll]abel)(?<![Ll]abel )"
      r"(?<!Pod)(?<!Pod )(?<!ポッド)(?<!ポッド )(?<!namespace)(?<!namespace )"
      r"セレクター?", "Selector"),
