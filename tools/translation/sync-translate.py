@@ -208,6 +208,8 @@ _TERM_GLOSSARY: tuple[tuple[str, str], ...] = (
     ("launcher / launcher pod / VM launcher (virt-launcher の略)",
      "launcher (英語のまま。「ランチャー」にしない。launcher pod は「launcher Pod」、"
      "VM launcher は「VM launcher」。virt-launcher Pod も英語のまま)"),
+    ("cross-cluster migration",
+     "クロスクラスターマイグレーション (「クラスター間マイグレーション」にしない)"),
     ("cross-cluster mobility",
      "クラスター間での VM の移動 (「クラスター間モビリティ」「クラスター間の移動性」にしない)"),
     ("addressing (IP addressing など)",
@@ -335,6 +337,11 @@ _TERM_FIXES: tuple[tuple[str, str], ...] = (
     # 英語のまま残ったもの。日本語との間のスペースも取る
     (rf"(?:(?<=[^\x00-\x7F]) )?{_EN}[Cc]ross[- ][Cc]luster [Mm]obility{_EN_END}"
      r"(?: (?=[^\x00-\x7F]))?", "クラスター間での VM の移動"),
+    # cross-cluster migration は「クロスクラスターマイグレーション」と訳す
+    (r"クラスター?間 ?(?:での|の)? ?マイグレーション|クロス ?クラスター? ?マイグレーション",
+     "クロスクラスターマイグレーション"),
+    (rf"(?:(?<=[^\x00-\x7F]) )?{_EN}[Cc]ross[- ][Cc]luster [Mm]igrations?{_EN_END}"
+     r"(?: (?=[^\x00-\x7F]))?", "クロスクラスターマイグレーション"),
     # Expected output は「出力例」と意訳する。「X に期待される出力」は「X の出力例」
     (r"に(?:想定|予想|予期|期待)される出力(?:例)?", "の出力例"),
     (r"(?:想定|予想|予期|期待)される出力(?:例)?|想定出力(?:例)?", "出力例"),

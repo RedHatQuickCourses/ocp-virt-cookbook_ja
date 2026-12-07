@@ -256,6 +256,23 @@ class TestTermFixes(unittest.TestCase):
         self.assertEqual(_fix("ランチャーの `network-status` アノテーション"),
                          "launcher の `network-status` アノテーション")
 
+    def test_cross_cluster_migration(self):
+        for text in ("クラスター間マイグレーションのワークフロー",
+                     "クラスター間のマイグレーションのワークフロー",
+                     "クラスタ間マイグレーションのワークフロー",
+                     "クロス クラスター マイグレーションのワークフロー",
+                     "cross-cluster migration のワークフロー",
+                     "Cross-Cluster Migration のワークフロー"):
+            self.assertEqual(_fix(text), "クロスクラスターマイグレーションのワークフロー", text)
+        self.assertEqual(_fix("分散ライブマイグレーション (クラスター間マイグレーション) を有効にします"),
+                         "分散ライブマイグレーション (クロスクラスターマイグレーション) を有効にします")
+        # 間にほかの語があるもの、ライブマイグレーション、移行は直さない
+        for text in ("異なるクラスター間での VMI のマイグレーションを有効にします",
+                     "クラスター間ライブマイグレーションを有効にします",
+                     "クラスター間の移行を確認します",
+                     "クロスクラスターマイグレーションのワークフロー"):
+            self.assertEqual(_fix(text), text)
+
     def test_cross_cluster_mobility(self):
         for text in ("クラスター間モビリティのために使います", "クラスター間のモビリティのために使います",
                      "クラスター間の移動性のために使います", "クラスタ間モビリティーのために使います",
