@@ -358,8 +358,11 @@ def main(argv: list[str] | None = None) -> int:
             continue
         with open(snap, encoding="utf-8") as fh:
             en_text = fh.read()
-        with open(path, encoding="utf-8") as fh:
-            ja_text = fh.read()
+        # 改行コードは書き戻すときに元に戻す (直したブロック以外を変えない)
+        with open(path, encoding="utf-8", newline="") as fh:
+            raw = fh.read()
+        crlf = "\r\n" in raw
+        ja_text = raw.replace("\r\n", "\n")
         result = compare(en_text, ja_text)
         if result.count_mismatch:
             en_n, ja_n = result.count_mismatch
@@ -373,8 +376,11 @@ def main(argv: list[str] | None = None) -> int:
         elif args.fix_whitespace:
             to_fix = [d for d in result.drifts if d.kind == "whitespace"]
         if to_fix:
-            with open(path, "w", encoding="utf-8") as fh:
-                fh.write(apply_fixes(ja_text, to_fix))
+            fixed_text = apply_fixes(ja_text, to_fix)
+            if crlf:
+                fixed_text = fixed_text.replace("\n", "\r\n")
+            with open(path, "w", encoding="utf-8", newline="") as fh:
+                fh.write(fixed_text)
             fixed_blocks += len(to_fix)
             print(f"CODEFIX     {path} ({len(to_fix)} blocks)")
         for d in result.drifts:

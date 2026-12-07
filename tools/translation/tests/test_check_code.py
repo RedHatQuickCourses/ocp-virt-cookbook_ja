@@ -243,6 +243,18 @@ class TestCli(unittest.TestCase):
         self.assertIn("内容が違う", r.stdout)
         self.assertEqual(after, _page(BASH_JA, other_en.replace("oc get pods", "oc get pods -A")))
 
+    def test_fix_keeps_crlf_line_endings(self):
+        ja = _page(BASH_JA.replace("oc get vm", "oc get  vm")).replace("\n", "\r\n")
+        with tempfile.TemporaryDirectory() as tmp:
+            self._tree(tmp, _page(BASH_EN), "")
+            with open(os.path.join(tmp, PAGE), "w", encoding="utf-8", newline="") as fh:
+                fh.write(ja)
+            r = self._run(tmp, "--fix")
+            with open(os.path.join(tmp, PAGE), encoding="utf-8", newline="") as fh:
+                after = fh.read()
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertEqual(after, _page(BASH_JA).replace("\n", "\r\n"))
+
     def test_block_count_mismatch_is_reported_and_not_fixed(self):
         ja = _page("----\nOpenShift 4.20\n----", BASH_JA)
         with tempfile.TemporaryDirectory() as tmp:
