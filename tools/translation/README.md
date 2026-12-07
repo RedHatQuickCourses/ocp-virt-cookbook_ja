@@ -136,6 +136,19 @@ python3 tools/translation/check-terms.py --changed main   # main から変えた
 
 報告するものが残れば終了コード 1。
 
+### check-code.py — 英語原文からずれたコードブロックの検出
+
+`sync-translate.py` は、英語原文が変わっていないコードブロックを日本語のまま残す (英語の行に戻さない)。以前の翻訳で崩れたコード (空白が詰まった表、訳されたコマンド、古い版のコード) は残り続けるため、このコマンドで見つける。比べる英語は `originals/` のスナップショット。タイトルとコメントの訳、出力例や図で意図して訳した本文はずれとみなさない。翻訳の実行後と、`sync-init.py` で manifest を作り直した後に使う。
+
+```bash
+python3 tools/translation/check-code.py                  # modules/ 全体
+python3 tools/translation/check-code.py --changed main   # main から変えたページだけ
+python3 tools/translation/check-code.py --diff           # 差分も表示する
+python3 tools/translation/check-code.py --fix            # 英語の行に戻す (タイトルとコメントの訳は残す)
+```
+
+「内容が違う」と出たものは、英語原文が更新されたのに訳が古いままのこともある。`--fix` の前に、前後の本文も原文と比べる。報告するものが残れば終了コード 1。
+
 ### add-jp-lat-spaces.py — 日本語↔アルファベット間スペース挿入
 
 日本語文字 (ひらがな・カタカナ・漢字) とアルファベット/数字の間に半角スペースを挿入する。`sync-translate.py` で自動実行される。

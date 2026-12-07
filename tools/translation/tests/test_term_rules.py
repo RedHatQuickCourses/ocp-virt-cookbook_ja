@@ -289,15 +289,15 @@ class TestKeepJaTextCode(unittest.TestCase):
     def test_not_kept_without_japanese(self):
         self.assertIsNone(st._keep_ja_text_code(TREE_EN.splitlines(), TREE_EN.splitlines()))
 
-    def test_embedded_code_kept_only_when_asked(self):
+    def test_embedded_code_restored_when_en_changed(self):
+        # EN が変わったリスト項目を AI で訳し直したときは、中のコードを EN に戻す
         en = [". Decide:", "+"] + TREE_EN.splitlines()
         ja = [". 判断します:", "+"] + TREE_JA.splitlines()
-        self.assertEqual(st._restore_embedded_code(en, ja, keep_text=True), ja)
         self.assertEqual(st._restore_embedded_code(en, ja), [ja[0]] + en[1:])
 
 
 class TestKeepJaTextCodeInSync(unittest.TestCase):
-    """同期のたびに、訳した判断ツリーやエージェントの出力が EN に戻らない。"""
+    """EN が変わらない限り、訳した判断ツリーやエージェントの出力が EN に戻らない。"""
 
     def _run(self, en_old: str, en_new: str, ja: str) -> tuple[str, str]:
         with tempfile.TemporaryDirectory() as tmp:
@@ -312,14 +312,14 @@ class TestKeepJaTextCodeInSync(unittest.TestCase):
         en_new = en_old.replace("Third paragraph", "Updated third paragraph")
         result, out = self._run(en_old, en_new, JA + "\n" + TREE_JA)
         self.assertIn(TREE_JA, result)
-        self.assertIn("KEPT", out)
+        self.assertNotIn("CODEFIX", out)
 
     def test_synced_list_item_keeps_japanese_text(self):
         en_old = EN + "\n. Decide:\n+\n" + TREE_EN
         en_new = en_old.replace("Third paragraph", "Updated third paragraph")
         result, out = self._run(en_old, en_new, JA + "\n. 判断します:\n+\n" + TREE_JA)
         self.assertIn(". 判断します:\n+\n" + TREE_JA, result)
-        self.assertIn("KEPT", out)
+        self.assertNotIn("CODEFIX", out)
 
     def test_changed_code_block_falls_back_to_en_with_warning(self):
         en_old = EN + "\n" + TREE_EN

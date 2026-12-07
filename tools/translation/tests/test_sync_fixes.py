@@ -654,33 +654,68 @@ class TestSyncTranslateFixes(unittest.TestCase):
             self.assertIn("OpenShift {ocp-min-version} の訳文", r.read(PAGE))
             self.assertEqual(set(r.statuses().values()), {"synced"})
 
-    def test_code_block_restored_and_comments_translated(self):
-        en = CHANGED_EN.rstrip("\n") + (
-            "\n\n[source,bash]\n.Create the VM\n----\n# Create the VM\n"
-            "oc apply -f vm.yaml\n----\n"
-        )
-        en_old = EN.rstrip("\n") + (
-            "\n\n[source,bash]\n.Create the VM\n----\n# Create the VM\n"
-            "oc apply -f vm.yaml\n----\n"
-        )
-        # JA のコードは崩れている (Markdown のフェンス、余分な空白)
-        ja = JA.rstrip("\n") + (
-            "\n\n[source,bash]\n.VM を作成する\n----\n```bash\n# VM を作成します\n"
-            "oc apply -f  vm.yaml\n```\n----\n"
-        )
+    CODE_EN = (
+        "\n\n[source,bash]\n.Create the VM\n----\n# Create the VM\n"
+        "oc apply -f {0}\n----\n"
+    )
+    # JA のコードは崩れている (Markdown のフェンス、余分な空白)
+    CODE_JA = (
+        "\n\n[source,bash]\n.VM を作成する\n----\n```bash\n# VM を作成します\n"
+        "oc apply -f  vm.yaml\n```\n----\n"
+    )
+
+    def test_synced_code_block_is_kept_as_is(self):
+        """EN が変わっていないコードブロックは、崩れていても JA のまま残す。"""
+        en_old = EN.rstrip("\n") + self.CODE_EN.format("vm.yaml")
+        en_new = CHANGED_EN.rstrip("\n") + self.CODE_EN.format("vm.yaml")
+        ja = JA.rstrip("\n") + self.CODE_JA
         with tempfile.TemporaryDirectory() as tmp:
             r = _Repos(tmp)
             _init(r, en_old, ja)
-            r.commit(r.up, {PAGE: en})
-            _run_main(r, "--branch", "translate/test", fake=_FakeAI())
+            r.commit(r.up, {PAGE: en_new})
+            out = _run_main(r, "--branch", "translate/test", fake=_FakeAI())
+            result = r.read(PAGE)
+
+        self.assertIn("訳文 1。", result)         # ページは処理した
+        self.assertIn(self.CODE_JA.strip("\n"), result)
+        self.assertNotIn("POSTFIX", out)
+
+    def test_changed_code_block_restored_and_comments_translated(self):
+        """EN が変わったコードブロックは、コードを EN の行で組み立て直す。"""
+        en_old = EN.rstrip("\n") + self.CODE_EN.format("vm.yaml")
+        en_new = EN.rstrip("\n") + self.CODE_EN.format("vm-new.yaml")
+        ja = JA.rstrip("\n") + self.CODE_JA
+        fake = _FakeAI()
+        fake.translate = lambda text: "# VM を作成します\noc apply -f vm-new.yaml"
+        with tempfile.TemporaryDirectory() as tmp:
+            r = _Repos(tmp)
+            _init(r, en_old, ja)
+            r.commit(r.up, {PAGE: en_new})
+            _run_main(r, "--branch", "translate/test", fake=fake)
             result = r.read(PAGE)
 
         self.assertIn(
             "[source,bash]\n.VM を作成する\n----\n# VM を作成します\n"
-            "oc apply -f vm.yaml\n----\n",
+            "oc apply -f vm-new.yaml\n----\n",
             result,
         )
         self.assertNotIn("```", result)
+
+    def test_code_in_unprocessed_page_is_left_alone(self):
+        """処理しないページのコードも、EN の行に戻さない (以前は step 10a で戻していた)。"""
+        other = "modules/m/pages/other.adoc"
+        code_en = "\n[source,bash]\n----\noc get vm\noc get vmi\noc get pods\noc get nodes\n----\n"
+        code_ja = code_en.replace("oc get pods", "oc get  pods")
+        with tempfile.TemporaryDirectory() as tmp:
+            r = _Repos(tmp)
+            r.commit(r.up, {PAGE: EN, other: EN + code_en})
+            r.commit(r.ja, {PAGE: JA, other: JA + code_ja})
+            r.run_script("sync-init.py", PAGE, other)
+            r.commit(r.ja, {}, "init manifest")
+            r.commit(r.up, {PAGE: CHANGED_EN})
+            _run_main(r, "--branch", "translate/test", fake=_FakeAI())
+            result = r.read(other)
+        self.assertEqual(result, JA + code_ja)
 
     def test_list_item_code_restored_after_translation(self):
         """AI がリスト項目の中の表の空白を詰めても、コードは EN に戻す。"""
@@ -714,29 +749,25 @@ class TestSyncTranslateFixes(unittest.TestCase):
         )
         self.assertNotIn("WARNING", out)
 
-    def test_broken_code_in_synced_list_item_is_restored(self):
-        """以前の翻訳で崩れたリスト項目の中のコードも、処理のときに直す。"""
+    def test_broken_code_in_synced_list_item_is_kept(self):
+        """EN が変わっていないリスト項目は、中のコードも JA のまま残す。"""
         item = (
             "\n. Check the `DataVolume` status:\n+\n[source,text]\n----\n"
             "┌──────┬───────┐\n│ Name │ Value │\n└──────┴───────┘\n----\n"
         )
-        ja = JA + (
+        ja_item = (
             "\n. `DataVolume` の状態を確認します:\n+\n[source,text]\n----\n"
             "┌──┬──┐\n│ Name │ Value │\n└──┴──┘\n----\n"
         )
         with tempfile.TemporaryDirectory() as tmp:
             r = _Repos(tmp)
-            _init(r, EN + item, ja)
+            _init(r, EN + item, JA + ja_item)
             r.commit(r.up, {PAGE: CHANGED_EN + item})
             out = _run_main(r, "--branch", "translate/test", fake=_FakeAI())
             result = r.read(PAGE)
 
-        self.assertIn("CODEFIX", out)
-        self.assertIn(
-            ". `DataVolume` の状態を確認します:\n+\n[source,text]\n----\n"
-            "┌──────┬───────┐\n│ Name │ Value │\n└──────┴───────┘\n----\n",
-            result,
-        )
+        self.assertNotIn("CODEFIX", out)
+        self.assertIn(ja_item.strip("\n"), result)
 
     def test_ja_only_anchor_is_kept(self):
         ja = JA.replace("== はじめに", "[[intro]]\n== はじめに").replace(

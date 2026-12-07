@@ -1348,7 +1348,7 @@ def _with_ja_title(
 
 # 出力例や図を書くコードブロックの言語 (言語の指定なしを含む)。本文の一部を
 # 日本語に訳したもの (判断ツリーの説明、エージェントの出力の見出しなど) は、
-# EN が変わらない限り訳を残す (_keep_ja_text_code)。
+# check-code.py で EN とのずれとして報告しない (_keep_ja_text_code)。
 _TEXT_LANGS = frozenset({None, "text", "txt", "plaintext", "markdown", "md"})
 _RE_JA_CHAR = re.compile(r"[぀-ヿ㐀-鿿]")
 
@@ -1365,17 +1365,15 @@ def _keep_ja_text_code(
     """text 系のコードブロックで、JA が本文を訳していれば、その本文を残す。
 
     ``_merge_code_block`` は本文に EN の行を使うため、判断ツリーや
-    エージェントの出力のように本文の一部を日本語に訳したブロックが、同期の
-    たびに EN に戻ってしまう。次の条件をすべて満たすときは JA の本文を使う。
+    エージェントの出力のように本文の一部を日本語に訳したブロックは、
+    組み立て直すと EN に戻ってしまう。次の条件をすべて満たすものは、意図
+    して訳したものとみなす (``check-code.py`` はずれとして報告しない)。
 
     - 言語が ``_TEXT_LANGS`` のもの (コードではなく、出力例や図)
     - JA の本文に日本語がある
     - JA の本文のうち、日本語を含まない行はすべて EN の本文にある (空白の
       違いは無視)。訳していない行が崩れていないことの確認。JA で省いた行
       (訳に含めた説明の行など) があってもよい
-
-    EN が変わったブロックには使わないこと (古い訳が残る)。呼び出し側で、
-    EN が前回の同期から変わっていないことを確かめる。
 
     Returns:
         EN の属性行とデリミタに、JA のタイトルと本文を入れた行。条件を
@@ -1407,6 +1405,22 @@ def _drops_ja_text(en_lines: list[str], ja_lines: list[str]) -> bool:
     if en is None or ja is None or _code_block_lang(en[0]) not in _TEXT_LANGS:
         return False
     return any(_RE_JA_CHAR.search(line) for line in ja[1])
+
+
+def _restore_code_segment(
+    en_lines: list[str], ja_lines: list[str]
+) -> list[str] | None:
+    """コードを EN の行に戻し、JA のタイトルとコメントの訳だけを残す。
+
+    コメントを訳す言語で JA のコードが EN とほとんど対応しないときは、
+    コメントの訳も捨てる。EN がコードブロックでなければ None。
+    """
+    merged = None
+    if _comments_translatable(en_lines):
+        merged = _merge_code_block(en_lines, ja_lines, True)
+    if merged is None:
+        merged = _merge_code_block(en_lines, ja_lines, False)
+    return merged
 
 
 _RE_BLOCK_ATTR_LINE = re.compile(r"^\[[^\]]*\]\s*$")
@@ -1446,7 +1460,7 @@ def _embedded_code_ranges(lines: list[str]) -> list[tuple[int, int]]:
 
 
 def _restore_embedded_code(
-    en_lines: list[str], ja_lines: list[str], keep_text: bool = False
+    en_lines: list[str], ja_lines: list[str]
 ) -> list[str] | None:
     """ブロックの中にあるコードブロックのコードを EN に戻す。
 
@@ -1454,11 +1468,6 @@ def _restore_embedded_code(
     表の空白が詰まる、インデントが崩れる、コードが訳されるといったことが
     起きる。単独のコードブロック (``_merge_code_block``) と同じく、コードは
     EN の行を使い、タイトルとコメントの訳だけを JA から取り込む。
-
-    Args:
-        keep_text: True なら、text 系のコードブロックで本文を訳したものは
-            JA の本文を残す (``_keep_ja_text_code``)。EN が前回の同期から
-            変わっていないブロックにだけ使う。
 
     Returns:
         コードを戻した行。EN にコードブロックがなければ ``ja_lines`` の
@@ -1477,11 +1486,7 @@ def _restore_embedded_code(
         out.extend(ja_lines[pos:js])
         en_seg = list(en_lines[es:ee])
         ja_seg = list(ja_lines[js:je])
-        merged = _keep_ja_text_code(en_seg, ja_seg) if keep_text else None
-        if merged is None and _comments_translatable(en_seg):
-            merged = _merge_code_block(en_seg, ja_seg, True)
-        if merged is None:
-            merged = _merge_code_block(en_seg, ja_seg, False)
+        merged = _restore_code_segment(en_seg, ja_seg)
         out.extend(merged if merged is not None else en_seg)
         pos = je
     out.extend(ja_lines[pos:])
@@ -2276,33 +2281,20 @@ def _has_embedded_ja_text(lines: list[str]) -> bool:
     )
 
 
-def _restore_kept_code(
-    block: Block, ja_lines: list[str], en_unchanged: bool = False
-) -> list[str]:
+def _restore_kept_code(block: Block, ja_lines: list[str]) -> list[str]:
     """AI を通さずに引き継ぐ JA の訳で、ブロック内のコードを EN に戻す。
 
-    以前の翻訳で崩れたコード (リスト項目の中の表など) は、EN が変わらない
-    限り ``synced`` のまま残るため、引き継ぐたびに EN と照らし合わせる。
-
-    Args:
-        en_unchanged: EN が前回の同期から変わっていないブロックなら True。
-            text 系のコードブロックで本文を訳したものを残す
-            (``_keep_ja_text_code``)。
+    セクション名が変わったブロックで、旧セクションの訳を引き継ぐときに使う
+    (EN の内容も変わっている可能性がある)。EN が前回の同期から変わって
+    いない ``synced`` のブロックには使わない (JA をそのまま残す)。
     """
     if block.block_type in ("code_block", "section_header"):
         return ja_lines
-    restored = _restore_embedded_code(
-        list(block.lines), ja_lines, keep_text=en_unchanged
-    )
+    restored = _restore_embedded_code(list(block.lines), ja_lines)
     if restored is None:
         print(f"  WARNING     {block.block_id}  (code inside the block "
               "did not match EN; review needed)")
         return ja_lines
-    if en_unchanged and restored != _restore_embedded_code(
-        list(block.lines), ja_lines
-    ):
-        print(f"  KEPT        {block.block_id}  (Japanese text in a code "
-              "block inside the block kept)")
     if restored != list(ja_lines):
         print(f"  CODEFIX     {block.block_id}  "
               "(code inside the block restored from EN)")
@@ -2474,7 +2466,8 @@ def _process_file(
             emit(up_idx, (up_block.block_type, list(up_block.lines)))
             continue
 
-        # ---- code_block: code from EN, title and comments from JA / AI ----
+        # ---- code_block: synced keeps JA; otherwise code from EN, ----
+        # ---- title and comments from JA / AI                     ----
         if up_block.block_type == "code_block":
             en_lines = list(up_block.lines)
             ja_ref = ja_for(snap_idx) if status != "new" else None
@@ -2484,13 +2477,13 @@ def _process_file(
             )
             translatable = _comments_translatable(en_lines)
             result = None
-            if ja_ref is not None and status == "synced":
-                # 出力例や図で本文を訳したものは、EN が変わらない限り残す
-                result = _keep_ja_text_code(en_lines, ja_ref, keep_title)
-                if result is not None:
-                    print(f"  KEPT        {up_id}  "
-                          "(Japanese text in the code block kept)")
-            elif ja_ref is not None and _drops_ja_text(en_lines, ja_ref):
+            if (ja_ref is not None and status == "synced"
+                    and _split_code_block(ja_ref) is not None):
+                # EN が前回の同期から変わっていないため、JA をそのまま残す
+                # (EN の行に戻さない。EN とのずれは check-code.py で調べる)
+                result = list(ja_ref)
+            elif (ja_ref is not None and status != "synced"
+                    and _drops_ja_text(en_lines, ja_ref)):
                 print(f"  WARNING     {up_id}  (EN changed, so the Japanese "
                       "text in the code block was replaced with EN; "
                       "translate it again by hand if needed)")
@@ -2638,9 +2631,8 @@ def _process_file(
                                     "(synced heading was mismatched)"
                                 )
                                 stats["blocks_translated"] += 1
-                    kept_lines = _restore_kept_code(
-                        up_block, kept_lines, en_unchanged=True
-                    )
+                    # ブロックの中のコードも、EN が変わっていないため
+                    # EN の行に戻さない
                     emit(up_idx, (up_block.block_type, kept_lines))
                 elif snap_idx in absorbed:
                     # 隣の JA ブロックに統合済み → 何も出力しない (重複防止)
@@ -3017,79 +3009,6 @@ def _fix_translated_admonition(lines: list[str]) -> list[str] | None:
 _RE_CALLOUT = re.compile(r"\s<(\d+)>$")
 
 
-def _verify_code_block_content(
-    ja_lines: list[str], en_lines: list[str]
-) -> list[str]:
-    """Restore non-comment code block content to match EN original.
-
-    Skips lines that are delimiters, comments, block attributes, titles,
-    or where only the inline comment portion differs (translated comments).
-    Callout markers (# <N>) are always restored.
-    Other code content is restored only if <=30% of code lines differ.
-    """
-    if len(ja_lines) != len(en_lines):
-        return ja_lines
-
-    callout_fixes: list[int] = []
-    code_diffs: list[int] = []
-    total_code = 0
-
-    for idx, (ja_line, en_line) in enumerate(zip(ja_lines, en_lines)):
-        is_delim = ja_line.rstrip() == "----"
-        is_comment = ja_line.lstrip().startswith("#")
-        is_attr = ja_line.startswith("[")
-        is_title = ja_line.startswith(".")
-        if is_delim or is_comment or is_attr or is_title:
-            continue
-
-        en_callout = _RE_CALLOUT.search(en_line)
-        ja_callout = _RE_CALLOUT.search(ja_line)
-        if en_callout and " #" in en_line:
-            en_before = en_line[:en_line.rfind(" #")]
-            ja_before = (
-                ja_line[:ja_callout.start()]
-                if ja_callout
-                else ja_line
-            )
-            if en_before.rstrip() == ja_before.rstrip():
-                if ja_line != en_line:
-                    callout_fixes.append(idx)
-                continue
-
-        if " #" in en_line:
-            en_code = en_line.split(" #")[0]
-            ja_code = ja_line.split(" #")[0]
-            if en_code == ja_code:
-                continue
-        elif " //" in en_line:
-            en_code = en_line.split(" //")[0]
-            ja_code = ja_line.split(" //")[0]
-            if en_code == ja_code:
-                continue
-
-        total_code += 1
-        if ja_line != en_line:
-            code_diffs.append(idx)
-
-    result = list(ja_lines)
-    modified = False
-
-    for idx in callout_fixes:
-        result[idx] = en_lines[idx]
-        modified = True
-
-    if (
-        code_diffs
-        and total_code > 0
-        and len(code_diffs) / total_code <= 0.3
-    ):
-        for idx in code_diffs:
-            result[idx] = en_lines[idx]
-            modified = True
-
-    return result if modified else ja_lines
-
-
 def _postprocess_admonitions_and_headings(
     upstream_ref: str | None = None,
     current_files: dict[str, str] | None = None,
@@ -3106,9 +3025,11 @@ def _postprocess_admonitions_and_headings(
       ``NOTE`` (アドモニション) と ``Note`` (通常の段落) の表記は EN の同じ
       位置のものに合わせる
     - 見出し: EN のレベルと見出し用語集に合わせる
-    - コードブロック: コードを EN に戻す (処理したファイルではコメント・
-      タイトルの訳以外をすべて EN にする)
     - 内容を失わない重複セクションを除去する
+
+    コードブロックは変えない。EN が変わったコードブロックは step 7 で EN の
+    行に組み立て直してあり、変わっていないものは JA をそのまま残す
+    (SYNC-SPEC 9.19)。EN とのずれは ``check-code.py`` で調べる。
 
     ブロック間の空行は JA ファイルのものをそのまま使う。
 
@@ -3136,9 +3057,6 @@ def _postprocess_admonitions_and_headings(
         en_headers = [
             list(b.lines) for b in en_blocks if b.block_type == "section_header"
         ]
-        en_code_blocks = [
-            list(b.lines) for b in en_blocks if b.block_type == "code_block"
-        ]
         en_doc_header = next(
             (list(b.lines) for b in en_blocks
              if b.block_type == "document_header"),
@@ -3150,13 +3068,10 @@ def _postprocess_admonitions_and_headings(
             1 for b in blocks if b.block_type == "section_header"
         )
         headers_aligned = ja_header_count == len(en_headers)
-        ja_code_count = sum(1 for b in blocks if b.block_type == "code_block")
-        code_aligned = ja_code_count == len(en_code_blocks)
 
         new_contents: list[tuple[str, list[str]]] = []
         sources: list[int] = []          # new_contents[i] の元の JA ブロック
         header_idx = 0
-        code_block_idx = 0
         doc_header_attrs: set[str] = set()
 
         def add(src: int, btype: str, lines: list[str]) -> None:
@@ -3216,29 +3131,6 @@ def _postprocess_admonitions_and_headings(
                 m = _RE_ATTR_LINE.match(block.lines[0])
                 if not (m and m.group(1) in doc_header_attrs):
                     add(bi, block.block_type, original)
-            elif block.block_type == "code_block":
-                fixed = original
-                en_lines = (
-                    en_code_blocks[code_block_idx]
-                    if code_block_idx < len(en_code_blocks) else None
-                )
-                if (en_lines is not None
-                        and _keep_ja_text_code(en_lines, original) is not None):
-                    # 本文を訳した出力例や図は、step 7 で EN が変わっていない
-                    # ことを確かめて残したもの。ここで EN に戻さない
-                    pass
-                elif is_current and code_aligned:
-                    merged = _merge_code_block(
-                        en_lines, original, _comments_translatable(en_lines)
-                    )
-                    if merged is not None:
-                        fixed = merged
-                elif code_block_idx < len(en_code_blocks):
-                    fixed = _verify_code_block_content(
-                        original, en_code_blocks[code_block_idx]
-                    )
-                add(bi, "code_block", fixed)
-                code_block_idx += 1
             else:
                 add(bi, block.block_type, original)
 

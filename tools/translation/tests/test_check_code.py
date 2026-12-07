@@ -1,0 +1,185 @@
+#!/usr/bin/env python3
+"""check-code.py (EN の原文からずれたコードブロックの検出) のテスト。"""
+
+from __future__ import annotations
+
+import importlib.util
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+
+_TOOL_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+_SCRIPT = os.path.join(_TOOL_ROOT, "check-code.py")
+PAGE = os.path.join("modules", "m", "pages", "p.adoc")
+SNAP = os.path.join("tools", "translation", "originals", PAGE)
+
+
+def _load():
+    spec = importlib.util.spec_from_file_location("check_code", _SCRIPT)
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = mod     # dataclass が自分のモジュールを参照する
+    spec.loader.exec_module(mod)
+    return mod
+
+
+cc = _load()
+
+BASH_EN = (
+    "[source,bash]\n.Create the VM\n----\n# Create the VM\n"
+    "oc apply -f vm.yaml\noc get vm\n----"
+)
+BASH_JA = (
+    "[source,bash]\n.VM を作成する\n----\n# VM を作成します\n"
+    "oc apply -f vm.yaml\noc get vm\n----"
+)
+TABLE_EN = (
+    "[source,text]\n----\n┌──────┬───────┐\n│ Name │ Value │\n└──────┴───────┘\n----"
+)
+TREE_EN = (
+    "[source,text]\n----\nDoes the VM need to run?\n"
+    "├── Yes → runStrategy: Always\n│   Use this to park a VM.\n"
+    "└── No → runStrategy: Halted\n----"
+)
+TREE_JA = (
+    "[source,text]\n----\nVM は常に稼働している必要がありますか? (停止にも使います)\n"
+    "├── Yes → runStrategy: Always\n└── No → runStrategy: Halted\n----"
+)
+
+
+def _page(*blocks: str, title: str = "= Title") -> str:
+    return title + "\n\n" + "\n\n".join(blocks) + "\n"
+
+
+class TestCompare(unittest.TestCase):
+    def test_translated_title_and_comments_are_not_drift(self):
+        self.assertEqual(cc.compare(_page(BASH_EN), _page(BASH_JA, title="= タイトル")).drifts, [])
+
+    def test_whitespace_drift(self):
+        ja = _page(BASH_JA.replace("oc get vm", "oc get  vm"))
+        [d] = cc.compare(_page(BASH_EN), ja).drifts
+        self.assertEqual(d.kind, "whitespace")
+        self.assertEqual(d.line, 3)
+        self.assertEqual("\n".join(d.fixed), BASH_JA)
+
+    def test_content_drift_from_translated_or_old_code(self):
+        # 訳されたコマンドと、古い版のコード (行が足りない)
+        for ja_block in (
+            BASH_JA.replace("oc get vm", "oc get vm  # 確認"),
+            BASH_JA.replace("oc get vm\n", ""),
+        ):
+            [d] = cc.compare(_page(BASH_EN), _page(ja_block)).drifts
+            self.assertEqual(d.kind, "content", ja_block)
+            self.assertEqual("\n".join(d.fixed), BASH_JA)
+
+    def test_unrelated_code_is_reported_as_mismatch(self):
+        ja = _page("[source,bash]\n----\nvirtctl console vm1\nvirtctl stop vm1\n----")
+        [d] = cc.compare(_page(BASH_EN), ja).drifts
+        self.assertEqual(d.kind, "mismatch")
+        self.assertFalse(d.fixable)
+
+    def test_intentionally_translated_text_is_not_drift(self):
+        self.assertEqual(cc.compare(_page(TREE_EN), _page(TREE_JA)).drifts, [])
+
+    def test_code_inside_list_item(self):
+        en = _page(". Check the status:\n+\n" + TABLE_EN)
+        ja = _page(". 状態を確認します:\n+\n" + TABLE_EN.replace("──────┬───────", "──┬──"))
+        [d] = cc.compare(en, ja).drifts
+        self.assertEqual(d.kind, "content")
+        self.assertEqual(d.fixed, TABLE_EN.split("\n"))
+
+    def test_different_number_of_blocks(self):
+        ja = _page("テスト済みのバージョン:", "----\nOpenShift 4.20\n----", BASH_JA)
+        result = cc.compare(_page(BASH_EN), ja)
+        self.assertEqual(result.count_mismatch, (1, 2))
+
+
+class TestApplyFixes(unittest.TestCase):
+    def test_fixes_blocks_of_different_length_and_keeps_mismatch(self):
+        other_en = "[source,bash]\n----\noc get nodes\n----"
+        en = _page(BASH_EN, "Text.", other_en, TABLE_EN)
+        ja = _page(BASH_JA.replace("oc get vm\n", ""), "本文。",
+                   "[source,bash]\n----\nvirtctl console vm1\n----",
+                   TABLE_EN.replace("│ Name │ Value │", "│ Name │  Value │"))
+        result = cc.compare(en, ja)
+        self.assertEqual([d.kind for d in result.drifts],
+                         ["content", "mismatch", "whitespace"])
+        fixed = cc.apply_fixes(ja, result.drifts)
+        self.assertEqual(fixed, _page(BASH_JA, "本文。",
+                                      "[source,bash]\n----\nvirtctl console vm1\n----",
+                                      TABLE_EN))
+
+
+class TestCli(unittest.TestCase):
+    def _tree(self, tmp: str, en: str, ja: str) -> None:
+        for rel, text in ((SNAP, en), (PAGE, ja)):
+            os.makedirs(os.path.join(tmp, os.path.dirname(rel)), exist_ok=True)
+            with open(os.path.join(tmp, rel), "w", encoding="utf-8") as fh:
+                fh.write(text)
+
+    def _run(self, tmp: str, *args: str) -> subprocess.CompletedProcess:
+        return subprocess.run([sys.executable, _SCRIPT, *args], cwd=tmp,
+                              capture_output=True, text=True)
+
+    def test_report_then_fix(self):
+        ja = _page(BASH_JA.replace("oc get vm", "oc get  vm"))
+        with tempfile.TemporaryDirectory() as tmp:
+            self._tree(tmp, _page(BASH_EN), ja)
+            r1 = self._run(tmp)
+            with open(os.path.join(tmp, PAGE), encoding="utf-8") as fh:
+                unchanged = fh.read()
+            r2 = self._run(tmp, "--fix")
+            with open(os.path.join(tmp, PAGE), encoding="utf-8") as fh:
+                fixed = fh.read()
+            r3 = self._run(tmp)
+        self.assertEqual(r1.returncode, 1, r1.stdout)
+        self.assertIn(f"{PAGE}:3: 空白だけ違う", r1.stdout)
+        self.assertEqual(unchanged, ja)
+        self.assertEqual(r2.returncode, 0, r2.stdout)
+        self.assertIn("CODEFIX", r2.stdout)
+        self.assertEqual(fixed, _page(BASH_JA))
+        self.assertEqual(r3.returncode, 0, r3.stdout)
+
+    def test_block_count_mismatch_is_reported_and_not_fixed(self):
+        ja = _page("----\nOpenShift 4.20\n----", BASH_JA)
+        with tempfile.TemporaryDirectory() as tmp:
+            self._tree(tmp, _page(BASH_EN), ja)
+            r = self._run(tmp, "--fix")
+            with open(os.path.join(tmp, PAGE), encoding="utf-8") as fh:
+                after = fh.read()
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("EN 1 / JA 2", r.stdout)
+        self.assertEqual(after, ja)
+
+    def test_diff_option_prints_unified_diff(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            self._tree(tmp, _page(BASH_EN),
+                       _page(BASH_JA.replace("oc get vm", "oc get  vm")))
+            r = self._run(tmp, "--diff")
+        self.assertIn("-oc get  vm", r.stdout)
+        self.assertIn("+oc get vm", r.stdout)
+
+    def test_changed_checks_only_changed_pages(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            def git(*a):
+                subprocess.run(["git", *a], cwd=tmp, check=True, capture_output=True)
+            git("init", "-q", "-b", "main")
+            git("config", "user.email", "test@example.invalid")
+            git("config", "user.name", "test")
+            git("config", "commit.gpgsign", "false")
+            self._tree(tmp, _page(BASH_EN), _page(BASH_JA.replace("oc get vm", "oc get  vm")))
+            git("add", "-A")
+            git("commit", "-q", "-m", "c")
+            r0 = self._run(tmp, "--changed", "main")
+            with open(os.path.join(tmp, PAGE), "a", encoding="utf-8") as fh:
+                fh.write("\n追記。\n")
+            r1 = self._run(tmp, "--changed", "main")
+        self.assertEqual(r0.returncode, 0, r0.stdout)
+        self.assertIn("変えたページはありません", r0.stdout)
+        self.assertEqual(r1.returncode, 1, r1.stdout)
+        self.assertIn(PAGE, r1.stdout)
+
+
+if __name__ == "__main__":
+    unittest.main()

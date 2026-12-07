@@ -1,0 +1,236 @@
+#!/usr/bin/env python3
+"""日本語のページのコードブロックが、EN の原文からずれていないか調べる。
+
+``sync-translate.py`` は、EN が前回の同期から変わっていないコードブロックを
+JA のまま残し、EN の行に戻さない (SYNC-SPEC 9.19)。以前の翻訳で崩れた
+コード (空白が詰まった表、訳されたコマンド、古い版のコード) は、EN が
+変わるまでそのまま残るため、このコマンドで見つける。
+
+比べる EN は ``originals/`` のスナップショット (JA が対応している原文)。
+リスト項目の中のコードブロックも含め、ページの中のコードブロックを順に
+対応づける。次のものはずれとみなさない。
+
+- タイトルとコメントの訳 (コードを EN の行に戻しても残るもの)
+- text 系のコードブロックで、本文を意図して日本語に訳したもの
+  (判断ツリーなど。訳していない行がすべて EN にあるもの)
+
+使い方:
+    python3 tools/translation/check-code.py                  # modules/ 全体
+    python3 tools/translation/check-code.py modules/storage  # 一部だけ
+    python3 tools/translation/check-code.py --changed main   # main から変えたページだけ
+    python3 tools/translation/check-code.py --diff           # 差分も表示する
+    python3 tools/translation/check-code.py --fix            # EN の行に戻す
+
+``--fix`` は、コードを EN の行に戻し、タイトルとコメントの訳を残す。EN と
+ほとんど対応しないブロック (取り違えの可能性) と、コードブロックの数が
+EN と違うページは直さずに報告する。報告するものが残れば終了コード 1。
+"""
+
+from __future__ import annotations
+
+import argparse
+import difflib
+import importlib.util
+import os
+import sys
+from dataclasses import dataclass
+
+_TOOL_DIR = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, _TOOL_DIR)
+
+from _lib.git_utils import changed_adoc_files  # noqa: E402
+from _lib.terms import adoc_files  # noqa: E402
+
+# EN とこれより似ていないブロックは、取り違えとみなして直さない
+_MIN_SIMILARITY = 0.5
+
+
+def _load_sync_translate():
+    spec = importlib.util.spec_from_file_location(
+        "sync_translate", os.path.join(_TOOL_DIR, "sync-translate.py")
+    )
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+st = _load_sync_translate()
+
+
+@dataclass
+class Drift:
+    line: int                 # JA のページでのブロックの開始行 (1 始まり)
+    kind: str                 # "whitespace" | "content" | "mismatch"
+    ja: list[str]
+    fixed: list[str]          # EN の行に戻したもの
+
+    @property
+    def fixable(self) -> bool:
+        return self.kind != "mismatch"
+
+
+@dataclass
+class Result:
+    drifts: list[Drift]
+    # コードブロックの数が EN と違う場合の (EN の数, JA の数)
+    count_mismatch: tuple[int, int] | None = None
+
+
+def _code_keys(lines: list[str]) -> list[str]:
+    """本文のコード行を、比べるための形にする (コメントと空行は除く)。
+
+    ``_merge_code_body`` と同じく、空白を正規化し、行末のコメントを外す。
+    """
+    parts = st._split_code_block(lines)
+    body = parts[1] if parts else lines
+    return [
+        st._norm_code(st._split_inline_comment(line)[0])
+        for line in body
+        if line.strip() and not st._is_code_comment(line)
+    ]
+
+
+def _classify(ja: list[str], fixed: list[str], en: list[str]) -> str:
+    norm = st._norm_code
+    if len(ja) == len(fixed) and all(
+        norm(a) == norm(b) for a, b in zip(ja, fixed)
+    ):
+        return "whitespace"
+    ratio = difflib.SequenceMatcher(
+        None, _code_keys(en), _code_keys(ja), autojunk=False,
+    ).ratio()
+    return "mismatch" if ratio < _MIN_SIMILARITY else "content"
+
+
+def compare(en_text: str, ja_text: str) -> Result:
+    """JA のページのコードブロックを、EN の原文と比べる。"""
+    en_lines = en_text.split("\n")
+    ja_lines = ja_text.split("\n")
+    en_ranges = st._embedded_code_ranges(en_lines)
+    ja_ranges = st._embedded_code_ranges(ja_lines)
+    if len(en_ranges) != len(ja_ranges):
+        return Result([], (len(en_ranges), len(ja_ranges)))
+    drifts: list[Drift] = []
+    for (es, ee), (js, je) in zip(en_ranges, ja_ranges):
+        en_seg = en_lines[es:ee]
+        ja_seg = ja_lines[js:je]
+        if st._keep_ja_text_code(en_seg, ja_seg) is not None:
+            continue
+        fixed = st._restore_code_segment(en_seg, ja_seg) or en_seg
+        if fixed == ja_seg:
+            continue
+        drifts.append(Drift(js + 1, _classify(ja_seg, fixed, en_seg),
+                            ja_seg, fixed))
+    return Result(drifts)
+
+
+def apply_fixes(ja_text: str, drifts: list[Drift]) -> str:
+    """直せるずれを EN の行に戻した本文を返す。"""
+    lines = ja_text.split("\n")
+    for d in sorted(drifts, key=lambda d: d.line, reverse=True):
+        if d.fixable:
+            start = d.line - 1
+            lines[start:start + len(d.ja)] = d.fixed
+    return "\n".join(lines)
+
+
+_KIND_NOTE = {
+    "whitespace": "空白だけ違う (--fix で直せる)",
+    "content": "内容が違う (--fix で直せる。原文と前後の本文も確認する)",
+    "mismatch": "EN とほとんど対応しない (取り違えの可能性。手で直す)",
+}
+
+
+def _first_difference(a: list[str], b: list[str]) -> tuple[str, str]:
+    for x, y in zip(a, b):
+        if x != y:
+            return x, y
+    if len(a) > len(b):
+        return a[len(b)], "(なし)"
+    return "(なし)", b[len(a)]
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        description="日本語のページのコードブロックが、EN の原文からずれていないか調べる"
+    )
+    parser.add_argument(
+        "paths", nargs="*", default=["modules"],
+        help=".adoc ファイルかディレクトリ (既定: modules)",
+    )
+    parser.add_argument(
+        "--changed", metavar="BASE",
+        help="BASE (例: main) から変えた modules/ 配下のページだけを対象にする",
+    )
+    parser.add_argument(
+        "--diff", action="store_true", help="ずれたブロックの差分を表示する",
+    )
+    parser.add_argument(
+        "--fix", action="store_true",
+        help="コードを EN の行に戻す (タイトルとコメントの訳は残す)",
+    )
+    args = parser.parse_args(argv)
+
+    if args.changed:
+        if args.paths != ["modules"]:
+            parser.error("--changed とパスは同時に指定できません")
+        args.paths = changed_adoc_files(args.changed)
+        if not args.paths:
+            print(f"{args.changed} から変えたページはありません")
+            return 0
+
+    left = 0
+    fixed_blocks = 0
+    no_snapshot: list[str] = []
+    for path in adoc_files(args.paths):
+        snap = os.path.join(st.ORIGINALS_DIR, path)
+        if not os.path.exists(snap):
+            if f"{os.sep}pages{os.sep}" in path:
+                no_snapshot.append(path)
+            continue
+        with open(snap, encoding="utf-8") as fh:
+            en_text = fh.read()
+        with open(path, encoding="utf-8") as fh:
+            ja_text = fh.read()
+        result = compare(en_text, ja_text)
+        if result.count_mismatch:
+            en_n, ja_n = result.count_mismatch
+            left += 1
+            print(f"{path}: コードブロックの数が EN と違うため比べられない "
+                  f"(EN {en_n} / JA {ja_n}。手で確認する)")
+            continue
+        if args.fix:
+            fixable = [d for d in result.drifts if d.fixable]
+            if fixable:
+                with open(path, "w", encoding="utf-8") as fh:
+                    fh.write(apply_fixes(ja_text, result.drifts))
+                fixed_blocks += len(fixable)
+                print(f"CODEFIX     {path} ({len(fixable)} blocks)")
+        for d in result.drifts:
+            if args.fix and d.fixable:
+                continue
+            left += 1
+            ja_line, en_line = _first_difference(d.ja, d.fixed)
+            print(f"{path}:{d.line}: {_KIND_NOTE[d.kind]}")
+            if args.diff:
+                for line in difflib.unified_diff(
+                    d.ja, d.fixed, "JA", "EN に戻したもの", lineterm="", n=1
+                ):
+                    print(f"    {line}")
+            else:
+                print(f"    JA: {ja_line}")
+                print(f"    EN: {en_line}")
+    for path in no_snapshot:
+        print(f"{path}: スナップショットがないため比べられない")
+    if left:
+        print(f"\n{left} 件")
+        return 1
+    if fixed_blocks:
+        print(f"\n{fixed_blocks} ブロックを EN の行に戻しました")
+    else:
+        print("EN からずれたコードブロックは見つかりませんでした")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
