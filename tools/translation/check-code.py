@@ -13,8 +13,10 @@ JA のまま残し、EN の行に戻さない (SYNC-SPEC 9.19)。以前の翻訳
 - タイトルとコメントの訳 (コードを EN の行に戻しても残るもの)
 - text 系のコードブロックで、本文を意図して日本語に訳したもの
   (判断ツリーなど。訳していない行がすべて EN にあるもの)
-- EN に属性行がないブロックで、JA にだけある属性行 (``[source,text]``)。
-  JA の直前の行が段落の行のときだけ (短い行が見出しになるのを防ぐもの)
+- EN に属性行がないブロックで、JA にだけある ``[source,text]``。JA の
+  直前の行が段落の行のときだけ (短い行が見出しになるのを防ぐもの)。
+  逆に、直前の行が見出しになるのに ``[source,text]`` がないものは報告し、
+  ``--fix`` で補う
 
 使い方:
     python3 tools/translation/check-code.py                  # modules/ 全体
@@ -63,7 +65,7 @@ st = _load_sync_translate()
 @dataclass
 class Drift:
     line: int                 # JA のページでのブロックの開始行 (1 始まり)
-    kind: str                 # "whitespace" | "content" | "mismatch"
+    kind: str                 # "whitespace" | "content" | "heading" | "mismatch"
     ja: list[str]             # JA のページにある行 (置き換える範囲)
     fixed: list[str]          # EN の行に戻したもの
     shown: list[str]          # 表示用の JA (属性行、タイトル行の順に並べたもの)
@@ -251,6 +253,26 @@ def _expected(en_seg: list[str], ja_seg: list[str]) -> tuple[list[str], str]:
     return merged, "merged"
 
 
+def _setext_guard(
+    en_seg: list[str], ja_seg: list[str], ja_lines: list[str], js: int
+) -> list[str]:
+    """EN の行に戻したブロックの前に置く ``[source,text]`` (SYNC-SPEC 9.36)。
+
+    EN に属性行がないブロックで、次のどちらかなら ``[source,text]`` を置く。
+    ないと、JA の直前の行が setext 形式の見出しになる。
+
+    - JA に ``[source,text]`` があり、直前の行が段落の行 (同期の組み立て
+      直しと同じく残す)
+    - 直前の行が、開始デリミタの直前に来ると見出しになる (JA の別の属性行
+      を ``--fix`` で外したとき、または JA に属性行がないとき)
+    """
+    guard = st._keeps_ja_attrs(en_seg, ja_seg, ja_lines[js - 1] if js > 0 else None)
+    if (not guard and st._RE_DELIM_LINE.match(en_seg[0])
+            and st._makes_setext_title(ja_lines, js, en_seg[0])):
+        guard = [st.SETEXT_GUARD_ATTR]
+    return guard
+
+
 def compare(en_text: str, ja_text: str) -> Result:
     """JA のページのコードブロックを、EN の原文と比べる。"""
     en_lines = en_text.split("\n")
@@ -264,37 +286,55 @@ def compare(en_text: str, ja_text: str) -> Result:
         en_seg = _canonical_header(en_lines[es:ee])
         ja_raw = ja_lines[js:je]
         ja_seg = _canonical_header(ja_raw)
-        # EN に属性行がなく、JA の直前の行が段落の行なら、JA にだけある
-        # 属性行 ([source,text]) は残す。ないと、その行が setext 形式の
-        # 見出しになることがある (SYNC-SPEC 9.36)
-        en_seg = st._keeps_ja_attrs(
-            en_seg, ja_seg, ja_lines[js - 1] if js > 0 else None
-        ) + en_seg
+        guard = _setext_guard(en_seg, ja_seg, ja_lines, js)
+        en_seg = guard + en_seg
         if ja_seg == en_seg:
             continue
         fixed, how = _expected(en_seg, ja_seg)
         if fixed == ja_seg and how != "unsure":
             continue
-        drifts.append(Drift(
-            js + 1, _classify(ja_seg, fixed, en_seg, how), ja_raw, fixed,
-            ja_seg,
-        ))
+        kind = _classify(ja_seg, fixed, en_seg, how)
+        if guard and fixed == guard + ja_seg:
+            kind = "heading"
+        drifts.append(Drift(js + 1, kind, ja_raw, fixed, ja_seg))
     return Result(drifts)
 
 
-def apply_fixes(ja_text: str, drifts: list[Drift]) -> str:
-    """``drifts`` のうち直せるものを EN の行に戻した本文を返す。"""
+def apply_fixes(
+    ja_text: str, drifts: list[Drift], crs: list[bool] | None = None
+) -> str:
+    """``drifts`` のうち直せるものを EN の行に戻した本文を返す。
+
+    ``crs`` は各行が CRLF だったか (``_split_line_endings``)。直したブロック
+    の行は、元のブロックの同じ位置の行の改行コードにする (最後の行は元の
+    最後の行に合わせる)。ほかの行は変えない。
+    """
     lines = ja_text.split("\n")
+    crs = list(crs) if crs is not None else [False] * len(lines)
     for d in sorted(drifts, key=lambda d: d.line, reverse=True):
         if d.fixable:
             start = d.line - 1
-            lines[start:start + len(d.ja)] = d.fixed
-    return "\n".join(lines)
+            end = start + len(d.ja)
+            old = crs[start:end]
+            body = old[:-1] or old
+            lines[start:end] = d.fixed
+            crs[start:end] = [
+                body[min(k, len(body) - 1)] for k in range(len(d.fixed) - 1)
+            ] + old[-1:]
+    return "\n".join(ln + ("\r" if cr else "") for ln, cr in zip(lines, crs))
+
+
+def _split_line_endings(raw: str) -> tuple[str, list[bool]]:
+    """``raw`` を LF の本文と、各行が CRLF だったかのリストに分ける。"""
+    parts = raw.split("\n")
+    crs = [p.endswith("\r") for p in parts]
+    return "\n".join(p[:-1] if cr else p for p, cr in zip(parts, crs)), crs
 
 
 _KIND_NOTE = {
     "whitespace": "空白だけ違う (--fix で直せる)",
     "content": "内容が違う (--fix で直せる。原文と前後の本文も確認する)",
+    "heading": "直前の行が見出しとして読まれる ([source,text] がない。--fix で補う)",
     "mismatch": "自動では直せない (EN とほとんど対応しない、直すとコメントの訳が消える、"
                 "または # がコメントか判断できない。手で直す)",
 }
@@ -366,11 +406,10 @@ def main(argv: list[str] | None = None) -> int:
             continue
         with open(snap, encoding="utf-8") as fh:
             en_text = fh.read()
-        # 改行コードは書き戻すときに元に戻す (直したブロック以外を変えない)
+        # 改行コードは行ごとに覚えて書き戻す (直したブロック以外を変えない)
         with open(path, encoding="utf-8", newline="") as fh:
             raw = fh.read()
-        crlf = "\r\n" in raw
-        ja_text = raw.replace("\r\n", "\n")
+        ja_text, crs = _split_line_endings(raw)
         result = compare(en_text, ja_text)
         if result.count_mismatch:
             en_n, ja_n = result.count_mismatch
@@ -384,9 +423,7 @@ def main(argv: list[str] | None = None) -> int:
         elif args.fix_whitespace:
             to_fix = [d for d in result.drifts if d.kind == "whitespace"]
         if to_fix:
-            fixed_text = apply_fixes(ja_text, to_fix)
-            if crlf:
-                fixed_text = fixed_text.replace("\n", "\r\n")
+            fixed_text = apply_fixes(ja_text, to_fix, crs)
             with open(path, "w", encoding="utf-8", newline="") as fh:
                 fh.write(fixed_text)
             fixed_blocks += len(to_fix)

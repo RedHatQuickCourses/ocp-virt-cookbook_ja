@@ -1530,8 +1530,9 @@ def _is_text_line(line: str) -> bool:
     return not (len(s) >= 4 and s.count(s[0]) == len(s) and not s[0].isalnum())
 
 
-def _setext_title_delims(lines: list[str]) -> list[int]:
-    """直前の行が setext 形式の見出しになる、コードブロックの開始デリミタ。
+def _makes_setext_title(lines: list[str], i: int, delim: str) -> bool:
+    """``lines[i]`` の位置に開始デリミタ ``delim`` があると、直前の行が
+    setext 形式の見出しになるか。
 
     Asciidoctor は、ブロックの始まり (空行、見出し、属性行、閉じた
     ブロックの後など) で、次の 2 行が見出しかどうかを調べる。段落の 1 行
@@ -1542,27 +1543,34 @@ def _setext_title_delims(lines: list[str]) -> list[int]:
     以降の直後にあるデリミタは段落を閉じるだけで、見出しにはならない。
 
     リスト継続 (``+``) の後と、デリミタ付きブロック (``====``) の中では
-    見出しにならないが、区別せずに含める (属性行を補っても表示は同じ)。
+    見出しにならないが、区別せずに含める (属性行を補っても害はない)。
+    """
+    if i < 1 or not _is_text_line(lines[i - 1]):
+        return False
+    if i >= 2 and _is_text_line(lines[i - 2]):
+        return False        # 段落の 2 行目以降
+    return _is_setext_title(lines[i - 1], delim)
+
+
+def _setext_title_delims(lines: list[str]) -> list[int]:
+    """直前の行が setext 形式の見出しになる、コードブロックの開始デリミタ。
 
     Returns:
         ``lines`` での開始デリミタの位置 (0 始まり)。
     """
-    out: list[int] = []
-    for start, _end in _embedded_code_ranges(lines):
-        if start == 0 or not _RE_DELIM_LINE.match(lines[start]):
-            continue        # 属性行かタイトル行がある
-        prev = lines[start - 1]
-        if not _is_text_line(prev):
-            continue
-        if start >= 2 and _is_text_line(lines[start - 2]):
-            continue        # 段落の 2 行目以降
-        if _is_setext_title(prev, lines[start]):
-            out.append(start)
-    return out
+    return [
+        start for start, _end in _embedded_code_ranges(lines)
+        # 属性行かタイトル行があるものは見出しにならない
+        if _RE_DELIM_LINE.match(lines[start])
+        and _makes_setext_title(lines, start, lines[start])
+    ]
 
 
 def _guard_setext_titles(text: str) -> tuple[str, list[int]]:
     """setext 形式の見出しになる行の後に、``[source,text]`` を補う。
+
+    CRLF の行 (行末に ``\r`` が残る) も扱う。補う行の改行コードは、
+    直後のデリミタの行に合わせる (ほかの行は変えない)。
 
     Returns:
         ``(補った本文, 補った属性行の行番号 (1 始まり) のリスト)``。
@@ -1570,7 +1578,8 @@ def _guard_setext_titles(text: str) -> tuple[str, list[int]]:
     lines = text.split("\n")
     delims = _setext_title_delims(lines)
     for i in reversed(delims):
-        lines.insert(i, SETEXT_GUARD_ATTR)
+        cr = "\r" if lines[i].endswith("\r") else ""
+        lines.insert(i, SETEXT_GUARD_ATTR + cr)
     return "\n".join(lines), [i + 1 + k for k, i in enumerate(delims)]
 
 
@@ -1578,12 +1587,9 @@ def _guard_setext_titles_in_file(path: str) -> list[int]:
     """``_guard_setext_titles`` をファイルに当て、補った行を表示する。"""
     with open(path, encoding="utf-8", newline="") as fh:
         raw = fh.read()
-    crlf = "\r\n" in raw
-    text, added = _guard_setext_titles(raw.replace("\r\n", "\n"))
+    text, added = _guard_setext_titles(raw)
     if not added:
         return []
-    if crlf:
-        text = text.replace("\n", "\r\n")
     with open(path, "w", encoding="utf-8", newline="") as fh:
         fh.write(text)
     for n in added:
@@ -1601,16 +1607,15 @@ def _code_attr_lines(lines: list[str]) -> list[str]:
     return [line for line in lines[:start] if _RE_BLOCK_ATTR_LINE.match(line)]
 
 
-def _ja_only_attrs(en_lines: list[str], ja_lines: list[str]) -> list[str]:
-    """EN のコードブロックに属性行がないときの、JA にだけある属性行。
+def _has_ja_guard(en_lines: list[str], ja_lines: list[str]) -> bool:
+    """EN のコードブロックに属性行がなく、JA に ``[source,text]`` があるか。
 
-    JA の直前の行が段落の行なら、この属性行は残す (``_keeps_ja_attrs``)。
-    ``[source,text]`` がないと、その行が見出しになることがあるため
-    (``_setext_title_delims``)。
+    ほかの属性行は対象にしない。EN で消えた古い属性行
+    (``[source,bash,role=execute]`` など) を残さないため。
     """
-    if _code_attr_lines(en_lines):
-        return []
-    return _code_attr_lines(ja_lines)
+    return not _code_attr_lines(en_lines) and any(
+        line.strip() == SETEXT_GUARD_ATTR for line in _code_attr_lines(ja_lines)
+    )
 
 
 def _keeps_ja_attrs(
@@ -1618,12 +1623,14 @@ def _keeps_ja_attrs(
 ) -> list[str]:
     """EN の行で組み立て直したコードブロックに残す、JA の属性行。
 
-    EN のコードブロックに属性行がなく、JA の直前の行 (``prev_line``) が
-    段落の行のときは、JA にだけある属性行を残す。それ以外は空のリスト。
+    EN のコードブロックに属性行がなく、JA に ``[source,text]`` があり、
+    JA の直前の行 (``prev_line``) が段落の行なら、``[source,text]`` を
+    残す。ないと、その行が見出しになることがある
+    (``_makes_setext_title``)。それ以外は空のリスト。
     """
     if prev_line is None or not _is_text_line(prev_line):
         return []
-    return _ja_only_attrs(en_lines, ja_lines)
+    return [SETEXT_GUARD_ATTR] if _has_ja_guard(en_lines, ja_lines) else []
 
 
 def _restore_embedded_code(
@@ -2691,7 +2698,7 @@ def _process_file(
             if result is None:
                 result = en_lines
             nc_idx = emit(up_idx, ("code_block", result))
-            if ja_ref is not None and _ja_only_attrs(en_lines, ja_ref):
+            if ja_ref is not None and _has_ja_guard(en_lines, ja_ref):
                 # 直前の行が決まってから、JA の属性行を残すか決める
                 nc_code_ref[nc_idx] = (en_lines, ja_ref)
             en_title = _code_title(en_lines)

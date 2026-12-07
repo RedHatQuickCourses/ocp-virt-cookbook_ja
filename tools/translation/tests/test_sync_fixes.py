@@ -505,6 +505,15 @@ class TestSetextGuard(unittest.TestCase):
         self.assertEqual(st._keeps_ja_attrs(en, ja, "+"), [])
         # EN に属性行があれば、EN の属性行を使う
         self.assertEqual(st._keeps_ja_attrs(["[source,bash]"] + en, ja, "出力:"), [])
+        # [source,text] 以外の属性行は残さない (EN で消えた古い属性行など)
+        stale = ["[source,bash,role=execute]"] + en
+        self.assertEqual(st._keeps_ja_attrs(en, stale, "期待される出力:"), [])
+
+    def test_guard_keeps_crlf_line_endings(self):
+        text = "= T\r\n\r\n出力:\r\n----\r\nx\r\n----\r\n\nLF の行\n"
+        guarded, added = st._guard_setext_titles(text)
+        self.assertEqual(guarded, text.replace("出力:\r\n", "出力:\r\n[source,text]\r\n"))
+        self.assertEqual(added, [4])
 
 
 class TestBlockGaps(unittest.TestCase):
@@ -784,6 +793,22 @@ class TestSyncTranslateFixes(unittest.TestCase):
             "vm1    Stopped\n----\n"
         ), result)
         self.assertNotIn("SETEXT", out)     # 見出しにならない長さの行
+
+    def test_attribute_removed_upstream_is_not_kept(self):
+        """EN で消えた属性行は、直前が段落の行でも残さない ([source,text] 以外)。"""
+        out_en = "\n\nExpected output:\n{0}----\nNAME   STATUS\nvm1    {1}\n----\n"
+        out_ja = ("\n\n期待される出力:\n[source,bash,role=execute]\n----\n"
+                  "NAME   STATUS\nvm1    Running\n----\n")
+        with tempfile.TemporaryDirectory() as tmp:
+            r = _Repos(tmp)
+            _init(r, EN.rstrip("\n") + out_en.format("[source,bash,role=execute]\n", "Running"),
+                  JA.rstrip("\n") + out_ja)
+            r.commit(r.up, {PAGE: EN.rstrip("\n") + out_en.format("", "Stopped")})
+            _run_main(r, "--branch", "translate/test", fake=_FakeAI())
+            result = r.read(PAGE)
+        self.assertTrue(result.endswith(
+            "期待される出力:\n----\nNAME   STATUS\nvm1    Stopped\n----\n"
+        ), result)
 
     def test_source_text_added_where_a_new_line_becomes_a_title(self):
         """新しく訳した短い行の直後に ---- があれば、[source,text] を補う。

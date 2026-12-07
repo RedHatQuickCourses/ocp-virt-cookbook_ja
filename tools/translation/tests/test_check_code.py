@@ -194,6 +194,29 @@ class TestCompare(unittest.TestCase):
         self.assertEqual(d.fixed, ["[source,text]", "----", "NAME   STATUS",
                                    "vm1    Running", "----"])
 
+    def test_other_ja_only_attribute_is_drift(self):
+        """[source,text] 以外の属性行は残さない。--fix で外すと見出しになる
+        行の後では、代わりに [source,text] を置く。"""
+        body = "----\nNAME   STATUS\nvm1    Running\n----"
+        en = _page(self.OUTPUT_EN)
+        [d] = cc.compare(en, _page("出力例:\n[source,bash,role=execute]\n" + body)).drifts
+        self.assertEqual(d.kind, "content")
+        self.assertEqual(d.fixed, ["[source,text]"] + body.split("\n"))
+        # 見出しにならない長さの行の後では、属性行を外すだけ
+        [d] = cc.compare(en, _page("期待される出力:\n[source,bash,role=execute]\n" + body)).drifts
+        self.assertEqual(d.fixed, body.split("\n"))
+
+    def test_missing_guard_is_reported_as_heading(self):
+        ja = _page("出力例:\n----\nNAME   STATUS\nvm1    Running\n----")
+        [d] = cc.compare(_page(self.OUTPUT_EN), ja).drifts
+        self.assertEqual(d.kind, "heading")
+        self.assertTrue(d.fixable)
+        self.assertEqual(cc.apply_fixes(ja, [d]), _page(
+            "出力例:\n[source,text]\n----\nNAME   STATUS\nvm1    Running\n----"))
+        # 段落の 2 行目の後のデリミタは見出しにならない
+        ja2 = _page("次のように表示されます。\n出力例:\n----\nNAME   STATUS\nvm1    Running\n----")
+        self.assertEqual(cc.compare(_page("Text.\n" + self.OUTPUT_EN), ja2).drifts, [])
+
     def test_ja_only_attribute_after_blank_line_is_drift(self):
         en = _page("Example output:", "----\nNAME   STATUS\n----")
         ja = _page("出力例:", "[source,text]\n----\nNAME   STATUS\n----")
@@ -277,6 +300,20 @@ class TestCli(unittest.TestCase):
                 after = fh.read()
         self.assertEqual(r.returncode, 0, r.stdout)
         self.assertEqual(after, _page(BASH_JA).replace("\n", "\r\n"))
+
+    def test_fix_keeps_mixed_line_endings(self):
+        """LF と CRLF が混ざったページでは、直したブロック以外の行を変えない。"""
+        bad = BASH_JA.replace("oc get vm", "oc get  vm")
+        ja = _page("本文。\r\n2 行目。", bad.replace("\n", "\r\n"))
+        with tempfile.TemporaryDirectory() as tmp:
+            self._tree(tmp, _page("Text.\nLine 2.", BASH_EN), "")
+            with open(os.path.join(tmp, PAGE), "w", encoding="utf-8", newline="") as fh:
+                fh.write(ja)
+            r = self._run(tmp, "--fix")
+            with open(os.path.join(tmp, PAGE), encoding="utf-8", newline="") as fh:
+                after = fh.read()
+        self.assertEqual(r.returncode, 0, r.stdout)
+        self.assertEqual(after, _page("本文。\r\n2 行目。", BASH_JA.replace("\n", "\r\n")))
 
     def test_block_count_mismatch_is_reported_and_not_fixed(self):
         ja = _page("----\nOpenShift 4.20\n----", BASH_JA)
