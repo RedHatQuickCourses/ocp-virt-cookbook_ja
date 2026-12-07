@@ -91,10 +91,26 @@ class TestTermFixes(unittest.TestCase):
         ):
             self.assertEqual(_fix(text), text)
 
+    def test_launcher_stays_in_english(self):
+        self.assertEqual(_fix("既存のランチャー Pod を確認します。"),
+                         "既存の launcher Pod を確認します。")
+        self.assertEqual(_fix("VM ランチャーのイベントを調査します。"),
+                         "VM launcher のイベントを調査します。")
+        self.assertEqual(_fix("ランチャーの `network-status` アノテーション"),
+                         "launcher の `network-status` アノテーション")
+
     def test_expected_output(self):
-        self.assertEqual(_fix(".想定される出力"), ".期待される出力")
-        self.assertEqual(_fix("初回適用時の想定出力:"), "初回適用時の期待される出力:")
-        self.assertEqual(_fix("出力例:"), "出力例:")    # Example output の訳
+        """Expected output は「出力例」と意訳する。"""
+        self.assertEqual(_fix(".想定される出力"), ".出力例")
+        self.assertEqual(_fix("期待される出力:"), "出力例:")
+        self.assertEqual(_fix("**期待される出力:**"), "**出力例:**")
+        self.assertEqual(_fix(".Intel での期待される出力"), ".Intel での出力例")
+        self.assertEqual(_fix("初回適用時の想定出力:"), "初回適用時の出力例:")
+        self.assertEqual(_fix("成功した場合に期待される出力:"), "成功した場合の出力例:")
+        self.assertEqual(_fix("期待される出力には `Running` が表示されます。"),
+                         "出力例には `Running` が表示されます。")
+        self.assertEqual(_fix("想定される出力例:"), "出力例:")
+        self.assertEqual(_fix("出力例:"), "出力例:")
 
     def test_long_vowel_style(self):
         self.assertEqual(_fix("クラスタ内のサーバとユーザ"), "クラスター内のサーバーとユーザー")

@@ -62,7 +62,7 @@ upstream リポジトリ (`RedHatQuickCourses/ocp-virt-cookbook`) の英語コ�
 ### 2.3 グルーピングルール
 
 - **block_attribute 行** (`[source,yaml]`, `[cols="1,2"]`, `[NOTE]`, `[IMPORTANT]` 等) は、直後のデリミタブロック (code_block, table, example_block 等) と **一体のブロック** として扱う。単独ブロックにはしない。
-- **block_title 行** (`.期待される出力` 等) も同様に、直後のブロックの一部として扱う。
+- **block_title 行** (`.出力例` 等) も同様に、直後のブロックの一部として扱う。
 - **リスト継続** (`+` 単独行) は、前のリスト項目ブロックに含める。`+` に続くコードブロック、リテラルブロック、テーブル (`|===`) 等のデリミタブロックも同じリスト項目ブロックの一部とする。
 
 ### 2.4 解析ステートマシン
@@ -133,7 +133,7 @@ upstream リポジトリ (`RedHatQuickCourses/ocp-virt-cookbook`) の英語コ�
 |---|---|---|
 | ラベルなし `----` ブロック | `cpu-pinning.adoc` L85-88 | `code_block` として扱う (block_attribute なし) |
 | `<<EOF` ヒアドキュメント内の YAML | `cpu-pinning.adoc` L59-74 | `----` 内部は解析しない。全体が1つの code_block |
-| `.期待される出力` ブロックタイトル | `static-ip-configuration.adoc` L276 | block_title として直後のブロックに付与 |
+| `.出力例` ブロックタイトル | `static-ip-configuration.adoc` L276 | block_title として直後のブロックに付与 |
 | 定義リスト (`xref:...[]::`) | `getting-started/pages/index.adoc` L28-47 | `list_item` として処理 |
 | `[cols=...,options="header"]` テーブル | `cpu-pinning.adoc` L29-40 | block_attribute + table を一体ブロック化 |
 | 番号付きリスト (`. テキスト`) | `performance/pages/index.adoc` L42-45 | `list_item` (`.` の後に空白で判定) |

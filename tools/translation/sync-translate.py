@@ -171,6 +171,9 @@ _TERM_GLOSSARY: tuple[tuple[str, str], ...] = (
      "NetworkPolicy リソースは上のリソース種別と同じく英語のまま)"),
     ("Layer 2 / Layer 3 (Layer 1 なども同じ)",
      "Layer 2 / Layer 3 (頭文字を大文字にする。「レイヤー 2」にしない)"),
+    ("launcher / launcher pod / VM launcher (virt-launcher の略)",
+     "launcher (英語のまま。「ランチャー」にしない。launcher pod は「launcher Pod」、"
+     "VM launcher は「VM launcher」。virt-launcher Pod も英語のまま)"),
     ("addressing (IP addressing など)",
      "アドレスの割り当て (「アドレス指定」「アドレッシング」にしない)"),
     ("reconcile / reconciles / reconciled / reconciliation (Operator や controller の動作)",
@@ -180,8 +183,9 @@ _TERM_GLOSSARY: tuple[tuple[str, str], ...] = (
      "伝送する (「運ぶ」「送信する」にしない。carry forward (引き継ぐ)、"
      "carry annotations (持つ)、carry a risk (伴う) などの別の意味は文脈どおりに訳す)"),
     ("Expected output (コードブロックのタイトルや「Expected output:」)",
-     "期待される出力 (「想定される出力」「予想される出力」にしない。「出力例」は "
-     "Example output の訳なので使わない)"),
+     "出力例 (意訳する。Example output と同じ訳。「期待される出力」「想定される出力」"
+     "「予想される出力」にしない。「Expected output after X:」は「X の出力例:」、"
+     "「The expected output shows ...」は「出力例には ... が表示されます」)"),
     ("Expected result / Expected:", "期待される結果 (「想定される結果」にしない)"),
     ("Hugepages", "Hugepages"),
     ("production (environment)", "本番環境 (「実稼働環境」にしない)"),
@@ -238,9 +242,12 @@ _TERM_FIXES: tuple[tuple[str, str], ...] = (
     (r"エビクション", "Eviction"),
     (r"プローブ", "Probe"),
     (r"オペレーター", "Operator"),
+    (r"ランチャー", "launcher"),
     (r"実稼働環境", "本番環境"),
     (r"SSH ?キー", "SSH 鍵"),
-    (r"想定される出力例|(?:想定|予想|予期)される出力|想定出力", "期待される出力"),
+    # Expected output は「出力例」と意訳する。「X に期待される出力」は「X の出力例」
+    (r"に(?:想定|予想|予期|期待)される出力(?:例)?", "の出力例"),
+    (r"(?:想定|予想|予期|期待)される出力(?:例)?|想定出力(?:例)?", "出力例"),
     # 長音符の有無 (_KATAKANA_STYLE)。後ろにカタカナが続くもの
     # (「クラスタリング」など) は別の語なので直さない
     (r"(サーバ|ユーザ|ドライバ|パラメータ|コントローラ|アダプタ|クラスタ|セカンダリ)"

@@ -452,7 +452,7 @@ class TestSetextGuard(unittest.TestCase):
             ("出力例:", "----", True),           # 4 文字と 4 文字
             ("出力:", "----", True),             # 差が 1
             ("例:", "----", False),              # 差が 2
-            ("期待される出力:", "----", False),
+            ("次のように表示されます:", "----", False),
             ("Example output:", "----", False),
             ("出力例:", "-----", True),
             ("出力例:", "....", False),          # . は見出しの下線にならない
@@ -499,7 +499,7 @@ class TestSetextGuard(unittest.TestCase):
     def test_keeps_ja_only_attrs_after_paragraph_line(self):
         en = ["----", "x", "----"]
         ja = ["[source,text]", "----", "x", "----"]
-        self.assertEqual(st._keeps_ja_attrs(en, ja, "期待される出力:"), ["[source,text]"])
+        self.assertEqual(st._keeps_ja_attrs(en, ja, "次のように表示されます:"), ["[source,text]"])
         self.assertEqual(st._keeps_ja_attrs(en, ja, ""), [])
         self.assertEqual(st._keeps_ja_attrs(en, ja, None), [])
         self.assertEqual(st._keeps_ja_attrs(en, ja, "+"), [])
@@ -507,7 +507,7 @@ class TestSetextGuard(unittest.TestCase):
         self.assertEqual(st._keeps_ja_attrs(["[source,bash]"] + en, ja, "出力:"), [])
         # [source,text] 以外の属性行は残さない (EN で消えた古い属性行など)
         stale = ["[source,bash,role=execute]"] + en
-        self.assertEqual(st._keeps_ja_attrs(en, stale, "期待される出力:"), [])
+        self.assertEqual(st._keeps_ja_attrs(en, stale, "次のように表示されます:"), [])
 
     def test_real_setext_headings_in_en_are_not_guarded(self):
         """EN でも ---- が見出しの下線なら補わない (2 つの下線をコードブロック
@@ -800,7 +800,7 @@ class TestSyncTranslateFixes(unittest.TestCase):
     def test_rebuilt_code_block_keeps_ja_only_attribute(self):
         """EN の行で組み立て直しても、直前が段落の行なら JA の属性行を残す。"""
         out_en = "\n\nExpected output:\n----\nNAME   STATUS\nvm1    {0}\n----\n"
-        out_ja = ("\n\n期待される出力:\n[source,text]\n----\nNAME   STATUS\n"
+        out_ja = ("\n\n次のように表示されます:\n[source,text]\n----\nNAME   STATUS\n"
                   "vm1    Running\n----\n")
         with tempfile.TemporaryDirectory() as tmp:
             r = _Repos(tmp)
@@ -810,7 +810,7 @@ class TestSyncTranslateFixes(unittest.TestCase):
             out = _run_main(r, "--branch", "translate/test", fake=_FakeAI())
             result = r.read(PAGE)
         self.assertTrue(result.endswith(
-            "期待される出力:\n[source,text]\n----\nNAME   STATUS\n"
+            "次のように表示されます:\n[source,text]\n----\nNAME   STATUS\n"
             "vm1    Stopped\n----\n"
         ), result)
         self.assertNotIn("SETEXT", out)     # 見出しにならない長さの行
@@ -818,7 +818,7 @@ class TestSyncTranslateFixes(unittest.TestCase):
     def test_attribute_removed_upstream_is_not_kept(self):
         """EN で消えた属性行は、直前が段落の行でも残さない ([source,text] 以外)。"""
         out_en = "\n\nExpected output:\n{0}----\nNAME   STATUS\nvm1    {1}\n----\n"
-        out_ja = ("\n\n期待される出力:\n[source,bash,role=execute]\n----\n"
+        out_ja = ("\n\n次のように表示されます:\n[source,bash,role=execute]\n----\n"
                   "NAME   STATUS\nvm1    Running\n----\n")
         with tempfile.TemporaryDirectory() as tmp:
             r = _Repos(tmp)
@@ -828,8 +828,23 @@ class TestSyncTranslateFixes(unittest.TestCase):
             _run_main(r, "--branch", "translate/test", fake=_FakeAI())
             result = r.read(PAGE)
         self.assertTrue(result.endswith(
-            "期待される出力:\n----\nNAME   STATUS\nvm1    Stopped\n----\n"
+            "次のように表示されます:\n----\nNAME   STATUS\nvm1    Stopped\n----\n"
         ), result)
+
+    def test_expected_output_label_becomes_output_example_without_a_heading(self):
+        """TERMFIX で「期待される出力:」が「出力例:」(4 文字) になっても、
+        step 10b が [source,text] を補うため見出しにならない。"""
+        out = "\n{0}\n----\nNAME   STATUS\n----\n"
+        with tempfile.TemporaryDirectory() as tmp:
+            r = _Repos(tmp)
+            _init(r, EN + out.format("Expected output:"), JA + out.format("期待される出力:"))
+            r.commit(r.up, {PAGE: CHANGED_EN + out.format("Expected output:")})
+            log = _run_main(r, "--branch", "translate/test", fake=_FakeAI())
+            result = r.read(PAGE)
+        self.assertTrue(result.endswith(
+            "\n出力例:\n[source,text]\n----\nNAME   STATUS\n----\n"), result)
+        self.assertIn(f"TERMFIX     {PAGE}", log)
+        self.assertIn(f"SETEXT      {PAGE}:", log)
 
     def test_source_text_added_where_a_new_line_becomes_a_title(self):
         """新しく訳した短い行の直後に ---- があれば、[source,text] を補う。

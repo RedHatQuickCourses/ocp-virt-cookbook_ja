@@ -203,7 +203,7 @@ class TestCompare(unittest.TestCase):
         self.assertEqual(d.kind, "content")
         self.assertEqual(d.fixed, ["[source,text]"] + body.split("\n"))
         # 見出しにならない長さの行の後では、属性行を外すだけ
-        [d] = cc.compare(en, _page("期待される出力:\n[source,bash,role=execute]\n" + body)).drifts
+        [d] = cc.compare(en, _page("次のように表示されます:\n[source,bash,role=execute]\n" + body)).drifts
         self.assertEqual(d.fixed, body.split("\n"))
 
     def test_missing_guard_is_reported_as_heading(self):
