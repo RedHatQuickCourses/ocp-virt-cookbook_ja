@@ -90,16 +90,75 @@ def _code_keys(lines: list[str]) -> list[str]:
     ]
 
 
-def _classify(ja: list[str], fixed: list[str], en: list[str]) -> str:
+def _classify(ja: list[str], fixed: list[str], en: list[str], how: str) -> str:
     norm = st._norm_code
     if len(ja) == len(fixed) and all(
         norm(a) == norm(b) for a, b in zip(ja, fixed)
     ):
         return "whitespace"
+    if how == "lost":
+        # コメントの訳を EN と対応づけられなかった。直すと訳が消えるため手で直す
+        return "mismatch"
+    if how == "kept":
+        # 訳した本文は残し、属性行とデリミタだけを EN にする
+        return "content"
     ratio = difflib.SequenceMatcher(
         None, _code_keys(en), _code_keys(ja), autojunk=False,
     ).ratio()
     return "mismatch" if ratio < _MIN_SIMILARITY else "content"
+
+
+def _canonical_header(seg: list[str]) -> list[str]:
+    """開始デリミタより前の行を、属性行、タイトル行の順に並べる。
+
+    ブロックパーサ (``parse_blocks``) は、タイトル行を属性行の後に置いて
+    ブロックを組み立てる。同期で書き出した JA のページはこの順になるため、
+    EN の原文の順 (``.Title`` が先) と違っても、ずれとはみなさない。
+    """
+    parts = st._split_code_block(seg)
+    if parts is None:
+        return list(seg)
+    head, body, foot = parts
+    opening = head[-1:]
+    lines = head[:-1]
+    titles = [ln for ln in lines if st._RE_TITLE_LINE.match(ln)]
+    attrs = [ln for ln in lines if not st._RE_TITLE_LINE.match(ln)]
+    return attrs + titles + opening + body + foot
+
+
+def _has_ja_comment(seg: list[str]) -> bool:
+    parts = st._split_code_block(seg)
+    body = parts[1] if parts else seg
+    return any(
+        st._RE_JA_CHAR.search(
+            line if st._is_code_comment(line) else st._split_inline_comment(line)[1]
+        )
+        for line in body
+    )
+
+
+def _expected(en_seg: list[str], ja_seg: list[str]) -> tuple[list[str], str]:
+    """JA のブロックを EN の行に戻したものと、その戻し方。
+
+    Returns:
+        ``(EN の行に戻したブロック, 戻し方)``。戻し方は次のいずれか。
+
+        - ``"kept"``: text 系のブロックで本文を意図して訳したもの
+          (SYNC-SPEC 9.33)。本文は JA のまま、属性行とデリミタを EN にした
+        - ``"lost"``: JA のコードが EN とほとんど対応せず、日本語のコメント
+          の訳を EN と対応づけられなかった。戻すと訳が消える
+        - ``"merged"``: コードを EN にし、タイトルとコメントの訳を残した
+    """
+    kept = st._keep_ja_text_code(en_seg, ja_seg)
+    if kept is not None:
+        return kept, "kept"
+    if st._comments_translatable(en_seg):
+        merged = st._merge_code_block(en_seg, ja_seg, True)
+        if merged is not None:
+            return merged, "merged"
+        fallback = st._merge_code_block(en_seg, ja_seg, False) or en_seg
+        return fallback, "lost" if _has_ja_comment(ja_seg) else "merged"
+    return st._merge_code_block(en_seg, ja_seg, False) or en_seg, "merged"
 
 
 def compare(en_text: str, ja_text: str) -> Result:
@@ -112,15 +171,15 @@ def compare(en_text: str, ja_text: str) -> Result:
         return Result([], (len(en_ranges), len(ja_ranges)))
     drifts: list[Drift] = []
     for (es, ee), (js, je) in zip(en_ranges, ja_ranges):
-        en_seg = en_lines[es:ee]
-        ja_seg = ja_lines[js:je]
-        if st._keep_ja_text_code(en_seg, ja_seg) is not None:
-            continue
-        fixed = st._restore_code_segment(en_seg, ja_seg) or en_seg
+        en_seg = _canonical_header(en_lines[es:ee])
+        ja_raw = ja_lines[js:je]
+        ja_seg = _canonical_header(ja_raw)
+        fixed, how = _expected(en_seg, ja_seg)
         if fixed == ja_seg:
             continue
-        drifts.append(Drift(js + 1, _classify(ja_seg, fixed, en_seg),
-                            ja_seg, fixed))
+        drifts.append(Drift(
+            js + 1, _classify(ja_seg, fixed, en_seg, how), ja_raw, fixed,
+        ))
     return Result(drifts)
 
 
@@ -183,9 +242,12 @@ def main(argv: list[str] | None = None) -> int:
     fixed_blocks = 0
     no_snapshot: list[str] = []
     for path in adoc_files(args.paths):
-        snap = os.path.join(st.ORIGINALS_DIR, path)
-        if not os.path.exists(snap):
-            if f"{os.sep}pages{os.sep}" in path:
+        # スナップショットはリポジトリのルートからの相対パスで探す (絶対
+        # パスを os.path.join に渡すと、originals/ の部分が捨てられる)
+        rel = os.path.relpath(os.path.abspath(path))
+        snap = os.path.join(st.ORIGINALS_DIR, rel)
+        if rel.startswith(os.pardir) or not os.path.exists(snap):
+            if f"{os.sep}pages{os.sep}" in os.sep + rel:
                 no_snapshot.append(path)
             continue
         with open(snap, encoding="utf-8") as fh:
@@ -221,7 +283,9 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"    JA: {ja_line}")
                 print(f"    EN: {en_line}")
     for path in no_snapshot:
-        print(f"{path}: スナップショットがないため比べられない")
+        left += 1
+        print(f"{path}: スナップショットがないため比べられない "
+              "(リポジトリのルートで実行しているか確かめる)")
     if left:
         print(f"\n{left} 件")
         return 1

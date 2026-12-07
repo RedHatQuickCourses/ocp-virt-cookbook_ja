@@ -89,6 +89,29 @@ class TestCompare(unittest.TestCase):
         self.assertEqual(d.kind, "content")
         self.assertEqual(d.fixed, TABLE_EN.split("\n"))
 
+    def test_title_and_attribute_order_is_not_drift(self):
+        # parse_blocks はタイトル行を属性行の後に置くため、同期で書き出した
+        # JA はこの順になる
+        en = _page(".Create the VM\n" + BASH_EN.replace(".Create the VM\n", ""))
+        self.assertEqual(cc.compare(en, _page(BASH_JA)).drifts, [])
+        self.assertEqual(cc.compare(_page(BASH_EN), _page(
+            ".VM を作成する\n" + BASH_JA.replace(".VM を作成する\n", ""))).drifts, [])
+
+    def test_header_change_in_translated_text_block_is_drift(self):
+        ja = _page(TREE_JA.replace("[source,text]", "[source,bash]"))
+        [d] = cc.compare(_page(TREE_EN), ja).drifts
+        self.assertEqual(d.kind, "content")
+        self.assertEqual("\n".join(d.fixed), TREE_JA)
+
+    def test_fix_that_would_drop_translated_comments_is_manual(self):
+        en = _page("[source,bash]\n----\n# Check the nodes\noc get nodes\n"
+                   "oc get vm\noc get vmi\noc get pods\noc get pvc\n----")
+        ja = _page("[source,bash]\n----\n# ノードを確認します\noc get nodes\n"
+                   "oc get vm\n----")
+        [d] = cc.compare(en, ja).drifts
+        self.assertEqual(d.kind, "mismatch")
+        self.assertFalse(d.fixable)
+
     def test_different_number_of_blocks(self):
         ja = _page("テスト済みのバージョン:", "----\nOpenShift 4.20\n----", BASH_JA)
         result = cc.compare(_page(BASH_EN), ja)
@@ -151,6 +174,22 @@ class TestCli(unittest.TestCase):
         self.assertEqual(r.returncode, 1)
         self.assertIn("EN 1 / JA 2", r.stdout)
         self.assertEqual(after, ja)
+
+    def test_absolute_path_uses_snapshot(self):
+        ja = _page(BASH_JA.replace("oc get vm", "oc get  vm"))
+        with tempfile.TemporaryDirectory() as tmp:
+            self._tree(tmp, _page(BASH_EN), ja)
+            r = self._run(tmp, os.path.join(os.path.realpath(tmp), PAGE))
+        self.assertEqual(r.returncode, 1, r.stdout)
+        self.assertIn("空白だけ違う", r.stdout)
+
+    def test_missing_snapshot_is_not_clean(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            self._tree(tmp, _page(BASH_EN), _page(BASH_JA))
+            os.remove(os.path.join(tmp, SNAP))
+            r = self._run(tmp)
+        self.assertEqual(r.returncode, 1, r.stdout)
+        self.assertIn("スナップショットがない", r.stdout)
 
     def test_diff_option_prints_unified_diff(self):
         with tempfile.TemporaryDirectory() as tmp:
