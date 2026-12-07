@@ -1380,10 +1380,16 @@ def _keep_ja_text_code(
         満たさなければ None。
     """
     en = _split_code_block(en_lines)
-    ja = _split_ja_code(ja_lines)
-    if en is None or ja is None:
+    if en is None:
         return None
     en_head, en_body, en_foot = en
+    # Markdown のフェンス (```) は、EN の本文にあれば例の一部なので外さない
+    if any(_RE_MD_FENCE.match(line) for line in en_body):
+        ja = _split_code_block(ja_lines)
+    else:
+        ja = _split_ja_code(ja_lines)
+    if ja is None:
+        return None
     ja_head, ja_body, _ = ja
     if _code_block_lang(en_head) not in _TEXT_LANGS:
         return None

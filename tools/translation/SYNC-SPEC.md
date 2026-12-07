@@ -1782,7 +1782,7 @@ Git のファイル一覧は NUL 区切り (`-z`) で読む。改行区切りの
 
 - 言語が `_TEXT_LANGS` (`text`、`txt`、`plaintext`、`markdown`、`md`、言語の指定なし) のもの
 - JA の本文に日本語がある
-- JA の本文のうち、日本語を含まない行がすべて EN の本文にある (空白の違いは無視)。訳していない行が崩れていないことの確認。訳に含めて省いた行はあってもよい
+- JA の本文のうち、日本語を含まない行がすべて EN の本文にある (空白の違いは無視)。訳していない行が崩れていないことの確認。訳に含めて省いた行はあってもよい。Markdown のフェンス (```) は、EN の本文にあれば例の一部として比べる (EN にないものは、AI が混ぜたものとして外す)
 
 EN が変わったブロック (`outdated`) では、古い訳を残さずに EN の本文を使い、`WARNING ... was replaced with EN` を出す (単独のコードブロックは `Japanese text in the code block was replaced with EN`、ブロックの中のコードブロックは `Japanese text in a code block inside the block was replaced with EN`)。必要なら手で訳し直す。
 
@@ -1809,7 +1809,8 @@ python3 tools/translation/check-code.py                  # modules/ 全体
 python3 tools/translation/check-code.py modules/storage  # 一部だけ
 python3 tools/translation/check-code.py --changed main   # main から変えたページだけ
 python3 tools/translation/check-code.py --diff           # 差分も表示する
-python3 tools/translation/check-code.py --fix            # EN の行に戻す
+python3 tools/translation/check-code.py --fix-whitespace # 空白だけ違うものを EN の行に戻す
+python3 tools/translation/check-code.py --fix            # 直せるものをすべて EN の行に戻す
 ```
 
 - 比べる EN は `originals/` のスナップショット (JA が対応している原文)。パスはリポジトリのルートからの相対パスにして探す (絶対パスでもよい)。スナップショットがないページは比べられないものとして報告する
@@ -1819,8 +1820,9 @@ python3 tools/translation/check-code.py --fix            # EN の行に戻す
 - ずれは 3 種類に分ける: 空白だけ違う / 内容が違う / 自動では直せない。最後のものは次のどれか
   - EN とほとんど対応しない: コード行を空白を正規化して比べ、似ている割合が 0.5 未満 (取り違えの可能性)。`#` をコメントとする言語 (`_COMMENT_LANGS`) ではコメントの行と行末のコメントを除く。それ以外の言語 (`console` など) の `#` で始まる行はプロンプトや出力なので残す
   - 戻すと日本語のコメントが消える: JA のコードが EN と対応しない、コメントのある行のコードが EN と違う、EN にないコメントが JA にある (EN にコメントが 1 つもない場合を含む)、など
+  - コメントに見える行がデータかもしれない: JA から取り込んだコメントに日本語がなく、EN のどのコメントとも違う (Python の三重引用符の中の `#` の行、ヒアドキュメントなど)。訳ではないため、値が変わった可能性がある
   - 行末の `#` 以降がコメントか判断できない: 9.19 の結合は引用符を見ずに最初の ` #` で行を分けるため、`echo "ticket #123"` の `#123"` を JA から取り込むと、コマンドの違いを見逃す。結合した結果と EN を、引用符を見てコメントを外した部分 (`_lib/terms.py` の `_comment_start`) で比べ、違えばこちらに分ける。引用符を閉じない行 (YAML の `Don't` など) は、行末のコメントを訳していると誤ってこちらに入ることがある
-- `--fix` は前の 2 種類を EN の行に戻す。内容が違うものは、EN が更新されたのに訳が古いままのこともあるため、前後の本文も原文と比べて確認する
+- `--fix` は前の 2 種類を EN の行に戻し、`--fix-whitespace` は空白だけ違うものだけを戻す。内容が違うものは、EN が更新されたのに訳が古いままのこともあるため、前後の本文も原文と比べてから、そのページを指定して `--fix` で直す
 - 報告するものが残れば終了コード 1
 
 使う場面:

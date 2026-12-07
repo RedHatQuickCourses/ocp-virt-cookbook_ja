@@ -19,7 +19,8 @@ JA のまま残し、EN の行に戻さない (SYNC-SPEC 9.19)。以前の翻訳
     python3 tools/translation/check-code.py modules/storage  # 一部だけ
     python3 tools/translation/check-code.py --changed main   # main から変えたページだけ
     python3 tools/translation/check-code.py --diff           # 差分も表示する
-    python3 tools/translation/check-code.py --fix            # EN の行に戻す
+    python3 tools/translation/check-code.py --fix-whitespace # 空白だけ違うものを EN の行に戻す
+    python3 tools/translation/check-code.py --fix            # 直せるものをすべて EN の行に戻す
 
 ``--fix`` は、コードを EN の行に戻し、タイトルとコメントの訳を残す。EN と
 ほとんど対応しないブロック (取り違えの可能性) と、コードブロックの数が
@@ -188,6 +189,27 @@ def _loses_ja_comment(ja_seg: list[str], fixed: list[str]) -> bool:
     return False
 
 
+def _ascii_comment_changed(merged: list[str], en_seg: list[str]) -> bool:
+    """JA から取り込んだコメントのうち、日本語がないのに EN と違うものがあるか。
+
+    日本語のないコメントは訳ではない。EN と違えば、コメントに見える行が
+    データ (Python の三重引用符の中の ``#`` の行、ヒアドキュメントなど)
+    で、その値が変わったのかもしれない。
+    """
+    norm = st._norm_code
+    en_comments = set()
+    for line in _body(en_seg):
+        if st._is_code_comment(line):
+            en_comments.add(norm(line))
+        else:
+            en_comments.add(norm(st._split_inline_comment(line)[1]))
+    for line in _body(merged):
+        text = line if st._is_code_comment(line) else st._split_inline_comment(line)[1]
+        if text and not st._RE_JA_CHAR.search(text) and norm(text) not in en_comments:
+            return True
+    return False
+
+
 def _expected(en_seg: list[str], ja_seg: list[str]) -> tuple[list[str], str]:
     """JA のブロックを EN の行に戻したものと、その戻し方。
 
@@ -202,8 +224,9 @@ def _expected(en_seg: list[str], ja_seg: list[str]) -> tuple[list[str], str]:
           ないかもしれない。``_merge_code_body`` は引用符を見ずに最初の
           `` #`` で行を分けるため、``echo "ticket #123"`` の ``#123"`` を JA
           から取り込むと、コマンドの違いを見逃す。引用符を見て分けた
-          コメント以外の部分 (``_code_parts``) が EN と違えばこれにする。
-          戻したものは EN の行だけ
+          コメント以外の部分 (``_code_parts``) が EN と違うときと、日本語の
+          ないコメントが EN と違うとき (``_ascii_comment_changed``) にこれに
+          する。戻したものは EN の行だけ
         - ``"merged"``: コードを EN にし、タイトルとコメントの訳を残した
     """
     kept = st._keep_ja_text_code(en_seg, ja_seg)
@@ -218,7 +241,8 @@ def _expected(en_seg: list[str], ja_seg: list[str]) -> tuple[list[str], str]:
     if merged is None:
         # EN にコメントがない、または JA のコードが EN と対応しない
         return plain, "lost" if _ja_comments(ja_seg) else "merged"
-    if _code_parts(merged) != _code_parts(en_seg):
+    if (_code_parts(merged) != _code_parts(en_seg)
+            or _ascii_comment_changed(merged, en_seg)):
         return plain, "unsure"
     if _loses_ja_comment(ja_seg, merged):
         return merged, "lost"
@@ -251,7 +275,7 @@ def compare(en_text: str, ja_text: str) -> Result:
 
 
 def apply_fixes(ja_text: str, drifts: list[Drift]) -> str:
-    """直せるずれを EN の行に戻した本文を返す。"""
+    """``drifts`` のうち直せるものを EN の行に戻した本文を返す。"""
     lines = ja_text.split("\n")
     for d in sorted(drifts, key=lambda d: d.line, reverse=True):
         if d.fixable:
@@ -294,9 +318,14 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--diff", action="store_true", help="ずれたブロックの差分を表示する",
     )
-    parser.add_argument(
+    fix = parser.add_mutually_exclusive_group()
+    fix.add_argument(
         "--fix", action="store_true",
         help="コードを EN の行に戻す (タイトルとコメントの訳は残す)",
+    )
+    fix.add_argument(
+        "--fix-whitespace", action="store_true",
+        help="空白だけ違うものだけを EN の行に戻す",
     )
     args = parser.parse_args(argv)
 
@@ -338,15 +367,18 @@ def main(argv: list[str] | None = None) -> int:
             print(f"{path}: コードブロックの数が EN と違うため比べられない "
                   f"(EN {en_n} / JA {ja_n}。手で確認する)")
             continue
+        to_fix: list[Drift] = []
         if args.fix:
-            fixable = [d for d in result.drifts if d.fixable]
-            if fixable:
-                with open(path, "w", encoding="utf-8") as fh:
-                    fh.write(apply_fixes(ja_text, result.drifts))
-                fixed_blocks += len(fixable)
-                print(f"CODEFIX     {path} ({len(fixable)} blocks)")
+            to_fix = [d for d in result.drifts if d.fixable]
+        elif args.fix_whitespace:
+            to_fix = [d for d in result.drifts if d.kind == "whitespace"]
+        if to_fix:
+            with open(path, "w", encoding="utf-8") as fh:
+                fh.write(apply_fixes(ja_text, to_fix))
+            fixed_blocks += len(to_fix)
+            print(f"CODEFIX     {path} ({len(to_fix)} blocks)")
         for d in result.drifts:
-            if args.fix and d.fixable:
+            if d in to_fix:
                 continue
             left += 1
             ja_line, en_line = _first_difference(d.shown, d.fixed)

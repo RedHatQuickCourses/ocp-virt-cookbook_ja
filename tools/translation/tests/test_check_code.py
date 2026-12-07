@@ -165,6 +165,18 @@ class TestCompare(unittest.TestCase):
         [d] = cc.compare(en, ja).drifts
         self.assertEqual(d.kind, "mismatch")
 
+    def test_markdown_fences_in_translated_markdown_are_kept(self):
+        en = _page("[source,markdown]\n----\nRun this:\n```bash\noc get vm\n```\n----")
+        ja = _page("[source,markdown]\n----\n次を実行します:\n```bash\noc get vm\n```\n----")
+        self.assertEqual(cc.compare(en, ja).drifts, [])
+
+    def test_ascii_change_in_hash_line_inside_string_is_reported(self):
+        # Python の三重引用符の中の # の行はデータ。日本語がないのに EN と違う
+        en = _page('[source,python]\n----\n# Build the config\ncfg = """\n# key=1\n"""\n----')
+        ja = _page('[source,python]\n----\n# 設定を作る\ncfg = """\n# key=2\n"""\n----')
+        [d] = cc.compare(en, ja).drifts
+        self.assertEqual(d.kind, "mismatch")
+
     def test_different_number_of_blocks(self):
         ja = _page("テスト済みのバージョン:", "----\nOpenShift 4.20\n----", BASH_JA)
         result = cc.compare(_page(BASH_EN), ja)
@@ -216,6 +228,20 @@ class TestCli(unittest.TestCase):
         self.assertIn("CODEFIX", r2.stdout)
         self.assertEqual(fixed, _page(BASH_JA))
         self.assertEqual(r3.returncode, 0, r3.stdout)
+
+    def test_fix_whitespace_leaves_content_drift(self):
+        other_en = "[source,bash]\n----\noc get nodes\noc get pods\n----"
+        en = _page(BASH_EN, other_en)
+        ja = _page(BASH_JA.replace("oc get vm", "oc get  vm"),
+                   other_en.replace("oc get pods", "oc get pods -A"))
+        with tempfile.TemporaryDirectory() as tmp:
+            self._tree(tmp, en, ja)
+            r = self._run(tmp, "--fix-whitespace")
+            with open(os.path.join(tmp, PAGE), encoding="utf-8") as fh:
+                after = fh.read()
+        self.assertEqual(r.returncode, 1, r.stdout)
+        self.assertIn("内容が違う", r.stdout)
+        self.assertEqual(after, _page(BASH_JA, other_en.replace("oc get pods", "oc get pods -A")))
 
     def test_block_count_mismatch_is_reported_and_not_fixed(self):
         ja = _page("----\nOpenShift 4.20\n----", BASH_JA)

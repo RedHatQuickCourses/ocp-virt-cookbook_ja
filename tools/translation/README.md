@@ -144,10 +144,11 @@ python3 tools/translation/check-terms.py --changed main   # main から変えた
 python3 tools/translation/check-code.py                  # modules/ 全体
 python3 tools/translation/check-code.py --changed main   # main から変えたページだけ
 python3 tools/translation/check-code.py --diff           # 差分も表示する
-python3 tools/translation/check-code.py --fix            # 英語の行に戻す (タイトルとコメントの訳は残す)
+python3 tools/translation/check-code.py --fix-whitespace # 空白だけ違うものを英語の行に戻す
+python3 tools/translation/check-code.py --fix            # 直せるものをすべて英語の行に戻す (タイトルとコメントの訳は残す)
 ```
 
-「内容が違う」と出たものは、英語原文が更新されたのに訳が古いままのこともある。`--fix` の前に、前後の本文も原文と比べる。報告するものが残れば終了コード 1。
+「内容が違う」と出たものは、英語原文が更新されたのに訳が古いままのこともある。`--fix` の前に、前後の本文も原文と比べる。「自動では直せない」と出たもの (英語とほとんど対応しない、直すとコメントの訳が消える、など) は手で直す。報告するものが残れば終了コード 1。
 
 ### add-jp-lat-spaces.py — 日本語↔アルファベット間スペース挿入
 
