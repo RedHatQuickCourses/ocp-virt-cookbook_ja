@@ -66,7 +66,7 @@ class TestCompare(unittest.TestCase):
     def test_content_drift_from_translated_or_old_code(self):
         # 訳されたコマンドと、古い版のコード (行が足りない)
         for ja_block in (
-            BASH_JA.replace("oc get vm", "oc get vm  # 確認"),
+            BASH_JA.replace("oc get vm", "oc get 仮想マシン"),
             BASH_JA.replace("oc get vm\n", ""),
         ):
             [d] = cc.compare(_page(BASH_EN), _page(ja_block)).drifts
@@ -111,6 +111,21 @@ class TestCompare(unittest.TestCase):
         [d] = cc.compare(en, ja).drifts
         self.assertEqual(d.kind, "mismatch")
         self.assertFalse(d.fixable)
+
+    def test_fix_that_would_drop_inline_comment_is_manual(self):
+        # 行末のコメントを訳した行のキーが違う。直すと訳が英語に戻る
+        en = _page("[source,yaml]\n----\nspec:\n  running: true  # Start the VM\n"
+                   "  cores: 2  # CPU cores\n----")
+        ja = _page("[source,yaml]\n----\nspec:\n  running: false  # VM を起動する\n"
+                   "  cores: 2  # CPU コア数\n----")
+        [d] = cc.compare(en, ja).drifts
+        self.assertEqual(d.kind, "mismatch")
+
+    def test_hash_inside_quotes_is_not_taken_as_comment(self):
+        en = _page("[source,bash]\n----\n# Show the ticket\necho \"ticket #123\"\n----")
+        ja = _page("[source,bash]\n----\n# チケットを表示する\necho \"ticket #456 確認\"\n----")
+        [d] = cc.compare(en, ja).drifts
+        self.assertEqual(d.kind, "mismatch")
 
     def test_different_number_of_blocks(self):
         ja = _page("テスト済みのバージョン:", "----\nOpenShift 4.20\n----", BASH_JA)
@@ -190,6 +205,15 @@ class TestCli(unittest.TestCase):
             r = self._run(tmp)
         self.assertEqual(r.returncode, 1, r.stdout)
         self.assertIn("スナップショットがない", r.stdout)
+
+    def test_report_shows_code_difference_not_header_order(self):
+        ja = _page(".VM を作成する\n" + BASH_JA.replace(".VM を作成する\n", "")
+                   .replace("oc get vm", "oc get  vm"))
+        with tempfile.TemporaryDirectory() as tmp:
+            self._tree(tmp, _page(BASH_EN), ja)
+            r = self._run(tmp)
+        self.assertIn("JA: oc get  vm", r.stdout)
+        self.assertIn("EN: oc get vm", r.stdout)
 
     def test_diff_option_prints_unified_diff(self):
         with tempfile.TemporaryDirectory() as tmp:

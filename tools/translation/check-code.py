@@ -39,7 +39,7 @@ _TOOL_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, _TOOL_DIR)
 
 from _lib.git_utils import changed_adoc_files  # noqa: E402
-from _lib.terms import adoc_files  # noqa: E402
+from _lib.terms import _comment_start, adoc_files  # noqa: E402
 
 # EN とこれより似ていないブロックは、取り違えとみなして直さない
 _MIN_SIMILARITY = 0.5
@@ -61,8 +61,9 @@ st = _load_sync_translate()
 class Drift:
     line: int                 # JA のページでのブロックの開始行 (1 始まり)
     kind: str                 # "whitespace" | "content" | "mismatch"
-    ja: list[str]
+    ja: list[str]             # JA のページにある行 (置き換える範囲)
     fixed: list[str]          # EN の行に戻したもの
+    shown: list[str]          # 表示用の JA (属性行、タイトル行の順に並べたもの)
 
     @property
     def fixable(self) -> bool:
@@ -91,14 +92,14 @@ def _code_keys(lines: list[str]) -> list[str]:
 
 
 def _classify(ja: list[str], fixed: list[str], en: list[str], how: str) -> str:
+    if how in ("lost", "unsure"):
+        # 直すとコメントの訳が消える、またはコメントかどうか判断できない
+        return "mismatch"
     norm = st._norm_code
     if len(ja) == len(fixed) and all(
         norm(a) == norm(b) for a, b in zip(ja, fixed)
     ):
         return "whitespace"
-    if how == "lost":
-        # コメントの訳を EN と対応づけられなかった。直すと訳が消えるため手で直す
-        return "mismatch"
     if how == "kept":
         # 訳した本文は残し、属性行とデリミタだけを EN にする
         return "content"
@@ -126,15 +127,45 @@ def _canonical_header(seg: list[str]) -> list[str]:
     return attrs + titles + opening + body + foot
 
 
-def _has_ja_comment(seg: list[str]) -> bool:
+def _ja_comments(seg: list[str]) -> list[str]:
+    """本文にある、日本語のコメント (行頭のコメント行と行末のコメント)。"""
     parts = st._split_code_block(seg)
     body = parts[1] if parts else seg
-    return any(
-        st._RE_JA_CHAR.search(
-            line if st._is_code_comment(line) else st._split_inline_comment(line)[1]
-        )
-        for line in body
-    )
+    out: list[str] = []
+    for line in body:
+        text = line if st._is_code_comment(line) else st._split_inline_comment(line)[1]
+        if st._RE_JA_CHAR.search(text):
+            out.append(text.strip())
+    return out
+
+
+def _loses_ja_comment(ja_seg: list[str], fixed: list[str]) -> bool:
+    """EN の行に戻すと、JA のコメントの訳が消えるか。"""
+    left = list(_ja_comments(fixed))
+    for text in _ja_comments(ja_seg):
+        if text not in left:
+            return True
+        left.remove(text)
+    return False
+
+
+def _unsure_inline_comment(fixed: list[str]) -> bool:
+    """JA から取り込んだ行末の ``#`` 以降が、コメントではないかもしれないか。
+
+    ``_merge_code_body`` は、引用符を見ずに最初の `` #`` で行を分ける。
+    ``echo "ticket #123"`` の ``#123"`` を JA から取り込むと、コマンドの
+    違いを見逃す。引用符の外の ``#`` (``_comment_start``) と位置が合わない
+    ものは、コメントとみなさない。
+    """
+    parts = st._split_code_block(fixed)
+    body = parts[1] if parts else fixed
+    for line in body:
+        if st._is_code_comment(line):
+            continue
+        code, tail = st._split_inline_comment(line)
+        if tail and st._RE_JA_CHAR.search(tail) and _comment_start(line) != len(code) + 1:
+            return True
+    return False
 
 
 def _expected(en_seg: list[str], ja_seg: list[str]) -> tuple[list[str], str]:
@@ -145,20 +176,26 @@ def _expected(en_seg: list[str], ja_seg: list[str]) -> tuple[list[str], str]:
 
         - ``"kept"``: text 系のブロックで本文を意図して訳したもの
           (SYNC-SPEC 9.33)。本文は JA のまま、属性行とデリミタを EN にした
-        - ``"lost"``: JA のコードが EN とほとんど対応せず、日本語のコメント
-          の訳を EN と対応づけられなかった。戻すと訳が消える
+        - ``"lost"``: 戻すと日本語のコメントの訳が消える (JA のコードが EN
+          とほとんど対応しない、コメントのある行が EN と違う、など)
+        - ``"unsure"``: JA から取り込んだ行末の ``#`` 以降が、引用符の中に
+          あってコメントではないかもしれない。戻したものは EN の行だけ
         - ``"merged"``: コードを EN にし、タイトルとコメントの訳を残した
     """
     kept = st._keep_ja_text_code(en_seg, ja_seg)
     if kept is not None:
         return kept, "kept"
-    if st._comments_translatable(en_seg):
-        merged = st._merge_code_block(en_seg, ja_seg, True)
-        if merged is not None:
-            return merged, "merged"
-        fallback = st._merge_code_block(en_seg, ja_seg, False) or en_seg
-        return fallback, "lost" if _has_ja_comment(ja_seg) else "merged"
-    return st._merge_code_block(en_seg, ja_seg, False) or en_seg, "merged"
+    plain = st._merge_code_block(en_seg, ja_seg, False) or en_seg
+    if not st._comments_translatable(en_seg):
+        return plain, "merged"
+    merged = st._merge_code_block(en_seg, ja_seg, True)
+    if merged is None:
+        return plain, "lost" if _ja_comments(ja_seg) else "merged"
+    if _unsure_inline_comment(merged):
+        return plain, "unsure"
+    if _loses_ja_comment(ja_seg, merged):
+        return merged, "lost"
+    return merged, "merged"
 
 
 def compare(en_text: str, ja_text: str) -> Result:
@@ -175,10 +212,11 @@ def compare(en_text: str, ja_text: str) -> Result:
         ja_raw = ja_lines[js:je]
         ja_seg = _canonical_header(ja_raw)
         fixed, how = _expected(en_seg, ja_seg)
-        if fixed == ja_seg:
+        if fixed == ja_seg and how != "unsure":
             continue
         drifts.append(Drift(
             js + 1, _classify(ja_seg, fixed, en_seg, how), ja_raw, fixed,
+            ja_seg,
         ))
     return Result(drifts)
 
@@ -196,7 +234,8 @@ def apply_fixes(ja_text: str, drifts: list[Drift]) -> str:
 _KIND_NOTE = {
     "whitespace": "空白だけ違う (--fix で直せる)",
     "content": "内容が違う (--fix で直せる。原文と前後の本文も確認する)",
-    "mismatch": "EN とほとんど対応しない (取り違えの可能性。手で直す)",
+    "mismatch": "自動では直せない (EN とほとんど対応しない、直すとコメントの訳が消える、"
+                "または # がコメントか判断できない。手で直す)",
 }
 
 
@@ -272,11 +311,11 @@ def main(argv: list[str] | None = None) -> int:
             if args.fix and d.fixable:
                 continue
             left += 1
-            ja_line, en_line = _first_difference(d.ja, d.fixed)
+            ja_line, en_line = _first_difference(d.shown, d.fixed)
             print(f"{path}:{d.line}: {_KIND_NOTE[d.kind]}")
             if args.diff:
                 for line in difflib.unified_diff(
-                    d.ja, d.fixed, "JA", "EN に戻したもの", lineterm="", n=1
+                    d.shown, d.fixed, "JA", "EN に戻したもの", lineterm="", n=1
                 ):
                     print(f"    {line}")
             else:
