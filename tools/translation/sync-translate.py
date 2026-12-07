@@ -137,9 +137,11 @@ _TERM_GLOSSARY: tuple[tuple[str, str], ...] = (
     ("volume group", "英語のまま"),
     ("bond / bonds (ネットワークのボンディング)", "英語のまま (「ボンド」にしない)"),
     ("hosted control plane / hosted control planes / Hosted Control Planes",
-     "英語のまま、原文の表記どおり (「ホストされたコントロールプレーン」にしない)"),
+     "Hosted Control Plane (頭文字を大文字にした単数形。「ホストされたコントロールプレーン」"
+     "にしない。リソース種別の HostedControlPlane はそのまま)"),
     ("hosted cluster / hosted clusters",
-     "英語のまま、原文の表記どおり (「ホストされたクラスター」にしない)"),
+     "Hosted Cluster (頭文字を大文字にした単数形。「ホストされたクラスター」にしない。"
+     "リソース種別の HostedCluster はそのまま)"),
     # 次の語は、原文が小文字や複数形でも、頭文字を大文字にした単数形に揃える
     ("control plane / control planes",
      "Control Plane (「コントロールプレーン」にしない)"),
@@ -256,6 +258,14 @@ _TERM_GLOSSARY_RULES = (
 _EN = r"(?<![A-Za-z0-9_-])"       # 英単語の前の境界 (\b は日本語でも単語扱い)
 _EN_END = r"(?![A-Za-z0-9_-])"
 _TERM_FIXES: tuple[tuple[str, str], ...] = (
+    # Hosted Control Plane と Hosted Cluster は Control Plane より先に直す。
+    # リソース種別の HostedControlPlane / HostedCluster と、ハイフンでつないだ
+    # 名前は直さない
+    (r"(?:ホストされた|ホステッド) ?(?:コントロールプレーン|[Cc]ontrol [Pp]lanes?(?![A-Za-z0-9_-]))",
+     "Hosted Control Plane"),
+    (rf"{_EN}[Hh]osted [Cc]ontrol [Pp]lanes?{_EN_END}", "Hosted Control Plane"),
+    (r"(?:ホストされた|ホステッド) ?クラスター?", "Hosted Cluster"),
+    (rf"{_EN}[Hh]osted [Cc]lusters?{_EN_END}", "Hosted Cluster"),
     (r"(?<!ホストされた)(?<!ホステッド)コントロールプレーンノード", "Control Plane Node"),
     (r"(?<!ホストされた)(?<!ホステッド)コントロールプレーン", "Control Plane"),
     (r"ワーカーノード", "Worker Node"),
@@ -356,9 +366,6 @@ _TERM_FIXES: tuple[tuple[str, str], ...] = (
 # 用語集のうち、文脈や原文によって直し方が変わるため報告だけする表記 —
 # ``(正規表現, 正しい表記)``
 _TERM_CHECKS: tuple[tuple[str, str], ...] = (
-    (r"(?:ホストされた|ホステッド)コントロールプレーン",
-     "hosted control plane (原文の表記どおり)"),
-    (r"(?:ホストされた|ホステッド)クラスター", "hosted cluster (原文の表記どおり)"),
     (r"ボンド", "bond"),
     (r"(?:マルチ)?ネットワークポリシー",
      "network policy / multi-network policy (原文の表記どおり)"),

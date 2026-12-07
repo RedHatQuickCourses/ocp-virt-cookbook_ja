@@ -84,8 +84,6 @@ class TestTermFixes(unittest.TestCase):
 
     def test_names_that_stay_as_written(self):
         for text in (
-            "hosted control plane を使います。",
-            "Hosted Control Planes を使います。",
             "OpenShift Virtualization Operator を入れます。",
             "クラスタリングを使います。",
         ):
@@ -368,14 +366,25 @@ class TestTermChecks(unittest.TestCase):
         self.assertEqual([(i.found, i.kind) for i in issues],
                          [("ネットワークポリシー", "check"), ("ストレージクラス", "check")])
 
-    def test_hosted_spellings_reported(self):
+    def test_hosted_control_plane_and_cluster(self):
+        for text in ("hosted control plane を使います", "Hosted Control Planes を使います",
+                     "Hosted control planes を使います", "ホストされたコントロールプレーンを使います",
+                     "ホステッドコントロールプレーンを使います",
+                     "ホストされた Control Plane を使います"):
+            self.assertEqual(_fix(text), "Hosted Control Plane を使います", text)
+        for text in ("hosted cluster を作成します", "Hosted clusters を作成します",
+                     "ホストされたクラスターを作成します", "ホステッドクラスタを作成します"):
+            self.assertEqual(_fix(text), "Hosted Cluster を作成します", text)
         self.assertEqual(_fix("ホステッドコントロールプレーンノード"),
-                         "ホステッドコントロールプレーンノード")
-        issues = _issues("ホステッドコントロールプレーンとホストされたクラスター")
-        self.assertEqual([(i.found, i.kind) for i in issues], [
-            ("ホステッドコントロールプレーン", "check"),
-            ("ホストされたクラスター", "check"),
-        ])
+                         "Hosted Control Plane ノード")
+        # Control Plane はこれまでどおり
+        self.assertEqual(_fix("hosted cluster の control plane を確認します"),
+                         "Hosted Cluster の Control Plane を確認します")
+        # リソース種別、ハイフンでつないだ名前、ほかの意味の「ホスト型」は直さない
+        for text in ("HostedCluster リソースを作成します", "HostedControlPlane を確認します",
+                     "--hosted-cluster を指定します",
+                     "オンプレミス、ホスト型、エッジの各クラスター間で VM を移動します"):
+            self.assertEqual(_fix(text), text)
 
     def test_expected_result_reported(self):
         self.assertEqual([(i.found, i.kind) for i in _issues("想定される結果: VMI が表示されます。")],
