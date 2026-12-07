@@ -91,6 +91,150 @@ class TestTermFixes(unittest.TestCase):
         ):
             self.assertEqual(_fix(text), text)
 
+    def test_pod_affinity(self):
+        for text in ("PodAffinity ルール", "pod affinity ルール", "Pod affinity ルール",
+                     "Pod アフィニティー ルール", "ポッドアフィニティ ルール"):
+            self.assertEqual(_fix(text), "Pod Affinity ルール", text)
+        self.assertEqual(_fix("NodeAffinity、PodAffinity/Anti-Affinity rule を説明します"),
+                         "Node Affinity、Pod Affinity/Anti-Affinity rule を説明します")
+        # フィールド名と Pod Anti-Affinity は別のもの
+        for text in ("podAffinity を使います", "PodAffinityTerm を使います",
+                     "Pod Anti-Affinity を使います"):
+            self.assertEqual(_fix(text), text)
+
+    def test_pod_anti_affinity(self):
+        for text in ("PodAnti-Affinity を使います", "pod anti-affinity を使います",
+                     "Pod anti-affinity を使います", "PodAntiAffinity を使います",
+                     "Pod アンチアフィニティーを使います", "ポッドアンチアフィニティを使います"):
+            self.assertEqual(_fix(text), "Pod Anti-Affinity を使います", text)
+        # フィールド名とファイル名は直さない
+        for text in ("podAntiAffinity を使います",
+                     "vm-pod-anti-affinity.yaml をダウンロードします"):
+            self.assertEqual(_fix(text), text)
+
+    def test_namespace_selector(self):
+        for text in ("namespace セレクターはネットワークをまたげません",
+                     "Namespace セレクターはネットワークをまたげません",
+                     "名前空間セレクターはネットワークをまたげません",
+                     "namespace selector はネットワークをまたげません",
+                     "Namespace selectors はネットワークをまたげません",
+                     "Namespace Selector はネットワークをまたげません",
+                     "NamespaceSelector はネットワークをまたげません"):
+            self.assertEqual(_fix(text), "Namespace Selector はネットワークをまたげません", text)
+        # namespace は小文字のまま。フィールド名は直さない
+        self.assertEqual(_fix("Namespace を作成します"), "namespace を作成します")
+        for text in ("namespaceSelector を使います", "namespace を選択します"):
+            self.assertEqual(_fix(text), text)
+
+    def test_node_selector(self):
+        for text in ("NodeSelector の使用方法", "node selector の使用方法",
+                     "Node selectors の使用方法", "ノードセレクターの使用方法",
+                     "ノードセレクタの使用方法"):
+            self.assertEqual(_fix(text), "Node Selector の使用方法", text)
+        self.assertEqual(_fix("# NNCP NodeSelectorを確認"), "# NNCP Node Selector を確認")
+        # フィールド名とハイフンでつないだ形は直さない
+        for text in ("nodeSelector を追加します", "nodeSelectorTerms を使います",
+                     "NodeSelectorTerms を使います",
+                     "openshift.io/node-selector を確認します"):
+            self.assertEqual(_fix(text), text)
+
+    def test_anti_affinity(self):
+        for text, expected in (
+            ("アンチアフィニティールールを考慮します", "Anti-Affinity ルールを考慮します"),
+            ("anti-affinity ルールを使います", "Anti-Affinity ルールを使います"),
+            ("Anti-affinity を使用したノード配置", "Anti-Affinity を使用したノード配置"),
+        ):
+            self.assertEqual(_fix(text), expected, text)
+        # Pod Anti-Affinity とフィールド名は別のもの
+        for text in ("Pod Anti-Affinity を使います", "podAntiAffinity を使います"):
+            self.assertEqual(_fix(text), text)
+
+    def test_affinity(self):
+        for text, expected in (
+            ("ノード配置とアフィニティ", "ノード配置と Affinity"),
+            ("affinity ルールを使います", "Affinity ルールを使います"),
+            ("Selector、Affinity、Anti-Affinity を使います",
+             "Selector、Affinity、Anti-Affinity を使います"),
+        ):
+            self.assertEqual(_fix(text), expected, text)
+        # カーネルの affinity mask とフィールド名は別のもの
+        for text in ("IRQ アフィニティマスクを確認します", "IRQ affinity mask を確認します",
+                     "spec.affinity を確認します"):
+            self.assertEqual(_fix(text), text)
+
+    def test_node_affinity(self):
+        for text in ("NodeAffinity を使います", "node affinity を使います",
+                     "Node affinity を使います", "ノードアフィニティーを使います",
+                     "ノードアフィニティを使います", "Node アフィニティーを使います"):
+            self.assertEqual(_fix(text), "Node Affinity を使います", text)
+        self.assertEqual(_fix("# virt-controller の NodeAffinity を表示"),
+                         "# virt-controller の Node Affinity を表示")
+        # フィールド名は直さない
+        for text in ("nodeAffinity を使います", "NodeAffinityTerm を使います"):
+            self.assertEqual(_fix(text), text)
+
+    def test_selector(self):
+        for text, expected in (
+            ("Service のセレクターが VM のラベルと一致していない",
+             "Service の Selector が VM のラベルと一致していない"),
+            ("Pod のラベルがポリシーセレクターと一致しています",
+             "Pod のラベルがポリシー Selector と一致しています"),
+            ("Service selector が一致していることを確認します",
+             "Service Selector が一致していることを確認します"),
+            ("selectors を確認します", "Selector を確認します"),
+            ("Selectors を確認します", "Selector を確認します"),
+            ("セレクタを確認します", "Selector を確認します"),
+            # 複合語は専用の規則で直す
+            ("ノードセレクターを確認します", "Node Selector を確認します"),
+            ("namespace セレクターを確認します", "Namespace Selector を確認します"),
+        ):
+            self.assertEqual(_fix(text), expected, text)
+        # フィールド名とオプションは直さない
+        for text in ("deviceSelector を確認します", "--selector を指定します"):
+            self.assertEqual(_fix(text), text)
+
+    def test_label_selector(self):
+        for text in ("ラベルセレクターを確認します", "ラベル Selector を確認します",
+                     "label selector を確認します", "Label selectors を確認します",
+                     "LabelSelector を確認します"):
+            self.assertEqual(_fix(text), "Label Selector を確認します", text)
+        self.assertEqual(_fix("Anti-Affinity のラベル Selector が VM ラベルと一致していない"),
+                         "Anti-Affinity の Label Selector が VM ラベルと一致していない")
+        # フィールド名、ハイフンでつないだ形、別の語が続くものは直さない
+        for text in ("labelSelector を確認します", "--label-selector を指定します",
+                     "ラベル SelectorTerms を確認します"):
+            self.assertEqual(_fix(text), text)
+
+    def test_pod_selector(self):
+        for text in ("Pod セレクターを確認します", "ポッドセレクタを確認します",
+                     "pod selector を確認します", "Pod selectors を確認します",
+                     "PodSelector を確認します"):
+            self.assertEqual(_fix(text), "Pod Selector を確認します", text)
+        self.assertEqual(_fix("podSelector を確認します"), "podSelector を確認します")
+
+    def test_eviction_policy(self):
+        for text in ("退避ポリシーを確認します", "エビクションポリシーを確認します",
+                     "エビクション ポリシーを確認します", "eviction policy を確認します",
+                     "Eviction policies を確認します", "Eviction ポリシーを確認します"):
+            self.assertEqual(_fix(text), "Eviction Policy を確認します", text)
+        self.assertEqual(_fix("VM のデフォルトの退避ポリシーであり、VM を退避させません。"),
+                         "VM のデフォルトの Eviction Policy であり、VM を退避させません。")
+        # Eviction Strategy と Eviction はこれまでどおり
+        self.assertEqual(_fix("エビクション戦略とエビクションを確認します"),
+                         "Eviction Strategy と Eviction を確認します")
+
+    def test_single_worker_cluster(self):
+        self.assertEqual(_fix("シングルワーカークラスターでは `None` です。"),
+                         "単一の Worker Node を持つクラスターでは `None` です。")
+        self.assertEqual(_fix("シングル ワーカー クラスタの場合"),
+                         "単一の Worker Node を持つクラスターの場合")
+
+    def test_multi_worker_cluster(self):
+        self.assertEqual(_fix("マルチワーカークラスターでは `LiveMigrate` です。"),
+                         "複数の Worker Node を持つクラスターでは `LiveMigrate` です。")
+        self.assertEqual(_fix("マルチ ワーカー クラスタの場合"),
+                         "複数の Worker Node を持つクラスターの場合")
+
     def test_launcher_stays_in_english(self):
         self.assertEqual(_fix("既存のランチャー Pod を確認します。"),
                          "既存の launcher Pod を確認します。")

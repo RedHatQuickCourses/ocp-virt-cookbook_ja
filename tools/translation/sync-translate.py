@@ -132,7 +132,7 @@ _TERM_GLOSSARY: tuple[tuple[str, str], ...] = (
      "英語のまま (カタカナにしない)"),
     ("namespace / namespaces / Namespace",
      "namespace (頭文字は小文字。「名前空間」にしない。コードと `kind: Namespace` などの"
-     "バッククォート内はそのまま)"),
+     "バッククォート内はそのまま。namespace selector は例外で Namespace Selector)"),
     ("guest agent / QEMU guest agent", "英語のまま"),
     ("volume group", "英語のまま"),
     ("bond / bonds (ネットワークのボンディング)", "英語のまま (「ボンド」にしない)"),
@@ -154,6 +154,8 @@ _TERM_GLOSSARY: tuple[tuple[str, str], ...] = (
      "OpenShift Virtualization Operator はそのまま)"),
     ("reclaim policy / reclaim policies",
      "Reclaim Policy (「回収ポリシー」「リクレームポリシー」「リクレイムポリシー」にしない)"),
+    ("eviction policy / eviction policies",
+     "Eviction Policy (頭文字を大文字にする。「退避ポリシー」「エビクションポリシー」にしない)"),
     ("eviction strategy / eviction strategies",
      "Eviction Strategy (「エビクション戦略」「退避戦略」にしない)"),
     ("evict / evicted / eviction",
@@ -171,6 +173,36 @@ _TERM_GLOSSARY: tuple[tuple[str, str], ...] = (
      "NetworkPolicy リソースは上のリソース種別と同じく英語のまま)"),
     ("Layer 2 / Layer 3 (Layer 1 なども同じ)",
      "Layer 2 / Layer 3 (頭文字を大文字にする。「レイヤー 2」にしない)"),
+    ("node selector / node selectors / NodeSelector (VM の配置の規則。"
+     "フィールド名 nodeSelector は除く)",
+     "Node Selector (頭文字を大文字にする。「ノードセレクター」「NodeSelector」にしない)"),
+    ("selector / selectors (単独。Service や NetworkPolicy の selector も含む。"
+     "フィールド名 deviceSelector などは除く)",
+     "Selector (頭文字を大文字にする。「セレクター」にしない。例: 「Service の Selector」)"),
+    ("label selector / label selectors (フィールド名 labelSelector は除く)",
+     "Label Selector (頭文字を大文字にする。「ラベルセレクター」にしない)"),
+    ("pod selector / pod selectors (フィールド名 podSelector は除く)",
+     "Pod Selector (頭文字を大文字にする。「Pod セレクター」にしない)"),
+    ("namespace selector / namespace selectors (フィールド名 namespaceSelector は除く)",
+     "Namespace Selector (頭文字を大文字にする。namespace を小文字にする規則の例外。"
+     "「namespace セレクター」にしない)"),
+    ("node affinity / NodeAffinity (VM の配置の規則。フィールド名 nodeAffinity は除く)",
+     "Node Affinity (頭文字を大文字にする。「ノードアフィニティー」「NodeAffinity」にしない)"),
+    ("pod affinity / Pod Affinity (VM の配置の規則。フィールド名 podAffinity は除く)",
+     "Pod Affinity (頭文字を大文字にする。「Pod アフィニティー」「PodAffinity」にしない)"),
+    ("pod anti-affinity / Pod Anti-Affinity (VM の配置の規則。"
+     "フィールド名 podAntiAffinity は除く)",
+     "Pod Anti-Affinity (頭文字を大文字にする。「Pod アンチアフィニティー」"
+     "「PodAnti-Affinity」にしない)"),
+    ("anti-affinity (単独。VM の配置の規則)",
+     "Anti-Affinity (頭文字を大文字にする。「アンチアフィニティー」にしない)"),
+    ("affinity (単独。VM の配置の規則。node selectors, affinity など)",
+     "Affinity (頭文字を大文字にする。「アフィニティー」にしない。IRQ affinity mask "
+     "などカーネルの affinity mask は別の語)"),
+    ("single-worker cluster / single worker cluster",
+     "単一の Worker Node を持つクラスター (「シングルワーカークラスター」にしない)"),
+    ("multi-worker cluster / multi worker cluster",
+     "複数の Worker Node を持つクラスター (「マルチワーカークラスター」にしない)"),
     ("launcher / launcher pod / VM launcher (virt-launcher の略)",
      "launcher (英語のまま。「ランチャー」にしない。launcher pod は「launcher Pod」、"
      "VM launcher は「VM launcher」。virt-launcher Pod も英語のまま)"),
@@ -231,18 +263,61 @@ _TERM_FIXES: tuple[tuple[str, str], ...] = (
      "Virtualization Operator"),
     (r"ネストされた仮想化", "Nested Virtualization"),
     (rf"{_EN}[Nn]ested [Vv]irtualization{_EN_END}", "Nested Virtualization"),
+    # フィールド名の nodeSelector / nodeSelectorTerms、nodeAffinity、
+    # podAntiAffinity、podAffinity / podAffinityTerm は直さない (先頭が小文字で
+    # スペースのないもの、後ろに続くもの)。ファイル名などのハイフンでつないだ
+    # 形も直さない
+    (rf"{_EN}(?:NodeSelectors?|[Nn]ode [Ss]electors?){_EN_END}", "Node Selector"),
+    (r"ノード ?セレクター?", "Node Selector"),
+    (rf"{_EN}(?:NodeAffinity|[Nn]ode [Aa]ffinity){_EN_END}", "Node Affinity"),
+    (r"(?:ノード|Node) ?アフィニティー?", "Node Affinity"),
+    (rf"{_EN}(?:Pod ?|pod )[Aa]nti[ -]?[Aa]ffinity{_EN_END}", "Pod Anti-Affinity"),
+    (r"(?:Pod|ポッド) ?アンチ ?アフィニティー?", "Pod Anti-Affinity"),
+    (rf"{_EN}(?:PodAffinity|[Pp]od [Aa]ffinity){_EN_END}", "Pod Affinity"),
+    (r"(?:Pod|ポッド) ?アフィニティー?", "Pod Affinity"),
+    # 単独の anti-affinity と affinity。Node Affinity、Pod Anti-Affinity、
+    # Pod Affinity は上の規則で直す。affinity mask (IRQ affinity mask など)
+    # はカーネルの語
+    (rf"(?<![Pp]od ){_EN}[Aa]nti[ -]?[Aa]ffinity{_EN_END}", "Anti-Affinity"),
+    (r"(?<!Pod)(?<!Pod )(?<!ポッド)(?<!ポッド )アンチ ?アフィニティー?", "Anti-Affinity"),
+    (r"(?<![Nn]ode )(?<![Pp]od )(?<![.A-Za-z0-9_-])affinity(?![A-Za-z0-9_-])(?! mask)",
+     "Affinity"),
+    (r"(?<!アンチ)(?<!ノード)(?<!ノード )(?<!Pod)(?<!Pod )(?<!ポッド)(?<!ポッド )"
+     r"アフィニティー?(?! ?マスク)", "Affinity"),
     (r"レイヤー ?([1-7])(?![0-9])", r"Layer \1"),
+    # namespace selector は例外で、頭文字を大文字にする。フィールド名の
+    # namespaceSelector は直さない
+    (rf"{_EN}(?:NamespaceSelectors?|[Nn]amespace [Ss]electors?){_EN_END}", "Namespace Selector"),
+    (rf"(?:{_EN}[Nn]amespace|名前空間|ネームスペース) ?セレクター?", "Namespace Selector"),
     (r"名前空間", "namespace"),
-    (rf"{_EN}Namespace(s?){_EN_END}", r"namespace\1"),
+    (rf"{_EN}Namespace(s?){_EN_END}(?! [Ss]electors?{_EN_END})", r"namespace\1"),
+    # label selector と pod selector。フィールド名の labelSelector と
+    # podSelector は直さない
+    (rf"{_EN}(?:LabelSelectors?|[Ll]abel [Ss]electors?){_EN_END}", "Label Selector"),
+    (r"ラベル ?(?:セレクター?|Selector(?![A-Za-z0-9_-]))", "Label Selector"),
+    (rf"{_EN}(?:PodSelectors?|[Pp]od [Ss]electors?){_EN_END}", "Pod Selector"),
+    (r"(?:Pod|ポッド) ?セレクター?", "Pod Selector"),
+    # 単独の selector。Node Selector、Namespace Selector、Label Selector、
+    # Pod Selector は上の規則で直す。フィールド名 (deviceSelector など) と
+    # --selector などのオプションは直さない
+    (rf"(?<![Ll]abel )(?<![Pp]od ){_EN}(?:selectors?|Selectors){_EN_END}", "Selector"),
+    (r"(?<!ノード)(?<!ノード )(?<!ラベル)(?<!ラベル )(?<![Ll]abel)(?<![Ll]abel )"
+     r"(?<!Pod)(?<!Pod )(?<!ポッド)(?<!ポッド )(?<!namespace)(?<!namespace )"
+     r"セレクター?", "Selector"),
     (r"回収ポリシー|リクレー?ムポリシー|リクレイムポリシー", "Reclaim Policy"),
     (rf"{_EN}[Rr]eclaim [Pp]olic(?:y|ies){_EN_END}", "Reclaim Policy"),
     (r"エビクション戦略|退避戦略", "Eviction Strategy"),
     (rf"{_EN}[Ee]viction [Ss]trateg(?:y|ies){_EN_END}", "Eviction Strategy"),
+    # エビクション → Eviction の規則より前に置く
+    (r"(?:退避|エビクション|Eviction) ?ポリシー", "Eviction Policy"),
+    (rf"{_EN}[Ee]viction [Pp]olic(?:y|ies){_EN_END}", "Eviction Policy"),
     (r"エビクト", "Evict"),
     (r"エビクション", "Eviction"),
     (r"プローブ", "Probe"),
     (r"オペレーター", "Operator"),
     (r"ランチャー", "launcher"),
+    (r"シングル ?ワーカー ?クラスター?", "単一の Worker Node を持つクラスター"),
+    (r"マルチ ?ワーカー ?クラスター?", "複数の Worker Node を持つクラスター"),
     (r"実稼働環境", "本番環境"),
     (r"SSH ?キー", "SSH 鍵"),
     # Expected output は「出力例」と意訳する。「X に期待される出力」は「X の出力例」
