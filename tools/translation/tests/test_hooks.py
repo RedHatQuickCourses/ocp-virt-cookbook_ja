@@ -52,6 +52,10 @@ class TestGuardGitRemote(unittest.TestCase):
         "echo $(git push upstream main)",
         "true; git push upstream x",
         "cat <<'EOF' > /tmp/x\nbody\nEOF\ngit push upstream main",
+        # 行の継続、gh pr new (create の別名)、リダイレクトの後
+        "git push \\\n  upstream main",
+        "gh pr new --title t --body b",
+        "git status 2>/dev/null && git push upstream main",
     ]
     ALLOW = [
         "git push -u origin fix/translation-sync-bugs",
@@ -117,6 +121,23 @@ class TestEnglishMessages(unittest.TestCase):
         "git commit -m修正",
         "git merge -m 'マージします' origin/main",
         "git tag -a v1 -m 'リリース'",
+        # 行の継続で次の行に書いたオプション
+        f"gh pr create {REPO} \\\n  --title 'fix: 修正' \\\n  --body b",
+        # 2>/dev/null の後のヒアドキュメントも、そのコマンドの標準入力
+        "git commit -F - 2>/dev/null <<'EOF'\n日本語の説明\nEOF",
+        # パイプの前の cat / echo の出力
+        "cat <<'EOF' | git commit -F -\n日本語の説明\nEOF",
+        "echo '修正' | git commit -F -",
+        # 同じ呼び出しで先に書き込む本文ファイル
+        f"cat > /nonexistent-dir/body.md <<'EOF'\n## 概要\nEOF\n"
+        f"gh pr comment 7 {REPO} --body-file /nonexistent-dir/body.md",
+        # 字下げした EOF は終端ではない
+        "git commit -F - <<'EOF'\nfix: x\n  EOF\n日本語\nEOF",
+        # gh pr new と、短いオプションのまとまり (-a は承認、b が本文)
+        f"gh pr new {REPO} --title '修正'",
+        f"gh pr review 7 {REPO} -ab '修正'",
+        # コードブロックの後の日本語
+        f"gh pr comment 7 {REPO} --body-file - <<'EOF'\n```\nok\n```\n説明\nEOF",
     ]
     ALLOW = [
         "git commit -m 'fix: keep `bond` instead of `ボンド`'",
@@ -138,6 +159,19 @@ class TestEnglishMessages(unittest.TestCase):
         "git commit -m 'fix: keep `` `a`、`b` `` as is'",
         # gh pr review の -c はコメントではなくフラグ
         f"gh pr review 7 {REPO} -c -b 'Looks good'",
+        # 引用符の中の <<EOF はヒアドキュメントではない (後のページの本文を取らない)
+        "git commit -m 'Document <<EOF syntax'\ncat <<'EOF' > /tmp/x.adoc\n日本語のページ\nEOF",
+        # 標準入力以外 (fd 3) のヒアドキュメント
+        "git commit -F - 3<<'EOF' <<'END'\n日本語\nEOF\nfix: english\nEND",
+        # ``` / ~~~ で囲んだ引用
+        f"gh pr comment 7 {REPO} --body-file - <<'EOF'\nSee:\n\n```adoc\n== 概要\n```\nEOF",
+        f"gh pr comment 7 {REPO} --body '~~~\n日本語\n~~~\nEnglish'",
+        # カタカナの中点 (記号) だけ
+        "git commit -m 'Remove spaces around ・'",
+        # コメントの日本語
+        "git commit -m 'fix: x'  # 日本語のコメント",
+        # 行の継続 (英語)
+        f"gh pr create {REPO} \\\n  --title 'fix: x' \\\n  --body b",
     ]
 
     def _decide(self, command: str, cwd: str = _REPO_ROOT) -> str | None:
@@ -177,6 +211,35 @@ class TestEnglishMessages(unittest.TestCase):
             # -Fmsg.txt と、標準入力をファイルから渡すもの
             self.assertIsNotNone(self._decide("git commit -Fmsg.txt", tmp))
             self.assertIsNotNone(self._decide("git commit -F - < msg.txt", tmp))
+
+    def test_subshell_cd_does_not_leak(self):
+        # (cd sub && ...) の後は元のディレクトリから読む
+        with tempfile.TemporaryDirectory() as tmp:
+            os.mkdir(os.path.join(tmp, "sub"))
+            with open(os.path.join(tmp, "msg.txt"), "w", encoding="utf-8") as fh:
+                fh.write("修正\n")
+            with open(os.path.join(tmp, "sub", "msg.txt"), "w", encoding="utf-8") as fh:
+                fh.write("fix: x\n")
+            self.assertIsNotNone(self._decide("(cd sub && ls); git commit -F msg.txt", tmp))
+            self.assertIsNone(self._decide("(cd sub; git commit -F msg.txt)", tmp))
+
+    def test_file_written_earlier_is_checked_with_new_content(self):
+        # 先に書き込む内容で調べる (ディスク上の古い内容ではない)
+        with tempfile.TemporaryDirectory() as tmp:
+            with open(os.path.join(tmp, "body.md"), "w", encoding="utf-8") as fh:
+                fh.write("## Summary\n")
+            write_ja = "cat > body.md <<'EOF'\n## 概要\nEOF\n"
+            write_en = "cat > body.md <<'EOF'\n## Summary\nEOF\n"
+            gh = f"gh pr comment 7 {self.REPO} --body-file body.md"
+            self.assertIsNotNone(self._decide(write_ja + gh, tmp))
+            with open(os.path.join(tmp, "body.md"), "w", encoding="utf-8") as fh:
+                fh.write("## 概要\n")
+            self.assertIsNone(self._decide(write_en + gh, tmp))
+            # 追記は古い内容に足したもの
+            self.assertIsNotNone(self._decide(
+                "echo 'More' >> body.md && " + gh, tmp))
+            # 内容が分からない書き込み (スクリプトの出力) は調べない
+            self.assertIsNone(self._decide("python3 gen.py > body.md && " + gh, tmp))
 
     def test_unreadable_message_files_are_skipped(self):
         # FIFO は開かない (フックが止まる、メッセージを先に読んでしまう)。

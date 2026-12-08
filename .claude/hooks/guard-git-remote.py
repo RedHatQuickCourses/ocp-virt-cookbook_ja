@@ -7,9 +7,12 @@
 - ``gh pr|issue <書き込み系>`` で ``--repo`` に upstream を指定したもの
 - 日本語 (かな・漢字) を含むコミットメッセージ (git commit / merge / tag)、
   PR / Issue のタイトル・本文・コメント (英語で書く。日本語の語句は
-  バッククォートで囲めば引用できる)。調べるのはメッセージの部分 (-m や
-  --body の値、-F / --body-file のファイル、標準入力に渡したヒアドキュメント)
-  だけで、パスやブランチ名、ほかのヒアドキュメントの日本語は対象外
+  バッククォートやコードブロック (``` / ~~~) で囲めば引用できる)。調べるのは
+  メッセージの部分 (-m や --body の値、-F / --body-file のファイル、標準入力に
+  渡したヒアドキュメントや、パイプの前の cat / echo / printf の出力) だけで、
+  パスやブランチ名、ほかのヒアドキュメントの日本語は対象外。同じ呼び出しの中で
+  先にファイルへ書き込む内容 (cat > body.md <<EOF) は、書き込み後の内容として
+  調べる
 
 完全な防御ではなく、取り違えを防ぐためのガードレール。
 """
@@ -51,11 +54,15 @@ GH_MESSAGE_OPTS = {
 # メッセージを書く git のサブコマンドと、引数を取る短いオプション
 # (m: メッセージ、F: メッセージのファイル。ほかは値を読み飛ばすだけ)
 GIT_MESSAGE_SHORT_OPTS = {"commit": "mFcCt", "merge": "mFsX", "tag": "mFu"}
-# 日本語 (ひらがな、カタカナ、漢字、半角カタカナ)。句読点や全角記号だけのもの
-# (英文で 。 や 、 そのものを指すもの) は対象外。バッククォートで囲んだ部分
-# (二重バッククォートを含む) も対象外
+# 日本語 (ひらがな、カタカナ、漢字、半角カタカナ、々 〆 〇)。句読点や記号だけの
+# もの (英文で 。 、 ・ そのものを指すもの) は対象外。バッククォートで囲んだ部分
+# (二重バッククォート、``` / ~~~ で囲んだ複数行のコードを含む) も対象外
 _RE_JAPANESE = re.compile(
-    r"[\u3040-\u30ff\u31f0-\u31ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\uff66-\uff9f]"
+    r"[\u3005-\u3007\u3041-\u3096\u309d-\u309f\u30a1-\u30fa\u30fc-\u30ff"
+    r"\u31f0-\u31ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\uff66-\uff9f]"
+)
+_RE_CODE_FENCE = re.compile(
+    r"^[ \t]*(`{3,}|~{3,})[^\n]*\n.*?(?:^[ \t]*\1[`~]*[ \t]*$|\Z)", re.M | re.S
 )
 _RE_BACKTICK_SPAN = re.compile(r"``.+?``|`[^`\n]*`")
 GH_WRITE = {
@@ -64,111 +71,275 @@ GH_WRITE = {
 }
 
 
-_OPERATOR_CHARS = "();<>|&\n"
-_RE_HEREDOC = re.compile(r"(?<!<)<<(?!<)-?\s*(['\"]?)([A-Za-z_][A-Za-z0-9_]*)\1")
+# リダイレクトと制御演算子 (長いものから順に照合する)
+_REDIRECTS = ("<<<", "<<-", "&>>", "<<", "<>", "<&", "&>", ">>", ">&", ">|", "<", ">")
+_OPERATORS = sorted(
+    _REDIRECTS + ("&&", "||", ";;", "|&", ";", "|", "&", "(", ")", "\n"),
+    key=len, reverse=True,
+)
+_WORD_END = " \t\r\n;&|()<>"
 
 
-def _strip_heredocs(command: str) -> str:
-    """ヒアドキュメントの本文を取り除く (本文はコマンドではなくデータのため)。"""
-    lines = command.split("\n")
+@dataclass
+class _Token:
+    kind: str                   # "word" / "op" / "redir"
+    text: str                   # 語、演算子、リダイレクトの記号
+    fd: str | None = None       # リダイレクトの前の数字 (2>/dev/null の 2)
+    target: str = ""            # リダイレクトの対象 (ヒアドキュメントは終端の語)
+    body: str | None = None     # ヒアドキュメントの本文
+
+
+def _read_delimiter(s: str, i: int) -> tuple[str, int]:
+    """ヒアドキュメントの終端の語 (引用符を外したもの) と、その後ろの位置。"""
+    n = len(s)
+    while i < n and s[i] in " \t":
+        i += 1
     out: list[str] = []
-    i = 0
-    while i < len(lines):
-        line = lines[i]
-        out.append(line)
-        i += 1
-        for _, delim in _RE_HEREDOC.findall(line):
-            while i < len(lines) and lines[i].strip() != delim:
-                i += 1
-            i += 1  # 終端行
-    return "\n".join(out)
-
-
-def _heredoc_bodies(command: str) -> list[str]:
-    """ヒアドキュメントの本文 (コミットメッセージや PR 本文が入ることがある)。"""
-    lines = command.split("\n")
-    bodies: list[str] = []
-    i = 0
-    while i < len(lines):
-        line = lines[i]
-        i += 1
-        for _, delim in _RE_HEREDOC.findall(line):
-            body: list[str] = []
-            while i < len(lines) and lines[i].strip() != delim:
-                body.append(lines[i])
-                i += 1
+    while i < n and s[i] not in _WORD_END:
+        c = s[i]
+        if c in "'\"":
+            j = s.find(c, i + 1)
+            j = n if j < 0 else j
+            out.append(s[i + 1:j])
+            i = j + 1
+        elif c == "\\" and i + 1 < n:
+            out.append(s[i + 1])
+            i += 2
+        else:
+            out.append(c)
             i += 1
-            bodies.append("\n".join(body))
-    return bodies
+    return "".join(out), i
+
+
+class _Lexer:
+    """Bash のコマンド列を、語・制御演算子・リダイレクトに分ける。
+
+    引用符、バックスラッシュ (行の継続を含む)、コメント、ヒアドキュメント
+    (終端は行全体が一致するものだけ。<<- は先頭のタブを除いて比べる) を
+    シェルと同じように扱う。引用符の中の ``<<`` はヒアドキュメントではない。
+    二重引用符の中の ``$(...)`` は語の一部として残し、その中のヒアドキュメント
+    (``"$(cat <<'EOF' ... EOF)"``) の本文を語の後ろにつなぐ。引用符の外の
+    ``$(`` ``(`` ``)`` と バッククォートは、中のコマンドも調べるため区切りとして
+    扱う。
+    """
+
+    def __init__(self, s: str) -> None:
+        self.s = s
+        self.n = len(s)
+        self.tokens: list[_Token] = []
+        self.buf: list[str] = []
+        self.in_word = False
+        self.target_of: _Token | None = None    # 次の語を対象にとるリダイレクト
+        # 本文を待っているヒアドキュメント (終端の語, タブを除くか, 本文の渡し先)
+        self.pending: list[tuple[str, bool, object]] = []
+
+    def run(self) -> list[_Token]:
+        s, n = self.s, self.n
+        i = 0
+        while i < n:
+            c = s[i]
+            if c == "\\":
+                if not s.startswith("\\\n", i):     # \ と改行は行の継続
+                    self.buf.append(s[i + 1:i + 2])
+                    self.in_word = True
+                i += 2
+            elif c == "'":
+                j = s.find("'", i + 1)
+                j = n if j < 0 else j
+                self.buf.append(s[i + 1:j])
+                self.in_word = True
+                i = j + 1
+            elif c == '"':
+                self.in_word = True
+                i = self._double_quoted(i + 1)
+            elif c in " \t\r":
+                self._end_word()
+                i += 1
+            elif c == "#" and not self.in_word:
+                j = s.find("\n", i)    # コメント
+                i = n if j < 0 else j
+            elif c == "`" or s.startswith("$(", i):
+                self._end_word()
+                self.tokens.append(_Token("op", "`" if c == "`" else "("))
+                i += 1 if c == "`" else 2
+            else:
+                op = next((o for o in _OPERATORS if s.startswith(o, i)), None)
+                if op is None:
+                    self.buf.append(c)
+                    self.in_word = True
+                    i += 1
+                else:
+                    i = self._operator(op, i)
+        self._end_word()
+        return self.tokens
+
+    def _end_word(self) -> None:
+        if not self.in_word:
+            return
+        word = "".join(self.buf)
+        self.buf.clear()
+        self.in_word = False
+        if self.target_of is not None:
+            self.target_of.target = word
+            self.target_of = None
+        else:
+            self.tokens.append(_Token("word", word))
+
+    def _operator(self, op: str, i: int) -> int:
+        fd = None
+        if op in _REDIRECTS and self.in_word and "".join(self.buf).isdigit():
+            fd = "".join(self.buf)      # 2>/dev/null の 2
+            self.buf.clear()
+            self.in_word = False
+        else:
+            self._end_word()
+        i += len(op)
+        if op not in _REDIRECTS:
+            self.target_of = None
+            self.tokens.append(_Token("op", op))
+            return self._read_bodies(i) if op == "\n" and self.pending else i
+        tok = _Token("redir", op, fd)
+        self.tokens.append(tok)
+        if op in ("<<", "<<-"):
+            tok.target, i = _read_delimiter(self.s, i)
+            self.pending.append(
+                (tok.target, op == "<<-", lambda body: setattr(tok, "body", body)))
+        else:
+            self.target_of = tok
+        return i
+
+    def _read_bodies(self, i: int) -> int:
+        """改行の直後 i から、待っているヒアドキュメントの本文を順に読む。"""
+        s, n = self.s, self.n
+        for delim, strip_tabs, sink in self.pending:
+            lines: list[str] = []
+            while i < n:
+                end = s.find("\n", i)
+                end = n if end < 0 else end
+                line = s[i:end]
+                i = end + 1
+                if (line.lstrip("\t") if strip_tabs else line) == delim:
+                    break
+                lines.append(line)
+            sink("\n".join(lines))
+        self.pending.clear()
+        return min(i, n)
+
+    def _newline_in_word(self, i: int) -> int:
+        self.buf.append("\n")
+        return self._read_bodies(i + 1) if self.pending else i + 1
+
+    def _double_quoted(self, i: int) -> int:
+        """二重引用符の開きの後ろ i から、閉じの後ろまで。"""
+        s, n = self.s, self.n
+        while i < n:
+            c = s[i]
+            if c == '"':
+                return i + 1
+            if c == "\\" and i + 1 < n:
+                if s[i + 1] != "\n":
+                    self.buf.append(s[i + 1] if s[i + 1] in '"\\$`' else s[i:i + 2])
+                i += 2
+            elif s.startswith("$(", i):
+                i = self._substitution(i + 2)
+            elif c == "\n":
+                i = self._newline_in_word(i)
+            else:
+                self.buf.append(c)
+                i += 1
+        return n
+
+    def _substitution(self, i: int) -> int:
+        """二重引用符の中の $( の後ろ i から、対応する ) の後ろまでを語に加える。"""
+        s, n = self.s, self.n
+        self.buf.append("$(")
+        depth = 1
+        while i < n:
+            c = s[i]
+            if c == "\\" and i + 1 < n:
+                self.buf.append(s[i:i + 2])
+                i += 2
+            elif c in "'\"":
+                j = i + 1
+                while j < n and s[j] != c:
+                    j += 2 if c == '"' and s[j] == "\\" else 1
+                self.buf.append(s[i:j + 1])
+                i = j + 1
+            elif s.startswith("<<", i) and not s.startswith("<<<", i):
+                strip = s.startswith("<<-", i)
+                delim, j = _read_delimiter(s, i + (3 if strip else 2))
+                self.buf.append(s[i:j])
+                i = j
+                if delim:
+                    self.pending.append(
+                        (delim, strip, lambda body: self.buf.append("\n" + body)))
+            elif c == "\n":
+                i = self._newline_in_word(i)
+            else:
+                depth += (c == "(") - (c == ")")
+                self.buf.append(c)
+                i += 1
+                if depth == 0:
+                    return i
+        return n
 
 
 @dataclass
 class Segment:
-    """演算子で区切った 1 つのコマンド。"""
+    """制御演算子で区切った 1 つのコマンド。"""
     tokens: list[str]
-    # このコマンドの標準入力に渡す本文 (ヒアドキュメント、ヒアストリング)
+    # 標準入力に渡す本文 (ヒアドキュメント、ヒアストリング)
     stdin: list[str] = field(default_factory=list)
-    # このコマンドの標準入力にするファイル (< file)
+    # 標準入力にするファイル (< file)
     stdin_files: list[str] = field(default_factory=list)
+    # 標準出力の書き込み先 ((ファイル, 追記か)。> file、>> file)
+    stdout_files: list[tuple[str, bool]] = field(default_factory=list)
+    # 標準入力が前のコマンドのパイプ (|) から来る
+    piped: bool = False
+    # このコマンドの前にある ( と ) (サブシェルの出入り。$( も ( として数える)
+    parens: str = ""
+
+
+def _add_redirect(seg: Segment, tok: _Token) -> None:
+    if tok.text in ("<<", "<<-", "<<<", "<", "<>"):
+        if tok.fd not in (None, "0"):
+            return              # 標準入力以外 (3<<EOF など)
+        if tok.text == "<<<":
+            seg.stdin.append(tok.target)
+        elif tok.text in ("<", "<>"):
+            seg.stdin_files.append(tok.target)
+        elif tok.body is not None:
+            seg.stdin.append(tok.body)
+    elif tok.text in ("&>", "&>>") or (tok.text in (">", ">>", ">|") and tok.fd in (None, "1")):
+        seg.stdout_files.append((tok.target, tok.text.endswith(">>")))
 
 
 def _segments(command: str) -> list[Segment]:
-    """コマンド列を、引用符の外にある演算子 (&&, ;, |, 改行, $( など) で区切る。
+    """コマンド列を、制御演算子 (&&, ;, |, 改行, ( など) で区切る。
 
     引用符の中 (PR 本文やコミットメッセージ) とヒアドキュメントの本文は
-    コマンドとして扱わない。ヒアドキュメント (<<EOF)、ヒアストリング (<<<)、
-    < file は、そのコマンドの標準入力として結びつける。引用符の中の
-    $(cat <<EOF ...) の本文は、その引数の後ろにつなぐ。
+    コマンドとして扱わない。リダイレクトは、そのコマンドに結びつける。
     """
-    bodies = _heredoc_bodies(command)
-    lex = shlex.shlex(_strip_heredocs(command), posix=True, punctuation_chars=_OPERATOR_CHARS)
-    lex.whitespace = " \t\r"
-    lex.whitespace_split = True
-    try:
-        tokens = list(lex)
-    except ValueError:  # 引用符が閉じていない
-        tokens = command.split()
-    tokens.append(";")
     result: list[Segment] = []
     current = Segment([])
-    k = 0       # 次のヒアドキュメントの本文 (コマンド列に現れる順)
-    i = 0
-    while i < len(tokens):
-        tok = tokens[i]
-        nxt = tokens[i + 1] if i + 1 < len(tokens) else ""
-        if tok == "<<":     # 次のトークンは終端の語
-            if k < len(bodies):
-                current.stdin.append(bodies[k])
-                k += 1
-            i += 2
+    parens = ""
+    for tok in _Lexer(command).run() + [_Token("op", ";")]:
+        if tok.kind == "word":
+            current.tokens.append(tok.text)
             continue
-        if tok in ("<<<", "<"):
-            (current.stdin if tok == "<<<" else current.stdin_files).append(nxt)
-            i += 2
+        if tok.kind == "redir":
+            _add_redirect(current, tok)
             continue
-        if tok and all(c in _OPERATOR_CHARS for c in tok):
-            if current.tokens:
-                result.append(current)
-            current = Segment([])
-            i += 1
-            continue
-        n = len(_RE_HEREDOC.findall(tok))
-        if n:
-            tok = "\n".join([tok, *bodies[k:k + n]])
-            k += n
-        tok = tok.lstrip("`") if not current.tokens else tok
-        i += 1
-        if not current.tokens and (tok == "$" or not tok):
-            continue  # $( の $
-        current.tokens.append(tok)
-    cleaned = []
-    for seg in result:
-        while seg.tokens and (re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", seg.tokens[0])
-                              or seg.tokens[0] in WRAPPERS):
-            seg.tokens = seg.tokens[1:]
-        if seg.tokens:
-            cleaned.append(seg)
-    return cleaned
+        while current.tokens and (re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", current.tokens[0])
+                                  or current.tokens[0] in WRAPPERS):
+            current.tokens.pop(0)
+        if current.tokens:
+            current.parens, parens = parens, ""
+            result.append(current)
+        current = Segment([], piped=tok.text in ("|", "|&"))
+        if tok.text in ("(", ")"):
+            parens += tok.text
+    return result
 
 
 def _is_upstream_target(value: str) -> bool:
@@ -227,7 +398,8 @@ def _gh_command(tokens: list[str]) -> tuple[str | None, str | None, str | None]:
         i += 1
     if len(positional) < 2:
         return None, None, repo
-    return positional[0], positional[1], repo
+    action = {"new": "create"}.get(positional[1], positional[1])   # gh pr new
+    return positional[0], action, repo
 
 
 def _check_gh(tokens: list[str]) -> str | None:
@@ -255,13 +427,17 @@ class Messages:
     stdin: bool = False                                # 標準入力から読む (-F - など)
 
 
+def _abspath(cwd: str, path: str) -> str:
+    return os.path.normpath(os.path.join(cwd, os.path.expanduser(path)))
+
+
 def _git_messages(tokens: list[str], cwd: str) -> Messages | None:
     """``git commit`` / ``merge`` / ``tag`` が書くメッセージ。ほかは None。"""
     base = cwd
     i = 1
     while i < len(tokens) and tokens[i].startswith("-"):
         if tokens[i] == "-C" and i + 1 < len(tokens):
-            base = os.path.join(base, os.path.expanduser(tokens[i + 1]))
+            base = _abspath(base, tokens[i + 1])
         i += 2 if tokens[i] in GIT_OPTS_WITH_ARG else 1
     if i >= len(tokens) or tokens[i] not in GIT_MESSAGE_SHORT_OPTS:
         return None
@@ -276,7 +452,7 @@ def _git_messages(tokens: list[str], cwd: str) -> Messages | None:
             if value == "-":
                 msgs.stdin = True
             else:
-                msgs.files.append(os.path.join(base, os.path.expanduser(value)))
+                msgs.files.append(_abspath(base, value))
 
     j = 0
     while j < len(args):
@@ -314,35 +490,56 @@ def _gh_messages(tokens: list[str], cwd: str) -> Messages | None:
     if opts is None:
         return None
     msgs = Messages()
-    i = 1
-    while i < len(tokens):
-        t = tokens[i]
-        i += 1
-        if t.startswith("--"):
-            name, eq, value = t.partition("=")
-        elif t.startswith("-") and len(t) > 2:
-            name, eq, value = t[:2], "=", t[2:]     # -tTitle
-        else:
-            name, eq, value = t, "", ""
-        kind = opts.get(name)
-        if kind is None:
-            continue
-        if not eq and i < len(tokens):
-            value = tokens[i]
-            i += 1
+
+    def add(kind: str, value: str) -> None:
         if kind == "text":
             msgs.texts.append(value)
         elif value == "-":
             msgs.stdin = True
         else:
-            msgs.files.append(os.path.join(cwd, os.path.expanduser(value)))
+            msgs.files.append(_abspath(cwd, value))
+
+    i = 1
+    while i < len(tokens):
+        t = tokens[i]
+        i += 1
+        if t == "--":
+            break
+        if t.startswith("--"):
+            name, eq, value = t.partition("=")
+            kind = opts.get(name)
+            if kind:
+                if not eq and i < len(tokens):
+                    value = tokens[i]
+                    i += 1
+                add(kind, value)
+        elif t.startswith("-"):
+            # 短いオプションのまとまり (-ab '本文'、-tTitle)。メッセージの
+            # オプションに当たったら、残り (なければ次の引数) がその値
+            for pos, ch in enumerate(t[1:], 1):
+                if ch == "R":
+                    break       # -R の値はリポジトリ
+                kind = opts.get("-" + ch)
+                if kind:
+                    value = t[pos + 1:]
+                    if not value and i < len(tokens):
+                        value = tokens[i]
+                        i += 1
+                    add(kind, value)
+                    break
     return msgs
 
 
-def _read_message_file(path: str) -> str | None:
-    """メッセージのファイルの内容。普通のファイルでない (FIFO など)、読めない、
+def _read_message_file(path: str, written: dict[str, str | None]) -> str | None:
+    """メッセージのファイルの内容。
+
+    同じ呼び出しの中で先に書き込むファイルは、書き込む内容 (``written``。
+    分からないものは None)。普通のファイルでない (FIFO など)、読めない、
     UTF-8 でないものは None (開かない・調べない。コマンドが受け取る内容を
-    フックが変えないため)。"""
+    フックが変えないため)。
+    """
+    if path in written:
+        return written[path]
     try:
         if not stat.S_ISREG(os.stat(path).st_mode):
             return None
@@ -352,20 +549,52 @@ def _read_message_file(path: str) -> str | None:
         return None
 
 
-def _check_language(seg: Segment, cwd: str) -> str | None:
+def _stdin_text(seg: Segment, cwd: str, written: dict[str, str | None],
+                piped_in: str | None) -> list[str | None]:
+    """コマンドが標準入力から読む内容 (分からないものは None)。"""
+    if seg.stdin or seg.stdin_files:
+        return seg.stdin + [_read_message_file(_abspath(cwd, f), written)
+                            for f in seg.stdin_files]
+    return [piped_in] if seg.piped else []
+
+
+def _literal_output(seg: Segment, cwd: str, written: dict[str, str | None],
+                    piped_in: str | None) -> str | None:
+    """cat / echo / printf が出力する内容 (引数とヒアドキュメントから分かる
+    もの)。ほかのコマンドや、分からないものは None。"""
+    name = seg.tokens[0].rsplit("/", 1)[-1]
+    args = seg.tokens[1:]
+    if name == "cat":
+        files = [a for a in args if a == "-" or not a.startswith("-")] or ["-"]
+        parts: list[str | None] = []
+        for f in files:
+            parts += (_stdin_text(seg, cwd, written, piped_in) if f == "-"
+                      else [_read_message_file(_abspath(cwd, f), written)])
+        return None if None in parts else "".join(p + "\n" for p in parts)
+    if name == "echo":
+        while args and re.fullmatch(r"-[neE]+", args[0]):
+            args = args[1:]
+        return " ".join(args) + "\n"
+    if name == "printf":
+        return " ".join(args)
+    return None
+
+
+def _check_language(seg: Segment, cwd: str, written: dict[str, str | None],
+                    piped_in: str | None) -> str | None:
     name = seg.tokens[0].rsplit("/", 1)[-1]
     msgs = (_git_messages(seg.tokens, cwd) if name == "git"
             else _gh_messages(seg.tokens, cwd) if name == "gh" else None)
     if msgs is None:
         return None
-    texts = list(msgs.texts)
-    files = list(msgs.files)
+    texts: list[str | None] = list(msgs.texts)
+    texts += [_read_message_file(f, written) for f in msgs.files]
     if msgs.stdin:
-        texts += seg.stdin
-        files += [os.path.join(cwd, os.path.expanduser(f)) for f in seg.stdin_files]
-    texts += [t for t in map(_read_message_file, files) if t is not None]
+        texts += _stdin_text(seg, cwd, written, piped_in)
     for text in texts:
-        if _RE_JAPANESE.search(_RE_BACKTICK_SPAN.sub("", text)):
+        if text is None:
+            continue
+        if _RE_JAPANESE.search(_RE_BACKTICK_SPAN.sub("", _RE_CODE_FENCE.sub("", text))):
             return (
                 "コミットメッセージと、PR / Issue のタイトル・本文・コメントは"
                 "英語で書いてください (CLAUDE.md の Git Workflow)。"
@@ -378,16 +607,27 @@ def main() -> None:
     data = json.load(sys.stdin)
     command = (data.get("tool_input") or {}).get("command") or ""
     cwd = data.get("cwd") or os.getcwd()
+    dirs: list[str] = []                    # サブシェルに入る前の作業ディレクトリ
+    written: dict[str, str | None] = {}     # この呼び出しで先に書き込むファイルの内容
+    prev_output: str | None = None          # 前のコマンドの出力 (パイプ用)
     for seg in _segments(command):
+        for p in seg.parens:
+            if p == "(":
+                dirs.append(cwd)
+            elif dirs:
+                cwd = dirs.pop()            # サブシェルの中の cd は外に影響しない
         tokens = seg.tokens
         name = tokens[0].rsplit("/", 1)[-1]
+        piped_in = prev_output if seg.piped else None
+        prev_output = None
         if name == "cd":
             # 後のコマンドの相対パス (メッセージのファイル) は移動先から読む
             target = tokens[1] if len(tokens) > 1 else "~"
-            cwd = os.path.normpath(os.path.join(cwd, os.path.expanduser(target)))
+            if target != "-":
+                cwd = _abspath(cwd, target)
             continue
         reason = _check_git(tokens) if name == "git" else _check_gh(tokens) if name == "gh" else None
-        reason = reason or _check_language(seg, cwd)
+        reason = reason or _check_language(seg, cwd, written, piped_in)
         if reason:
             print(json.dumps({
                 "hookSpecificOutput": {
@@ -397,6 +637,19 @@ def main() -> None:
                 }
             }, ensure_ascii=False))
             return
+        # 後のコマンドのため、書き込むファイルの内容とパイプの出力を覚える
+        output = _literal_output(seg, cwd, written, piped_in)
+        for path, append in seg.stdout_files:
+            path = _abspath(cwd, path)
+            if append and output is not None:
+                old = (written[path] if path in written
+                       else _read_message_file(path, written) if os.path.exists(path)
+                       else "")
+                written[path] = None if old is None else old + output
+            else:
+                written[path] = output
+        if not seg.stdout_files:
+            prev_output = output
 
 
 if __name__ == "__main__":
