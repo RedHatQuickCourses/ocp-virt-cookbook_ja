@@ -839,6 +839,38 @@ class TestSyncTranslateFixes(unittest.TestCase):
         self.assertIn(self.LITERAL_EN.format("rhel").strip("\n"), result)
         self.assertNotIn("ベース VM", result)
 
+    CODE_A = "\n\n[source,bash]\n----\n# Create the VM\noc apply -f vm.yaml\noc get vm\n----\n"
+    CODE_B = ("\n\n[source,yaml]\n----\n# Service definition\napiVersion: v1\n"
+              "kind: Service\nmetadata:\n  name: svc\n----\n")
+    # コメントを訳した JA (内容が EN と同じでないため、位置で対応づく)
+    CODE_A_JA = CODE_A.replace("# Create the VM", "# VM を作成します")
+    CODE_B_JA = CODE_B.replace("# Service definition", "# Service の定義")
+
+    def test_code_block_dropped_by_hand_is_not_paired_with_its_neighbour(self):
+        """同期の後に JA のコードブロックを手で消しても、隣のブロックと組にしない。
+
+        JA のコードが崩れていて内容で対応づかないとき、位置で対応づけると
+        消したブロックの位置に隣のブロックが来るおそれがある。sync-check が
+        JA にないブロックを new にする (MISSING) ため、同期済みとして残される
+        ことはなく、A は EN から作り直し、B は重複しない。
+        """
+        drift = lambda block: block.replace("vm.yaml", "vm.yaml ").replace(
+            "kind: Service", "kind:  Service")
+        en_old = EN.rstrip("\n") + self.CODE_A + self.CODE_B
+        en_new = CHANGED_EN.rstrip("\n") + self.CODE_A + self.CODE_B
+        ja = JA.rstrip("\n") + drift(self.CODE_A_JA) + drift(self.CODE_B_JA)
+        with tempfile.TemporaryDirectory() as tmp:
+            r = _Repos(tmp)
+            _init(r, en_old, ja)
+            r.commit(r.ja, {PAGE: JA.rstrip("\n") + drift(self.CODE_B_JA)}, "drop A")
+            r.commit(r.up, {PAGE: en_new})
+            out = _run_main(r, "--branch", "translate/test", fake=_FakeAI())
+            result = r.read(PAGE)
+
+        self.assertIn("1 blocks not found in JA -> new", out)
+        self.assertIn("oc apply -f vm.yaml", result)
+        self.assertEqual(result.count("kind:"), 1)
+
     def test_changed_code_block_restored_and_comments_translated(self):
         """EN が変わったコードブロックは、コードを EN の行で組み立て直す。"""
         en_old = EN.rstrip("\n") + self.CODE_EN.format("vm.yaml")
