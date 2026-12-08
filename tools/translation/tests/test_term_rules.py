@@ -451,6 +451,26 @@ class TestTermChecks(unittest.TestCase):
                      "QEMU Guest Agent を使います"):
             self.assertEqual(_fix(text), text)
 
+    def test_service_account(self):
+        for text, expected in (
+            ("サービスアカウントを作成します", "Service Account を作成します"),
+            ("`pipeline` サービスアカウントに付与します", "`pipeline` Service Account に付与します"),
+            ("default サービスアカウントにバインドします", "default Service Account にバインドします"),
+            ("2 つのドライバーサービスアカウント", "2 つのドライバー Service Account"),
+            ("サービス・アカウントを使用します", "Service Account を使用します"),
+            ("service accounts を使用します", "Service Account を使用します"),
+            ("ServiceAccounts を作成します", "ServiceAccount を作成します"),
+        ):
+            self.assertEqual(_fix(text), expected, text)
+        # リソース種別、フィールド名、CLI の引数、インラインコードは直さない
+        for text in ("コントローラーの ServiceAccount を作成します",
+                     "`serviceAccount.create=false` 設定により",
+                     "serviceAccountName を指定します",
+                     "system:serviceaccount:ns:default として確認します",
+                     "`service account` と表示されます",
+                     "Service Account を使います"):
+            self.assertEqual(_fix(text), text)
+
     def test_hosted_control_plane_and_cluster(self):
         for text in ("hosted control plane を使います", "Hosted Control Planes を使います",
                      "Hosted control planes を使います", "ホストされたコントロールプレーンを使います",

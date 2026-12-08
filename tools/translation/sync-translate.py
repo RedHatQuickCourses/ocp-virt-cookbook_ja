@@ -172,6 +172,10 @@ _TERM_GLOSSARY: tuple[tuple[str, str], ...] = (
     ("StorageClass / StorageClasses / storage class / storage classes",
      "原文がスペースなしなら StorageClass、スペースありなら Storage Class "
      "(単数形にする。「ストレージクラス」にしない)"),
+    ("ServiceAccount / ServiceAccounts / service account / service accounts",
+     "原文がスペースなしなら ServiceAccount、スペースありなら Service Account "
+     "(単数形にする。「サービスアカウント」にしない。フィールド名の serviceAccount / "
+     "serviceAccountName と system:serviceaccount はそのまま)"),
     ("probe / probes (kubelet の probe、確認用に作るリソースなど)",
      "Probe (「プローブ」にしない。例: 「kubelet Probe」「Probe リソース」)"),
     # ここから下は、原文の表記どおりにするもの・訳語を決めたもの
@@ -346,6 +350,11 @@ _TERM_FIXES: tuple[tuple[str, str], ...] = (
     # Guest Agent。qemu-guest-agent などのハイフンでつないだ名前は直さない
     (rf"{_EN}[Gg]uest [Aa]gents?{_EN_END}", "Guest Agent"),
     (r"ゲスト ?エージェント", "Guest Agent"),
+    # Service Account。リソース種別の ServiceAccount は英語のまま残るので、
+    # 「サービスアカウント」は原文の service account から来る
+    (r"サービス[・ ]?アカウント", "Service Account"),
+    (rf"{_EN}[Ss]ervice [Aa]ccounts?{_EN_END}", "Service Account"),
+    (rf"{_EN}ServiceAccounts{_EN_END}", "ServiceAccount"),
     # PVC の Access Mode と Volume Mode。フィールド名の accessModes /
     # volumeMode は直さない。スイッチポートの access mode (トランクモードの
     # 対) も同じ文字列なので、ネットワークのページで直ったら手で戻す
