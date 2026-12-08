@@ -840,6 +840,24 @@ class TestCheckTermsCli(unittest.TestCase):
         self.assertIn("見出しの中なので手で直す", r.stdout)
         self.assertEqual(result, "== ワーカーノード\n\nWorker Node (例) を使います。\n")
 
+    def test_fix_guards_lines_that_become_setext_titles(self):
+        # 「想定される出力：」が「出力例：」に縮むと、直後の ---- を下線にした
+        # 見出しになる。直す前から見出しの形だった行 (末尾の Title) は変えない
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "p.adoc")
+            with open(path, "w", encoding="utf-8", newline="") as fh:
+                fh.write("= T\n\n想定される出力：\n----\nfoo\n----\n\n"
+                         "Title\n-----\n")
+            r = subprocess.run(
+                [sys.executable, os.path.join(_TOOL_ROOT, "check-terms.py"), "--fix", tmp],
+                capture_output=True, text=True,
+            )
+            with open(path, encoding="utf-8", newline="") as fh:
+                result = fh.read()
+        self.assertIn("SETEXT", r.stdout)
+        self.assertEqual(result, "= T\n\n出力例：\n[source,text]\n----\nfoo\n----\n\n"
+                                 "Title\n-----\n")
+
     def test_changed_checks_only_changed_pages(self):
         with tempfile.TemporaryDirectory() as tmp:
             def git(*a):

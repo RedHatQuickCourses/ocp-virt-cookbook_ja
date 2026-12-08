@@ -135,7 +135,7 @@ python3 tools/translation/check-terms.py --fix            # 直せるものを�
 python3 tools/translation/check-terms.py --changed main   # main から変えたページだけ (未追跡の新規ページを含む)
 ```
 
-報告するものが残れば終了コード 1。
+`--fix` で直した結果、コードブロックの直前の行が setext 形式の見出しになるもの (`想定される出力:` が `出力例:` に縮む場合など) には、翻訳の実行時と同じく `[source,text]` を補う。報告するものが残れば終了コード 1。
 
 ### check-code.py — 英語原文からずれたコードブロックの検出
 
