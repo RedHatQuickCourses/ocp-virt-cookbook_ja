@@ -412,7 +412,8 @@ _TERM_FIXES: tuple[tuple[str, str], ...] = (
     (rf"{_EN}(?:NamespaceSelectors?|[Nn]amespace [Ss]electors?){_EN_END}", "namespace selector"),
     (rf"(?:{_EN}[Nn]amespace|名前空間|ネームスペース) ?セレクター?", "namespace selector"),
     (r"名前空間", "namespace"),
-    (rf"{_EN}Namespace(s?){_EN_END}", r"namespace\1"),
+    # ロール名の Namespace Admin (Cluster Admin と並ぶ) は直さない
+    (rf"{_EN}Namespace(s?){_EN_END}(?! [Aa]dmin)", r"namespace\1"),
     # label selector と pod selector。フィールド名の labelSelector と
     # podSelector は直さない
     (rf"{_EN}(?:LabelSelectors?|[Ll]abel [Ss]electors?){_EN_END}", "Label Selector"),

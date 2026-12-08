@@ -79,6 +79,10 @@ class TestTermFixes(unittest.TestCase):
             "Control Plane Node と Worker Node を見ます。",
         )
         self.assertEqual(_fix("Namespaces を一覧します。"), "namespaces を一覧します。")
+        # ロール名の Namespace Admin は小文字にしない
+        text = "* **Namespace Admin**: 特定の namespace 内の VM を管理できる"
+        self.assertEqual(_fix(text), text)
+        self.assertEqual(_issues(text), [])
         self.assertEqual(_fix("reclaim policies を確認します。"),
                          "Reclaim Policy を確認します。")
 
@@ -338,6 +342,12 @@ class TestTermFixes(unittest.TestCase):
             text.replace("[ワーカーノード]", "[Worker Node]")
                 .replace("# ワーカーノードで実行", "# Worker Node で実行"),
         )
+
+    def test_shorthand_anchor_is_untouched(self):
+        # [#id] は [[id]] と同じアンカーの宣言。直すと <<id>> のリンクが切れる
+        text = "[#ワーカーノード]\n== 見出し\n\nワーカーノードの説明。<<ワーカーノード>> を参照。\n"
+        self.assertEqual(_fix(text), text.replace("ワーカーノードの説明", "Worker Node の説明"))
+        self.assertEqual([i.found for i in _issues(text)], ["ワーカーノード"])
 
     def test_double_backtick_code_is_untouched(self):
         self.assertEqual(_fix("``kind: Namespace`` を名前空間に作成します。"),
