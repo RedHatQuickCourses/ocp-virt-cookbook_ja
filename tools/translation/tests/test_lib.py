@@ -2773,5 +2773,47 @@ class TestFormatters(unittest.TestCase):
         once = self._format("消費（消去）でIPを使う、(例)\n")
         self.assertEqual(self._format(once), once)
 
+    def test_link_macro_after_ja_punctuation(self):
+        # 読点の直後の URL は Asciidoctor が自動でリンクにしない
+        self.assertEqual(
+            self._format("詳細は、https://docs.example.com/a#b[公式ドキュメント,window=_blank] を参照。\n"),
+            "詳細は、link:https://docs.example.com/a#b[公式ドキュメント,window=_blank] を参照。\n",
+        )
+        self.assertEqual(
+            self._format("「https://example.com/a[説明]」\n"), "「link:https://example.com/a[説明]」\n"
+        )
+
+    def test_link_macro_bare_url_gets_brackets(self):
+        # [...] のない URL は link: だけではリンクにならないので [] も付ける
+        self.assertEqual(
+            self._format("詳細は、https://example.com/a/b.html。\n"),
+            "詳細は、link:https://example.com/a/b.html[]。\n",
+        )
+        self.assertEqual(
+            self._format("「https://example.com/a」を開く\n"), "「link:https://example.com/a[]」を開く\n"
+        )
+
+    def test_link_macro_left_alone(self):
+        for text in (
+            "詳細は https://example.com/a[説明] を参照。\n",       # 空白の後は自動でリンクになる
+            "詳細は、link:https://example.com/a[説明] を参照。\n",  # すでに link: がある
+            "(https://example.com/a[説明])\n",                    # ( の後は自動でリンクになる
+            "|https://example.com/a[セル]\n",                     # テーブルのセルの先頭
+            "image::a.png[link=https://example.com/a]\n",         # ASCII の記号の後は変えない
+            "設定は、`https://example.com/a[x]` に書く\n",        # バッククォート内
+            "// 詳細は、https://example.com/a[説明]\n",           # コメント行
+            "----\n詳細は、https://example.com/a[説明]\n----\n",  # コードブロック
+            "++++\n<p>詳細は、https://example.com/a</p>\n++++\n",  # パススルー
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(self._format(text), text)
+
+    def test_link_macro_after_jp_lat_spacing(self):
+        # ひらがなの直後は和欧間スペースが入って自動でリンクになるので link: は付けない
+        self.assertEqual(
+            self._format("詳細はhttps://example.com/a[説明] を参照。\n"),
+            "詳細は https://example.com/a[説明] を参照。\n",
+        )
+
 if __name__ == "__main__":
     unittest.main()

@@ -662,7 +662,7 @@ python3 tools/translation/sync-translate.py --resume
 8. **nav.adoc の同期**: 各モジュールの `nav.adoc` を upstream と比較し、差分を反映する。新規ページへの xref 行を追加し、削除されたページの xref 行を削除する。行の順序も upstream に合わせる (9.13)。xref の表示テキスト (`[]` 内) がある場合は AI API で翻訳する
 9. **antora.yml の同期**: upstream の `antora.yml` と比較し、`nav` セクションに新規モジュールの追加・削除を反映する。`name` フィールドなどリポジトリ固有の値は変更しない
 9a. **antora-playbook.yml の同期**: upstream の `antora-playbook.yml` をベースに、JA 固有フィールド (`site.start_page` のコンポーネント名、`asciidoc.attributes.build-date`) のみ上書き保持して同期する (9.14.1 参照)
-10. 今回翻訳したファイルに用語の自動修正 (`_TERM_FIXES`、9.34) を当て、書式整形 (`_lib/formatting.py`: `convert-fullwidth-parens.py` → `add-jp-lat-spaces.py` の順。逆順だと半角化した括弧の前後にスペースが入らない) を `modules/` 配下に適用する。最後に、今回翻訳したファイルに残った用語の問題を `TERMCHECK` で表示する
+10. 今回翻訳したファイルに用語の自動修正 (`_TERM_FIXES`、9.34) を当て、書式整形 (`_lib/formatting.py`: `convert-fullwidth-parens.py` → `add-jp-lat-spaces.py` → `add-link-macro.py` の順。全角括弧の半角化を先にしないと、半角化した括弧の前後にスペースが入らない。`add-link-macro.py` は読点などの直後にあってリンクにならない URL に `link:` を付ける) を `modules/` 配下に適用する。最後に、今回翻訳したファイルに残った用語の問題を `TERMCHECK` で表示する
 10a. 既存翻訳の事後補正 (アドモニションキーワード復元、見出し用語集適用) を全ファイルに対して実行 (9.20 参照)。このパスは sync-mark より前に動くため、今回処理したファイルはスナップショットではなく upstream の現在の英語と比べる
 10b. 今回処理したファイルで、setext 形式の見出しになる行の直後のコードブロックに `[source,text]` を補う (9.36)。行の長さで決まるため、書式整形 (10) と事後補正 (10a) の後に行う
 11. `sync-mark.py` を内部的に呼び出してマニフェストとスナップショットを更新 (`removed` ブロックはマニフェストから除去)
@@ -949,6 +949,7 @@ tools/translation/
   SYNC-SPEC.md                       # 本仕様書
   add-jp-lat-spaces.py               # 既存
   convert-fullwidth-parens.py         # 既存
+  add-link-macro.py                  # 読点などの直後の URL に link: を付ける
   sync-init.py                       # 新規
   sync-check.py                      # 新規
   sync-translate.py                  # 新規 (要 google-genai パッケージ)

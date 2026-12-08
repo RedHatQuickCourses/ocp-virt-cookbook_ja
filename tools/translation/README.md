@@ -30,7 +30,7 @@ GEMINI_API_KEY="$(security find-generic-password -s GEMINI_API_KEY -w)" \
 
 upstream との差分を検出し、AI API で自動翻訳して日本語ファイルに適用する。通常はこのツールだけで全ての同期作業が完了する。
 
-内部的に `sync-check.py` と `sync-mark.py` を自動呼び出しするため、個別に実行する必要はない。書式整形ツール (`convert-fullwidth-parens.py` → `add-jp-lat-spaces.py` の順) と事後補正 (アドモニションキーワード復元、見出し用語集適用) も自動実行される。
+内部的に `sync-check.py` と `sync-mark.py` を自動呼び出しするため、個別に実行する必要はない。書式整形ツール (`convert-fullwidth-parens.py` → `add-jp-lat-spaces.py` → `add-link-macro.py` の順) と事後補正 (アドモニションキーワード復元、見出し用語集適用) も自動実行される。
 
 **処理内容:**
 - 現在のブランチから翻訳用ブランチ (`translate/<YYYY-MM-DD>`) を作成 (ワーキングツリーに未コミットの変更があると中止)
@@ -182,6 +182,20 @@ python3 tools/translation/convert-fullwidth-parens.py
 
 # dry-run
 python3 tools/translation/convert-fullwidth-parens.py --dry-run
+```
+
+### add-link-macro.py — 読点などの直後の URL に link: を付ける
+
+Asciidoctor は、行頭・空白・`< > ( ) [ ] ; " '` の直後にある URL だけを自動でリンクにする。英語の原文の「see https://...[...]」を訳すと「詳細は、https://...[...]」のように読点の直後に URL が来て、リンクにならず `[説明,window=_blank]` がそのまま表示される。そこで、非 ASCII 文字 (読点・括弧・ひらがななど) の直後の URL に `link:` を付ける。`[...]` のない URL には `[]` も付ける。ASCII の記号 (`:` `=` `|` `*` など) の直後は、属性・テーブル・書式の記法と区別できないので変更しない。`sync-translate.py` で自動実行される (和欧間スペースの後)。
+
+| 変換前 | 変換後 |
+|---|---|
+| `詳細は、https://example.com[説明] を参照` | `詳細は、link:https://example.com[説明] を参照` |
+| `「https://example.com」を開く` | `「link:https://example.com[]」を開く` |
+
+```bash
+# dry-run
+python3 tools/translation/add-link-macro.py --dry-run
 ```
 
 ## Gemini API の設定

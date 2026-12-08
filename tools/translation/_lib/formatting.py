@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
-"""日本語の書式整形 (全角括弧の半角化 → 和欧間スペース)。
+"""日本語の書式整形 (全角括弧の半角化 → 和欧間スペース → URL の link:)。
 
 ``sync-translate.py`` の step 10 と ``.claude/hooks/format-adoc.py`` の両方が
 この関数を使う。整形の順序はここでだけ定義する。全角括弧を半角にしてから
 括弧前後のスペースを入れる必要がある (逆順だと「消費（消去）」が
-「消費(消去)」のままスペースなしで残る)。
+「消費(消去)」のままスペースなしで残る)。URL の link: は最後に付ける
+(和欧間スペースが入って自動でリンクになるものには付けない)。
 
-各整形の中身は ``convert-fullwidth-parens.py`` と ``add-jp-lat-spaces.py``
-(単体でも CLI として実行できる) にある。
+各整形の中身は ``convert-fullwidth-parens.py``、``add-jp-lat-spaces.py``、
+``add-link-macro.py`` (どれも単体で CLI として実行できる) にある。
 """
 
 from __future__ import annotations
@@ -18,7 +19,7 @@ import importlib.util
 import os
 from types import ModuleType
 
-FORMATTER_SCRIPTS = ("convert-fullwidth-parens.py", "add-jp-lat-spaces.py")
+FORMATTER_SCRIPTS = ("convert-fullwidth-parens.py", "add-jp-lat-spaces.py", "add-link-macro.py")
 
 _TOOL_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 

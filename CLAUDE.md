@@ -57,7 +57,7 @@ The `nav:` list in `antora.yml` is the source of truth for which modules are act
 ## Content Conventions
 
 - All prose is in Japanese. Technical terms (CLI commands, YAML keys, API names) remain in English.
-- Japanese text uses a half-width space between Japanese and Latin characters or digits, and half-width parentheses. `tools/translation/_lib/formatting.py` applies these rules (it runs `convert-fullwidth-parens.py`, then `add-jp-lat-spaces.py`; the order matters) and leaves code blocks untouched.
+- Japanese text uses a half-width space between Japanese and Latin characters or digits, and half-width parentheses. `tools/translation/_lib/formatting.py` applies these rules (it runs `convert-fullwidth-parens.py`, then `add-jp-lat-spaces.py`; the order matters) and leaves code blocks untouched. It then runs `add-link-macro.py`, which adds `link:` to a URL that directly follows Japanese punctuation such as 「、」: Asciidoctor does not turn such a URL into a link.
 - Pages use AsciiDoc syntax: `= Title`, `== Section`, `xref:page.adoc[]` for cross-references, `image::file.png[]` for images.
 - Each module's `nav.adoc` defines its page order in the sidebar — update it when adding/removing pages.
 - YAML/manifest examples go in `attachments/` subdirectories and are referenced from pages.
