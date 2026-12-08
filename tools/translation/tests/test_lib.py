@@ -2773,6 +2773,21 @@ class TestFormatters(unittest.TestCase):
         once = self._format("消費（消去）でIPを使う、(例)\n")
         self.assertEqual(self._format(once), once)
 
+    def test_no_space_before_ja_punctuation(self):
+        for text, expected in (
+            ("押してください (ENTER キー) 。\n", "押してください (ENTER キー)。\n"),
+            ("`FailImmediate` (デフォルト) 、`Wait`\n", "`FailImmediate` (デフォルト)、`Wait`\n"),
+            ("スナップショットを取得し 、VM 名を確認します\n", "スナップショットを取得し、VM 名を確認します\n"),
+            ("値は `true` 。\n", "値は `true`。\n"),
+            ("link:https://example.com[説明] 、または\n", "link:https://example.com[説明]、または\n"),
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(self._format(text), expected)
+        # コードの中、行頭のインデント、空白のない句読点は変えない
+        for text in ("値は `a 、b` です。\n", "----\nfoo 。\n----\n", "  。\n", "A、B。\n"):
+            with self.subTest(text=text):
+                self.assertEqual(self._format(text), text)
+
     def test_link_macro_after_ja_punctuation(self):
         # 読点の直後の URL は Asciidoctor が自動でリンクにしない
         self.assertEqual(

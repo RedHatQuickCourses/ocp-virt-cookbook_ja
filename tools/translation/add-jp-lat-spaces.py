@@ -10,6 +10,9 @@ AsciiDoc (.adoc) ファイルを対象に、日本語文字 (ひらがな・カ�
 
 全角スペース (U+3000) は半角スペースに変換する。
 
+句点 (。) と読点 (、) の前の空白は取り除く (「(例) 。」→「(例)。」)。
+
+
 コードブロック (---- / ....) 内およびバッククォート内のコンテンツは変更しない。
 バッククォートと日本語文字の境界にはスペースを挿入する。
 """
@@ -29,6 +32,9 @@ _jp_re = re.compile(JP_RANGE)
 # 句読点・開き括弧の直後の ( にはスペースを入れない (「機能し、 (」を防ぐ)
 _before_paren = re.compile(r"([^\s(、。「『【])\(")
 _after_paren = re.compile(r"\)([^\s).,;:!?。、」』】*>])")
+# 句読点の前の空白 (行頭のインデントは除く)
+_before_ja_punct = re.compile(r"(?<=\S)[ \t]+(?=[。、])")
+_leading_before_ja_punct = re.compile(r"^[ \t]+(?=[。、])")
 
 
 def _add_spaces(text: str) -> str:
@@ -37,6 +43,7 @@ def _add_spaces(text: str) -> str:
     text = _lat_jp.sub(r"\1 \2", text)
     text = _before_paren.sub(r"\1 (", text)
     text = _after_paren.sub(r") \1", text)
+    text = _before_ja_punct.sub("", text)
     return text
 
 
@@ -56,9 +63,11 @@ def _process_line(line: str) -> str:
             result += "`" + parts[i]
         else:
             result += "`"
-            if parts[i] and _jp_re.match(parts[i][0]):
+            # 閉じたバッククォートの直後の「 。」「 、」も空白を取り除く
+            part = _leading_before_ja_punct.sub("", parts[i])
+            if part and _jp_re.match(part[0]):
                 result += " "
-            result += parts[i]
+            result += part
     return result
 
 
