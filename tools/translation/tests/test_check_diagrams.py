@@ -98,9 +98,26 @@ class TestBoxIssues(unittest.TestCase):
         [a, b] = cd.box_issues(_page(
             "┌────┐   ┌────┐\n│ A     │─►│ B  │\n└────┘   └────┘"))
         self.assertEqual(_rows(a), [(5, "right", 9)])
-        # ずれた左端は近くの罫線から推定する (A の右端と B の左端のどちらか)
-        self.assertEqual(b.left, 10)
-        self.assertEqual([(r.line, r.side) for r in b.bad], [(5, "left")])
+        # 行の罫線を、その行にかかる枠の左右の桁と順番に突き合わせる
+        # (A の右端を B の左端と取り違えない。B の右端も調べる)
+        self.assertEqual((b.left, b.right), (10, 15))
+        self.assertEqual(_rows(b), [(5, "left", 12), (5, "right", 17)])
+
+    def test_box_shifted_far_or_with_its_bottom(self):
+        # 左端が 6 桁より大きくずれた枠
+        [a, b] = cd.box_issues(_page(
+            "┌────┐  ┌────┐\n│ Terminating │──►│ B  │\n└────┘  └────┘"))
+        self.assertEqual(_rows(a), [(5, "right", 15)])
+        self.assertEqual(_rows(b), [(5, "left", 19), (5, "right", 24)])
+        # 下端ごとずれた枠 (vm-lifecycle-states.adoc の Paused)
+        [b] = cd.box_issues(_page(
+            "┌────┐   ┌────┐\n│ A  │──►│ Paused │\n└────┘  └────┘"))
+        self.assertEqual(_rows(b), [(5, "right", 19), (6, "left", 9), (6, "right", 14)])
+
+    def test_tabs_are_expanded(self):
+        # サイトの CSS は tab-size: 4
+        [box] = cd.box_issues(_page("┌─┐\n│\t│\n└─┘"))
+        self.assertEqual(_rows(box), [(5, "right", 5)])
 
     def test_shapes_without_a_bottom_right_corner_are_not_boxes(self):
         # ループ状の矢印や、角だけの線
@@ -140,6 +157,26 @@ class TestUpstream(unittest.TestCase):
         cd.mark_upstream([box], self.EN)
         self.assertFalse(box.needs_fix)
 
+    def test_full_width_characters_are_compared_per_row(self):
+        en = _page("┌────────┐\n│ ✅ ok  │\n│ x      │\n└────────┘")
+        [box] = cd.box_issues(en)
+        cd.mark_upstream([box], en)
+        self.assertFalse(box.needs_fix)
+        # 翻訳で別の行に全角文字が増えたものは、upstream のものとみなさない
+        [box] = cd.box_issues(_page("┌────────┐\n│ ✅ ok  │\n│ 名前   │\n└────────┘"))
+        cd.mark_upstream([box], en)
+        self.assertEqual(box.upstream_wide, {1})
+        self.assertTrue(box.needs_fix)
+
+    def test_ambiguous_correspondence_is_not_exempted(self):
+        # 英語には同じ上端の枠が 2 つ (1 つ目だけずれている)。日本語では 1 つ目が
+        # なく、2 つ目に同じずれが入った: 対応が分からないので直す対象にする
+        en = self.EN + _page("┌──────┐\n│ VM   │\n│ x    │\n└──────┘")
+        ja = _page("┌──────┐\n│ VM    │\n│ x    │\n└──────┘")
+        boxes = cd.find_boxes(ja)
+        cd.mark_upstream(boxes, en)
+        self.assertTrue(boxes[0].needs_fix)
+
     def test_upstream_text_accepts_absolute_and_subdirectory_paths(self):
         with tempfile.TemporaryDirectory() as tmp:
             def git(*args: str) -> None:
@@ -158,6 +195,17 @@ class TestUpstream(unittest.TestCase):
                 self.assertEqual(cd._upstream_text("HEAD", "a/p.adoc"), "upstream\n")
             finally:
                 os.chdir(old)
+
+            def run(*args: str) -> subprocess.CompletedProcess:
+                return subprocess.run(
+                    [sys.executable, os.path.join(_TOOL_ROOT, "check-diagrams.py"), *args],
+                    cwd=tmp, capture_output=True, text=True)
+            # 存在しない参照とパスは、比較や検査をせずにエラーにする
+            r = run("--upstream-ref", "no-such-ref", "modules")
+            self.assertEqual(r.returncode, 2)
+            self.assertIn("no-such-ref", r.stderr)
+            self.assertEqual(run("--upstream-ref", "HEAD", "modules/typo").returncode, 2)
+            self.assertEqual(run("--upstream-ref", "HEAD", "modules").returncode, 0)
 
 
 if __name__ == "__main__":

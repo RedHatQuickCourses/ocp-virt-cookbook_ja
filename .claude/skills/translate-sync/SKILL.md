@@ -39,7 +39,7 @@ GEMINI_API_KEY="$(security find-generic-password -s GEMINI_API_KEY -w)" \
 2. **カバレッジ**: `python3 tools/translation/sync-check.py --dry-run` を実行し、今回翻訳したファイルに `MISSING`、`STALE`、`PENDING` が残っていないこと。
 3. **構造**: `python3 tools/translation/validate-structure.py` でエラーが出ないこと。
 4. **重複**: `python3 tools/translation/find-duplicates.py` で、翻訳で追加された行が同じファイル内で重複していないか調べる。重複は、照合の取り違え (手がかりのない箇条書きなど) で起きることが多く、近くで別の項目が欠落している。英語の原文と比べて直す。英語自体が重複している場合 (nav.adoc など) はそのままにする。
-5. **罫線図**: `python3 tools/translation/check-diagrams.py` で、直す必要のある枠がないこと (終了コード 0)。`upstream にもあり` の行は upstream の問題なので日本語版では直さない。図の中は英語のままにする。
+5. **罫線図**: `python3 tools/translation/check-diagrams.py <今回翻訳したファイル>` で、直す必要のある枠がないこと (終了コード 0)。`upstream にもあり` の行は upstream の問題なので日本語版では直さない。図の中は英語のままにする。引数なしで実行すると modules/ 全体を調べる (翻訳と関係のない既存のずれも出る)。
 6. **整形**: `convert-fullwidth-parens.py --dry-run` と `add-jp-lat-spaces.py --dry-run` の結果が 0 件であること。
 7. **用語**: 訳語の正本は `sync-translate.py` の `_TERM_GLOSSARY` と `_KATAKANA_STYLE`。変更したファイル (`git diff --name-only main -- modules`) を対象に、表記の揺れ (例: `プライマリー`、`メモリー`、`インターフェイス`、長音が抜けた `サーバ`、`ユーザ`) を検索する。`クラスタリング` のような別の語に一致したものは除外する。
 8. **ビルド**: `npm run build` が成功すること。
