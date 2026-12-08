@@ -776,6 +776,44 @@ class TestSyncTranslateFixes(unittest.TestCase):
         self.assertIn(self.CODE_JA.strip("\n"), result)
         self.assertNotIn("POSTFIX", out)
 
+    LITERAL_EN = "\n\n....\n1  Base VM  — cloned from {0}\n│\n2  Customize\n....\n"
+    # JA は図の本文を訳し、継続行の桁を直している
+    LITERAL_JA = "\n\n....\n1  ベース VM  — fedora からクローン\n│\n2  カスタマイズ\n....\n"
+
+    def test_synced_literal_block_is_kept_as_is(self):
+        """EN が変わっていないリテラルブロック (図など) は、JA のまま残す。
+
+        旧実装は literal_block を常に EN の行にしていたため、同じページの
+        別のブロックが変わっただけで、訳した図が EN に戻っていた。
+        """
+        en_old = EN.rstrip("\n") + self.LITERAL_EN.format("fedora")
+        en_new = CHANGED_EN.rstrip("\n") + self.LITERAL_EN.format("fedora")
+        ja = JA.rstrip("\n") + self.LITERAL_JA
+        with tempfile.TemporaryDirectory() as tmp:
+            r = _Repos(tmp)
+            _init(r, en_old, ja)
+            r.commit(r.up, {PAGE: en_new})
+            _run_main(r, "--branch", "translate/test", fake=_FakeAI())
+            result = r.read(PAGE)
+
+        self.assertIn("訳文 1。", result)         # ページは処理した
+        self.assertIn(self.LITERAL_JA.strip("\n"), result)
+
+    def test_changed_literal_block_uses_en(self):
+        """EN が変わったリテラルブロックは EN の行にする (訳し直しは手で行う)。"""
+        en_old = EN.rstrip("\n") + self.LITERAL_EN.format("fedora")
+        en_new = EN.rstrip("\n") + self.LITERAL_EN.format("rhel")
+        ja = JA.rstrip("\n") + self.LITERAL_JA
+        with tempfile.TemporaryDirectory() as tmp:
+            r = _Repos(tmp)
+            _init(r, en_old, ja)
+            r.commit(r.up, {PAGE: en_new})
+            _run_main(r, "--branch", "translate/test", fake=_FakeAI())
+            result = r.read(PAGE)
+
+        self.assertIn(self.LITERAL_EN.format("rhel").strip("\n"), result)
+        self.assertNotIn("ベース VM", result)
+
     def test_changed_code_block_restored_and_comments_translated(self):
         """EN が変わったコードブロックは、コードを EN の行で組み立て直す。"""
         en_old = EN.rstrip("\n") + self.CODE_EN.format("vm.yaml")

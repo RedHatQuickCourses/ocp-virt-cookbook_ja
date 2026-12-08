@@ -100,6 +100,19 @@ ORIGINALS_DIR = "tools/translation/originals"
 UPSTREAM_REF = "upstream/main"
 PROGRESS_FILE = "tools/translation/.translate-progress.json"
 _IMMUTABLE_TYPES = frozenset({"literal_block", "block_attribute"})
+_RE_LITERAL_DELIM = re.compile(r"^\.{4,}\s*$")
+
+
+def _is_literal_block_lines(lines: list[str]) -> bool:
+    """行がリテラルブロック (``....`` で囲んだもの) か。
+
+    同期済みのリテラルブロックで JA を残すときに、照合の取り違えで別の種類の
+    ブロックを入れないための確認。
+    """
+    delims = [i for i, line in enumerate(lines) if _RE_LITERAL_DELIM.match(line)]
+    return len(delims) >= 2 and delims[-1] == len(lines) - 1
+
+
 _RE_COMMENT_LINE = re.compile(r"^(\s*#\s?)(.*)")
 _NO_TRAILING_BLANK = frozenset({"block_attribute", "block_title"})
 _RE_ADMONITION_PREFIX = re.compile(
@@ -2965,8 +2978,16 @@ def _process_file(
             up_gaps[up_idx] = 0     # ブロック本体はアンカー行の直後に続ける
 
         # ---- immutable types (literal_block, block_attribute) ----
+        # literal_block も code_block と同じく、EN が前回の同期から変わって
+        # いなければ JA をそのまま残す (図で訳した本文や、JA で直した桁揃え。
+        # 9.33)。EN が変わったものは EN の行にする (訳し直しは手で行う)
         if up_block.block_type in _IMMUTABLE_TYPES:
-            emit(up_idx, (up_block.block_type, list(up_block.lines)))
+            lines = list(up_block.lines)
+            if up_block.block_type == "literal_block" and status == "synced":
+                ja_ref = ja_for(snap_idx)
+                if ja_ref is not None and _is_literal_block_lines(ja_ref):
+                    lines = ja_ref
+            emit(up_idx, (up_block.block_type, lines))
             continue
 
         # ---- code_block: synced keeps JA; otherwise code from EN, ----

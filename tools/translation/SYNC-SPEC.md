@@ -50,7 +50,7 @@ upstream リポジトリ (`RedHatQuickCourses/ocp-virt-cookbook`) の英語コ�
 | `section_header` | `^={2,5}\s` | 単一行 | 見出しテキスト (用語集に一致すれば用語集を優先) |
 | `prose` | 他の種別に該当しない非空行 | 空行または他の種別の開始 | 全文 |
 | `code_block` | `[source,...]\n----` または単独の `----` | 対応する `----` 閉じデリミタ | コメント行のみ翻訳 (コード本体は不変) |
-| `literal_block` | `....` | 対応する `....` 閉じデリミタ | 不変 |
+| `literal_block` | `....` | 対応する `....` 閉じデリミタ | 翻訳しない (`synced` なら JA を残す。9.33) |
 | `admonition_inline` | `^(NOTE\|WARNING\|IMPORTANT\|CAUTION\|TIP): ` | 空行 | 本文 (キーワードは不変) |
 | `example_block` | `[NOTE]\n====` 等、または単独の `====` | 対応する `====` 閉じデリミタ | 内容 (アドモニションキーワードは不変) |
 | `table` | `\|===` | 対応する `\|===` 閉じデリミタ | セル内容 |
@@ -652,7 +652,7 @@ python3 tools/translation/sync-translate.py --resume
    c. 現在の日本語ファイルを読み込み
    d. 不変アンカー照合で英語スナップショットと日本語ブロックを対応づけ
    d2. upstream ブロック順による再構築: upstream ブロックを順にイテレートし、各ブロックについてスナップショットとの対応関係 (ステップ d のアンカー照合結果) に基づき、対応する JA ブロックを取得またはAI翻訳で生成する。upstream に存在しないブロック (JA の余剰) は自動的に出力から除外され、upstream にのみ存在するブロック (JA の欠損) は新規翻訳される。この方式により、構造不一致の修正と再アンカー照合が不要になる
-   e. コードブロック翻訳: `code_block` は upstream 原文をベースに、タイトルとコメント行 (`#` で始まる行) のみ日本語にする (コード本体は不変。9.19 参照)。`literal_block` および `block_attribute` は upstream 原文をそのまま使用する (AI API は呼び出さない)
+   e. コードブロック翻訳: `code_block` は upstream 原文をベースに、タイトルとコメント行 (`#` で始まる行) のみ日本語にする (コード本体は不変。9.19 参照)。`literal_block` および `block_attribute` は AI API を呼び出さず、upstream 原文を使用する (`synced` の `literal_block` は JA を残す。9.33)
    f. `outdated` ブロック (上記以外): Gemini API で翻訳を生成し、日本語ファイル内の該当ブロックを置換 (後述のプロンプト設計参照)
    g. `new` ブロック (上記以外): AI API で翻訳を生成し、日本語ファイル内の適切な位置に挿入
    h. `removed` ブロック: 日本語ファイルから該当ブロックを削除
@@ -728,10 +728,10 @@ python3 tools/translation/sync-translate.py --resume
 
 ##### コードブロックの扱い
 
-コードブロック (`code_block`) のコメント行 (`#` で始まる行) は翻訳対象とし、コード本体は不変とする。`literal_block` および `block_attribute` は完全に不変 (翻訳しない)。以下のルールで処理する:
+コードブロック (`code_block`) のコメント行 (`#` で始まる行) は翻訳対象とし、コード本体は不変とする。`literal_block` および `block_attribute` は翻訳しない。以下のルールで処理する:
 
 - **コードブロック (`code_block`)**: `synced` のブロックは現在の日本語をそのまま使う (AI API は呼び出さず、EN の行にも戻さない)。`outdated` / `new` のブロックは、コード本体 (コマンド、YAML キー・値、変数、出力) に upstream の行を使い、タイトルとコメント行だけを日本語にする。コメントは AI API で翻訳する (既存の訳があれば参考にする)。詳細は 9.19。
-- **リテラルブロック (`literal_block`)**: upstream の英語原文をそのまま使用する。AI API は呼び出さない。
+- **リテラルブロック (`literal_block`)**: AI API は呼び出さない。`synced` のブロックは現在の日本語をそのまま使う (図で訳した本文や、JA で直した桁揃えを残す。9.33)。`outdated` / `new` のブロックは upstream の英語原文を使う (訳し直しは手で行う)。
 - **block_attribute**: upstream の英語原文をそのまま使用する。
 - **リスト項目の中のコードブロック** (`+` の後): リスト項目ごと AI API で翻訳した後、コードを upstream の行に戻す (9.32)。`synced` のリスト項目は、中のコードブロックも含めて現在の日本語をそのまま使う。
 
@@ -1779,6 +1779,8 @@ Git のファイル一覧は NUL 区切り (`-z`) で読む。改行区切りの
 判断ツリーの説明 (`vm-lifecycle-states`) やエージェントの出力の見出し (`agentic-vm-management` の `getting-started`、`vm-clone`) のように、出力例や図の本文の一部を日本語に訳したものがある。旧実装は 9.19 の方式でコードブロックの本文に常に EN の行を使っていたため、これらがページを処理するたびに EN に戻っていた。
 
 `synced` のブロックを組み立て直さないようにした (9.19 の「同期済みのブロック」) ため、EN が変わらない限り訳は残る。
+
+リテラルブロック (`....`) も同じく、`synced` なら JA をそのまま使う (`_is_literal_block_lines` で JA がリテラルブロックであることを確かめる)。旧実装は `literal_block` を常に upstream の行にしていたため、同じページの別のブロックが変わっただけで、訳した図 (`custom-golden-images`、`cloning-vms`) や、JA で直した桁揃え (`live-migration`、`vm-export-import`) が警告なしで EN に戻っていた。EN が変わったリテラルブロック (`outdated`) は、警告を出さずに EN の行にする。
 
 `check-code.py` (9.35) は、次の条件をすべて満たすコードブロックを、意図して訳したものとみなしてずれとして報告しない (`_keep_ja_text_code`)。
 
