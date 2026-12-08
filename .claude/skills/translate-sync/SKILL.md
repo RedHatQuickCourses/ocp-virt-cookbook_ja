@@ -54,4 +54,4 @@ GEMINI_API_KEY="$(security find-generic-password -s GEMINI_API_KEY -w)" \
 ## 終わったら
 
 - コミット、push、PR の作成は、ユーザーに依頼されたときだけ行う。PR を作るときは `gh pr create --repo RedHatQuickCourses/ocp-virt-cookbook_ja` とする。
-- PR の説明には、翻訳したファイル数、上の各チェックの結果、レビューで指摘された点とその対応を書く。
+- PR の説明には、翻訳したファイル数、上の各チェックの結果、レビューで指摘された点とその対応を書く。コミットメッセージと PR のタイトル・説明は英語で書く (CLAUDE.md の Git Workflow)。
