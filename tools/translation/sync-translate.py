@@ -154,6 +154,11 @@ _TERM_GLOSSARY: tuple[tuple[str, str], ...] = (
     ("virtualization operator / virtualization operators / Virtualization Operator",
      "Virtualization Operator (「仮想化 Operator」にしない。"
      "OpenShift Virtualization Operator はそのまま)"),
+    ("access mode / access modes (PVC のモード。フィールド名 accessModes は除く)",
+     "Access Mode (頭文字を大文字にした単数形。「アクセスモード」にしない。"
+     "スイッチポートの access mode は別の語)"),
+    ("volume mode / volume modes (PVC のモード。フィールド名 volumeMode は除く)",
+     "Volume Mode (頭文字を大文字にした単数形。「ボリュームモード」にしない)"),
     ("reclaim policy / reclaim policies",
      "Reclaim Policy (「回収ポリシー」「リクレームポリシー」「リクレイムポリシー」にしない)"),
     ("eviction policy / eviction policies",
@@ -181,6 +186,9 @@ _TERM_GLOSSARY: tuple[tuple[str, str], ...] = (
     ("selector / selectors (単独。Service や NetworkPolicy の selector も含む。"
      "フィールド名 deviceSelector などは除く)",
      "Selector (頭文字を大文字にする。「セレクター」にしない。例: 「Service の Selector」)"),
+    ("device selector / device selectors (LVM Storage のデバイスの選択。"
+     "フィールド名 deviceSelector は除く)",
+     "Device Selector (頭文字を大文字にする。「デバイスセレクター」にしない)"),
     ("label selector / label selectors (フィールド名 labelSelector は除く)",
      "Label Selector (頭文字を大文字にする。「ラベルセレクター」にしない)"),
     ("pod selector / pod selectors (フィールド名 podSelector は除く)",
@@ -313,15 +321,27 @@ _TERM_FIXES: tuple[tuple[str, str], ...] = (
     (r"ラベル ?(?:セレクター?|Selector(?![A-Za-z0-9_-]))", "Label Selector"),
     (rf"{_EN}(?:PodSelectors?|[Pp]od [Ss]electors?){_EN_END}", "Pod Selector"),
     (r"(?:Pod|ポッド) ?セレクター?", "Pod Selector"),
+    # device selector。単独の selector の規則より前に置く。フィールド名の
+    # deviceSelector と pciDeviceSelector は直さない
+    (rf"{_EN}(?:DeviceSelectors?|[Dd]evice [Ss]electors?){_EN_END}", "Device Selector"),
+    (r"デバイス ?(?:セレクター?|Selector(?![A-Za-z0-9_-]))", "Device Selector"),
     # 単独の selector。Node Selector、namespace selector、Label Selector、
-    # Pod Selector は上の規則で直す (namespace selector の小文字の selector は
-    # 大文字にしない)。フィールド名 (deviceSelector など) と --selector などの
-    # オプションは直さない
-    (rf"(?<![Ll]abel )(?<![Pp]od )(?<![Nn]amespace ){_EN}(?:selectors?|Selectors){_EN_END}",
-     "Selector"),
+    # Pod Selector、Device Selector は上の規則で直す (namespace selector の
+    # 小文字の selector は大文字にしない)。フィールド名 (deviceSelector など) と
+    # --selector などのオプションは直さない
+    (rf"(?<![Ll]abel )(?<![Pp]od )(?<![Nn]amespace )(?<![Dd]evice )"
+     rf"{_EN}(?:selectors?|Selectors){_EN_END}", "Selector"),
     (r"(?<!ノード)(?<!ノード )(?<!ラベル)(?<!ラベル )(?<![Ll]abel)(?<![Ll]abel )"
+     r"(?<!デバイス)(?<!デバイス )"
      r"(?<!Pod)(?<!Pod )(?<!ポッド)(?<!ポッド )(?<!namespace)(?<!namespace )"
      r"セレクター?", "Selector"),
+    # PVC の Access Mode と Volume Mode。フィールド名の accessModes /
+    # volumeMode は直さない。スイッチポートの access mode (トランクモードの
+    # 対) も同じ文字列なので、ネットワークのページで直ったら手で戻す
+    (r"アクセス ?モード", "Access Mode"),
+    (rf"{_EN}[Aa]ccess [Mm]odes?{_EN_END}", "Access Mode"),
+    (r"ボリューム ?モード", "Volume Mode"),
+    (rf"{_EN}[Vv]olume [Mm]odes?{_EN_END}", "Volume Mode"),
     (r"回収ポリシー|リクレー?ムポリシー|リクレイムポリシー", "Reclaim Policy"),
     (rf"{_EN}[Rr]eclaim [Pp]olic(?:y|ies){_EN_END}", "Reclaim Policy"),
     (r"エビクション戦略|退避戦略", "Eviction Strategy"),

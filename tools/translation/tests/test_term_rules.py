@@ -194,6 +194,16 @@ class TestTermFixes(unittest.TestCase):
         for text in ("deviceSelector を確認します", "--selector を指定します"):
             self.assertEqual(_fix(text), text)
 
+    def test_device_selector(self):
+        for text in ("デバイスセレクターが一致しません", "デバイス Selector が一致しません",
+                     "デバイスセレクタが一致しません", "Device selector が一致しません",
+                     "device selectors が一致しません", "DeviceSelector が一致しません"):
+            self.assertEqual(_fix(text), "Device Selector が一致しません", text)
+        # フィールド名は直さない
+        for text in ("deviceSelector パスを確認します", "pciDeviceSelector を確認します",
+                     "deviceSelector.paths を確認します"):
+            self.assertEqual(_fix(text), text)
+
     def test_label_selector(self):
         for text in ("ラベルセレクターを確認します", "ラベル Selector を確認します",
                      "label selector を確認します", "Label selectors を確認します",
@@ -365,6 +375,23 @@ class TestTermChecks(unittest.TestCase):
         issues = _issues("ネットワークポリシーとストレージクラスを使います。")
         self.assertEqual([(i.found, i.kind) for i in issues],
                          [("ネットワークポリシー", "check"), ("ストレージクラス", "check")])
+
+    def test_access_mode_and_volume_mode(self):
+        for text, expected in (
+            ("PVC のアクセスモードを確認します", "PVC の Access Mode を確認します"),
+            ("RWX アクセスモードをサポートします", "RWX Access Mode をサポートします"),
+            ("access modes を確認します", "Access Mode を確認します"),
+            ("Access mode を確認します", "Access Mode を確認します"),
+            ("ボリュームモードとアクセスモードの組み合わせ", "Volume Mode と Access Mode の組み合わせ"),
+            ("`Block` ボリュームモードのみ", "`Block` Volume Mode のみ"),
+            ("volume modes を確認します", "Volume Mode を確認します"),
+        ):
+            self.assertEqual(_fix(text), expected, text)
+        # フィールド名と英語だけの引用は直さない
+        for text in ("accessModes と volumeMode を指定します",
+                     "イベントに「DataVolume.storage spec is missing accessMode and volumeMode, "
+                     "cannot get access mode from StorageProfile」と表示されます"):
+            self.assertEqual(_fix(text), text)
 
     def test_hosted_control_plane_and_cluster(self):
         for text in ("hosted control plane を使います", "Hosted Control Planes を使います",
