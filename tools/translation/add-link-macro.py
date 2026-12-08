@@ -27,31 +27,51 @@ _BLOCK_DELIM = re.compile(r"^(-{4,}|\.{4,}|\+{4,}|/{4,})$")
 # 非 ASCII 文字の直後の URL。[...] 付きならターゲットは [ の前まで
 # (Asciidoctor と同じく空白と角括弧を含まない)
 _URL_WITH_TEXT = re.compile(r"(?<=[^\x00-\x7f])((?:https?|ftp|irc|file)://[^\s\[\]]+\[)")
-# [...] のない URL は、空白・非 ASCII 文字・角括弧・< > の手前で終わる。
+# [...] のない URL の候補。空白・角括弧・< > ・非 ASCII 文字の手前まで
+_BARE_URL = re.compile(r"(?<=[^\x00-\x7f])((?:https?|ftp|irc|file)://[^\s\[\]<>\x80-\U0010ffff]+)")
+# URL の終わりとみなす文字: 空白、< > ]、全角の句読点・括弧・記号 (U+3000-303F、
+# U+FF00-FFEF)、行末。ほかの非 ASCII 文字 (仮想化 など) が続く URL は、どこまで
+# が URL か分からない (/wiki/仮想化 のようにパスが続くことがある) ので変えない
+_URL_STOP = re.compile(r"[\s<>\]\u3000-\u303f\uff00-\uffef]|$")
 # 末尾の , . ? ! ) は URL に含めない (Asciidoctor と同じ)
-_BARE_URL = re.compile(r"(?<=[^\x00-\x7f])((?:https?|ftp|irc|file)://[^\s\[\]<>\x80-\U0010ffff]*[^\s\[\]<>,.?!)\x80-\U0010ffff])(?!\[)")
+_URL_TRAILING = ",.?!)"
+# バッククォートで囲んだコード (二重バッククォートを含む)
+_CODE_SPAN = re.compile(r"``.+?``|`[^`\n]+`")
+
+
+def _link_bare_url(m: re.Match) -> str:
+    url = m.group(1)
+    rest = m.string[m.end():]
+    if rest.startswith("[") or not _URL_STOP.match(rest):
+        return url
+    core = url.rstrip(_URL_TRAILING)
+    if core.endswith("://"):
+        return url
+    return f"link:{core}[]{url[len(core):]}"
 
 
 def _fix_text(text: str) -> str:
     text = _URL_WITH_TEXT.sub(r"link:\1", text)
-    return _BARE_URL.sub(r"link:\1[]", text)
+    return _BARE_URL.sub(_link_bare_url, text)
 
 
 def _process_line(line: str) -> str:
     if line.startswith("//"):
         return line
-    parts = line.split("`")
-    if len(parts) % 2 == 0:
-        # バッククォートが閉じていない行は、全体を通常の文として扱う
-        return _fix_text(line)
-    for i in range(0, len(parts), 2):
-        parts[i] = _fix_text(parts[i])
-    return "`".join(parts)
+    out: list[str] = []
+    pos = 0
+    for m in _CODE_SPAN.finditer(line):
+        out.append(_fix_text(line[pos:m.start()]))
+        out.append(m.group(0))
+        pos = m.end()
+    out.append(_fix_text(line[pos:]))
+    return "".join(out)
 
 
 def process_file(filepath: str, *, dry_run: bool = False) -> list[tuple[int, str, str]]:
     """ファイルを処理し、変更箇所のリストを返す。"""
-    with open(filepath, "r", encoding="utf-8") as f:
+    # newline="" で読み書きし、CRLF の行の改行コードを保つ
+    with open(filepath, "r", encoding="utf-8", newline="") as f:
         lines = f.readlines()
 
     block_delim = None
@@ -62,13 +82,13 @@ def process_file(filepath: str, *, dry_run: bool = False) -> list[tuple[int, str
         raw = line.rstrip("\n").rstrip("\r")
 
         if block_delim is None:
-            m = _BLOCK_DELIM.match(raw)
-            if m:
-                block_delim = m.group(1)[0]
+            if _BLOCK_DELIM.match(raw):
+                block_delim = raw
                 new_lines.append(line)
                 continue
         else:
-            if re.match(rf"^[{re.escape(block_delim)}]{{4,}}$", raw):
+            # 開始と同じ長さのデリミタでだけ閉じる (----- の中の ---- はコード)
+            if raw == block_delim:
                 block_delim = None
             new_lines.append(line)
             continue
@@ -82,7 +102,7 @@ def process_file(filepath: str, *, dry_run: bool = False) -> list[tuple[int, str
             new_lines.append(line)
 
     if diffs and not dry_run:
-        with open(filepath, "w", encoding="utf-8") as f:
+        with open(filepath, "w", encoding="utf-8", newline="") as f:
             f.writelines(new_lines)
 
     return diffs

@@ -35,6 +35,17 @@ _after_paren = re.compile(r"\)([^\s).,;:!?。、」』】*>])")
 # 句読点の前の空白 (行頭のインデントは除く)
 _before_ja_punct = re.compile(r"(?<=\S)[ \t]+(?=[。、])")
 _leading_before_ja_punct = re.compile(r"^[ \t]+(?=[。、])")
+# 空白の直前で終わる [...] のない URL。Asciidoctor はこの URL を空白の手前で
+# 終わるものとしてリンクにする。空白を取ると 。 以降も URL に含めてしまう
+_bare_url_end = re.compile(r"(?:https?|ftp|irc|file)://[^\s\[\]]*$")
+# バッククォートで囲んだコード (二重バッククォートを含む)
+_code_span = re.compile(r"``.+?``|`[^`\n]+`")
+
+
+def _drop_space_before_punct(text: str) -> str:
+    return _before_ja_punct.sub(
+        lambda m: m.group(0) if _bare_url_end.search(text, 0, m.start()) else "", text
+    )
 
 
 def _add_spaces(text: str) -> str:
@@ -43,41 +54,45 @@ def _add_spaces(text: str) -> str:
     text = _lat_jp.sub(r"\1 \2", text)
     text = _before_paren.sub(r"\1 (", text)
     text = _after_paren.sub(r") \1", text)
-    text = _before_ja_punct.sub("", text)
+    text = _drop_space_before_punct(text)
     return text
 
 
 def _process_line(line: str) -> str:
-    parts = line.split("`")
-    if len(parts) % 2 == 0:
+    spans = list(_code_span.finditer(line))
+    if not spans:
         return _add_spaces(line)
+    result = ""
+    pos = 0
+    for m in spans:
+        prose = _add_spaces(line[pos:m.start()])
+        if pos:
+            prose = _after_code(prose)
+        result += prose
+        if result and _jp_re.match(result[-1]):
+            result += " "
+        result += m.group(0)
+        pos = m.end()
+    return result + _after_code(_add_spaces(line[pos:]))
 
-    for i in range(0, len(parts), 2):
-        parts[i] = _add_spaces(parts[i])
 
-    result = parts[0]
-    for i in range(1, len(parts)):
-        if i % 2 == 1:
-            if result and _jp_re.match(result[-1]):
-                result += " "
-            result += "`" + parts[i]
-        else:
-            result += "`"
-            # 閉じたバッククォートの直後の「 。」「 、」も空白を取り除く
-            part = _leading_before_ja_punct.sub("", parts[i])
-            if part and _jp_re.match(part[0]):
-                result += " "
-            result += part
-    return result
+def _after_code(prose: str) -> str:
+    """閉じたバッククォートの直後の本文。「 。」「 、」の空白を取り除き、
+    日本語が続くなら空白を入れる。"""
+    prose = _leading_before_ja_punct.sub("", prose)
+    if prose and _jp_re.match(prose[0]):
+        return " " + prose
+    return prose
 
 
 def process_file(filepath: str, *, dry_run: bool = False) -> list[tuple[int, str, str]]:
     """ファイルを処理し、変更箇所のリストを返す。"""
-    with open(filepath, "r", encoding="utf-8") as f:
+    # newline="" で読み書きし、CRLF の行の改行コードを保つ
+    with open(filepath, "r", encoding="utf-8", newline="") as f:
         lines = f.readlines()
 
     in_block = False
-    block_char = None
+    block_delim = None
     new_lines: list[str] = []
     diffs: list[tuple[int, str, str]] = []
 
@@ -87,15 +102,14 @@ def process_file(filepath: str, *, dry_run: bool = False) -> list[tuple[int, str
         if not in_block:
             if re.match(r"^(-{4,}|\.{4,})$", raw):
                 in_block = True
-                block_char = raw[0]
+                block_delim = raw
                 new_lines.append(line)
                 continue
         else:
-            if re.match(rf"^[{re.escape(block_char)}]{{4,}}$", raw):
+            # 開始と同じ長さのデリミタでだけ閉じる (----- の中の ---- はコード)
+            if raw == block_delim:
                 in_block = False
-                block_char = None
-                new_lines.append(line)
-                continue
+                block_delim = None
             new_lines.append(line)
             continue
 
@@ -108,7 +122,7 @@ def process_file(filepath: str, *, dry_run: bool = False) -> list[tuple[int, str
             new_lines.append(line)
 
     if diffs and not dry_run:
-        with open(filepath, "w", encoding="utf-8") as f:
+        with open(filepath, "w", encoding="utf-8", newline="") as f:
             f.writelines(new_lines)
 
     return diffs

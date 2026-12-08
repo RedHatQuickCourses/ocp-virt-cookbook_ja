@@ -2743,15 +2743,53 @@ class TestFormatters(unittest.TestCase):
 
     def _format(self, text):
         from _lib.formatting import format_file
-        with tempfile.NamedTemporaryFile("w", suffix=".adoc", delete=False, encoding="utf-8") as f:
+        with tempfile.NamedTemporaryFile("w", suffix=".adoc", delete=False, encoding="utf-8",
+                                         newline="") as f:
             f.write(text)
             path = f.name
         try:
             format_file(path)
-            with open(path, encoding="utf-8") as f:
+            with open(path, encoding="utf-8", newline="") as f:
                 return f.read()
         finally:
             os.unlink(path)
+
+    def test_crlf_line_endings_are_kept(self):
+        # CRLF のページで、変えた行も変えていない行も改行コードを保つ
+        self.assertEqual(
+            self._format("消費（消去）でIPを使う\r\n\r\n----\r\ncode\r\n----\r\n"),
+            "消費 (消去) で IP を使う\r\n\r\n----\r\ncode\r\n----\r\n",
+        )
+
+    def test_shorter_dash_line_inside_code_block_is_code(self):
+        # ----- で始めたブロックは ----- でだけ閉じる。中の ---- は本文ではない
+        text = "-----\n----\n例、https://example.com/a （コード） 、x\n-----\n"
+        self.assertEqual(self._format(text), text)
+
+    def test_double_backtick_code_is_untouched(self):
+        for text in ("値は ``a 、b`` です。\n", "表示: ``例、https://example.com/x`` です。\n",
+                     "値は ``IPアドレス`` です。\n"):
+            with self.subTest(text=text):
+                self.assertEqual(self._format(text), text)
+        # 二重バッククォートの外は従来どおり整形する
+        self.assertEqual(self._format("値は``a``とIP 。\n"), "値は ``a`` と IP。\n")
+
+    def test_space_before_ja_punctuation_after_bare_url_is_kept(self):
+        # URL の直後の空白を取ると、Asciidoctor は 。 以降もリンクの対象に含める
+        for text in ("詳細は https://example.com/docs 。\n",
+                     "https://example.com/a 、および B\n"):
+            with self.subTest(text=text):
+                self.assertEqual(self._format(text), text)
+
+    def test_url_with_non_ascii_path_is_not_cut(self):
+        # 日本語が続く URL は、どこまでが URL か分からないので link: を付けない
+        # (付けると /wiki/ までのリンクになる)。[説明] があれば対象は [ の前まで
+        text = "詳細は、https://ja.wikipedia.org/wiki/仮想化。\n"
+        self.assertEqual(self._format(text), text)
+        self.assertEqual(
+            self._format("詳細は、https://ja.wikipedia.org/wiki/仮想化[説明] を参照。\n"),
+            "詳細は、link:https://ja.wikipedia.org/wiki/仮想化[説明] を参照。\n",
+        )
 
     def test_fullwidth_parens_get_spaces(self):
         # 全角括弧の半角化 → スペース挿入の順でないと、括弧の前後が詰まったまま残る

@@ -250,11 +250,13 @@ def fix_paths(paths: list[str], fixes, comment_langs: frozenset[str]) -> dict[st
     """ファイルを直して、``{パス: 置き換えた数}`` を返す (変更したものだけ)。"""
     changed: dict[str, int] = {}
     for path in adoc_files(paths):
-        with open(path, encoding="utf-8") as fh:
+        # newline="" で読み書きし、CRLF の行の改行コードを保つ (行末に残る
+        # \r は、規則にも本文の範囲の判定にもかからない)
+        with open(path, encoding="utf-8", newline="") as fh:
             text = fh.read()
         new, count = apply_fixes(text, fixes, comment_langs)
         if count:
-            with open(path, "w", encoding="utf-8") as fh:
+            with open(path, "w", encoding="utf-8", newline="") as fh:
                 fh.write(new)
             changed[path] = count
     return changed

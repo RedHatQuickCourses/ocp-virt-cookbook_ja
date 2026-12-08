@@ -858,6 +858,23 @@ class TestCheckTermsCli(unittest.TestCase):
         self.assertEqual(result, "= T\n\n出力例：\n[source,text]\n----\nfoo\n----\n\n"
                                  "Title\n-----\n")
 
+    def test_fix_keeps_crlf_line_endings(self):
+        # CRLF のページを直しても、ほかの行の改行コードを LF に変えない
+        # (補った [source,text] の行も CRLF にする)
+        with tempfile.TemporaryDirectory() as tmp:
+            path = os.path.join(tmp, "p.adoc")
+            with open(path, "w", encoding="utf-8", newline="") as fh:
+                fh.write("ワーカーノードを使います。\r\n\r\n想定される出力：\r\n----\r\n"
+                         "code line\r\n----\r\n")
+            subprocess.run(
+                [sys.executable, os.path.join(_TOOL_ROOT, "check-terms.py"), "--fix", tmp],
+                capture_output=True, text=True,
+            )
+            with open(path, encoding="utf-8", newline="") as fh:
+                result = fh.read()
+        self.assertEqual(result, "Worker Node を使います。\r\n\r\n出力例：\r\n[source,text]\r\n"
+                                 "----\r\ncode line\r\n----\r\n")
+
     def test_changed_checks_only_changed_pages(self):
         with tempfile.TemporaryDirectory() as tmp:
             def git(*a):
