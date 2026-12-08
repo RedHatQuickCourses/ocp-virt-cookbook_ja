@@ -12,13 +12,14 @@
    左端の罫線をたどって左下の角 (└) を見つける。左端が途切れたら (前の枠の
    幅が変わって、枠ごとずれた行)、上端と同じ幅の下端 (└──┘) を近くの桁で
    探す。下端が閉じていない形 (ループ状の矢印など) は枠とみなさない。
-2. 各行: その行にかかるすべての枠 (横に並んだ枠、入れ子の枠) の左右の桁を
-   並べ、行にある罫線と順番に突き合わせる。数が合わない行 (枠の中に │ を
-   含む表など) は、各枠の桁に罫線があるかだけを調べる。下端の角の桁も
-   調べる。枠の右に続く矢印やラベル (``│ VM │──► Running``) は問わない。
+2. 各行: その行にかかるすべての枠 (横に並んだ枠、入れ子の枠) の左右の桁と、
+   表の仕切り (上端の ┬ の桁) を並べ、行にある罫線と順番に突き合わせる。
+   数が合わない行 (仕切りのない行など) は、各枠の左右の桁に罫線があるかだけ
+   を調べる。下端の角の桁も調べる。枠の右に続く矢印やラベル
+   (``│ VM │──► Running``) は問わない。
 
-日本語などの全角文字は 2 桁、タブは次の 4 の倍数の桁まで (サイトの CSS の
-tab-size: 4) として数える。ただし全角文字の表示幅は英数字 2 文字分と完全には
+日本語などの全角文字は 2 桁、結合文字 (e と U+0301 など) は 0 桁、タブは
+次の 4 の倍数の桁まで (サイトの CSS の tab-size: 4) として数える。ただし全角文字の表示幅は英数字 2 文字分と完全には
 一致しないため、枠の右端より左に全角文字があると、桁数が揃っていても
 ブラウザでは崩れる。罫線図の中は英語のままにする (桁が揃っていても
 ``全角文字あり`` として報告する)。
@@ -58,6 +59,8 @@ _BOTTOM_LEFT, _BOTTOM_RIGHT = set("└╚╰"), set("┘╝╯")
 _HORIZONTAL = set("─━═┬┴┼╤╧╪╦╩╬")
 # 枠の左端・右端の罫線 (├ ┤ は仕切りの線、┼ は外から線が入るもの)
 _SIDE = set("│║┃├┤╟╢╠╣┼")
+# 上端で、下に仕切りの線が続く文字 (表の列の境目)
+_DIVIDER_TOP = set("┬╤╦┼")
 # ずれた左端・下端を探す範囲 (桁) と、下端を探す行数
 _MAX_SHIFT = 16
 _MAX_BOX_ROWS = 60
@@ -83,6 +86,8 @@ def _cells(line: str) -> list[str]:
         if c == "\t":
             cells.extend(" " * (_TAB_SIZE - len(cells) % _TAB_SIZE))
             continue
+        if unicodedata.combining(c) or unicodedata.category(c) in ("Mn", "Me", "Cf"):
+            continue            # 幅のない文字 (結合文字、ゼロ幅の文字)
         cells.append(c)
         if _is_wide(c):
             cells.append("")
@@ -112,14 +117,14 @@ class BadRow:
     """罫線が枠の桁にない行。"""
     line: int               # 行番号
     rel: int                # 枠の上端から何行目か
-    side: str               # "right" (右端) / "left" (左端)
+    side: str               # "left" (左端) / "divider" (表の仕切り) / "right" (右端)
+    expected: int           # 罫線があるべき桁 (1 始まり)
     actual: int | None      # 実際の罫線の桁 (1 始まり。見つからなければ None)
     upstream: bool = False  # upstream の同じ枠にも同じずれがある
 
-    def delta(self, box: "Box") -> int | None:
-        if self.actual is None:
-            return None
-        return self.actual - (box.right if self.side == "right" else box.left)
+    @property
+    def delta(self) -> int | None:
+        return None if self.actual is None else self.actual - self.expected
 
 
 @dataclass
@@ -130,6 +135,7 @@ class Box:
     ordinal: int                # 上端の罫線が同じ枠のうち、ファイルの中で何番目か
     left: int                   # 左端の桁 (1 始まり)
     right: int                  # 右端の桁 (1 始まり)
+    dividers: list[int] = field(default_factory=list)   # 表の仕切りの桁 (1 始まり)
     bad: list[BadRow] = field(default_factory=list)
     # 右端より左に全角文字がある行 (枠の上端からの行数 → その全角文字)
     wide_rows: dict[int, str] = field(default_factory=dict)
@@ -168,34 +174,42 @@ def _bottom_right_of(row: list[str], cb: int) -> int | None:
     return e if e < len(row) and row[e] in _BOTTOM_RIGHT else None
 
 
-def _has_side_near(row: list[str], col: int) -> bool:
-    return any(c in _SIDE for c in row[max(col - _MAX_SHIFT, 0):col + _MAX_SHIFT + 1])
+def _has_side_near(row: list[str], *cols: int) -> bool:
+    return any(c in _SIDE for col in cols
+               for c in row[max(col - _MAX_SHIFT, 0):col + _MAX_SHIFT + 1])
 
 
-def _find_bottom(rows: list[list[str]], r: int, c: int, c2: int) -> tuple[int, int, int] | None:
-    """上端 (行 r、桁 c から c2) の枠の下端の ``(行, 左下の角, 右下の角)``。
+def _trace_left(rows: list[list[str]], r: int, c: int) -> tuple[int, int | None]:
+    """上端 (行 r、桁 c) から左端の罫線をたどる。
 
-    左端の罫線が同じ桁で続く間はそれをたどる。途切れたら、上端と同じ幅の
-    下端を近くの桁で探す (途中の行には、ずれた左端とみなせる罫線が近くに
-    あること)。下端がなければ None (枠ではない)。
+    Returns:
+        左下の角に着いたら ``(その行, 右下の角の位置)``。左端が途切れたら
+        ``(途切れた行, None)``。
     """
-    last = min(len(rows), r + 1 + _MAX_BOX_ROWS)
-    for rr in range(r + 1, last):
+    for rr in range(r + 1, len(rows)):
         row = rows[rr]
         ch = row[c] if c < len(row) else " "
         if ch in _BOTTOM_LEFT:
-            e = _bottom_right_of(row, c)
-            return None if e is None else (rr, c, e)
-        if ch in _SIDE:
-            continue
-        for r3 in range(rr, last):
-            for cb in sorted(range(c - _MAX_SHIFT, c + _MAX_SHIFT + 1), key=lambda x: abs(x - c)):
-                e = _bottom_right_of(rows[r3], cb)
-                if e is not None and e - cb == c2 - c:
-                    return r3, cb, e
-            if not _has_side_near(rows[r3], c):
-                return None
-        return None
+            return rr, _bottom_right_of(row, c)
+        if ch not in _SIDE:
+            return rr, None
+    return len(rows), None
+
+
+def _find_shifted_bottom(rows: list[list[str]], start: int, c: int, c2: int,
+                         claimed: set[tuple[int, int]]) -> tuple[int, int, int] | None:
+    """左端が途切れた枠の下端を、近くの桁にある上端と同じ幅の下端から探す。
+
+    途中の行には、ずれた左端か右端とみなせる罫線が近くにあること。ほかの枠が
+    使った下端 (``claimed``) は使わない。
+    """
+    for r3 in range(start, min(len(rows), start + _MAX_BOX_ROWS)):
+        for cb in sorted(range(c - _MAX_SHIFT, c + _MAX_SHIFT + 1), key=lambda x: abs(x - c)):
+            e = _bottom_right_of(rows[r3], cb)
+            if e is not None and e - cb == c2 - c and (r3, cb) not in claimed:
+                return r3, cb, e
+        if not _has_side_near(rows[r3], c, c2):
+            return None
     return None
 
 
@@ -214,23 +228,27 @@ def _check_rows(rows: list[list[str]], lines: list[int], boxes: list[Box]) -> No
         covering = [b for b in boxes if b.top < rr < b.bottom]
         if not covering:
             continue
-        expected = sorted(
-            [(b.left - 1, b, "left") for b in covering]
-            + [(b.right - 1, b, "right") for b in covering],
-            key=lambda x: x[0],
-        )
+        edges = [(b.left - 1, b, "left") for b in covering] + [
+            (b.right - 1, b, "right") for b in covering]
+        dividers = [(d - 1, b, "divider") for b in covering for d in b.dividers]
         actual = [i for i, c in enumerate(row) if c in _SIDE]
-        if len(actual) == len(expected):
-            for (col, b, side), pos in zip(expected, actual):
-                if pos != col:
-                    b.bad.append(BadRow(lines[rr], rr - b.top, side, pos + 1))
-            continue
-        for col, b, side in expected:
-            if col < len(row) and row[col] in _SIDE:
-                continue
-            lo, hi = (b.left, len(row)) if side == "right" else (col - _MAX_SHIFT, col + _MAX_SHIFT)
-            pos = _nearest_side(row, col, lo, hi)
-            b.bad.append(BadRow(lines[rr], rr - b.top, side, None if pos is None else pos + 1))
+        for expected in (sorted(edges + dividers, key=lambda x: x[0]),
+                         sorted(edges, key=lambda x: x[0])):
+            if len(actual) == len(expected):
+                for (col, b, side), pos in zip(expected, actual):
+                    if pos != col:
+                        b.bad.append(BadRow(lines[rr], rr - b.top, side, col + 1, pos + 1))
+                break
+        else:
+            # 数が合わない行: 各枠の左右の桁に罫線があるかだけを調べる
+            for col, b, side in edges:
+                if col < len(row) and row[col] in _SIDE:
+                    continue
+                lo, hi = ((b.left, len(row)) if side == "right"
+                          else (col - _MAX_SHIFT, col + _MAX_SHIFT))
+                pos = _nearest_side(row, col, lo, hi)
+                b.bad.append(BadRow(lines[rr], rr - b.top, side, col + 1,
+                                    None if pos is None else pos + 1))
 
 
 def find_boxes(text: str) -> list[Box]:
@@ -240,34 +258,45 @@ def find_boxes(text: str) -> list[Box]:
     for block in _code_blocks(text):
         rows = [_cells(line) for _, line in block]
         lines = [n for n, _ in block]
-        block_boxes: list[Box] = []
+        # 上端 (行, 左, 右) と、左端をたどった結果
+        tops = []
         for r, row in enumerate(rows):
             for c, ch in enumerate(row):
-                if ch not in _TOP_LEFT:
-                    continue
-                c2 = _horizontal_end(row, c + 1)
-                if c2 >= len(row) or row[c2] not in _TOP_RIGHT:
-                    continue
-                found = _find_bottom(rows, r, c, c2)
-                if found is None:
-                    continue
-                r2, cb, e = found
-                border = "".join(row[c:c2 + 1])
-                box = Box(line=lines[r], border=border, ordinal=seen[border],
-                          left=c + 1, right=c2 + 1, top=r, bottom=r2)
-                seen[border] += 1
-                if cb != c:
-                    box.bad.append(BadRow(lines[r2], r2 - r, "left", cb + 1))
-                if e != c2:
-                    box.bad.append(BadRow(lines[r2], r2 - r, "right", e + 1))
-                for rr in range(r, r2 + 1):
-                    wide = "".join(x for x in rows[rr][:c2] if _is_wide(x))
-                    if wide:
-                        box.wide_rows[rr - r] = wide
-                block_boxes.append(box)
+                if ch in _TOP_LEFT:
+                    c2 = _horizontal_end(row, c + 1)
+                    if c2 < len(row) and row[c2] in _TOP_RIGHT:
+                        tops.append((r, c, c2, *_trace_left(rows, r, c)))
+        # 左端が途切れずに下端に着いた枠を先に決め、その下端はほかの枠に使わせない
+        claimed = {(rr, c) for r, c, c2, rr, e in tops if e is not None}
+        frames = []
+        for r, c, c2, rr, e in tops:
+            if e is not None:
+                frames.append((r, c, c2, rr, c, e))
+            elif rr < len(rows) and rows[rr][c:c + 1] not in ([], *[[x] for x in _BOTTOM_LEFT]):
+                found = _find_shifted_bottom(rows, rr, c, c2, claimed)
+                if found is not None:
+                    claimed.add(found[:2])
+                    frames.append((r, c, c2, *found))
+        block_boxes: list[Box] = []
+        for r, c, c2, r2, cb, e in sorted(frames):
+            row = rows[r]
+            border = "".join(row[c:c2 + 1])
+            box = Box(line=lines[r], border=border, ordinal=seen[border],
+                      left=c + 1, right=c2 + 1, top=r, bottom=r2,
+                      dividers=[i + 1 for i in range(c + 1, c2) if row[i] in _DIVIDER_TOP])
+            seen[border] += 1
+            if cb != c:
+                box.bad.append(BadRow(lines[r2], r2 - r, "left", c + 1, cb + 1))
+            if e - cb != c2 - c or cb != c:
+                box.bad.append(BadRow(lines[r2], r2 - r, "right", c2 + 1, e + 1))
+            for rr in range(r, r2 + 1):
+                wide = "".join(x for x in rows[rr][:c2] if _is_wide(x))
+                if wide:
+                    box.wide_rows[rr - r] = wide
+            block_boxes.append(box)
         _check_rows(rows, lines, block_boxes)
         for box in block_boxes:
-            box.bad.sort(key=lambda b: (b.line, b.side != "left"))
+            box.bad.sort(key=lambda b: (b.line, ("left", "divider", "right").index(b.side)))
         boxes += block_boxes
     return boxes
 
@@ -290,9 +319,9 @@ def mark_upstream(ja: list[Box], en_text: str) -> None:
         e = en.get((box.border, box.ordinal))
         if e is None or en_count[box.border] != ja_count[box.border]:
             continue            # 対応が分からない
-        en_bad = {(r.rel, r.side, r.delta(e)) for r in e.bad}
+        en_bad = {(r.rel, r.side, r.expected - e.left, r.delta) for r in e.bad}
         for r in box.bad:
-            r.upstream = (r.rel, r.side, r.delta(box)) in en_bad
+            r.upstream = (r.rel, r.side, r.expected - box.left, r.delta) in en_bad
         box.upstream_wide = {rel for rel, w in box.wide_rows.items()
                              if e.wide_rows.get(rel) == w}
 
@@ -338,15 +367,16 @@ def _format_rows(rows: list[BadRow]) -> str:
 
 def format_box(box: Box) -> str:
     parts = []
-    right = [r for r in box.bad if r.side == "right"]
-    left = [r for r in box.bad if r.side == "left"]
-    if right:
-        parts.append(f"右端 {box.right} 桁目からずれた行: {_format_rows(right)}")
-    if left:
-        parts.append(f"左端 {box.left} 桁目からずれた行: {_format_rows(left)}")
+    names = {"right": "右端", "left": "左端", "divider": "仕切り"}
+    for side in ("right", "left", "divider"):
+        for col in sorted({r.expected for r in box.bad if r.side == side}):
+            rows = [r for r in box.bad if r.side == side and r.expected == col]
+            parts.append(f"{names[side]} {col} 桁目からずれた行: {_format_rows(rows)}")
     if box.wide:
-        parts.append("全角文字あり (桁が揃っていてもブラウザでは崩れる"
-                     f"{'、upstream にもあり' if box.wide_upstream else ''})")
+        rows = ", ".join(
+            f"{box.line + rel} 行{'、upstream にもあり' if rel in box.upstream_wide else ''}"
+            for rel in sorted(box.wide_rows))
+        parts.append(f"全角文字のある行 (桁が揃っていてもブラウザでは崩れる): {rows}")
     return f"  {box.line}: " + "。".join(parts)
 
 
@@ -370,7 +400,7 @@ def main() -> None:
         else:
             print(f"{p}: ファイルもディレクトリもありません", file=sys.stderr)
             sys.exit(2)
-    if files and not _ref_exists(args.upstream_ref, files[0]):
+    if not _ref_exists(args.upstream_ref, args.paths[0]):
         print(f"--upstream-ref {args.upstream_ref} が見つかりません"
               " (git fetch upstream が必要かもしれません)", file=sys.stderr)
         sys.exit(2)

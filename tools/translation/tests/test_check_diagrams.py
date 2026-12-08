@@ -114,6 +114,31 @@ class TestBoxIssues(unittest.TestCase):
             "┌────┐   ┌────┐\n│ A  │──►│ Paused │\n└────┘  └────┘"))
         self.assertEqual(_rows(b), [(5, "right", 19), (6, "left", 9), (6, "right", 14)])
 
+    def test_table_divider_moved_to_the_outer_edge(self):
+        # 上端の ┬ の桁を仕切りとして突き合わせる
+        [box] = cd.box_issues(_page("┌──┬──┐\n│abcde│ x│\n└──┴──┘"))
+        self.assertEqual(_rows(box), [(5, "divider", 7), (5, "right", 10)])
+        self.assertEqual(cd.box_issues(_page("┌──┬──┐\n│ab│ x│\n├──┼──┤\n│  ▼  │\n└──┴──┘")), [])
+
+    def test_row_without_left_border_in_a_wide_box(self):
+        width = 20
+        [box] = cd.box_issues(_page(
+            "┌" + "─" * width + "┐\n" + " " * (width + 1) + "│\n└" + "─" * width + "┘"))
+        self.assertEqual(_rows(box), [(5, "left", None)])
+
+    def test_open_shape_does_not_borrow_the_next_box_bottom(self):
+        self.assertEqual(cd.box_issues(_page("┌──┐   ┌──┐\n│  │   ▼  ▼\n└──┘")), [])
+
+    def test_tall_box(self):
+        body = ["│ x    │"] * 70
+        body[40] = "│ x     │"
+        [box] = cd.box_issues(_page("┌──────┐\n" + "\n".join(body) + "\n└──────┘"))
+        self.assertEqual(_rows(box), [(45, "right", 9)])
+
+    def test_combining_marks_have_no_width(self):
+        self.assertEqual(cd.box_issues(_page("┌──────┐\n│ cafe\u0301 │\n└──────┘")), [])
+        self.assertEqual(cd.box_issues(_page("┌──────┐\n│ caf\u00e9 │\n└──────┘")), [])
+
     def test_tabs_are_expanded(self):
         # サイトの CSS は tab-size: 4
         [box] = cd.box_issues(_page("┌─┐\n│\t│\n└─┘"))
@@ -167,6 +192,8 @@ class TestUpstream(unittest.TestCase):
         cd.mark_upstream([box], en)
         self.assertEqual(box.upstream_wide, {1})
         self.assertTrue(box.needs_fix)
+        # どの行を直すかが分かるように、行ごとに表示する
+        self.assertIn("5 行、upstream にもあり, 6 行", cd.format_box(box))
 
     def test_ambiguous_correspondence_is_not_exempted(self):
         # 英語には同じ上端の枠が 2 つ (1 つ目だけずれている)。日本語では 1 つ目が
@@ -205,6 +232,9 @@ class TestUpstream(unittest.TestCase):
             self.assertEqual(r.returncode, 2)
             self.assertIn("no-such-ref", r.stderr)
             self.assertEqual(run("--upstream-ref", "HEAD", "modules/typo").returncode, 2)
+            # 対象のファイルがなくても参照は確かめる
+            os.makedirs(os.path.join(tmp, "empty"))
+            self.assertEqual(run("--upstream-ref", "no-such-ref", "empty").returncode, 2)
             self.assertEqual(run("--upstream-ref", "HEAD", "modules").returncode, 0)
 
 
