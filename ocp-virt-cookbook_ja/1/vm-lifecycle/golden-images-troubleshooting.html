@@ -4,8 +4,8 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <title>ゴールデンイメージトラブルシューティングガイド :: OpenShift Virtualization cookbook</title>
-    <link rel="prev" href="windows-golden-images.html">
-    <link rel="next" href="cloning-vms.html">
+    <link rel="prev" href="migrate-from-vmware-mtv.html">
+    <link rel="next" href="../manifests/index.html">
     <meta name="generator" content="Antora 3.2.0-alpha.12">
     <link rel="stylesheet" href="../../../_/css/site.css">
     <link rel="stylesheet" href="../../../_/css/vendor/tabs.css">
@@ -68,9 +68,6 @@
     <a class="nav-link" href="../getting-started/install-openshift-virtualization.html">OpenShift Virtualization のインストール</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../getting-started/installing-qemu-guest-agent.html">QEMU guest agent のインストール</a>
-  </li>
-  <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../getting-started/default-storage-class.html">ストレージ設定</a>
   </li>
   <li class="nav-item" data-depth="2">
@@ -88,6 +85,15 @@
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../getting-started/cloud-init-fundamentals.html">cloud-init の基礎</a>
   </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../getting-started/cloud-init-deep-dive.html">Cloud-init 詳細解説</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../getting-started/installing-qemu-guest-agent.html">QEMU Guest Agent のインストール</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../getting-started/hosted-control-planes.html">Hosted Control Plane</a>
+  </li>
 </ul>
   </li>
 </ul>
@@ -99,10 +105,16 @@
     <a class="nav-link" href="../storage/index.html">ストレージ設定</a>
 <ul class="nav-list">
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../storage/lvm-operator.html">LVM Operator のインストール</a>
+    <a class="nav-link" href="../storage/choosing-storage-class.html">Storage Class の選択</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../storage/lvm-troubleshooting.html">LVM のトラブルシューティング</a>
+    <a class="nav-link" href="../storage/creating-managing-storage-class.html">Storage Class の作成と管理</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/storage-profiles.html">Storage Profile</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/lvm-operator.html">LVM Operator のインストール</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../storage/odf-ceph-storage.html">ODF/Ceph Storage</a>
@@ -111,7 +123,7 @@
     <a class="nav-link" href="../storage/hostpath-provisioner.html">HostPath Provisioner</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../storage/creating-managing-storage-class.html">StorageClass の作成と管理</a>
+    <a class="nav-link" href="../storage/lvm-troubleshooting.html">LVM のトラブルシューティング</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../storage/multi-disk-configuration.html">マルチディスク VM</a>
@@ -124,6 +136,15 @@
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../storage/disk-io-tuning.html">ディスク I/O チューニング</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/storage-profiles.html">Storage Profile</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/nfs-storage.html">VM 向け NFS ストレージ</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/live-migration-storage.html">ライブマイグレーションストレージ</a>
   </li>
 </ul>
   </li>
@@ -139,10 +160,19 @@
     <a class="nav-link" href="../networking/static-ip-configuration.html">静的 IP の設定</a>
   </li>
   <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/dual-stack-vms.html">デュアルスタック IPv4/IPv6 VM</a>
+  </li>
+  <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../networking/cloud-init-troubleshooting.html">cloud-init トラブルシューティング</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../networking/udn-primary-networks.html">UDN プライマリネットワーク</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/udn-deep-dive.html">UDN の詳細</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/layer2-secondary.html">Layer 2 セカンダリーネットワーク</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../networking/localnet-secondary.html">CUDN を使用した Localnet セカンダリーネットワーク</a>
@@ -154,22 +184,16 @@
     <a class="nav-link" href="../networking/cudn-localnet-vlan.html">CUDN を使用した VLAN 対応の localnet セカンダリーネットワーク</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../networking/layer2-secondary.html">Layer 2 セカンダリーネットワーク</a>
-  </li>
-  <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../networking/linux-bridges.html">Linux bridge</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../networking/sriov-secondary.html">SR-IOV セカンダリーネットワーク</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../networking/network-policies-vms.html">VM のネットワークポリシー</a>
+    <a class="nav-link" href="../networking/network-policies-vms.html">VM の Network Policy</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../networking/metallb-loadbalancer.html">VM 向け MetalLB ロードバランサー</a>
-  </li>
-  <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../networking/dual-stack-vms.html">デュアルスタック IPv4/IPv6 VM</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../networking/vm-ingress-routes.html">VM Ingress および Routes</a>
@@ -188,19 +212,28 @@
     <a class="nav-link" href="../vm-configuration/index.html">仮想マシンの設定</a>
 <ul class="nav-list">
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../vm-configuration/internal-dns-for-vms.html">VM の内部 DNS</a>
-  </li>
-  <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../vm-configuration/remote-access-linux-vms.html">Linux 仮想マシンへのリモートアクセス</a>
-  </li>
-  <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../vm-configuration/remote-access-linux-troubleshooting.html">Linux VM リモートアクセスのトラブルシューティング</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../vm-configuration/remote-access-windows-vms.html">RDP を使用した Windows VM へのリモートアクセス</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../vm-configuration/ssh-access-windows-vms.html">SSH 経由での Windows VM へのリモートアクセス</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/vm-file-transfer.html">VM ファイル転送</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/internal-dns-for-vms.html">VM の内部 DNS</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/remote-access-linux-troubleshooting.html">Linux VM リモートアクセスのトラブルシューティング</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/vm-templates.html">仮想マシンテンプレート</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/instancetype-preference.html">Instancetype と Preference</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../vm-configuration/windows-vm-virtio-drivers.html">VirtIO ドライバーを使用した Windows VM のデプロイ</a>
@@ -215,13 +248,13 @@
     <a class="nav-link" href="../vm-configuration/node-placement-affinity.html">ノードの配置と Affinity</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../vm-configuration/hotplug-volumes-interfaces.html">ボリュームとインターフェースのホットプラグ</a>
+    <a class="nav-link" href="../vm-configuration/scheduling-tolerations-taints.html">Toleration と Taint を使用したスケジューリング</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../vm-configuration/vm-templates.html">仮想マシンテンプレート</a>
+    <a class="nav-link" href="../vm-configuration/hyperconverged-configuration.html">HyperConverged の設定</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../vm-configuration/instancetype-preference.html">Instancetype と Preference</a>
+    <a class="nav-link" href="../vm-configuration/hotplug-volumes-interfaces.html">ボリュームとインターフェースのホットプラグ詳細解説</a>
   </li>
 </ul>
   </li>
@@ -248,6 +281,12 @@
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../performance/vm-monitoring-metrics.html">VM のモニタリングとメトリクス</a>
   </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../performance/nested-virtualization.html">Nested Virtualization</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../performance/windows-vm-optimization.html">Windows VM の最適化</a>
+  </li>
 </ul>
   </li>
 </ul>
@@ -256,10 +295,10 @@
 <ul class="nav-list">
   <li class="nav-item" data-depth="1">
     <button class="nav-item-toggle"></button>
-    <a class="nav-link" href="index.html">VM ライフサイクル管理</a>
+    <a class="nav-link" href="index.html">VM のライフサイクル管理</a>
 <ul class="nav-list">
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="import-qcow2-boot-volume.html">qcow2 ブートボリュームのインポート</a>
+    <a class="nav-link" href="boot-order-boot-sources.html">VM のブート順序とブートソース</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="custom-golden-images.html">カスタムゴールデンイメージ</a>
@@ -267,8 +306,11 @@
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="windows-golden-images.html">Windows ゴールデンイメージ</a>
   </li>
-  <li class="nav-item is-current-page" data-depth="2">
-    <a class="nav-link" href="golden-images-troubleshooting.html">ゴールデンイメージトラブルシューティング</a>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="automated-golden-image-pipeline.html">自動化されたゴールデンイメージパイプライン</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="import-qcow2-boot-volume.html">qcow2 ブートボリュームのインポート</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="cloning-vms.html">VM のクローン作成</a>
@@ -277,7 +319,16 @@
     <a class="nav-link" href="vm-snapshots.html">VM スナップショット</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="boot-order-boot-sources.html">VM のブート順序とブートソース</a>
+    <a class="nav-link" href="vm-export-import.html">VM のエクスポートとインポート</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="live-migration.html">ライブマイグレーション</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="migrate-from-vmware-mtv.html">VMware からの移行 (MTV)</a>
+  </li>
+  <li class="nav-item is-current-page" data-depth="2">
+    <a class="nav-link" href="golden-images-troubleshooting.html">ゴールデンイメージトラブルシューティング</a>
   </li>
 </ul>
   </li>
@@ -325,10 +376,10 @@
     <a class="nav-link" href="../agentic-vm-management/ai-vm-snapshot-management.html">VM スナップショット管理</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../agentic-vm-management/ai-skill-chaining.html">Day-2 スキルチェイニング</a>
+    <a class="nav-link" href="../agentic-vm-management/ai-vm-rebalance.html">VM のリバランスとライブマイグレーション</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../agentic-vm-management/ai-vm-rebalance.html">VM のリバランスとライブマイグレーション</a>
+    <a class="nav-link" href="../agentic-vm-management/ai-skill-chaining.html">Day-2 スキルチェイニング</a>
   </li>
 </ul>
   </li>
@@ -370,7 +421,7 @@
 <nav class="breadcrumbs" aria-label="breadcrumbs">
   <ul>
     <li><a href="../index.html">OpenShift Virtualization cookbook</a></li>
-    <li><a href="index.html">VM ライフサイクル管理</a></li>
+    <li><a href="index.html">VM のライフサイクル管理</a></li>
     <li><a href="golden-images-troubleshooting.html">ゴールデンイメージトラブルシューティング</a></li>
   </ul>
 </nav>
@@ -417,7 +468,7 @@
 </div>
 </div>
 <div class="paragraph">
-<p>想定される出力:</p>
+<p>出力例:</p>
 </div>
 <div class="listingblock">
 <div class="content">
@@ -473,7 +524,7 @@ golden-images    Active   5m</code></pre>
 </div>
 </div>
 <div class="paragraph">
-<p>想定される出力:</p>
+<p>出力例:</p>
 </div>
 <div class="listingblock">
 <div class="content">
@@ -490,10 +541,20 @@ base-fedora-vm   2m    Running   True</code></pre>
 </div>
 </div>
 <div class="paragraph">
-<p>以下を確認してください:
-- <code>status.phase: Running</code>
-- <code>status.interfaces[].ipAddress</code> (VM に IP が割り当てられていること)
-- <code>status.guestOSInfo.id: fedora</code> (guest agent が実行されていること)</p>
+<p>以下を確認してください:</p>
+</div>
+<div class="ulist">
+<ul>
+<li>
+<p><code>status.phase: Running</code></p>
+</li>
+<li>
+<p><code>status.interfaces[].ipAddress</code> (VM に IP が割り当てられていること)</p>
+</li>
+<li>
+<p><code>status.guestOSInfo.id: fedora</code> (Guest Agent が実行されていること)</p>
+</li>
+</ul>
 </div>
 <div class="paragraph">
 <p>例:</p>
@@ -531,7 +592,7 @@ base-fedora-vm   2m    Running   True</code></pre>
 </div>
 </div>
 <div class="paragraph">
-<p>想定される出力:</p>
+<p>出力例:</p>
 </div>
 <div class="listingblock">
 <div class="content">
@@ -548,7 +609,7 @@ base-fedora-vm-disk   Succeeded   100.0%                5m</code></pre>
 </div>
 </div>
 <div class="paragraph">
-<p>想定される出力には <code>Bound</code> ステータスと正しい Storage Class が表示されます:</p>
+<p>出力例には <code>Bound</code> ステータスと正しい Storage Class が表示されます:</p>
 </div>
 <div class="listingblock">
 <div class="content">
@@ -605,7 +666,7 @@ cat /var/log/cloud-init-output.log</code></pre>
 </div>
 </div>
 <div class="paragraph">
-<p>想定される出力:</p>
+<p>出力例:</p>
 </div>
 <div class="listingblock">
 <div class="content">
@@ -622,7 +683,7 @@ base-fedora-vm   10m   Stopped   False</code></pre>
 </div>
 </div>
 <div class="paragraph">
-<p>想定される出力:</p>
+<p>出力例:</p>
 </div>
 <div class="listingblock">
 <div class="content">
@@ -641,7 +702,7 @@ base-fedora-vm   10m   Stopped   False</code></pre>
 </div>
 </div>
 <div class="paragraph">
-<p>想定される出力:</p>
+<p>出力例:</p>
 </div>
 <div class="listingblock">
 <div class="content">
@@ -681,7 +742,7 @@ fedora-nginx-golden    1m</code></pre>
 </div>
 </div>
 <div class="paragraph">
-<p>想定される出力:</p>
+<p>出力例:</p>
 </div>
 <div class="listingblock">
 <div class="content">
@@ -699,7 +760,7 @@ webserver-vm-2    2m    Running   True</code></pre>
 </div>
 </div>
 <div class="paragraph">
-<p>想定される出力:</p>
+<p>出力例:</p>
 </div>
 <div class="listingblock">
 <div class="content">
@@ -717,7 +778,7 @@ webserver-vm-2-disk    Succeeded   100.0%                2m</code></pre>
 </div>
 </div>
 <div class="paragraph">
-<p>想定される出力には DataSource への参照が表示されます:</p>
+<p>出力例には DataSource への参照が表示されます:</p>
 </div>
 <div class="listingblock">
 <div class="content">
@@ -779,7 +840,7 @@ webserver-vm-2-disk    Bound    pvc-ghi789...    30Gi       RWO            lvms-
 <h4 id="_実際のストレージ使用量の確認_lvm_使用時"><a class="anchor" href="#_実際のストレージ使用量の確認_lvm_使用時"></a>実際のストレージ使用量の確認 (LVM 使用時)</h4>
 <div class="listingblock execute">
 <div class="content">
-<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash"># LVM シンプールの使用状況を取得
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash"># LVM Thin Pool の使用状況を取得
 oc get lvmvolumegroup -n openshift-storage -o yaml | grep -A 10 status</code></pre>
 </div>
 </div>
@@ -815,11 +876,23 @@ oc logs -n golden-images &lt;importer-pod-name&gt;</code></pre>
 </div>
 </div>
 <div class="paragraph">
-<p><strong>一般的な原因</strong>:
-- ソース DataSource が利用不可
-- イメージダウンロード時のネットワーク問題
-- ストレージ容量不足
-- Storage Class の問題</p>
+<p><strong>一般的な原因</strong>:</p>
+</div>
+<div class="ulist">
+<ul>
+<li>
+<p>ソース DataSource が利用不可</p>
+</li>
+<li>
+<p>イメージダウンロード時のネットワーク問題</p>
+</li>
+<li>
+<p>ストレージ容量不足</p>
+</li>
+<li>
+<p>Storage Class の問題</p>
+</li>
+</ul>
 </div>
 <div class="paragraph">
 <p><strong>解決策</strong>:</p>
@@ -879,10 +952,20 @@ oc get events -n golden-images --sort-by='.lastTimestamp' | grep -i error</code>
 </div>
 </div>
 <div class="paragraph">
-<p><strong>一般的な原因</strong>:
-- DataVolume が <code>PendingPopulation</code> または失敗状態
-- Storage Class の問題
-- PVC バインディングの問題</p>
+<p><strong>一般的な原因</strong>:</p>
+</div>
+<div class="ulist">
+<ul>
+<li>
+<p>DataVolume が <code>PendingPopulation</code> または失敗状態</p>
+</li>
+<li>
+<p>Storage Class の問題</p>
+</li>
+<li>
+<p>PVC Binding の問題</p>
+</li>
+</ul>
 </div>
 <div class="paragraph">
 <p><strong>解決策</strong>:</p>
@@ -901,7 +984,7 @@ oc get events -n golden-images --sort-by='.lastTimestamp' | grep -i error</code>
 </div>
 </li>
 <li>
-<p>指定されていない場合、default StorageClass を確認します:</p>
+<p>指定されていない場合、Default Storage Class を確認します:</p>
 <div class="listingblock execute">
 <div class="content">
 <pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc get storageclass -o jsonpath='{.items[?(@.metadata.annotations.storageclass\.kubernetes\.io/is-default-class=="true")].metadata.name}'</code></pre>
@@ -912,7 +995,7 @@ oc get events -n golden-images --sort-by='.lastTimestamp' | grep -i error</code>
 </div>
 </div>
 <div class="sect2">
-<h3 id="_問題_3_guest_agent_が実行されていない"><a class="anchor" href="#_問題_3_guest_agent_が実行されていない"></a>問題 3: guest agent が実行されていない</h3>
+<h3 id="_問題_3_guest_agent_が実行されていない"><a class="anchor" href="#_問題_3_guest_agent_が実行されていない"></a>問題 3: Guest Agent が実行されていない</h3>
 <div class="paragraph">
 <p><strong>事象</strong>:</p>
 </div>
@@ -943,7 +1026,7 @@ systemctl status qemu-guest-agent</code></pre>
 <div class="olist arabic">
 <ol class="arabic">
 <li>
-<p>guest agent をインストールします:</p>
+<p>Guest Agent をインストールします:</p>
 <div class="listingblock">
 <div class="content">
 <pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">sudo dnf install -y qemu-guest-agent
@@ -952,7 +1035,7 @@ sudo systemctl enable --now qemu-guest-agent</code></pre>
 </div>
 </li>
 <li>
-<p>クラウドイメージの場合、guest agent はプリインストールされているはずです。そうでない場合は、イメージが破損している可能性があります。</p>
+<p>クラウドイメージの場合、Guest Agent はプリインストールされているはずです。そうでない場合は、イメージが破損している可能性があります。</p>
 </li>
 </ol>
 </div>
@@ -977,10 +1060,20 @@ systemctl status nginx</code></pre>
 </div>
 </div>
 <div class="paragraph">
-<p><strong>一般的な原因</strong>:
-- DataSource 作成前にベース VM がカスタマイズされていなかった
-- DataSource が間違った PVC を参照している
-- VM のクローンに失敗した</p>
+<p><strong>一般的な原因</strong>:</p>
+</div>
+<div class="ulist">
+<ul>
+<li>
+<p>DataSource 作成前にベース VM がカスタマイズされていなかった</p>
+</li>
+<li>
+<p>DataSource が間違った PVC を参照している</p>
+</li>
+<li>
+<p>VM のクローンに失敗した</p>
+</li>
+</ul>
 </div>
 <div class="paragraph">
 <p><strong>解決策</strong>:</p>
@@ -1062,7 +1155,7 @@ oc create -f fedora-golden-datasource.yaml</code></pre>
 </div>
 <div class="listingblock execute">
 <div class="content">
-<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash"># LVM ボリュームグループの使用状況を確認
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash"># LVM Volume Group の使用状況を確認
 oc get lvmvolumegroup -n openshift-storage -o yaml
 
 # PVC のリクエストと利用可能容量を確認
@@ -1083,7 +1176,7 @@ oc get pvc -n golden-images</code></pre>
 </div>
 </li>
 <li>
-<p>LVM ボリュームグループを拡張します (追加ディスクを使用している場合)</p>
+<p>LVM Volume Group を拡張します (追加ディスクを使用している場合)</p>
 </li>
 <li>
 <p>VM/DataVolume spec で要求されているストレージサイズを削減します</p>
@@ -1110,10 +1203,20 @@ oc logs -n golden-images -l app=containerized-data-importer --tail=100</code></p
 </div>
 </div>
 <div class="paragraph">
-<p><strong>一般的な原因</strong>:
-- 大きなディスクサイズ
-- ストレージバックエンドのパフォーマンス
-- 効率的なクローンを使用していない (例: DataSource を使用していない)</p>
+<p><strong>一般的な原因</strong>:</p>
+</div>
+<div class="ulist">
+<ul>
+<li>
+<p>大きなディスクサイズ</p>
+</li>
+<li>
+<p>ストレージバックエンドのパフォーマンス</p>
+</li>
+<li>
+<p>効率的なクローンを使用していない (例: DataSource を使用していない)</p>
+</li>
+</ul>
 </div>
 <div class="paragraph">
 <p><strong>解決策</strong>:</p>
@@ -1182,7 +1285,7 @@ oc logs -n openshift-cnv -l app=cdi-operator --tail=50</code></pre>
 <pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash"># PVC の詳細
 oc describe pvc &lt;pvc-name&gt; -n golden-images
 
-# StorageClass の設定
+# Storage Class の設定
 oc get storageclass -o yaml
 
 # LVM のステータス (LVM を使用している場合)
@@ -1198,7 +1301,7 @@ oc get lvmvolumegroup,lvmvolumegroupnodestatus -n openshift-storage</code></pre>
 <div class="ulist">
 <ul>
 <li>
-<p><a href="https://docs.openshift.com/container-platform/latest/virt/about_virt/about-virt.html" target="_blank" rel="noopener">OpenShift Virtualization ドキュメント</a></p>
+<p><a href="https://docs.openshift.com/container-platform/4.22/virt/about_virt/about-virt.html" target="_blank" rel="noopener">OpenShift Virtualization ドキュメント</a></p>
 </li>
 <li>
 <p><a href="https://kubevirt.io/user-guide/storage/disks_and_volumes/" target="_blank" rel="noopener">KubeVirt ユーザーガイド - DataVolumes</a></p>
@@ -1214,8 +1317,8 @@ oc get lvmvolumegroup,lvmvolumegroupnodestatus -n openshift-storage</code></pre>
 </div>
 </div>
 <nav class="pagination">
-  <span class="prev"><a href="windows-golden-images.html">Windows ゴールデンイメージ</a></span>
-  <span class="next"><a href="cloning-vms.html">VM のクローン作成</a></span>
+  <span class="prev"><a href="migrate-from-vmware-mtv.html">VMware からの移行 (MTV)</a></span>
+  <span class="next"><a href="../manifests/index.html">マニフェスト</a></span>
 </nav>
 </article>
   </div>

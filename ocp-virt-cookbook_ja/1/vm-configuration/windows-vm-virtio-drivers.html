@@ -4,7 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <title>VirtIO ドライバーを使用した Windows VM のデプロイ :: OpenShift Virtualization cookbook</title>
-    <link rel="prev" href="ssh-access-windows-vms.html">
+    <link rel="prev" href="instancetype-preference.html">
     <link rel="next" href="legacy-windows-versions.html">
     <meta name="generator" content="Antora 3.2.0-alpha.12">
     <link rel="stylesheet" href="../../../_/css/site.css">
@@ -68,9 +68,6 @@
     <a class="nav-link" href="../getting-started/install-openshift-virtualization.html">OpenShift Virtualization のインストール</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../getting-started/installing-qemu-guest-agent.html">QEMU guest agent のインストール</a>
-  </li>
-  <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../getting-started/default-storage-class.html">ストレージ設定</a>
   </li>
   <li class="nav-item" data-depth="2">
@@ -88,6 +85,15 @@
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../getting-started/cloud-init-fundamentals.html">cloud-init の基礎</a>
   </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../getting-started/cloud-init-deep-dive.html">Cloud-init 詳細解説</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../getting-started/installing-qemu-guest-agent.html">QEMU Guest Agent のインストール</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../getting-started/hosted-control-planes.html">Hosted Control Plane</a>
+  </li>
 </ul>
   </li>
 </ul>
@@ -99,10 +105,16 @@
     <a class="nav-link" href="../storage/index.html">ストレージ設定</a>
 <ul class="nav-list">
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../storage/lvm-operator.html">LVM Operator のインストール</a>
+    <a class="nav-link" href="../storage/choosing-storage-class.html">Storage Class の選択</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../storage/lvm-troubleshooting.html">LVM のトラブルシューティング</a>
+    <a class="nav-link" href="../storage/creating-managing-storage-class.html">Storage Class の作成と管理</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/storage-profiles.html">Storage Profile</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/lvm-operator.html">LVM Operator のインストール</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../storage/odf-ceph-storage.html">ODF/Ceph Storage</a>
@@ -111,7 +123,7 @@
     <a class="nav-link" href="../storage/hostpath-provisioner.html">HostPath Provisioner</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../storage/creating-managing-storage-class.html">StorageClass の作成と管理</a>
+    <a class="nav-link" href="../storage/lvm-troubleshooting.html">LVM のトラブルシューティング</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../storage/multi-disk-configuration.html">マルチディスク VM</a>
@@ -124,6 +136,15 @@
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../storage/disk-io-tuning.html">ディスク I/O チューニング</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/storage-profiles.html">Storage Profile</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/nfs-storage.html">VM 向け NFS ストレージ</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/live-migration-storage.html">ライブマイグレーションストレージ</a>
   </li>
 </ul>
   </li>
@@ -139,10 +160,19 @@
     <a class="nav-link" href="../networking/static-ip-configuration.html">静的 IP の設定</a>
   </li>
   <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/dual-stack-vms.html">デュアルスタック IPv4/IPv6 VM</a>
+  </li>
+  <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../networking/cloud-init-troubleshooting.html">cloud-init トラブルシューティング</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../networking/udn-primary-networks.html">UDN プライマリネットワーク</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/udn-deep-dive.html">UDN の詳細</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/layer2-secondary.html">Layer 2 セカンダリーネットワーク</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../networking/localnet-secondary.html">CUDN を使用した Localnet セカンダリーネットワーク</a>
@@ -154,22 +184,16 @@
     <a class="nav-link" href="../networking/cudn-localnet-vlan.html">CUDN を使用した VLAN 対応の localnet セカンダリーネットワーク</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../networking/layer2-secondary.html">Layer 2 セカンダリーネットワーク</a>
-  </li>
-  <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../networking/linux-bridges.html">Linux bridge</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../networking/sriov-secondary.html">SR-IOV セカンダリーネットワーク</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../networking/network-policies-vms.html">VM のネットワークポリシー</a>
+    <a class="nav-link" href="../networking/network-policies-vms.html">VM の Network Policy</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../networking/metallb-loadbalancer.html">VM 向け MetalLB ロードバランサー</a>
-  </li>
-  <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../networking/dual-stack-vms.html">デュアルスタック IPv4/IPv6 VM</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../networking/vm-ingress-routes.html">VM Ingress および Routes</a>
@@ -188,19 +212,28 @@
     <a class="nav-link" href="index.html">仮想マシンの設定</a>
 <ul class="nav-list">
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="internal-dns-for-vms.html">VM の内部 DNS</a>
-  </li>
-  <li class="nav-item" data-depth="2">
     <a class="nav-link" href="remote-access-linux-vms.html">Linux 仮想マシンへのリモートアクセス</a>
-  </li>
-  <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="remote-access-linux-troubleshooting.html">Linux VM リモートアクセスのトラブルシューティング</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="remote-access-windows-vms.html">RDP を使用した Windows VM へのリモートアクセス</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="ssh-access-windows-vms.html">SSH 経由での Windows VM へのリモートアクセス</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="vm-file-transfer.html">VM ファイル転送</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="internal-dns-for-vms.html">VM の内部 DNS</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="remote-access-linux-troubleshooting.html">Linux VM リモートアクセスのトラブルシューティング</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="vm-templates.html">仮想マシンテンプレート</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="instancetype-preference.html">Instancetype と Preference</a>
   </li>
   <li class="nav-item is-current-page" data-depth="2">
     <a class="nav-link" href="windows-vm-virtio-drivers.html">VirtIO ドライバーを使用した Windows VM のデプロイ</a>
@@ -215,13 +248,13 @@
     <a class="nav-link" href="node-placement-affinity.html">ノードの配置と Affinity</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="hotplug-volumes-interfaces.html">ボリュームとインターフェースのホットプラグ</a>
+    <a class="nav-link" href="scheduling-tolerations-taints.html">Toleration と Taint を使用したスケジューリング</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="vm-templates.html">仮想マシンテンプレート</a>
+    <a class="nav-link" href="hyperconverged-configuration.html">HyperConverged の設定</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="instancetype-preference.html">Instancetype と Preference</a>
+    <a class="nav-link" href="hotplug-volumes-interfaces.html">ボリュームとインターフェースのホットプラグ詳細解説</a>
   </li>
 </ul>
   </li>
@@ -248,6 +281,12 @@
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../performance/vm-monitoring-metrics.html">VM のモニタリングとメトリクス</a>
   </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../performance/nested-virtualization.html">Nested Virtualization</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../performance/windows-vm-optimization.html">Windows VM の最適化</a>
+  </li>
 </ul>
   </li>
 </ul>
@@ -256,10 +295,10 @@
 <ul class="nav-list">
   <li class="nav-item" data-depth="1">
     <button class="nav-item-toggle"></button>
-    <a class="nav-link" href="../vm-lifecycle/index.html">VM ライフサイクル管理</a>
+    <a class="nav-link" href="../vm-lifecycle/index.html">VM のライフサイクル管理</a>
 <ul class="nav-list">
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../vm-lifecycle/import-qcow2-boot-volume.html">qcow2 ブートボリュームのインポート</a>
+    <a class="nav-link" href="../vm-lifecycle/boot-order-boot-sources.html">VM のブート順序とブートソース</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../vm-lifecycle/custom-golden-images.html">カスタムゴールデンイメージ</a>
@@ -268,7 +307,10 @@
     <a class="nav-link" href="../vm-lifecycle/windows-golden-images.html">Windows ゴールデンイメージ</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../vm-lifecycle/golden-images-troubleshooting.html">ゴールデンイメージトラブルシューティング</a>
+    <a class="nav-link" href="../vm-lifecycle/automated-golden-image-pipeline.html">自動化されたゴールデンイメージパイプライン</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-lifecycle/import-qcow2-boot-volume.html">qcow2 ブートボリュームのインポート</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../vm-lifecycle/cloning-vms.html">VM のクローン作成</a>
@@ -277,7 +319,16 @@
     <a class="nav-link" href="../vm-lifecycle/vm-snapshots.html">VM スナップショット</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../vm-lifecycle/boot-order-boot-sources.html">VM のブート順序とブートソース</a>
+    <a class="nav-link" href="../vm-lifecycle/vm-export-import.html">VM のエクスポートとインポート</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-lifecycle/live-migration.html">ライブマイグレーション</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-lifecycle/migrate-from-vmware-mtv.html">VMware からの移行 (MTV)</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-lifecycle/golden-images-troubleshooting.html">ゴールデンイメージトラブルシューティング</a>
   </li>
 </ul>
   </li>
@@ -325,10 +376,10 @@
     <a class="nav-link" href="../agentic-vm-management/ai-vm-snapshot-management.html">VM スナップショット管理</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../agentic-vm-management/ai-skill-chaining.html">Day-2 スキルチェイニング</a>
+    <a class="nav-link" href="../agentic-vm-management/ai-vm-rebalance.html">VM のリバランスとライブマイグレーション</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../agentic-vm-management/ai-vm-rebalance.html">VM のリバランスとライブマイグレーション</a>
+    <a class="nav-link" href="../agentic-vm-management/ai-skill-chaining.html">Day-2 スキルチェイニング</a>
   </li>
 </ul>
   </li>
@@ -385,10 +436,10 @@
 <h2 id="_概要"><a class="anchor" href="#_概要"></a>概要</h2>
 <div class="sectionbody">
 <div class="paragraph">
-<p>このチュートリアルでは、最適なパフォーマンスを得るために、VirtIO ドライバーを使用して OpenShift Virtualization 上に Windows 仮想マシン (VM) をデプロイする方法を説明します。VirtIO ドライバーは、ネットワーク、ストレージ、およびその他の重要な VM コンポーネントに対して準仮想化 I/O 操作を有効にすることで、エミュレートされたハードウェアと比較して大幅なパフォーマンス向上を実現します。</p>
+<p>このチュートリアルでは、最適なパフォーマンスを得るために、VirtIO ドライバーを使用して OpenShift Virtualization 上に Windows 仮想マシン (VM) をデプロイする方法を説明します。VirtIO ドライバーは、ネットワーク、ストレージ、その他の重要な VM コンポーネントに対して準仮想化 I/O 操作を有効にすることで、エミュレートされたハードウェアと比較して大幅なパフォーマンス向上を実現します。</p>
 </div>
 <div class="paragraph">
-<p>Windows VM を作成し、Windows のインストールプロセス中に VirtIO ドライバーをインストールして、OpenShift Virtualization との統合を強化するためにゲストエージェントを構成します。</p>
+<p>Windows VM を作成し、Windows のインストールプロセス中に VirtIO ドライバーをインストールして、OpenShift Virtualization との統合を強化するために Guest Agent を構成します。</p>
 </div>
 </div>
 </div>
@@ -416,14 +467,6 @@
 <p><strong>クラスターリソース</strong>: 4GB 以上の RAM、60GB 以上の利用可能なストレージ</p>
 </li>
 </ul>
-</div>
-<div class="paragraph">
-<p>検証済みバージョン:</p>
-</div>
-<div class="listingblock">
-<div class="content">
-<pre>OpenShift 4.20, 4.21</pre>
-</div>
 </div>
 </div>
 </div>
@@ -515,7 +558,7 @@ EOF</code></pre>
 </div>
 </div>
 <div class="paragraph">
-<p>Windows インストール ISO をアップロードします (<code>windows.iso</code> は実際の ISO ファイル名に置き換えてください) 。</p>
+<p>Windows インストール ISO をアップロードします (<code>windows.iso</code> は実際の ISO ファイル名に置き換えてください)。</p>
 </div>
 <div class="listingblock execute">
 <div class="content">
@@ -544,76 +587,23 @@ metadata:
     app: windows-vm-virtio
 spec:
   runStrategy: Always
+  instancetype:
+    name: u1.large
+  preference:
+    name: windows.2k25.virtio
   template:
-    metadata:
-      labels:
-        kubevirt.io/size: medium
-        kubevirt.io/domain: windows-vm-virtio
-        vm.kubevirt.io/name: windows-vm-virtio
     spec:
       domain:
-        cpu:
-          cores: 2
-          sockets: 1
-          threads: 2
-        resources:
-          requests:
-            memory: 4Gi
         devices:
           disks:
             - name: rootdisk
-              disk:
-                bus: virtio
+              disk: {}
               bootOrder: 2
             - name: windows-installation-iso
-              cdrom:
-                bus: sata
+              cdrom: {}
               bootOrder: 1
             - name: virtio-drivers-iso
-              cdrom:
-                bus: sata
-          interfaces:
-            - name: default
-              masquerade: {}
-              model: virtio
-          tpm: {}
-          rng: {}
-        clock:
-          utc: {}
-          timer:
-            hpet:
-              present: false
-            pit:
-              tickPolicy: delay
-            rtc:
-              tickPolicy: catchup
-            hyperv: {}
-        features:
-          acpi: {}
-          apic: {}
-          hyperv:
-            relaxed: {}
-            vapic: {}
-            spinlocks:
-              spinlocks: 8191
-            vpindex: {}
-            runtime: {}
-            synic: {}
-            stimer: {}
-            reset: {}
-            frequencies: {}
-            reenlightenment: {}
-            tlbflush: {}
-            ipi: {}
-          smm:
-            enabled: true
-        firmware:
-          bootloader:
-            efi:
-              secureBoot: true
-      networks:
-        - name: default
-          pod: {}
+              cdrom: {}
       volumes:
         - name: rootdisk
           dataVolume:
@@ -774,7 +764,7 @@ EOF</code></pre>
 </div>
 </li>
 <li>
-<p><strong>QEMU guest agent のインストール</strong>:</p>
+<p><strong>QEMU Guest Agent のインストール</strong>:</p>
 <div class="paragraph">
 <p>VirtIO ドライバー CD から <code>guest-agent\qemu-ga-x86_64.msi</code> を実行し、インストールウィザードに従います。</p>
 </div>
@@ -795,10 +785,10 @@ EOF</code></pre>
 <p><strong>デバイスマネージャーの確認</strong>: すべてのデバイスに警告アイコンが表示されていないことを確認します。</p>
 </li>
 <li>
-<p><strong>ゲストエージェントの確認</strong>: <strong>サービス</strong> (services.msc) を開き、<strong>QEMU Guest Agent</strong> が実行中であることを確認します。</p>
+<p><strong>Guest Agent の確認</strong>: <strong>サービス</strong> (services.msc) を開き、<strong>QEMU Guest Agent</strong> が実行中であることを確認します。</p>
 </li>
 <li>
-<p><strong>統合のテスト</strong>: OpenShift から、ゲストエージェントの通信を確認します。</p>
+<p><strong>統合のテスト</strong>: OpenShift から、Guest Agent の通信を確認します。</p>
 </li>
 </ol>
 </div>
@@ -848,7 +838,7 @@ EOF</code></pre>
 <td class="tableblock halign-left valign-top"><p class="tableblock">動的なメモリ管理とリソース利用率の向上</p></td>
 </tr>
 <tr>
-<td class="tableblock halign-left valign-top"><p class="tableblock"><strong>ゲストエージェント</strong></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><strong>Guest Agent</strong></p></td>
 <td class="tableblock halign-left valign-top"><p class="tableblock">統合の強化、正常なシャットダウン、監視機能</p></td>
 </tr>
 </tbody>
@@ -943,7 +933,7 @@ oc delete dv windows-installation-iso virtio-drivers-iso</code></pre>
 <p>最適なパフォーマンスを得るために、Windows インストール中に VirtIO ストレージドライバーをインストールする</p>
 </li>
 <li>
-<p>インストール後に残りの VirtIO ドライバーと QEMU guest agent を構成する</p>
+<p>インストール後に残りの VirtIO ドライバーと QEMU Guest Agent を構成する</p>
 </li>
 <li>
 <p>ドライバーの適切なインストールと、OpenShift Virtualization との VM 統合を確認する</p>
@@ -964,7 +954,7 @@ oc delete dv windows-installation-iso virtio-drivers-iso</code></pre>
 <div class="ulist">
 <ul>
 <li>
-<p><a href="https://docs.openshift.com/container-platform/latest/virt/vm_networking/virt-installing-virtio-drivers.html" target="_blank" rel="noopener">OpenShift VirtIO ドライバーのインストール</a></p>
+<p><a href="https://docs.openshift.com/container-platform/4.22/virt/vm_networking/virt-installing-virtio-drivers.html" target="_blank" rel="noopener">OpenShift VirtIO ドライバーのインストール</a></p>
 </li>
 <li>
 <p><a href="https://kubevirt.io/user-guide/" target="_blank" rel="noopener">KubeVirt ユーザーガイド</a></p>
@@ -977,7 +967,7 @@ oc delete dv windows-installation-iso virtio-drivers-iso</code></pre>
 </div>
 </div>
 <nav class="pagination">
-  <span class="prev"><a href="ssh-access-windows-vms.html">SSH 経由での Windows VM へのリモートアクセス</a></span>
+  <span class="prev"><a href="instancetype-preference.html">Instancetype と Preference</a></span>
   <span class="next"><a href="legacy-windows-versions.html">レガシー Windows バージョン</a></span>
 </nav>
 </article>

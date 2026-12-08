@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <title>VM のモニタリングとメトリクス :: OpenShift Virtualization cookbook</title>
     <link rel="prev" href="realtime-vms.html">
-    <link rel="next" href="../vm-lifecycle/index.html">
+    <link rel="next" href="nested-virtualization.html">
     <meta name="generator" content="Antora 3.2.0-alpha.12">
     <link rel="stylesheet" href="../../../_/css/site.css">
     <link rel="stylesheet" href="../../../_/css/vendor/tabs.css">
@@ -68,9 +68,6 @@
     <a class="nav-link" href="../getting-started/install-openshift-virtualization.html">OpenShift Virtualization のインストール</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../getting-started/installing-qemu-guest-agent.html">QEMU guest agent のインストール</a>
-  </li>
-  <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../getting-started/default-storage-class.html">ストレージ設定</a>
   </li>
   <li class="nav-item" data-depth="2">
@@ -88,6 +85,15 @@
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../getting-started/cloud-init-fundamentals.html">cloud-init の基礎</a>
   </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../getting-started/cloud-init-deep-dive.html">Cloud-init 詳細解説</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../getting-started/installing-qemu-guest-agent.html">QEMU Guest Agent のインストール</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../getting-started/hosted-control-planes.html">Hosted Control Plane</a>
+  </li>
 </ul>
   </li>
 </ul>
@@ -99,10 +105,16 @@
     <a class="nav-link" href="../storage/index.html">ストレージ設定</a>
 <ul class="nav-list">
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../storage/lvm-operator.html">LVM Operator のインストール</a>
+    <a class="nav-link" href="../storage/choosing-storage-class.html">Storage Class の選択</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../storage/lvm-troubleshooting.html">LVM のトラブルシューティング</a>
+    <a class="nav-link" href="../storage/creating-managing-storage-class.html">Storage Class の作成と管理</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/storage-profiles.html">Storage Profile</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/lvm-operator.html">LVM Operator のインストール</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../storage/odf-ceph-storage.html">ODF/Ceph Storage</a>
@@ -111,7 +123,7 @@
     <a class="nav-link" href="../storage/hostpath-provisioner.html">HostPath Provisioner</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../storage/creating-managing-storage-class.html">StorageClass の作成と管理</a>
+    <a class="nav-link" href="../storage/lvm-troubleshooting.html">LVM のトラブルシューティング</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../storage/multi-disk-configuration.html">マルチディスク VM</a>
@@ -124,6 +136,15 @@
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../storage/disk-io-tuning.html">ディスク I/O チューニング</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/storage-profiles.html">Storage Profile</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/nfs-storage.html">VM 向け NFS ストレージ</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/live-migration-storage.html">ライブマイグレーションストレージ</a>
   </li>
 </ul>
   </li>
@@ -139,10 +160,19 @@
     <a class="nav-link" href="../networking/static-ip-configuration.html">静的 IP の設定</a>
   </li>
   <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/dual-stack-vms.html">デュアルスタック IPv4/IPv6 VM</a>
+  </li>
+  <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../networking/cloud-init-troubleshooting.html">cloud-init トラブルシューティング</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../networking/udn-primary-networks.html">UDN プライマリネットワーク</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/udn-deep-dive.html">UDN の詳細</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/layer2-secondary.html">Layer 2 セカンダリーネットワーク</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../networking/localnet-secondary.html">CUDN を使用した Localnet セカンダリーネットワーク</a>
@@ -154,22 +184,16 @@
     <a class="nav-link" href="../networking/cudn-localnet-vlan.html">CUDN を使用した VLAN 対応の localnet セカンダリーネットワーク</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../networking/layer2-secondary.html">Layer 2 セカンダリーネットワーク</a>
-  </li>
-  <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../networking/linux-bridges.html">Linux bridge</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../networking/sriov-secondary.html">SR-IOV セカンダリーネットワーク</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../networking/network-policies-vms.html">VM のネットワークポリシー</a>
+    <a class="nav-link" href="../networking/network-policies-vms.html">VM の Network Policy</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../networking/metallb-loadbalancer.html">VM 向け MetalLB ロードバランサー</a>
-  </li>
-  <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../networking/dual-stack-vms.html">デュアルスタック IPv4/IPv6 VM</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../networking/vm-ingress-routes.html">VM Ingress および Routes</a>
@@ -188,19 +212,28 @@
     <a class="nav-link" href="../vm-configuration/index.html">仮想マシンの設定</a>
 <ul class="nav-list">
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../vm-configuration/internal-dns-for-vms.html">VM の内部 DNS</a>
-  </li>
-  <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../vm-configuration/remote-access-linux-vms.html">Linux 仮想マシンへのリモートアクセス</a>
-  </li>
-  <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../vm-configuration/remote-access-linux-troubleshooting.html">Linux VM リモートアクセスのトラブルシューティング</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../vm-configuration/remote-access-windows-vms.html">RDP を使用した Windows VM へのリモートアクセス</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../vm-configuration/ssh-access-windows-vms.html">SSH 経由での Windows VM へのリモートアクセス</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/vm-file-transfer.html">VM ファイル転送</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/internal-dns-for-vms.html">VM の内部 DNS</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/remote-access-linux-troubleshooting.html">Linux VM リモートアクセスのトラブルシューティング</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/vm-templates.html">仮想マシンテンプレート</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/instancetype-preference.html">Instancetype と Preference</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../vm-configuration/windows-vm-virtio-drivers.html">VirtIO ドライバーを使用した Windows VM のデプロイ</a>
@@ -215,13 +248,13 @@
     <a class="nav-link" href="../vm-configuration/node-placement-affinity.html">ノードの配置と Affinity</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../vm-configuration/hotplug-volumes-interfaces.html">ボリュームとインターフェースのホットプラグ</a>
+    <a class="nav-link" href="../vm-configuration/scheduling-tolerations-taints.html">Toleration と Taint を使用したスケジューリング</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../vm-configuration/vm-templates.html">仮想マシンテンプレート</a>
+    <a class="nav-link" href="../vm-configuration/hyperconverged-configuration.html">HyperConverged の設定</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../vm-configuration/instancetype-preference.html">Instancetype と Preference</a>
+    <a class="nav-link" href="../vm-configuration/hotplug-volumes-interfaces.html">ボリュームとインターフェースのホットプラグ詳細解説</a>
   </li>
 </ul>
   </li>
@@ -248,6 +281,12 @@
   <li class="nav-item is-current-page" data-depth="2">
     <a class="nav-link" href="vm-monitoring-metrics.html">VM のモニタリングとメトリクス</a>
   </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="nested-virtualization.html">Nested Virtualization</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="windows-vm-optimization.html">Windows VM の最適化</a>
+  </li>
 </ul>
   </li>
 </ul>
@@ -256,10 +295,10 @@
 <ul class="nav-list">
   <li class="nav-item" data-depth="1">
     <button class="nav-item-toggle"></button>
-    <a class="nav-link" href="../vm-lifecycle/index.html">VM ライフサイクル管理</a>
+    <a class="nav-link" href="../vm-lifecycle/index.html">VM のライフサイクル管理</a>
 <ul class="nav-list">
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../vm-lifecycle/import-qcow2-boot-volume.html">qcow2 ブートボリュームのインポート</a>
+    <a class="nav-link" href="../vm-lifecycle/boot-order-boot-sources.html">VM のブート順序とブートソース</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../vm-lifecycle/custom-golden-images.html">カスタムゴールデンイメージ</a>
@@ -268,7 +307,10 @@
     <a class="nav-link" href="../vm-lifecycle/windows-golden-images.html">Windows ゴールデンイメージ</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../vm-lifecycle/golden-images-troubleshooting.html">ゴールデンイメージトラブルシューティング</a>
+    <a class="nav-link" href="../vm-lifecycle/automated-golden-image-pipeline.html">自動化されたゴールデンイメージパイプライン</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-lifecycle/import-qcow2-boot-volume.html">qcow2 ブートボリュームのインポート</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../vm-lifecycle/cloning-vms.html">VM のクローン作成</a>
@@ -277,7 +319,16 @@
     <a class="nav-link" href="../vm-lifecycle/vm-snapshots.html">VM スナップショット</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../vm-lifecycle/boot-order-boot-sources.html">VM のブート順序とブートソース</a>
+    <a class="nav-link" href="../vm-lifecycle/vm-export-import.html">VM のエクスポートとインポート</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-lifecycle/live-migration.html">ライブマイグレーション</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-lifecycle/migrate-from-vmware-mtv.html">VMware からの移行 (MTV)</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-lifecycle/golden-images-troubleshooting.html">ゴールデンイメージトラブルシューティング</a>
   </li>
 </ul>
   </li>
@@ -325,10 +376,10 @@
     <a class="nav-link" href="../agentic-vm-management/ai-vm-snapshot-management.html">VM スナップショット管理</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../agentic-vm-management/ai-skill-chaining.html">Day-2 スキルチェイニング</a>
+    <a class="nav-link" href="../agentic-vm-management/ai-vm-rebalance.html">VM のリバランスとライブマイグレーション</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../agentic-vm-management/ai-vm-rebalance.html">VM のリバランスとライブマイグレーション</a>
+    <a class="nav-link" href="../agentic-vm-management/ai-skill-chaining.html">Day-2 スキルチェイニング</a>
   </li>
 </ul>
   </li>
@@ -388,7 +439,7 @@
 <p>このチュートリアルでは、OpenShift に組み込まれている Prometheus および Grafana モニタリングスタックを使用して、仮想マシンのパフォーマンスと健全性をモニタリングする方法を説明します。Web コンソールから VM メトリクスにアクセスし、カスタム分析のために Prometheus を直接クエリし、Grafana ダッシュボードを構築し、問題をプロアクティブに検出するためのアラートを設定する方法を学びます。</p>
 </div>
 <div class="paragraph">
-<p>VM のモニタリングにより、パフォーマンスの最適化、キャパシティプランニング、SLA 遵守の追跡、リソース制約の早期検出が可能になります。このチュートリアルでは、ハイパーバイザーレベルのメトリクス (即座に利用可能) とゲスト OS メトリクス (QEMU guest agent のインストール経由) の両方を扱います。</p>
+<p>VM のモニタリングにより、パフォーマンスの最適化、キャパシティプランニング、SLA 遵守の追跡、リソース制約の早期検出が可能になります。このチュートリアルでは、ハイパーバイザーレベルのメトリクス (即座に利用可能) とゲスト OS メトリクス (QEMU Guest Agent のインストール経由) の両方を扱います。</p>
 </div>
 </div>
 </div>
@@ -453,7 +504,7 @@
 <div class="sect2">
 <h3 id="_ゲスト_os_メトリクス"><a class="anchor" href="#_ゲスト_os_メトリクス"></a>ゲスト OS メトリクス</h3>
 <div class="paragraph">
-<p>これらの追加メトリクスには、VM 内で QEMU guest agent が実行されている必要があります:</p>
+<p>これらの追加メトリクスには、VM 内で QEMU Guest Agent が実行されている必要があります:</p>
 </div>
 <div class="ulist">
 <ul>
@@ -494,49 +545,49 @@
 apiVersion: kubevirt.io/v1
 kind: VirtualMachine
 metadata:
- name: monitoring-test-vm
- namespace: vm-monitoring-demo
- labels:
-  app: monitoring-demo
+  name: monitoring-test-vm
+  namespace: vm-monitoring-demo
+  labels:
+    app: monitoring-demo
 spec:
- instancetype:
-  name: u1.small
- preference:
-  name: fedora
- runStrategy: Always
- template:
-  metadata:
-   labels:
-    kubevirt.io/domain: monitoring-test-vm
-  spec:
-   domain:
-    devices:
-     disks:
-     - disk: {}
-      name: rootdisk
-     - disk: {}
-      name: cloudinitdisk
-     interfaces:
-     - masquerade: {}
-      name: default
-   networks:
-   - name: default
-    pod: {}
-   volumes:
-   - name: rootdisk
-    containerDisk:
-     image: quay.io/containerdisks/fedora:latest
-   - name: cloudinitdisk
-    cloudInitNoCloud:
-     userData: |
-      #cloud-config
-      password: redhat
-      chpasswd:
-       expire: false
-      packages:
-      - qemu-guest-agent
-      runcmd:
-      - systemctl enable --now qemu-guest-agent
+  instancetype:
+    name: u1.small
+  preference:
+    name: fedora
+  runStrategy: Always
+  template:
+    metadata:
+      labels:
+        kubevirt.io/domain: monitoring-test-vm
+    spec:
+      domain:
+        devices:
+          disks:
+          - disk: {}
+            name: rootdisk
+          - disk: {}
+            name: cloudinitdisk
+          interfaces:
+          - masquerade: {}
+            name: default
+      networks:
+      - name: default
+        pod: {}
+      volumes:
+      - name: rootdisk
+        containerDisk:
+          image: quay.io/containerdisks/fedora:latest
+      - name: cloudinitdisk
+        cloudInitNoCloud:
+          userData: |
+            #cloud-config
+            password: redhat
+            chpasswd:
+              expire: false
+            packages:
+            - qemu-guest-agent
+            runcmd:
+            - systemctl enable --now qemu-guest-agent
 EOF</code></pre>
 </div>
 </div>
@@ -553,8 +604,8 @@ EOF</code></pre>
 </div>
 <div class="listingblock">
 <div class="content">
-<pre>NAME         AGE  STATUS  READY
-monitoring-test-vm  30s  Running  True</pre>
+<pre>NAME                 AGE   STATUS    READY
+monitoring-test-vm   30s   Running   True</pre>
 </div>
 </div>
 <div class="paragraph">
@@ -731,7 +782,7 @@ monitoring-test-vm  30s  Running  True</pre>
 </div>
 </div>
 <div class="sect2">
-<h3 id="_namespace_によるメトリクスのフィルタリング"><a class="anchor" href="#_namespace_によるメトリクスのフィルタリング"></a>Namespace によるメトリクスのフィルタリング</h3>
+<h3 id="_namespace_によるメトリクスのフィルタリング"><a class="anchor" href="#_namespace_によるメトリクスのフィルタリング"></a>namespace によるメトリクスのフィルタリング</h3>
 <div class="paragraph">
 <p>特定の環境に焦点を当てるために namespace フィルターを追加します。</p>
 </div>
@@ -920,41 +971,41 @@ monitoring-test-vm  30s  Running  True</pre>
 apiVersion: monitoring.coreos.com/v1
 kind: PrometheusRule
 metadata:
- name: vm-performance-alerts
- namespace: vm-monitoring-demo
- labels:
-  prometheus: kube-prometheus
-  role: alert-rules
+  name: vm-performance-alerts
+  namespace: vm-monitoring-demo
+  labels:
+    prometheus: kube-prometheus
+    role: alert-rules
 spec:
- groups:
- - name: vm-performance
-  rules:
-  - alert: VMHighCPUUsage
-   expr: rate(kubevirt_vmi_vcpu_seconds_total[5m]) * 100 &gt; 80
-   for: 5m
-   labels:
-    severity: warning
-   annotations:
-    summary: "VM {{ \$labels.name }} high CPU usage"
-    description: "VM {{ \$labels.name }} in namespace {{ \$labels.namespace }} has CPU usage above 80% for more than 5 minutes"
+  groups:
+  - name: vm-performance
+    rules:
+    - alert: VMHighCPUUsage
+      expr: rate(kubevirt_vmi_vcpu_seconds_total[5m]) * 100 &gt; 80
+      for: 5m
+      labels:
+        severity: warning
+      annotations:
+        summary: "VM {{ \$labels.name }} high CPU usage"
+        description: "VM {{ \$labels.name }} in namespace {{ \$labels.namespace }} has CPU usage above 80% for more than 5 minutes"
 
-  - alert: VMHighMemoryUsage
-   expr: (kubevirt_vmi_memory_resident_bytes / kubevirt_vmi_memory_domain_bytes) * 100 &gt; 90
-   for: 2m
-   labels:
-    severity: warning
-   annotations:
-    summary: "VM {{ \$labels.name }} high memory usage"
-    description: "VM {{ \$labels.name }} in namespace {{ \$labels.namespace }} has memory usage above 90% for more than 2 minutes"
+    - alert: VMHighMemoryUsage
+      expr: (kubevirt_vmi_memory_resident_bytes / kubevirt_vmi_memory_domain_bytes) * 100 &gt; 90
+      for: 2m
+      labels:
+        severity: warning
+      annotations:
+        summary: "VM {{ \$labels.name }} high memory usage"
+        description: "VM {{ \$labels.name }} in namespace {{ \$labels.namespace }} has memory usage above 90% for more than 2 minutes"
 
-  - alert: VMNotRunning
-   expr: kubevirt_vmi_info{phase!="running"} == 1
-   for: 1m
-   labels:
-    severity: critical
-   annotations:
-    summary: "VM {{ \$labels.name }} not running"
-    description: "VM {{ \$labels.name }} in namespace {{ \$labels.namespace }} is in {{ \$labels.phase }} phase"
+    - alert: VMNotRunning
+      expr: kubevirt_vmi_info{phase!="running"} == 1
+      for: 1m
+      labels:
+        severity: critical
+      annotations:
+        summary: "VM {{ \$labels.name }} not running"
+        description: "VM {{ \$labels.name }} in namespace {{ \$labels.namespace }} is in {{ \$labels.phase }} phase"
 EOF</code></pre>
 </div>
 </div>
@@ -1086,12 +1137,12 @@ EOF</code></pre>
 <h2 id="_ステップ_6_ゲスト_os_メトリクスの有効化"><a class="anchor" href="#_ステップ_6_ゲスト_os_メトリクスの有効化"></a>ステップ 6: ゲスト OS メトリクスの有効化</h2>
 <div class="sectionbody">
 <div class="paragraph">
-<p>詳細なゲスト OS モニタリングを有効にするために、QEMU guest agent をインストールして設定します。</p>
+<p>詳細なゲスト OS モニタリングを有効にするために、QEMU Guest Agent をインストールして設定します。</p>
 </div>
 <div class="sect2">
-<h3 id="_ゲストエージェントのインストールの確認"><a class="anchor" href="#_ゲストエージェントのインストールの確認"></a>ゲストエージェントのインストールの確認</h3>
+<h3 id="_guest_agent_のインストールの確認"><a class="anchor" href="#_guest_agent_のインストールの確認"></a>Guest Agent のインストールの確認</h3>
 <div class="paragraph">
-<p>テスト VM の cloud-init によってゲストエージェントはすでにインストールされています。実行中であることを確認します。</p>
+<p>テスト VM の cloud-init によって Guest Agent はすでにインストールされています。実行中であることを確認します。</p>
 </div>
 <div class="listingblock execute">
 <div class="content">
@@ -1107,12 +1158,12 @@ EOF</code></pre>
 </div>
 </div>
 <div class="paragraph">
-<p>想定される出力:</p>
+<p>出力例:</p>
 </div>
 <div class="listingblock">
 <div class="content">
 <pre>● qemu-guest-agent.service - QEMU Guest Agent
-   Active: active (running) since Wed 2026-01-01 10:00:00 UTC</pre>
+     Active: active (running) since Wed 2026-01-01 10:00:00 UTC</pre>
 </div>
 </div>
 <div class="paragraph">
@@ -1122,7 +1173,7 @@ EOF</code></pre>
 <div class="sect2">
 <h3 id="_web_コンソールにおけるゲストメトリクス"><a class="anchor" href="#_web_コンソールにおけるゲストメトリクス"></a>Web コンソールにおけるゲストメトリクス</h3>
 <div class="paragraph">
-<p>ゲストエージェントが実行されている状態で、Web コンソールの VM の <strong>Metrics</strong> タブに戻ります。<strong>Overview</strong> タブに追加のゲスト OS 情報が表示されるようになります。</p>
+<p>Guest Agent が実行されている状態で、Web コンソールの VM の <strong>Metrics</strong> タブに戻ります。<strong>Overview</strong> タブに追加のゲスト OS 情報が表示されるようになります。</p>
 </div>
 <div class="ulist">
 <ul>
@@ -1130,7 +1181,7 @@ EOF</code></pre>
 <p><strong>Guest OS information</strong>: オペレーティングシステム名およびバージョン</p>
 </li>
 <li>
-<p><strong>Guest agent status</strong>: エージェントが実行されているかどうか</p>
+<p><strong>Guest Agent status</strong>: エージェントが実行されているかどうか</p>
 </li>
 <li>
 <p><strong>Enhanced metrics</strong>: より詳細なメモリおよびネットワークの統計情報</p>
@@ -1139,7 +1190,7 @@ EOF</code></pre>
 </div>
 </div>
 <div class="sect2">
-<h3 id="_prometheus_のゲストエージェントメトリクス"><a class="anchor" href="#_prometheus_のゲストエージェントメトリクス"></a>Prometheus のゲストエージェントメトリクス</h3>
+<h3 id="_prometheus_の_guest_agent_メトリクス"><a class="anchor" href="#_prometheus_の_guest_agent_メトリクス"></a>Prometheus の Guest Agent メトリクス</h3>
 <div class="paragraph">
 <p>ゲスト固有のメトリクスをクエリします:</p>
 </div>
@@ -1161,9 +1212,9 @@ EOF</code></pre>
 </div>
 </div>
 <div class="sect2">
-<h3 id="_ゲストエージェントの手動インストール"><a class="anchor" href="#_ゲストエージェントの手動インストール"></a>ゲストエージェントの手動インストール</h3>
+<h3 id="_guest_agent_の手動インストール"><a class="anchor" href="#_guest_agent_の手動インストール"></a>Guest Agent の手動インストール</h3>
 <div class="paragraph">
-<p>cloud-init による guest agent のセットアップを行っていない VM の場合は、手動でインストールします。</p>
+<p>cloud-init による Guest Agent のセットアップを行っていない VM の場合は、手動でインストールします。</p>
 </div>
 <div class="paragraph">
 <p><strong>Red Hat Enterprise Linux / Fedora:</strong></p>
@@ -1187,7 +1238,7 @@ systemctl enable --now qemu-guest-agent</code></pre>
 <p><strong>Windows:</strong></p>
 </div>
 <div class="paragraph">
-<p>QEMU guest agent を含む virtio-win ドライバーパッケージをダウンロードしてインストールします。</p>
+<p>QEMU Guest Agent を含む virtio-win ドライバーパッケージをダウンロードしてインストールします。</p>
 </div>
 </div>
 </div>
@@ -1221,7 +1272,7 @@ systemctl enable --now qemu-guest-agent</code></pre>
 </div>
 </div>
 <div class="sect2">
-<h3 id="_ゲストエージェントが検出されない"><a class="anchor" href="#_ゲストエージェントが検出されない"></a>ゲストエージェントが検出されない</h3>
+<h3 id="_guest_agent_が検出されない"><a class="anchor" href="#_guest_agent_が検出されない"></a>Guest Agent が検出されない</h3>
 <div class="paragraph">
 <p><strong>事象</strong>: Web コンソール内のゲスト OS 情報が限定的である</p>
 </div>
@@ -1231,16 +1282,16 @@ systemctl enable --now qemu-guest-agent</code></pre>
 <div class="ulist">
 <ul>
 <li>
-<p>ゲストエージェントのインストールを確認します: <code>systemctl status qemu-guest-agent</code></p>
+<p>Guest Agent のインストールを確認します: <code>systemctl status qemu-guest-agent</code></p>
 </li>
 <li>
-<p>ゲストエージェントを再起動します: <code>systemctl restart qemu-guest-agent</code></p>
+<p>Guest Agent を再起動します: <code>systemctl restart qemu-guest-agent</code></p>
 </li>
 <li>
-<p>VM テンプレートにゲストエージェントのインストールが含まれていることを確認します</p>
+<p>VM テンプレートに Guest Agent のインストールが含まれていることを確認します</p>
 </li>
 <li>
-<p>VM のオペレーティングシステムが QEMU guest agent をサポートしていることを確認します</p>
+<p>VM のオペレーティングシステムが QEMU Guest Agent をサポートしていることを確認します</p>
 </li>
 </ul>
 </div>
@@ -1306,7 +1357,7 @@ systemctl enable --now qemu-guest-agent</code></pre>
 <p>PrometheusRule リソースを設定して VM のパフォーマンス問題に関するアラートを発行する</p>
 </li>
 <li>
-<p>拡張ゲスト OS メトリクスを取得するために QEMU guest agent をインストールおよび設定する</p>
+<p>拡張ゲスト OS メトリクスを取得するために QEMU Guest Agent をインストールおよび設定する</p>
 </li>
 <li>
 <p>一般的なモニタリング設定の問題をトラブルシューティングする</p>
@@ -1341,7 +1392,7 @@ systemctl enable --now qemu-guest-agent</code></pre>
 </div>
 <nav class="pagination">
   <span class="prev"><a href="realtime-vms.html">リアルタイム VM</a></span>
-  <span class="next"><a href="../vm-lifecycle/index.html">VM ライフサイクル管理</a></span>
+  <span class="next"><a href="nested-virtualization.html">Nested Virtualization</a></span>
 </nav>
 </article>
   </div>

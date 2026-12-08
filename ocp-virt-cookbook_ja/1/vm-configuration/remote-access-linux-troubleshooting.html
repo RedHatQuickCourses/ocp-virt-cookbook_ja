@@ -4,8 +4,8 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <title>Linux VM へのリモートアクセスに関するトラブルシューティング :: OpenShift Virtualization cookbook</title>
-    <link rel="prev" href="remote-access-linux-vms.html">
-    <link rel="next" href="remote-access-windows-vms.html">
+    <link rel="prev" href="internal-dns-for-vms.html">
+    <link rel="next" href="vm-templates.html">
     <meta name="generator" content="Antora 3.2.0-alpha.12">
     <link rel="stylesheet" href="../../../_/css/site.css">
     <link rel="stylesheet" href="../../../_/css/vendor/tabs.css">
@@ -68,9 +68,6 @@
     <a class="nav-link" href="../getting-started/install-openshift-virtualization.html">OpenShift Virtualization のインストール</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../getting-started/installing-qemu-guest-agent.html">QEMU guest agent のインストール</a>
-  </li>
-  <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../getting-started/default-storage-class.html">ストレージ設定</a>
   </li>
   <li class="nav-item" data-depth="2">
@@ -88,6 +85,15 @@
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../getting-started/cloud-init-fundamentals.html">cloud-init の基礎</a>
   </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../getting-started/cloud-init-deep-dive.html">Cloud-init 詳細解説</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../getting-started/installing-qemu-guest-agent.html">QEMU Guest Agent のインストール</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../getting-started/hosted-control-planes.html">Hosted Control Plane</a>
+  </li>
 </ul>
   </li>
 </ul>
@@ -99,10 +105,16 @@
     <a class="nav-link" href="../storage/index.html">ストレージ設定</a>
 <ul class="nav-list">
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../storage/lvm-operator.html">LVM Operator のインストール</a>
+    <a class="nav-link" href="../storage/choosing-storage-class.html">Storage Class の選択</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../storage/lvm-troubleshooting.html">LVM のトラブルシューティング</a>
+    <a class="nav-link" href="../storage/creating-managing-storage-class.html">Storage Class の作成と管理</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/storage-profiles.html">Storage Profile</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/lvm-operator.html">LVM Operator のインストール</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../storage/odf-ceph-storage.html">ODF/Ceph Storage</a>
@@ -111,7 +123,7 @@
     <a class="nav-link" href="../storage/hostpath-provisioner.html">HostPath Provisioner</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../storage/creating-managing-storage-class.html">StorageClass の作成と管理</a>
+    <a class="nav-link" href="../storage/lvm-troubleshooting.html">LVM のトラブルシューティング</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../storage/multi-disk-configuration.html">マルチディスク VM</a>
@@ -124,6 +136,15 @@
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../storage/disk-io-tuning.html">ディスク I/O チューニング</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/storage-profiles.html">Storage Profile</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/nfs-storage.html">VM 向け NFS ストレージ</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/live-migration-storage.html">ライブマイグレーションストレージ</a>
   </li>
 </ul>
   </li>
@@ -139,10 +160,19 @@
     <a class="nav-link" href="../networking/static-ip-configuration.html">静的 IP の設定</a>
   </li>
   <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/dual-stack-vms.html">デュアルスタック IPv4/IPv6 VM</a>
+  </li>
+  <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../networking/cloud-init-troubleshooting.html">cloud-init トラブルシューティング</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../networking/udn-primary-networks.html">UDN プライマリネットワーク</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/udn-deep-dive.html">UDN の詳細</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/layer2-secondary.html">Layer 2 セカンダリーネットワーク</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../networking/localnet-secondary.html">CUDN を使用した Localnet セカンダリーネットワーク</a>
@@ -154,22 +184,16 @@
     <a class="nav-link" href="../networking/cudn-localnet-vlan.html">CUDN を使用した VLAN 対応の localnet セカンダリーネットワーク</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../networking/layer2-secondary.html">Layer 2 セカンダリーネットワーク</a>
-  </li>
-  <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../networking/linux-bridges.html">Linux bridge</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../networking/sriov-secondary.html">SR-IOV セカンダリーネットワーク</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../networking/network-policies-vms.html">VM のネットワークポリシー</a>
+    <a class="nav-link" href="../networking/network-policies-vms.html">VM の Network Policy</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../networking/metallb-loadbalancer.html">VM 向け MetalLB ロードバランサー</a>
-  </li>
-  <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../networking/dual-stack-vms.html">デュアルスタック IPv4/IPv6 VM</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../networking/vm-ingress-routes.html">VM Ingress および Routes</a>
@@ -188,19 +212,28 @@
     <a class="nav-link" href="index.html">仮想マシンの設定</a>
 <ul class="nav-list">
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="internal-dns-for-vms.html">VM の内部 DNS</a>
-  </li>
-  <li class="nav-item" data-depth="2">
     <a class="nav-link" href="remote-access-linux-vms.html">Linux 仮想マシンへのリモートアクセス</a>
-  </li>
-  <li class="nav-item is-current-page" data-depth="2">
-    <a class="nav-link" href="remote-access-linux-troubleshooting.html">Linux VM リモートアクセスのトラブルシューティング</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="remote-access-windows-vms.html">RDP を使用した Windows VM へのリモートアクセス</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="ssh-access-windows-vms.html">SSH 経由での Windows VM へのリモートアクセス</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="vm-file-transfer.html">VM ファイル転送</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="internal-dns-for-vms.html">VM の内部 DNS</a>
+  </li>
+  <li class="nav-item is-current-page" data-depth="2">
+    <a class="nav-link" href="remote-access-linux-troubleshooting.html">Linux VM リモートアクセスのトラブルシューティング</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="vm-templates.html">仮想マシンテンプレート</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="instancetype-preference.html">Instancetype と Preference</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="windows-vm-virtio-drivers.html">VirtIO ドライバーを使用した Windows VM のデプロイ</a>
@@ -215,13 +248,13 @@
     <a class="nav-link" href="node-placement-affinity.html">ノードの配置と Affinity</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="hotplug-volumes-interfaces.html">ボリュームとインターフェースのホットプラグ</a>
+    <a class="nav-link" href="scheduling-tolerations-taints.html">Toleration と Taint を使用したスケジューリング</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="vm-templates.html">仮想マシンテンプレート</a>
+    <a class="nav-link" href="hyperconverged-configuration.html">HyperConverged の設定</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="instancetype-preference.html">Instancetype と Preference</a>
+    <a class="nav-link" href="hotplug-volumes-interfaces.html">ボリュームとインターフェースのホットプラグ詳細解説</a>
   </li>
 </ul>
   </li>
@@ -248,6 +281,12 @@
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../performance/vm-monitoring-metrics.html">VM のモニタリングとメトリクス</a>
   </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../performance/nested-virtualization.html">Nested Virtualization</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../performance/windows-vm-optimization.html">Windows VM の最適化</a>
+  </li>
 </ul>
   </li>
 </ul>
@@ -256,10 +295,10 @@
 <ul class="nav-list">
   <li class="nav-item" data-depth="1">
     <button class="nav-item-toggle"></button>
-    <a class="nav-link" href="../vm-lifecycle/index.html">VM ライフサイクル管理</a>
+    <a class="nav-link" href="../vm-lifecycle/index.html">VM のライフサイクル管理</a>
 <ul class="nav-list">
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../vm-lifecycle/import-qcow2-boot-volume.html">qcow2 ブートボリュームのインポート</a>
+    <a class="nav-link" href="../vm-lifecycle/boot-order-boot-sources.html">VM のブート順序とブートソース</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../vm-lifecycle/custom-golden-images.html">カスタムゴールデンイメージ</a>
@@ -268,7 +307,10 @@
     <a class="nav-link" href="../vm-lifecycle/windows-golden-images.html">Windows ゴールデンイメージ</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../vm-lifecycle/golden-images-troubleshooting.html">ゴールデンイメージトラブルシューティング</a>
+    <a class="nav-link" href="../vm-lifecycle/automated-golden-image-pipeline.html">自動化されたゴールデンイメージパイプライン</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-lifecycle/import-qcow2-boot-volume.html">qcow2 ブートボリュームのインポート</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../vm-lifecycle/cloning-vms.html">VM のクローン作成</a>
@@ -277,7 +319,16 @@
     <a class="nav-link" href="../vm-lifecycle/vm-snapshots.html">VM スナップショット</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../vm-lifecycle/boot-order-boot-sources.html">VM のブート順序とブートソース</a>
+    <a class="nav-link" href="../vm-lifecycle/vm-export-import.html">VM のエクスポートとインポート</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-lifecycle/live-migration.html">ライブマイグレーション</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-lifecycle/migrate-from-vmware-mtv.html">VMware からの移行 (MTV)</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-lifecycle/golden-images-troubleshooting.html">ゴールデンイメージトラブルシューティング</a>
   </li>
 </ul>
   </li>
@@ -325,10 +376,10 @@
     <a class="nav-link" href="../agentic-vm-management/ai-vm-snapshot-management.html">VM スナップショット管理</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../agentic-vm-management/ai-skill-chaining.html">Day-2 スキルチェイニング</a>
+    <a class="nav-link" href="../agentic-vm-management/ai-vm-rebalance.html">VM のリバランスとライブマイグレーション</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../agentic-vm-management/ai-vm-rebalance.html">VM のリバランスとライブマイグレーション</a>
+    <a class="nav-link" href="../agentic-vm-management/ai-skill-chaining.html">Day-2 スキルチェイニング</a>
   </li>
 </ul>
   </li>
@@ -384,7 +435,7 @@
 <div id="preamble">
 <div class="sectionbody">
 <div class="paragraph">
-<p>このガイドでは、OpenShift Virtualization における Linux VM へのリモートアクセスに関連する問題のトラブルシューティング手順、検証コマンド、および解決策を提供します。</p>
+<p>このガイドでは、OpenShift Virtualization における Linux VM へのリモートアクセスに関連する問題のトラブルシューティング手順、検証コマンド、解決策を提供します。</p>
 </div>
 </div>
 </div>
@@ -436,7 +487,7 @@ oc get vmi &lt;vm-name&gt; -n &lt;namespace&gt;</code></pre>
 </div>
 </div>
 <div class="paragraph">
-<p>実行中の VM の想定される出力:</p>
+<p>実行中の VM の出力例:</p>
 </div>
 <div class="listingblock">
 <div class="content">
@@ -464,7 +515,7 @@ my-vm       5m    Running   True</code></pre>
 </div>
 </div>
 <div class="paragraph">
-<p>想定される出力:</p>
+<p>出力例:</p>
 </div>
 <div class="listingblock">
 <div class="content">
@@ -474,14 +525,14 @@ virt-launcher-&lt;vm&gt;-xxxxx   3/3     Running   0          5m</code></pre>
 </div>
 </div>
 <div class="sect2">
-<h3 id="_guest_agent_のステータス確認"><a class="anchor" href="#_guest_agent_のステータス確認"></a>guest agent のステータス確認</h3>
+<h3 id="_guest_agent_のステータス確認"><a class="anchor" href="#_guest_agent_のステータス確認"></a>Guest Agent のステータス確認</h3>
 <div class="listingblock execute">
 <div class="content">
 <pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc get vmi &lt;vm-name&gt; -n &lt;namespace&gt; -o jsonpath='{.status.guestOSInfo.id}'</code></pre>
 </div>
 </div>
 <div class="paragraph">
-<p>空の場合、guest agent は実行されていません。注: 基本的なアクセス方法 (コンソール、VNC、SSH、ポートフォワード、NodePort、LoadBalancer、セカンダリーネットワーク) には guest agent は必須ではありません。guest agent はゲスト OS の詳細情報を提供したり、動的な SSH 鍵注入のような機能を有効にしたりするために使用されます。</p>
+<p>空の場合、Guest Agent は実行されていません。注: 基本的なアクセス方法 (コンソール、VNC、SSH、ポートフォワード、NodePort、LoadBalancer、セカンダリーネットワーク) には Guest Agent は必須ではありません。Guest Agent はゲスト OS の詳細情報を提供したり、動的な SSH 鍵注入のような機能を有効にしたりするために使用されます。</p>
 </div>
 </div>
 </div>
@@ -516,11 +567,23 @@ oc get pods -n my-namespace -l kubevirt.io/domain=my-vm</code></pre>
 </div>
 </div>
 <div class="paragraph">
-<p><strong>一般的な原因</strong>:
-- VM が実行されていない
-- VMI が作成されていない
-- virt-launcher Pod が実行されていない
-- クライアントと API サーバー間のネットワークの問題</p>
+<p><strong>一般的な原因</strong>:</p>
+</div>
+<div class="ulist">
+<ul>
+<li>
+<p>VM が実行されていない</p>
+</li>
+<li>
+<p>VMI が作成されていない</p>
+</li>
+<li>
+<p>virt-launcher Pod が実行されていない</p>
+</li>
+<li>
+<p>クライアントと API サーバー間のネットワークの問題</p>
+</li>
+</ul>
 </div>
 <div class="paragraph">
 <p><strong>解決策</strong>:</p>
@@ -579,10 +642,20 @@ oc get kubevirt -n openshift-cnv -o jsonpath='{.items[0].status.observedKubeVirt
 </div>
 </div>
 <div class="paragraph">
-<p><strong>一般的な原因</strong>:
-- VM がまだ起動中
-- VM でシリアルコンソールが設定されていない
-- ttyS0 で systemd-getty が実行されていない</p>
+<p><strong>一般的な原因</strong>:</p>
+</div>
+<div class="ulist">
+<ul>
+<li>
+<p>VM がまだ起動中</p>
+</li>
+<li>
+<p>VM でシリアルコンソールが設定されていない</p>
+</li>
+<li>
+<p>ttyS0 で systemd-getty が実行されていない</p>
+</li>
+</ul>
 </div>
 <div class="paragraph">
 <p><strong>解決策</strong>:</p>
@@ -629,10 +702,20 @@ virtctl console my-vm -n my-namespace</code></pre>
 ログインプロンプトは表示されるが、認証情報が受け付けられない。</p>
 </div>
 <div class="paragraph">
-<p><strong>一般的な原因</strong>:
-- ユーザー名またはパスワードが間違っている
-- cloud-init で SSH 専用アクセスが構成されている
-- root ログインが無効になっている</p>
+<p><strong>一般的な原因</strong>:</p>
+</div>
+<div class="ulist">
+<ul>
+<li>
+<p>ユーザー名またはパスワードが間違っている</p>
+</li>
+<li>
+<p>cloud-init で SSH 専用アクセスが構成されている</p>
+</li>
+<li>
+<p>root ログインが無効になっている</p>
+</li>
+</ul>
 </div>
 <div class="paragraph">
 <p><strong>解決策</strong>:</p>
@@ -703,9 +786,17 @@ oc get vm my-vm -n my-namespace -o yaml | grep -A 10 "devices:"</code></pre>
 </div>
 </div>
 <div class="paragraph">
-<p><strong>一般的な原因</strong>:
-- <code>autoattachGraphicsDevice: false</code> によりグラフィックスデバイスが無効化されている
-- VM spec でグラフィックスデバイスが明示的に除外されている</p>
+<p><strong>一般的な原因</strong>:</p>
+</div>
+<div class="ulist">
+<ul>
+<li>
+<p><code>autoattachGraphicsDevice: false</code> によりグラフィックスデバイスが無効化されている</p>
+</li>
+<li>
+<p>VM spec でグラフィックスデバイスが明示的に除外されている</p>
+</li>
+</ul>
 </div>
 <div class="paragraph">
 <p><strong>解決策</strong>:</p>
@@ -738,10 +829,20 @@ netstat -tuln | grep 5900</code></pre>
 </div>
 </div>
 <div class="paragraph">
-<p><strong>一般的な原因</strong>:
-- ファイアウォールが VNC ポートをブロックしている
-- VNC ビューアーがインストールされていない、または誤ったビューアーを使用している
-- ポートの競合</p>
+<p><strong>一般的な原因</strong>:</p>
+</div>
+<div class="ulist">
+<ul>
+<li>
+<p>ファイアウォールが VNC ポートをブロックしている</p>
+</li>
+<li>
+<p>VNC ビューアーがインストールされていない、または誤ったビューアーを使用している</p>
+</li>
+<li>
+<p>ポートの競合</p>
+</li>
+</ul>
 </div>
 <div class="paragraph">
 <p><strong>解決策</strong>:</p>
@@ -776,10 +877,20 @@ brew install tiger-vnc</code></pre>
 VNC は接続できたが、真っ白 (または真っ黒) な画面が表示される。</p>
 </div>
 <div class="paragraph">
-<p><strong>一般的な原因</strong>:
-- VM がまだ起動中
-- ディスプレイマネージャーが実行されていない
-- VM がコンソール専用である (GUI なし)</p>
+<p><strong>一般的な原因</strong>:</p>
+</div>
+<div class="ulist">
+<ul>
+<li>
+<p>VM がまだ起動中</p>
+</li>
+<li>
+<p>ディスプレイマネージャーが実行されていない</p>
+</li>
+<li>
+<p>VM がコンソール専用である (GUI なし)</p>
+</li>
+</ul>
 </div>
 <div class="paragraph">
 <p><strong>解決策</strong>:</p>
@@ -835,11 +946,23 @@ virtctl console my-vm -n my-namespace
 </div>
 </div>
 <div class="paragraph">
-<p><strong>一般的な原因</strong>:
-- VM 内で SSH サービスが実行されていない
-- VM に IP アドレスが割り当てられていない
-- VM に SSH がインストールされていない
-- ネットワーク接続の問題</p>
+<p><strong>一般的な原因</strong>:</p>
+</div>
+<div class="ulist">
+<ul>
+<li>
+<p>VM 内で SSH サービスが実行されていない</p>
+</li>
+<li>
+<p>VM に IP アドレスが割り当てられていない</p>
+</li>
+<li>
+<p>VM に SSH がインストールされていない</p>
+</li>
+<li>
+<p>ネットワーク接続の問題</p>
+</li>
+</ul>
 </div>
 <div class="paragraph">
 <p><strong>解決策</strong>:</p>
@@ -885,7 +1008,7 @@ ssh -p 2222 fedora@localhost</code></pre>
 <div class="listingblock">
 <div class="content">
 <pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">$ virtctl ssh fedora@my-vm -n my-namespace
-fedora@my-vm: Permission denied (publickey,gssapi-keyex,gssapi-with-mic) .</code></pre>
+fedora@my-vm: Permission denied (publickey,gssapi-keyex,gssapi-with-mic).</code></pre>
 </div>
 </div>
 <div class="paragraph">
@@ -901,10 +1024,20 @@ virtctl ssh --local-ssh-opts="-o PreferredAuthentications=password" fedora@my-vm
 </div>
 </div>
 <div class="paragraph">
-<p><strong>一般的な原因</strong>:
-- SSH 公開鍵が VM の authorized_keys に含まれていない
-- ユーザー名が間違っている
-- SSH 鍵のパスフレーズが必要</p>
+<p><strong>一般的な原因</strong>:</p>
+</div>
+<div class="ulist">
+<ul>
+<li>
+<p>SSH 公開鍵が VM の authorized_keys に含まれていない</p>
+</li>
+<li>
+<p>ユーザー名が間違っている</p>
+</li>
+<li>
+<p>SSH 鍵のパスフレーズが必要</p>
+</li>
+</ul>
 </div>
 <div class="paragraph">
 <p><strong>解決策</strong>:</p>
@@ -946,9 +1079,17 @@ chmod 600 ~/.ssh/authorized_keys</code></pre>
 接続の確立に 30 秒以上かかる。</p>
 </div>
 <div class="paragraph">
-<p><strong>一般的な原因</strong>:
-- DNS 逆引きのタイムアウト
-- GSSAPI 認証の試行</p>
+<p><strong>一般的な原因</strong>:</p>
+</div>
+<div class="ulist">
+<ul>
+<li>
+<p>DNS 逆引きのタイムアウト</p>
+</li>
+<li>
+<p>GSSAPI 認証の試行</p>
+</li>
+</ul>
 </div>
 <div class="paragraph">
 <p><strong>解決策</strong>:
@@ -992,12 +1133,26 @@ oc get svc my-vm-ssh -n my-namespace -o jsonpath='{.spec.ports[0].nodePort}'</co
 </div>
 </div>
 <div class="paragraph">
-<p><strong>一般的な原因</strong>:
-- サービスが作成されていない
-- NodePort 番号が誤っている
-- VM Pod が実行されていない、または準備完了ではない
-- ファイアウォールが NodePort をブロックしている
-- VM 内で SSH が待機 (listen) していない</p>
+<p><strong>一般的な原因</strong>:</p>
+</div>
+<div class="ulist">
+<ul>
+<li>
+<p>サービスが作成されていない</p>
+</li>
+<li>
+<p>NodePort 番号が誤っている</p>
+</li>
+<li>
+<p>VM Pod が実行されていない、または準備完了ではない</p>
+</li>
+<li>
+<p>ファイアウォールが NodePort をブロックしている</p>
+</li>
+<li>
+<p>VM 内で SSH が待機 (listen) していない</p>
+</li>
+</ul>
 </div>
 <div class="paragraph">
 <p><strong>解決策</strong>:</p>
@@ -1063,9 +1218,17 @@ oc describe svc my-vm-ssh -n my-namespace
 </div>
 </div>
 <div class="paragraph">
-<p><strong>一般的な原因</strong>:
-- Service の Selector が複数の VM に一致している
-- Service の Selector がどの VM にも一致していない</p>
+<p><strong>一般的な原因</strong>:</p>
+</div>
+<div class="ulist">
+<ul>
+<li>
+<p>Service の Selector が複数の VM に一致している</p>
+</li>
+<li>
+<p>Service の Selector がどの VM にも一致していない</p>
+</li>
+</ul>
 </div>
 <div class="paragraph">
 <p><strong>解決策</strong>:</p>
@@ -1112,7 +1275,7 @@ oc get nodes -o wide
 
 # または VM が実行されている特定の Node を取得
 VM_NODE=$(oc get vmi my-vm -n my-namespace -o jsonpath='{.status.nodeName}')
-oc get node $VM_NODE -o jsonpath='{.status.addresses[?(@.type=="InternalIP") ].address}'</code></pre>
+oc get node $VM_NODE -o jsonpath='{.status.addresses[?(@.type=="InternalIP")].address}'</code></pre>
 </div>
 </div>
 </div>
@@ -1146,10 +1309,20 @@ oc describe svc my-vm-ssh -n my-namespace</code></pre>
 </div>
 </div>
 <div class="paragraph">
-<p><strong>一般的な原因</strong>:
-- LoadBalancer プロバイダーが構成されていない (MetalLB、クラウドプロバイダーなど)
-- LoadBalancer のクォータが上限に達している
-- LoadBalancer の構成エラー</p>
+<p><strong>一般的な原因</strong>:</p>
+</div>
+<div class="ulist">
+<ul>
+<li>
+<p>LoadBalancer プロバイダーが構成されていない (MetalLB、クラウドプロバイダーなど)</p>
+</li>
+<li>
+<p>LoadBalancer のクォータが上限に達している</p>
+</li>
+<li>
+<p>LoadBalancer の構成エラー</p>
+</li>
+</ul>
 </div>
 <div class="paragraph">
 <p><strong>解決策</strong>:</p>
@@ -1157,7 +1330,7 @@ oc describe svc my-vm-ssh -n my-namespace</code></pre>
 <div class="olist arabic">
 <ol class="arabic">
 <li>
-<p>オンプレミス環境のクラスターの場合は、<a href="https://docs.redhat.com/en/documentation/openshift_container_platform/4.19/html/ingress_and_load_balancing/load-balancing-with-metallb" target="_blank" rel="noopener">MetalLB</a> をインストールしてください。</p>
+<p>オンプレミス環境のクラスターの場合は、<a href="https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/ingress_and_load_balancing/load-balancing-with-metallb" target="_blank" rel="noopener">MetalLB</a> をインストールしてください。</p>
 </li>
 <li>
 <p>クラウドデプロイメントの場合は、クラウドプロバイダーの統合が適切に構成されていることを確認してください。</p>
@@ -1198,11 +1371,23 @@ oc run test-curl --image=curlimages/curl --rm -it --restart=Never -- curl -v tel
 </div>
 </div>
 <div class="paragraph">
-<p><strong>一般的な原因</strong>:
-- LoadBalancer IP にルーティングできない
-- ファイアウォールがトラフィックをブロックしている
-- LoadBalancer の設定ミス
-- VM で SSH が実行されていない</p>
+<p><strong>一般的な原因</strong>:</p>
+</div>
+<div class="ulist">
+<ul>
+<li>
+<p>LoadBalancer IP にルーティングできない</p>
+</li>
+<li>
+<p>ファイアウォールがトラフィックをブロックしている</p>
+</li>
+<li>
+<p>LoadBalancer の設定ミス</p>
+</li>
+<li>
+<p>VM で SSH が実行されていない</p>
+</li>
+</ul>
 </div>
 <div class="paragraph">
 <p><strong>解決策</strong>:</p>
@@ -1216,7 +1401,7 @@ oc run test-curl --image=curlimages/curl --rm -it --restart=Never -- curl -v tel
 <p>ファイアウォールが LoadBalancer IP へのトラフィックを許可していることを確認します。</p>
 </li>
 <li>
-<p>VM で SSH が実行されていることを確認します (メソッド 4 の解決策を参照) 。</p>
+<p>VM で SSH が実行されていることを確認します (メソッド 4 の解決策を参照)。</p>
 </li>
 </ol>
 </div>
@@ -1251,10 +1436,20 @@ lsof -i :2222</code></pre>
 </div>
 </div>
 <div class="paragraph">
-<p><strong>一般的な原因</strong>:
-- ローカルポートが既に使用されている
-- VMI が実行されていない
-- NetworkPolicy がポートフォワードをブロックしている</p>
+<p><strong>一般的な原因</strong>:</p>
+</div>
+<div class="ulist">
+<ul>
+<li>
+<p>ローカルポートが既に使用されている</p>
+</li>
+<li>
+<p>VMI が実行されていない</p>
+</li>
+<li>
+<p>NetworkPolicy がポートフォワードをブロックしている</p>
+</li>
+</ul>
 </div>
 <div class="paragraph">
 <p><strong>解決策</strong>:</p>
@@ -1315,10 +1510,20 @@ ss -tuln | grep :22</code></pre>
 </div>
 </div>
 <div class="paragraph">
-<p><strong>一般的な原因</strong>:
-- VM 内で SSH が実行されていない
-- SSH が別のポートで待機している
-- VM に SSH がインストールされていない</p>
+<p><strong>一般的な原因</strong>:</p>
+</div>
+<div class="ulist">
+<ul>
+<li>
+<p>VM 内で SSH が実行されていない</p>
+</li>
+<li>
+<p>SSH が別のポートで待機している</p>
+</li>
+<li>
+<p>VM に SSH がインストールされていない</p>
+</li>
+</ul>
 </div>
 <div class="paragraph">
 <p><strong>解決策</strong>:</p>
@@ -1363,10 +1568,20 @@ sudo cat /etc/ssh/sshd_config | grep ^Port</code></pre>
 ポートフォワードは機能するが、数分後に接続が切れる。</p>
 </div>
 <div class="paragraph">
-<p><strong>一般的な原因</strong>:
-- アイドルタイムアウト
-- API サーバー接続のタイムアウト
-- ネットワークの不安定さ</p>
+<p><strong>一般的な原因</strong>:</p>
+</div>
+<div class="ulist">
+<ul>
+<li>
+<p>アイドルタイムアウト</p>
+</li>
+<li>
+<p>API サーバー接続のタイムアウト</p>
+</li>
+<li>
+<p>ネットワークの不安定さ</p>
+</li>
+</ul>
 </div>
 <div class="paragraph">
 <p><strong>解決策</strong>:</p>
@@ -1427,12 +1642,26 @@ oc get vm my-vm -n my-namespace -o jsonpath='{.spec.template.spec.networks}' | j
 </div>
 </div>
 <div class="paragraph">
-<p><strong>一般的な原因</strong>:
-- NetworkAttachmentDefinition が構成されていない
-- VM にセカンダリーネットワークインターフェースがない
-- セカンダリーネットワークの IP が構成されていない
-- 物理ネットワークにアクセスできない
-- VLAN 構成のエラー</p>
+<p><strong>一般的な原因</strong>:</p>
+</div>
+<div class="ulist">
+<ul>
+<li>
+<p>NetworkAttachmentDefinition が構成されていない</p>
+</li>
+<li>
+<p>VM にセカンダリーネットワークインターフェースがない</p>
+</li>
+<li>
+<p>セカンダリーネットワークの IP が構成されていない</p>
+</li>
+<li>
+<p>物理ネットワークにアクセスできない</p>
+</li>
+<li>
+<p>VLAN 構成のエラー</p>
+</li>
+</ul>
 </div>
 <div class="paragraph">
 <p><strong>解決策</strong>:</p>
@@ -1481,7 +1710,7 @@ ip addr show enp2s0  # セカンダリーインターフェース</code></pre>
 </div>
 </li>
 <li>
-<p>cloud-init 経由で静的 IP を構成します (cloud-init IP 構成チュートリアルを参照) 。</p>
+<p>cloud-init 経由で静的 IP を構成します (cloud-init IP 構成チュートリアルを参照)。</p>
 </li>
 <li>
 <p>VLAN ネットワークについては、OVS bridge 検証ガイドを参照してください。</p>
@@ -1508,10 +1737,20 @@ oc get vmi my-vm -n my-namespace -o jsonpath='{.status.interfaces}' | jq</code><
 </div>
 </div>
 <div class="paragraph">
-<p><strong>一般的な原因</strong>:
-- NAD が同じ namespace に存在しない
-- VM spec にセカンダリーネットワークインターフェースが欠落している
-- Multus CNI が動作していない</p>
+<p><strong>一般的な原因</strong>:</p>
+</div>
+<div class="ulist">
+<ul>
+<li>
+<p>NAD が同じ namespace に存在しない</p>
+</li>
+<li>
+<p>VM spec にセカンダリーネットワークインターフェースが欠落している</p>
+</li>
+<li>
+<p>Multus CNI が動作していない</p>
+</li>
+</ul>
 </div>
 <div class="paragraph">
 <p><strong>解決策</strong>:</p>
@@ -1677,7 +1916,7 @@ ping -c 2 8.8.8.8 &amp;&amp; echo "External connectivity: OK" || echo "External 
 <div class="ulist">
 <ul>
 <li>
-<p><a href="https://docs.openshift.com/container-platform/latest/virt/vm_networking/virt-about-vm-networking.html" target="_blank" rel="noopener">OpenShift Virtualization Networking</a></p>
+<p><a href="https://docs.openshift.com/container-platform/4.22/virt/vm_networking/virt-about-vm-networking.html" target="_blank" rel="noopener">OpenShift Virtualization Networking</a></p>
 </li>
 <li>
 <p><a href="https://kubevirt.io/user-guide/virtual_machines/accessing_virtual_machines/" target="_blank" rel="noopener">KubeVirt Network Access</a></p>
@@ -1689,13 +1928,13 @@ ping -c 2 8.8.8.8 &amp;&amp; echo "External connectivity: OK" || echo "External 
 <p><a href="https://kubernetes.io/docs/concepts/services-networking/service/" target="_blank" rel="noopener">Kubernetes Services</a></p>
 </li>
 <li>
-<p><a href="https://docs.redhat.com/en/documentation/openshift_container_platform/4.19/html/ingress_and_load_balancing/load-balancing-with-metallb" target="_blank" rel="noopener">MetalLB</a></p>
+<p><a href="https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/ingress_and_load_balancing/load-balancing-with-metallb" target="_blank" rel="noopener">MetalLB</a></p>
 </li>
 <li>
 <p><a href="../networking/cloud-init-troubleshooting.html" class="xref page">cloud-init IP Configuration Troubleshooting</a></p>
 </li>
 <li>
-<p><a href="../networking/ovs-bridge-troubleshooting.html" class="xref page">OVS Bridge Verification</a></p>
+<p><a href="../networking/ovs-bridge-troubleshooting.html" class="xref page">OVS bridge の検証</a></p>
 </li>
 </ul>
 </div>
@@ -1727,7 +1966,7 @@ ping -c 2 8.8.8.8 &amp;&amp; echo "External connectivity: OK" || echo "External 
 </div>
 </div>
 <div class="paragraph">
-<p>guest agent のステータス:</p>
+<p>Guest Agent のステータス:</p>
 </div>
 <div class="listingblock">
 <div class="content">
@@ -1744,13 +1983,13 @@ ping -c 2 8.8.8.8 &amp;&amp; echo "External connectivity: OK" || echo "External 
 </div>
 </div>
 <div class="paragraph">
-<p>これにより、VM がアクセス可能であり、guest agent が動作していることが確認できました。guest agent は追加の OS 情報を提供しますが、SSH ベースのアクセス方法には必須ではありません。</p>
+<p>これにより、VM がアクセス可能であり、Guest Agent が動作していることが確認できました。Guest Agent は追加の OS 情報を提供しますが、SSH ベースのアクセス方法には必須ではありません。</p>
 </div>
 </div>
 </div>
 <nav class="pagination">
-  <span class="prev"><a href="remote-access-linux-vms.html">Linux 仮想マシンへのリモートアクセス</a></span>
-  <span class="next"><a href="remote-access-windows-vms.html">RDP を使用した Windows VM へのリモートアクセス</a></span>
+  <span class="prev"><a href="internal-dns-for-vms.html">VM の内部 DNS</a></span>
+  <span class="next"><a href="vm-templates.html">仮想マシンテンプレート</a></span>
 </nav>
 </article>
   </div>

@@ -4,8 +4,8 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <title>VM 用デュアルスタック IPv4/IPv6 ネットワーク :: OpenShift Virtualization cookbook</title>
-    <link rel="prev" href="metallb-loadbalancer.html">
-    <link rel="next" href="vm-ingress-routes.html">
+    <link rel="prev" href="static-ip-configuration.html">
+    <link rel="next" href="cloud-init-troubleshooting.html">
     <meta name="generator" content="Antora 3.2.0-alpha.12">
     <link rel="stylesheet" href="../../../_/css/site.css">
     <link rel="stylesheet" href="../../../_/css/vendor/tabs.css">
@@ -68,9 +68,6 @@
     <a class="nav-link" href="../getting-started/install-openshift-virtualization.html">OpenShift Virtualization のインストール</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../getting-started/installing-qemu-guest-agent.html">QEMU guest agent のインストール</a>
-  </li>
-  <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../getting-started/default-storage-class.html">ストレージ設定</a>
   </li>
   <li class="nav-item" data-depth="2">
@@ -88,6 +85,15 @@
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../getting-started/cloud-init-fundamentals.html">cloud-init の基礎</a>
   </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../getting-started/cloud-init-deep-dive.html">Cloud-init 詳細解説</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../getting-started/installing-qemu-guest-agent.html">QEMU Guest Agent のインストール</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../getting-started/hosted-control-planes.html">Hosted Control Plane</a>
+  </li>
 </ul>
   </li>
 </ul>
@@ -99,10 +105,16 @@
     <a class="nav-link" href="../storage/index.html">ストレージ設定</a>
 <ul class="nav-list">
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../storage/lvm-operator.html">LVM Operator のインストール</a>
+    <a class="nav-link" href="../storage/choosing-storage-class.html">Storage Class の選択</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../storage/lvm-troubleshooting.html">LVM のトラブルシューティング</a>
+    <a class="nav-link" href="../storage/creating-managing-storage-class.html">Storage Class の作成と管理</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/storage-profiles.html">Storage Profile</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/lvm-operator.html">LVM Operator のインストール</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../storage/odf-ceph-storage.html">ODF/Ceph Storage</a>
@@ -111,7 +123,7 @@
     <a class="nav-link" href="../storage/hostpath-provisioner.html">HostPath Provisioner</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../storage/creating-managing-storage-class.html">StorageClass の作成と管理</a>
+    <a class="nav-link" href="../storage/lvm-troubleshooting.html">LVM のトラブルシューティング</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../storage/multi-disk-configuration.html">マルチディスク VM</a>
@@ -124,6 +136,15 @@
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../storage/disk-io-tuning.html">ディスク I/O チューニング</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/storage-profiles.html">Storage Profile</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/nfs-storage.html">VM 向け NFS ストレージ</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/live-migration-storage.html">ライブマイグレーションストレージ</a>
   </li>
 </ul>
   </li>
@@ -138,11 +159,20 @@
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="static-ip-configuration.html">静的 IP の設定</a>
   </li>
+  <li class="nav-item is-current-page" data-depth="2">
+    <a class="nav-link" href="dual-stack-vms.html">デュアルスタック IPv4/IPv6 VM</a>
+  </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="cloud-init-troubleshooting.html">cloud-init トラブルシューティング</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="udn-primary-networks.html">UDN プライマリネットワーク</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="udn-deep-dive.html">UDN の詳細</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="layer2-secondary.html">Layer 2 セカンダリーネットワーク</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="localnet-secondary.html">CUDN を使用した Localnet セカンダリーネットワーク</a>
@@ -154,22 +184,16 @@
     <a class="nav-link" href="cudn-localnet-vlan.html">CUDN を使用した VLAN 対応の localnet セカンダリーネットワーク</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="layer2-secondary.html">Layer 2 セカンダリーネットワーク</a>
-  </li>
-  <li class="nav-item" data-depth="2">
     <a class="nav-link" href="linux-bridges.html">Linux bridge</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="sriov-secondary.html">SR-IOV セカンダリーネットワーク</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="network-policies-vms.html">VM のネットワークポリシー</a>
+    <a class="nav-link" href="network-policies-vms.html">VM の Network Policy</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="metallb-loadbalancer.html">VM 向け MetalLB ロードバランサー</a>
-  </li>
-  <li class="nav-item is-current-page" data-depth="2">
-    <a class="nav-link" href="dual-stack-vms.html">デュアルスタック IPv4/IPv6 VM</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="vm-ingress-routes.html">VM Ingress および Routes</a>
@@ -188,19 +212,28 @@
     <a class="nav-link" href="../vm-configuration/index.html">仮想マシンの設定</a>
 <ul class="nav-list">
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../vm-configuration/internal-dns-for-vms.html">VM の内部 DNS</a>
-  </li>
-  <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../vm-configuration/remote-access-linux-vms.html">Linux 仮想マシンへのリモートアクセス</a>
-  </li>
-  <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../vm-configuration/remote-access-linux-troubleshooting.html">Linux VM リモートアクセスのトラブルシューティング</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../vm-configuration/remote-access-windows-vms.html">RDP を使用した Windows VM へのリモートアクセス</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../vm-configuration/ssh-access-windows-vms.html">SSH 経由での Windows VM へのリモートアクセス</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/vm-file-transfer.html">VM ファイル転送</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/internal-dns-for-vms.html">VM の内部 DNS</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/remote-access-linux-troubleshooting.html">Linux VM リモートアクセスのトラブルシューティング</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/vm-templates.html">仮想マシンテンプレート</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/instancetype-preference.html">Instancetype と Preference</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../vm-configuration/windows-vm-virtio-drivers.html">VirtIO ドライバーを使用した Windows VM のデプロイ</a>
@@ -215,13 +248,13 @@
     <a class="nav-link" href="../vm-configuration/node-placement-affinity.html">ノードの配置と Affinity</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../vm-configuration/hotplug-volumes-interfaces.html">ボリュームとインターフェースのホットプラグ</a>
+    <a class="nav-link" href="../vm-configuration/scheduling-tolerations-taints.html">Toleration と Taint を使用したスケジューリング</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../vm-configuration/vm-templates.html">仮想マシンテンプレート</a>
+    <a class="nav-link" href="../vm-configuration/hyperconverged-configuration.html">HyperConverged の設定</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../vm-configuration/instancetype-preference.html">Instancetype と Preference</a>
+    <a class="nav-link" href="../vm-configuration/hotplug-volumes-interfaces.html">ボリュームとインターフェースのホットプラグ詳細解説</a>
   </li>
 </ul>
   </li>
@@ -248,6 +281,12 @@
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../performance/vm-monitoring-metrics.html">VM のモニタリングとメトリクス</a>
   </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../performance/nested-virtualization.html">Nested Virtualization</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../performance/windows-vm-optimization.html">Windows VM の最適化</a>
+  </li>
 </ul>
   </li>
 </ul>
@@ -256,10 +295,10 @@
 <ul class="nav-list">
   <li class="nav-item" data-depth="1">
     <button class="nav-item-toggle"></button>
-    <a class="nav-link" href="../vm-lifecycle/index.html">VM ライフサイクル管理</a>
+    <a class="nav-link" href="../vm-lifecycle/index.html">VM のライフサイクル管理</a>
 <ul class="nav-list">
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../vm-lifecycle/import-qcow2-boot-volume.html">qcow2 ブートボリュームのインポート</a>
+    <a class="nav-link" href="../vm-lifecycle/boot-order-boot-sources.html">VM のブート順序とブートソース</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../vm-lifecycle/custom-golden-images.html">カスタムゴールデンイメージ</a>
@@ -268,7 +307,10 @@
     <a class="nav-link" href="../vm-lifecycle/windows-golden-images.html">Windows ゴールデンイメージ</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../vm-lifecycle/golden-images-troubleshooting.html">ゴールデンイメージトラブルシューティング</a>
+    <a class="nav-link" href="../vm-lifecycle/automated-golden-image-pipeline.html">自動化されたゴールデンイメージパイプライン</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-lifecycle/import-qcow2-boot-volume.html">qcow2 ブートボリュームのインポート</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../vm-lifecycle/cloning-vms.html">VM のクローン作成</a>
@@ -277,7 +319,16 @@
     <a class="nav-link" href="../vm-lifecycle/vm-snapshots.html">VM スナップショット</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../vm-lifecycle/boot-order-boot-sources.html">VM のブート順序とブートソース</a>
+    <a class="nav-link" href="../vm-lifecycle/vm-export-import.html">VM のエクスポートとインポート</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-lifecycle/live-migration.html">ライブマイグレーション</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-lifecycle/migrate-from-vmware-mtv.html">VMware からの移行 (MTV)</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-lifecycle/golden-images-troubleshooting.html">ゴールデンイメージトラブルシューティング</a>
   </li>
 </ul>
   </li>
@@ -325,10 +376,10 @@
     <a class="nav-link" href="../agentic-vm-management/ai-vm-snapshot-management.html">VM スナップショット管理</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../agentic-vm-management/ai-skill-chaining.html">Day-2 スキルチェイニング</a>
+    <a class="nav-link" href="../agentic-vm-management/ai-vm-rebalance.html">VM のリバランスとライブマイグレーション</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../agentic-vm-management/ai-vm-rebalance.html">VM のリバランスとライブマイグレーション</a>
+    <a class="nav-link" href="../agentic-vm-management/ai-skill-chaining.html">Day-2 スキルチェイニング</a>
   </li>
 </ul>
   </li>
@@ -388,7 +439,7 @@
 <p>このチュートリアルでは、OpenShift Virtualization 上でデュアルスタック (IPv4 + IPv6) ネットワークを使用する仮想マシンをデプロイする方法を説明します。マスカレードモードのデフォルト Pod ネットワークを使用して IPv4 と IPv6 の両方の接続性を持つ VM を設定し、プライマリネットワークの分離のためのデュアルスタック User Defined Networks (UDN) について学びます。</p>
 </div>
 <div class="paragraph">
-<p>デュアルスタックネットワークは、多くのエンタープライズや政府機関の環境 (米国連邦政府の OMB M-21-07)、テレコム/5G のデプロイメント、および IPv6 への移行を進める組織で必要とされています。</p>
+<p>デュアルスタックネットワークは、多くのエンタープライズや政府機関の環境 (米国連邦政府の OMB M-21-07)、テレコム/5G のデプロイメント、IPv6 への移行を進める組織で必要とされています。</p>
 </div>
 </div>
 </div>
@@ -433,7 +484,7 @@
 </div>
 </div>
 <div class="listingblock">
-<div class="title">想定される出力</div>
+<div class="title">出力例</div>
 <div class="content">
 <pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">10.128.0.0/14 fd01::/48
 172.30.0.0/16 fd02::/112</code></pre>
@@ -498,7 +549,7 @@
 </div>
 </div>
 <div class="sect1">
-<h2 id="_ステップ_1_namespace_の作成"><a class="anchor" href="#_ステップ_1_namespace_の作成"></a>ステップ 1: Namespace の作成</h2>
+<h2 id="_ステップ_1_namespace_の作成"><a class="anchor" href="#_ステップ_1_namespace_の作成"></a>ステップ 1: namespace の作成</h2>
 <div class="sectionbody">
 <div class="listingblock execute">
 <div class="content">
@@ -511,7 +562,7 @@
 <h2 id="_ステップ_2_pod_ネットワーク上へのデュアルスタック_vm_のデプロイ"><a class="anchor" href="#_ステップ_2_pod_ネットワーク上へのデュアルスタック_vm_のデプロイ"></a>ステップ 2: Pod ネットワーク上へのデュアルスタック VM のデプロイ</h2>
 <div class="sectionbody">
 <div class="paragraph">
-<p>マスカレードモードでは、VM は virt-launcher Pod から DHCP 経由で IPv4 を自動的に取得します。IPv4 とは異なり、IPv6 アドレスとデフォルトルートの設定は自動的には行われないため、cloud-init の <code>networkData</code> を介して設定する必要があります。virt-launcher は DHCPv6 サーバーを起動しますが、ルーターアドバタイズメント (RA) を送信しないため、ゲスト OS が DHCPv6 要請 (solicitation) をトリガーすることはありません。cloud-init を使用した静的 IPv6 アドレス設定は、<a href="https://kubevirt.io/user-guide/network/interfaces_and_networks/#masquerade-ipv4-and-ipv6-dual-stack-support" target="_blank" rel="noopener">KubeVirt user guide</a> および <a href="https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/virtualization/networking#virt-configuring-masquerade-mode-dual-stack_virt-connecting-vm-to-default-pod-network" target="_blank" rel="noopener">OpenShift Virtualization documentation</a> の両方に記載されているアプローチです。</p>
+<p>マスカレードモードでは、VM は virt-launcher Pod から DHCP 経由で IPv4 を自動的に取得します。IPv4 とは異なり、IPv6 アドレスとデフォルトルートの設定は自動的には行われないため、cloud-init の <code>networkData</code> を介して設定する必要があります。virt-launcher は DHCPv6 サーバーを起動しますが、ルーターアドバタイズメント (RA) を送信しないため、ゲスト OS が DHCPv6 要請 (solicitation) をトリガーすることはありません。cloud-init を使用した静的 IPv6 アドレスの割り当ては、<a href="https://kubevirt.io/user-guide/network/interfaces_and_networks/#masquerade-ipv4-and-ipv6-dual-stack-support" target="_blank" rel="noopener">KubeVirt user guide</a> および <a href="https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/virtualization/networking#virt-configuring-masquerade-mode-dual-stack_virt-connecting-vm-to-default-pod-network" target="_blank" rel="noopener">OpenShift Virtualization documentation</a> の両方に記載されているアプローチです。</p>
 </div>
 <div class="paragraph">
 <p>virt-launcher Pod は、自身と VM の間で IPv6 トラフィックをルーティングするために内部サブネット <code>fd10:0:2::/120</code> を使用します。VM はアドレス <code>fd10:0:2::2/120</code> を取得し、ゲートウェイとして <code>fd10:0:2::1</code> を使用します。これらは <code>Network.pod.vmIPv6NetworkCIDR</code> フィールドによって決定される固定の内部アドレスであり、外部のクラスターネットワークには表示されません。</p>
@@ -621,7 +672,7 @@ netplan 0.103+ では <code>gateway6</code> は非推奨ですが、KubeVirt の
 </div>
 </div>
 <div class="listingblock">
-<div class="title">想定される出力</div>
+<div class="title">出力例</div>
 <div class="content">
 <pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">inet 10.0.2.2/24 brd 10.0.2.255 scope global dynamic eth0</code></pre>
 </div>
@@ -632,7 +683,7 @@ netplan 0.103+ では <code>gateway6</code> は非推奨ですが、KubeVirt の
 </div>
 </div>
 <div class="listingblock">
-<div class="title">想定される出力</div>
+<div class="title">出力例</div>
 <div class="content">
 <pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">inet6 fd10:0:2::2/120 scope global</code></pre>
 </div>
@@ -714,7 +765,7 @@ EOF</code></pre>
 </div>
 </div>
 <div class="listingblock">
-<div class="title">想定される出力</div>
+<div class="title">出力例</div>
 <div class="content">
 <pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">["172.30.x.x","fd02::x"]</code></pre>
 </div>
@@ -938,7 +989,7 @@ ethernets:
 <p>アドレス <code>fd10:0:2::2/120</code> およびゲートウェイ <code>fd10:0:2::1</code> は、VMI 設定の <code>Network.pod.vmIPv6NetworkCIDR</code> フィールドによって決定される固定の内部値であり、virt-launcher Pod が VM から Pod へのルーティングに使用します。</p>
 </div>
 <div class="paragraph">
-<p>IPAM が有効な UDN プライマリーネットワークでは、IPv4 アドレスと IPv6 アドレスの両方が OVN-Kubernetes によって自動的に割り当てられるため、cloud-init の networkData は不要です。</p>
+<p>IPAM が有効な UDN プライマリネットワークでは、IPv4 アドレスと IPv6 アドレスの両方が OVN-Kubernetes によって自動的に割り当てられるため、cloud-init の networkData は不要です。</p>
 </div>
 </div>
 </div>
@@ -1116,7 +1167,7 @@ ethernets:
 <p><a href="cloud-init-troubleshooting.html" class="xref page">Cloud-init のトラブルシューティング</a>&#8201;&#8212;&#8201;一般的な cloud-init ネットワークの問題</p>
 </li>
 <li>
-<p><a href="udn-primary-networks.html" class="xref page">UDN プライマリーネットワーク</a>&#8201;&#8212;&#8201;VM 向けのレイヤー 2 プライマリーネットワーク</p>
+<p><a href="udn-primary-networks.html" class="xref page">UDN プライマリネットワーク</a>&#8201;&#8212;&#8201;VM 向けの Layer 2 プライマリネットワーク</p>
 </li>
 <li>
 <p><a href="https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/virtualization/networking#virt-configuring-masquerade-mode-dual-stack_virt-connecting-vm-to-default-pod-network" target="_blank" rel="noopener">OpenShift Virtualization デュアルスタックマスカレード (OCP 4.22)</a></p>
@@ -1129,8 +1180,8 @@ ethernets:
 </div>
 </div>
 <nav class="pagination">
-  <span class="prev"><a href="metallb-loadbalancer.html">VM 向け MetalLB ロードバランサー</a></span>
-  <span class="next"><a href="vm-ingress-routes.html">VM Ingress および Routes</a></span>
+  <span class="prev"><a href="static-ip-configuration.html">静的 IP の設定</a></span>
+  <span class="next"><a href="cloud-init-troubleshooting.html">cloud-init トラブルシューティング</a></span>
 </nav>
 </article>
   </div>

@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <title>UDN を使用した Layer2 プライマリネットワークの構成 :: OpenShift Virtualization cookbook</title>
     <link rel="prev" href="cloud-init-troubleshooting.html">
-    <link rel="next" href="localnet-secondary.html">
+    <link rel="next" href="udn-deep-dive.html">
     <meta name="generator" content="Antora 3.2.0-alpha.12">
     <link rel="stylesheet" href="../../../_/css/site.css">
     <link rel="stylesheet" href="../../../_/css/vendor/tabs.css">
@@ -68,9 +68,6 @@
     <a class="nav-link" href="../getting-started/install-openshift-virtualization.html">OpenShift Virtualization のインストール</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../getting-started/installing-qemu-guest-agent.html">QEMU guest agent のインストール</a>
-  </li>
-  <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../getting-started/default-storage-class.html">ストレージ設定</a>
   </li>
   <li class="nav-item" data-depth="2">
@@ -88,6 +85,15 @@
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../getting-started/cloud-init-fundamentals.html">cloud-init の基礎</a>
   </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../getting-started/cloud-init-deep-dive.html">Cloud-init 詳細解説</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../getting-started/installing-qemu-guest-agent.html">QEMU Guest Agent のインストール</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../getting-started/hosted-control-planes.html">Hosted Control Plane</a>
+  </li>
 </ul>
   </li>
 </ul>
@@ -99,10 +105,16 @@
     <a class="nav-link" href="../storage/index.html">ストレージ設定</a>
 <ul class="nav-list">
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../storage/lvm-operator.html">LVM Operator のインストール</a>
+    <a class="nav-link" href="../storage/choosing-storage-class.html">Storage Class の選択</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../storage/lvm-troubleshooting.html">LVM のトラブルシューティング</a>
+    <a class="nav-link" href="../storage/creating-managing-storage-class.html">Storage Class の作成と管理</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/storage-profiles.html">Storage Profile</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/lvm-operator.html">LVM Operator のインストール</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../storage/odf-ceph-storage.html">ODF/Ceph Storage</a>
@@ -111,7 +123,7 @@
     <a class="nav-link" href="../storage/hostpath-provisioner.html">HostPath Provisioner</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../storage/creating-managing-storage-class.html">StorageClass の作成と管理</a>
+    <a class="nav-link" href="../storage/lvm-troubleshooting.html">LVM のトラブルシューティング</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../storage/multi-disk-configuration.html">マルチディスク VM</a>
@@ -124,6 +136,15 @@
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../storage/disk-io-tuning.html">ディスク I/O チューニング</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/storage-profiles.html">Storage Profile</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/nfs-storage.html">VM 向け NFS ストレージ</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/live-migration-storage.html">ライブマイグレーションストレージ</a>
   </li>
 </ul>
   </li>
@@ -139,10 +160,19 @@
     <a class="nav-link" href="static-ip-configuration.html">静的 IP の設定</a>
   </li>
   <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="dual-stack-vms.html">デュアルスタック IPv4/IPv6 VM</a>
+  </li>
+  <li class="nav-item" data-depth="2">
     <a class="nav-link" href="cloud-init-troubleshooting.html">cloud-init トラブルシューティング</a>
   </li>
   <li class="nav-item is-current-page" data-depth="2">
     <a class="nav-link" href="udn-primary-networks.html">UDN プライマリネットワーク</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="udn-deep-dive.html">UDN の詳細</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="layer2-secondary.html">Layer 2 セカンダリーネットワーク</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="localnet-secondary.html">CUDN を使用した Localnet セカンダリーネットワーク</a>
@@ -154,22 +184,16 @@
     <a class="nav-link" href="cudn-localnet-vlan.html">CUDN を使用した VLAN 対応の localnet セカンダリーネットワーク</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="layer2-secondary.html">Layer 2 セカンダリーネットワーク</a>
-  </li>
-  <li class="nav-item" data-depth="2">
     <a class="nav-link" href="linux-bridges.html">Linux bridge</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="sriov-secondary.html">SR-IOV セカンダリーネットワーク</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="network-policies-vms.html">VM のネットワークポリシー</a>
+    <a class="nav-link" href="network-policies-vms.html">VM の Network Policy</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="metallb-loadbalancer.html">VM 向け MetalLB ロードバランサー</a>
-  </li>
-  <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="dual-stack-vms.html">デュアルスタック IPv4/IPv6 VM</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="vm-ingress-routes.html">VM Ingress および Routes</a>
@@ -188,19 +212,28 @@
     <a class="nav-link" href="../vm-configuration/index.html">仮想マシンの設定</a>
 <ul class="nav-list">
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../vm-configuration/internal-dns-for-vms.html">VM の内部 DNS</a>
-  </li>
-  <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../vm-configuration/remote-access-linux-vms.html">Linux 仮想マシンへのリモートアクセス</a>
-  </li>
-  <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../vm-configuration/remote-access-linux-troubleshooting.html">Linux VM リモートアクセスのトラブルシューティング</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../vm-configuration/remote-access-windows-vms.html">RDP を使用した Windows VM へのリモートアクセス</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../vm-configuration/ssh-access-windows-vms.html">SSH 経由での Windows VM へのリモートアクセス</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/vm-file-transfer.html">VM ファイル転送</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/internal-dns-for-vms.html">VM の内部 DNS</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/remote-access-linux-troubleshooting.html">Linux VM リモートアクセスのトラブルシューティング</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/vm-templates.html">仮想マシンテンプレート</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/instancetype-preference.html">Instancetype と Preference</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../vm-configuration/windows-vm-virtio-drivers.html">VirtIO ドライバーを使用した Windows VM のデプロイ</a>
@@ -215,13 +248,13 @@
     <a class="nav-link" href="../vm-configuration/node-placement-affinity.html">ノードの配置と Affinity</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../vm-configuration/hotplug-volumes-interfaces.html">ボリュームとインターフェースのホットプラグ</a>
+    <a class="nav-link" href="../vm-configuration/scheduling-tolerations-taints.html">Toleration と Taint を使用したスケジューリング</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../vm-configuration/vm-templates.html">仮想マシンテンプレート</a>
+    <a class="nav-link" href="../vm-configuration/hyperconverged-configuration.html">HyperConverged の設定</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../vm-configuration/instancetype-preference.html">Instancetype と Preference</a>
+    <a class="nav-link" href="../vm-configuration/hotplug-volumes-interfaces.html">ボリュームとインターフェースのホットプラグ詳細解説</a>
   </li>
 </ul>
   </li>
@@ -248,6 +281,12 @@
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../performance/vm-monitoring-metrics.html">VM のモニタリングとメトリクス</a>
   </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../performance/nested-virtualization.html">Nested Virtualization</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../performance/windows-vm-optimization.html">Windows VM の最適化</a>
+  </li>
 </ul>
   </li>
 </ul>
@@ -256,10 +295,10 @@
 <ul class="nav-list">
   <li class="nav-item" data-depth="1">
     <button class="nav-item-toggle"></button>
-    <a class="nav-link" href="../vm-lifecycle/index.html">VM ライフサイクル管理</a>
+    <a class="nav-link" href="../vm-lifecycle/index.html">VM のライフサイクル管理</a>
 <ul class="nav-list">
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../vm-lifecycle/import-qcow2-boot-volume.html">qcow2 ブートボリュームのインポート</a>
+    <a class="nav-link" href="../vm-lifecycle/boot-order-boot-sources.html">VM のブート順序とブートソース</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../vm-lifecycle/custom-golden-images.html">カスタムゴールデンイメージ</a>
@@ -268,7 +307,10 @@
     <a class="nav-link" href="../vm-lifecycle/windows-golden-images.html">Windows ゴールデンイメージ</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../vm-lifecycle/golden-images-troubleshooting.html">ゴールデンイメージトラブルシューティング</a>
+    <a class="nav-link" href="../vm-lifecycle/automated-golden-image-pipeline.html">自動化されたゴールデンイメージパイプライン</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-lifecycle/import-qcow2-boot-volume.html">qcow2 ブートボリュームのインポート</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../vm-lifecycle/cloning-vms.html">VM のクローン作成</a>
@@ -277,7 +319,16 @@
     <a class="nav-link" href="../vm-lifecycle/vm-snapshots.html">VM スナップショット</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../vm-lifecycle/boot-order-boot-sources.html">VM のブート順序とブートソース</a>
+    <a class="nav-link" href="../vm-lifecycle/vm-export-import.html">VM のエクスポートとインポート</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-lifecycle/live-migration.html">ライブマイグレーション</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-lifecycle/migrate-from-vmware-mtv.html">VMware からの移行 (MTV)</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-lifecycle/golden-images-troubleshooting.html">ゴールデンイメージトラブルシューティング</a>
   </li>
 </ul>
   </li>
@@ -325,10 +376,10 @@
     <a class="nav-link" href="../agentic-vm-management/ai-vm-snapshot-management.html">VM スナップショット管理</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../agentic-vm-management/ai-skill-chaining.html">Day-2 スキルチェイニング</a>
+    <a class="nav-link" href="../agentic-vm-management/ai-vm-rebalance.html">VM のリバランスとライブマイグレーション</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../agentic-vm-management/ai-vm-rebalance.html">VM のリバランスとライブマイグレーション</a>
+    <a class="nav-link" href="../agentic-vm-management/ai-skill-chaining.html">Day-2 スキルチェイニング</a>
   </li>
 </ul>
   </li>
@@ -385,15 +436,7 @@
 <h2 id="_概要"><a class="anchor" href="#_概要"></a>概要</h2>
 <div class="sectionbody">
 <div class="paragraph">
-<p>このチュートリアルでは、OpenShift Virtualization で User Defined Networks (UDN) を使用した Layer2 トポロジーのプライマリネットワークを作成する方法を説明します。クラスターのデフォルトネットワークを使用する代わりに、UDN を使用するとカスタム IP 範囲を定義し、特定の namespace 内のアプリケーションに対して完全なネットワーク分離を提供できます。このアプローチは、アプリケーションが IP アドレス割り当てを直接制御する必要がある場合や、独自のネットワーク要件がある場合に最適です。ネットワーク接続定義 (Network Attachment Definition) を追加することなく、5 つの簡単なステップでセットアップ全体が完了します。</p>
-</div>
-<div class="paragraph">
-<p>検証済みバージョン:</p>
-</div>
-<div class="listingblock">
-<div class="content">
-<pre>OpenShift 4.19, 4.20, 4.21</pre>
-</div>
+<p>このチュートリアルでは、OpenShift Virtualization で User Defined Networks (UDN) を使用した Layer2 トポロジーのプライマリネットワークを作成する方法を説明します。クラスターのデフォルトネットワークを使用する代わりに、UDN を使用するとカスタム IP 範囲を定義し、特定の namespace 内のアプリケーションに対して完全なネットワーク分離を提供できます。このアプローチは、アプリケーションが IP アドレスの割り当てを直接制御する必要がある場合や、独自のネットワーク要件がある場合に最適です。ネットワーク接続定義 (Network Attachment Definition) を追加することなく、5 つの簡単なステップでセットアップ全体が完了します。</p>
 </div>
 </div>
 </div>
@@ -403,7 +446,7 @@
 <div class="ulist">
 <ul>
 <li>
-<p>OpenShift Virtualization Operator がインストールされた OpenShift 4.19 以降のクラスター</p>
+<p>OpenShift Virtualization Operator がインストールされた OpenShift 4.18 以降のクラスター</p>
 </li>
 <li>
 <p>OVN-Kubernetes ネットワークプラグイン (OpenShift のデフォルト)</p>
@@ -476,8 +519,8 @@ spec:
     role: Primary
     subnets:
     - "192.168.100.0/24"
-  ipam:
-    lifecycle: Persistent
+    ipam:
+      lifecycle: Persistent
 EOF</code></pre>
 </div>
 </div>
@@ -489,11 +532,11 @@ EOF</code></pre>
 <div class="paragraph">
 <p>Primary UDN 構成を利用し、接続テスト用に単純な Python HTTP サーバーを実行する仮想マシンを作成します。ワークロードは、UDN の IPAM を介して 192.168.100.0/24 サブネットから自動的に IP アドレスを受け取り、UDN をそのプライマリネットワークインターフェースとして使用します。</p>
 </div>
-<div class="admonitionblock caution">
+<div class="admonitionblock warning">
 <table>
 <tr>
 <td class="icon">
-<i class="fa icon-caution" title="Caution"></i>
+<i class="fa icon-warning" title="Warning"></i>
 </td>
 <td class="content">
 この例の cloud-init パスワードはデモ目的のみのものです。本番環境では、必ず強力で一意なパスワードまたは SSH 鍵認証を使用してください。
@@ -517,6 +560,10 @@ metadata:
     network-type: udn-primary
 spec:
   runStrategy: Always
+  instancetype:
+    name: u1.small
+  preference:
+    name: fedora
   dataVolumeTemplates:
   - metadata:
       name: fedora-udn-volume
@@ -540,19 +587,13 @@ spec:
         devices:
           disks:
           - name: datavolumedisk
-            disk:
-              bus: virtio
+            disk: {}
           - name: cloudinitdisk
-            disk:
-              bus: virtio
+            disk: {}
           interfaces:
           - name: default
             binding:
               name: l2bridge
-        resources:
-          requests:
-            memory: 2Gi
-            cpu: 1
       networks:
       - name: default
         pod: {}
@@ -572,7 +613,8 @@ spec:
                 options ndots:5
             user: fedora
             password: fedora
-            chpasswd: { expire: False }
+            chpasswd:
+              expire: false
             packages:
             - python3
             runcmd:
@@ -596,7 +638,7 @@ EOF</code></pre>
 <i class="fa icon-note" title="Note"></i>
 </td>
 <td class="content">
-AWS などのクラウドサービスでは、この構成に対してロードバランサーが自動的にデプロイされます。ベアメタル環境へのデプロイでは、ロードバランサーとして <a href="https://docs.redhat.com/en/documentation/openshift_container_platform/4.19/html/ingress_and_load_balancing/load-balancing-with-metallb" target="_blank" rel="noopener">MetalLB</a> の利用を検討してください。
+AWS などのクラウドサービスでは、この構成に対してロードバランサーが自動的にデプロイされます。ベアメタル環境へのデプロイでは、ロードバランサーとして <a href="https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/ingress_and_load_balancing/load-balancing-with-metallb" target="_blank" rel="noopener">MetalLB</a> の利用を検討してください。
 </td>
 </tr>
 </table>
@@ -657,11 +699,11 @@ fedora-vm-web-service   LoadBalancer   172.30.72.140   aa32981df19ad4959ae9a82fb
 </div>
 </div>
 <div class="paragraph">
-<p>想定される出力:</p>
+<p>出力例:</p>
 </div>
 <div class="listingblock">
 <div class="content">
-<pre class="highlightjs highlight"><code class="language-text hljs" data-lang="text">&lt;h1&gt;Welcome to OpenShift Virtualization !!!&lt;/h1&gt;</code></pre>
+<pre class="highlightjs highlight"><code class="language-html hljs" data-lang="html">&lt;h1&gt;Welcome to OpenShift Virtualization !!!&lt;/h1&gt;</code></pre>
 </div>
 </div>
 </div>
@@ -670,7 +712,7 @@ fedora-vm-web-service   LoadBalancer   172.30.72.140   aa32981df19ad4959ae9a82fb
 <h2 id="_ネットワークトポロジー"><a class="anchor" href="#_ネットワークトポロジー"></a>ネットワークトポロジー</h2>
 <div class="sectionbody">
 <div class="paragraph">
-<p>次の図は、UDN プライマリネットワークがカスタム IP アドレス指定によって namespace スコープのネットワーク分離をどのように提供するかを示しています。デフォルト pod ネットワークと並行してインターフェースを追加するセカンダリーネットワークとは異なり、UDN プライマリネットワークは namespace 内のすべてのワークロードに対してデフォルト pod ネットワークを完全に置き換えます。</p>
+<p>次の図は、UDN プライマリネットワークがカスタム IP アドレスの割り当てによって namespace スコープのネットワーク分離をどのように提供するかを示しています。デフォルト pod ネットワークと並行してインターフェースを追加するセカンダリーネットワークとは異なり、UDN プライマリネットワークは namespace 内のすべてのワークロードに対してデフォルト pod ネットワークを完全に置き換えます。</p>
 </div>
 <div class="imageblock text-center">
 <div class="content">
@@ -698,7 +740,7 @@ fedora-vm-web-service   LoadBalancer   172.30.72.140   aa32981df19ad4959ae9a82fb
 <h2 id="_ビジネスユースケース"><a class="anchor" href="#_ビジネスユースケース"></a>ビジネスユースケース</h2>
 <div class="sectionbody">
 <div class="paragraph">
-<p>UDN プライマリネットワークは、namespace レベルでカスタム IP アドレス指定による完全なネットワーク分離を必要とするワークロードに最適です。</p>
+<p>UDN プライマリネットワークは、namespace レベルでカスタム IP アドレスの割り当てによる完全なネットワーク分離を必要とするワークロードに最適です。</p>
 </div>
 <table class="tableblock frame-all grid-all stretch">
 <colgroup>
@@ -718,7 +760,7 @@ fedora-vm-web-service   LoadBalancer   172.30.72.140   aa32981df19ad4959ae9a82fb
 </tr>
 <tr>
 <td class="tableblock halign-left valign-top"><p class="tableblock">開発およびテスト環境</p></td>
-<td class="tableblock halign-left valign-top"><p class="tableblock">チームはカスタム IP 範囲 (例: 開発用に 10.0.1.0/24、ステージング用に 10.0.2.0/24) を持つ namespace を取得できるため、開発者は他のチームやクラスターのデフォルトネットワークと競合することなく、本番環境を模倣したIPアドレス割り当てスキームを定義できます。</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">チームはカスタム IP 範囲 (例: 開発用に 10.0.1.0/24、ステージング用に 10.0.2.0/24) を持つ namespace を取得できるため、開発者は他のチームやクラスターのデフォルトネットワークと競合することなく、本番環境を模倣した IP アドレスの割り当てスキームを定義できます。</p></td>
 </tr>
 <tr>
 <td class="tableblock halign-left valign-top"><p class="tableblock">クラスター管理の IP 永続性</p></td>
@@ -753,7 +795,7 @@ fedora-vm-web-service   LoadBalancer   172.30.72.140   aa32981df19ad4959ae9a82fb
 <p>UDN プライマリネットワーク上で実行されている VM を LoadBalancer サービス経由で公開する方法</p>
 </li>
 <li>
-<p>UDN プライマリネットワークがカスタム IP アドレス割り当てによって完全なネットワーク分離を提供する方法</p>
+<p>UDN プライマリネットワークがカスタム IP アドレスの割り当てによって完全なネットワーク分離を提供する方法</p>
 </li>
 </ul>
 </div>
@@ -765,10 +807,10 @@ fedora-vm-web-service   LoadBalancer   172.30.72.140   aa32981df19ad4959ae9a82fb
 <div class="ulist">
 <ul>
 <li>
-<p><a href="https://docs.redhat.com/en/documentation/openshift_container_platform/4.19/html/multiple_networks/understanding-multiple-networks" target="_blank" rel="noopener">OpenShift - 複数のネットワークの理解</a></p>
+<p><a href="https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/multiple_networks/understanding-multiple-networks" target="_blank" rel="noopener">OpenShift - 複数のネットワークの理解</a></p>
 </li>
 <li>
-<p><a href="https://docs.redhat.com/en/documentation/openshift_container_platform/4.19/html/multiple_networks/primary-networks" target="_blank" rel="noopener">プライマリネットワークの構成</a></p>
+<p><a href="https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/multiple_networks/primary-networks" target="_blank" rel="noopener">プライマリネットワークの構成</a></p>
 </li>
 </ul>
 </div>
@@ -776,7 +818,7 @@ fedora-vm-web-service   LoadBalancer   172.30.72.140   aa32981df19ad4959ae9a82fb
 </div>
 <nav class="pagination">
   <span class="prev"><a href="cloud-init-troubleshooting.html">cloud-init トラブルシューティング</a></span>
-  <span class="next"><a href="localnet-secondary.html">CUDN を使用した Localnet セカンダリーネットワーク</a></span>
+  <span class="next"><a href="udn-deep-dive.html">UDN の詳細</a></span>
 </nav>
 </article>
   </div>

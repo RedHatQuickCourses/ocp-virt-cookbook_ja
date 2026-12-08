@@ -4,8 +4,8 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <title>ライブマイグレーションとクラスターのリバランス :: OpenShift Virtualization cookbook</title>
-    <link rel="prev" href="ai-skill-chaining.html">
-    <link rel="next" href="../appendix/glossary.html">
+    <link rel="prev" href="ai-vm-snapshot-management.html">
+    <link rel="next" href="ai-skill-chaining.html">
     <meta name="generator" content="Antora 3.2.0-alpha.12">
     <link rel="stylesheet" href="../../../_/css/site.css">
     <link rel="stylesheet" href="../../../_/css/vendor/tabs.css">
@@ -68,9 +68,6 @@
     <a class="nav-link" href="../getting-started/install-openshift-virtualization.html">OpenShift Virtualization のインストール</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../getting-started/installing-qemu-guest-agent.html">QEMU guest agent のインストール</a>
-  </li>
-  <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../getting-started/default-storage-class.html">ストレージ設定</a>
   </li>
   <li class="nav-item" data-depth="2">
@@ -88,6 +85,15 @@
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../getting-started/cloud-init-fundamentals.html">cloud-init の基礎</a>
   </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../getting-started/cloud-init-deep-dive.html">Cloud-init 詳細解説</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../getting-started/installing-qemu-guest-agent.html">QEMU Guest Agent のインストール</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../getting-started/hosted-control-planes.html">Hosted Control Plane</a>
+  </li>
 </ul>
   </li>
 </ul>
@@ -99,10 +105,16 @@
     <a class="nav-link" href="../storage/index.html">ストレージ設定</a>
 <ul class="nav-list">
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../storage/lvm-operator.html">LVM Operator のインストール</a>
+    <a class="nav-link" href="../storage/choosing-storage-class.html">Storage Class の選択</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../storage/lvm-troubleshooting.html">LVM のトラブルシューティング</a>
+    <a class="nav-link" href="../storage/creating-managing-storage-class.html">Storage Class の作成と管理</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/storage-profiles.html">Storage Profile</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/lvm-operator.html">LVM Operator のインストール</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../storage/odf-ceph-storage.html">ODF/Ceph Storage</a>
@@ -111,7 +123,7 @@
     <a class="nav-link" href="../storage/hostpath-provisioner.html">HostPath Provisioner</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../storage/creating-managing-storage-class.html">StorageClass の作成と管理</a>
+    <a class="nav-link" href="../storage/lvm-troubleshooting.html">LVM のトラブルシューティング</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../storage/multi-disk-configuration.html">マルチディスク VM</a>
@@ -124,6 +136,15 @@
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../storage/disk-io-tuning.html">ディスク I/O チューニング</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/storage-profiles.html">Storage Profile</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/nfs-storage.html">VM 向け NFS ストレージ</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/live-migration-storage.html">ライブマイグレーションストレージ</a>
   </li>
 </ul>
   </li>
@@ -139,10 +160,19 @@
     <a class="nav-link" href="../networking/static-ip-configuration.html">静的 IP の設定</a>
   </li>
   <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/dual-stack-vms.html">デュアルスタック IPv4/IPv6 VM</a>
+  </li>
+  <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../networking/cloud-init-troubleshooting.html">cloud-init トラブルシューティング</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../networking/udn-primary-networks.html">UDN プライマリネットワーク</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/udn-deep-dive.html">UDN の詳細</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/layer2-secondary.html">Layer 2 セカンダリーネットワーク</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../networking/localnet-secondary.html">CUDN を使用した Localnet セカンダリーネットワーク</a>
@@ -154,22 +184,16 @@
     <a class="nav-link" href="../networking/cudn-localnet-vlan.html">CUDN を使用した VLAN 対応の localnet セカンダリーネットワーク</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../networking/layer2-secondary.html">Layer 2 セカンダリーネットワーク</a>
-  </li>
-  <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../networking/linux-bridges.html">Linux bridge</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../networking/sriov-secondary.html">SR-IOV セカンダリーネットワーク</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../networking/network-policies-vms.html">VM のネットワークポリシー</a>
+    <a class="nav-link" href="../networking/network-policies-vms.html">VM の Network Policy</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../networking/metallb-loadbalancer.html">VM 向け MetalLB ロードバランサー</a>
-  </li>
-  <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../networking/dual-stack-vms.html">デュアルスタック IPv4/IPv6 VM</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../networking/vm-ingress-routes.html">VM Ingress および Routes</a>
@@ -188,19 +212,28 @@
     <a class="nav-link" href="../vm-configuration/index.html">仮想マシンの設定</a>
 <ul class="nav-list">
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../vm-configuration/internal-dns-for-vms.html">VM の内部 DNS</a>
-  </li>
-  <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../vm-configuration/remote-access-linux-vms.html">Linux 仮想マシンへのリモートアクセス</a>
-  </li>
-  <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../vm-configuration/remote-access-linux-troubleshooting.html">Linux VM リモートアクセスのトラブルシューティング</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../vm-configuration/remote-access-windows-vms.html">RDP を使用した Windows VM へのリモートアクセス</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../vm-configuration/ssh-access-windows-vms.html">SSH 経由での Windows VM へのリモートアクセス</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/vm-file-transfer.html">VM ファイル転送</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/internal-dns-for-vms.html">VM の内部 DNS</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/remote-access-linux-troubleshooting.html">Linux VM リモートアクセスのトラブルシューティング</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/vm-templates.html">仮想マシンテンプレート</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/instancetype-preference.html">Instancetype と Preference</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../vm-configuration/windows-vm-virtio-drivers.html">VirtIO ドライバーを使用した Windows VM のデプロイ</a>
@@ -215,13 +248,13 @@
     <a class="nav-link" href="../vm-configuration/node-placement-affinity.html">ノードの配置と Affinity</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../vm-configuration/hotplug-volumes-interfaces.html">ボリュームとインターフェースのホットプラグ</a>
+    <a class="nav-link" href="../vm-configuration/scheduling-tolerations-taints.html">Toleration と Taint を使用したスケジューリング</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../vm-configuration/vm-templates.html">仮想マシンテンプレート</a>
+    <a class="nav-link" href="../vm-configuration/hyperconverged-configuration.html">HyperConverged の設定</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../vm-configuration/instancetype-preference.html">Instancetype と Preference</a>
+    <a class="nav-link" href="../vm-configuration/hotplug-volumes-interfaces.html">ボリュームとインターフェースのホットプラグ詳細解説</a>
   </li>
 </ul>
   </li>
@@ -248,6 +281,12 @@
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../performance/vm-monitoring-metrics.html">VM のモニタリングとメトリクス</a>
   </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../performance/nested-virtualization.html">Nested Virtualization</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../performance/windows-vm-optimization.html">Windows VM の最適化</a>
+  </li>
 </ul>
   </li>
 </ul>
@@ -256,10 +295,10 @@
 <ul class="nav-list">
   <li class="nav-item" data-depth="1">
     <button class="nav-item-toggle"></button>
-    <a class="nav-link" href="../vm-lifecycle/index.html">VM ライフサイクル管理</a>
+    <a class="nav-link" href="../vm-lifecycle/index.html">VM のライフサイクル管理</a>
 <ul class="nav-list">
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../vm-lifecycle/import-qcow2-boot-volume.html">qcow2 ブートボリュームのインポート</a>
+    <a class="nav-link" href="../vm-lifecycle/boot-order-boot-sources.html">VM のブート順序とブートソース</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../vm-lifecycle/custom-golden-images.html">カスタムゴールデンイメージ</a>
@@ -268,7 +307,10 @@
     <a class="nav-link" href="../vm-lifecycle/windows-golden-images.html">Windows ゴールデンイメージ</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../vm-lifecycle/golden-images-troubleshooting.html">ゴールデンイメージトラブルシューティング</a>
+    <a class="nav-link" href="../vm-lifecycle/automated-golden-image-pipeline.html">自動化されたゴールデンイメージパイプライン</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-lifecycle/import-qcow2-boot-volume.html">qcow2 ブートボリュームのインポート</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../vm-lifecycle/cloning-vms.html">VM のクローン作成</a>
@@ -277,7 +319,16 @@
     <a class="nav-link" href="../vm-lifecycle/vm-snapshots.html">VM スナップショット</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../vm-lifecycle/boot-order-boot-sources.html">VM のブート順序とブートソース</a>
+    <a class="nav-link" href="../vm-lifecycle/vm-export-import.html">VM のエクスポートとインポート</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-lifecycle/live-migration.html">ライブマイグレーション</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-lifecycle/migrate-from-vmware-mtv.html">VMware からの移行 (MTV)</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-lifecycle/golden-images-troubleshooting.html">ゴールデンイメージトラブルシューティング</a>
   </li>
 </ul>
   </li>
@@ -324,11 +375,11 @@
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="ai-vm-snapshot-management.html">VM スナップショット管理</a>
   </li>
-  <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="ai-skill-chaining.html">Day-2 スキルチェイニング</a>
-  </li>
   <li class="nav-item is-current-page" data-depth="2">
     <a class="nav-link" href="ai-vm-rebalance.html">VM のリバランスとライブマイグレーション</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="ai-skill-chaining.html">Day-2 スキルチェイニング</a>
   </li>
 </ul>
   </li>
@@ -412,7 +463,7 @@
 <p>ハードウェア仮想化 (KVM) をサポートする Worker Node、またはベアメタル以外の環境では HyperConverged CR でソフトウェアエミュレーションが有効になっていること</p>
 </li>
 <li>
-<p>ライブマイグレーションの場合: <code>ReadWriteMany</code> (RWX) アクセスモードをサポートする StorageClass (例: Ceph RBD、ODF、CephFS)。<code>ReadWriteOnce</code> (RWO) ストレージはコールドマイグレーションのみをサポートします</p>
+<p>ライブマイグレーションの場合: <code>ReadWriteMany</code> (RWX) Access Mode をサポートする StorageClass (例: Ceph RBD、ODF、CephFS)。<code>ReadWriteOnce</code> (RWO) ストレージはコールドマイグレーションのみをサポートします</p>
 </li>
 <li>
 <p>ノード間のコールドマイグレーションの場合: Worker Node が同じ永続ストレージへのアクセスを共有している必要があります。ゾーンバインドストレージまたはノードローカルストレージでは、コールドマイグレーションが同じゾーン内のノードに制限されます</p>
@@ -458,10 +509,10 @@
 </div>
 <div class="listingblock">
 <div class="content">
-<pre>NAME   AGE  STATUS  READY
-db-01  3m  Running  True
-web-01  5m  Running  True
-web-02  4m  Running  True</pre>
+<pre>NAME     AGE   STATUS    READY
+db-01    3m    Running   True
+web-01   5m    Running   True
+web-02   4m    Running   True</pre>
 </div>
 </div>
 <div class="paragraph">
@@ -473,14 +524,14 @@ web-02  4m  Running  True</pre>
 </div>
 </div>
 <div class="paragraph">
-<p>想定される出力:</p>
+<p>出力例:</p>
 </div>
 <div class="listingblock">
 <div class="content">
-<pre>NAME   NODE    PHASE
-db-01  worker-02  Running
-web-01  worker-01  Running
-web-02  worker-01  Running</pre>
+<pre>NAME     NODE        PHASE
+db-01    worker-02   Running
+web-01   worker-01   Running
+web-02   worker-01   Running</pre>
 </div>
 </div>
 </div>
@@ -499,7 +550,7 @@ web-02  worker-01  Running</pre>
 <div class="olist arabic">
 <ol class="arabic">
 <li>
-<p><strong>ソースとターゲットの検証</strong>&#8201;&#8212;&#8201;エージェントは VM が存在し稼働していることを確認し、ターゲットノードがスケジュール可能であること (cordon や taint が設定されていないこと) をチェックし、ターゲットノードに十分な CPU、メモリ、ストレージリソースがあることを確認します。</p>
+<p><strong>ソースとターゲットの検証</strong>&#8201;&#8212;&#8201;エージェントは VM が存在し稼働していることを確認し、ターゲットノードがスケジュール可能であること (cordon や Taint が設定されていないこと) をチェックし、ターゲットノードに十分な CPU、メモリ、ストレージリソースがあることを確認します。</p>
 </li>
 <li>
 <p><strong>ストレージ互換性の確認</strong>&#8201;&#8212;&#8201;エージェントは VM のストレージ設定を検査し、ライブマイグレーションが可能かどうかを判断します。ReadWriteMany (RWX) ストレージを使用する VM はライブマイグレーションをサポートします。ReadWriteOnce (RWO) ストレージを使用する VM はコールドマイグレーション (停止、ストレージの移行、起動) が必要です。</p>
@@ -524,7 +575,7 @@ web-02  worker-01  Running</pre>
 <p><strong>クラスターメトリクスの収集</strong>&#8201;&#8212;&#8201;エージェントはすべての Worker Node の CPU およびメモリ使用率データを収集し、不均衡を特定します。</p>
 </li>
 <li>
-<p><strong>移行計画の生成</strong>&#8201;&#8212;&#8201;メトリクスに基づいて、エージェントはどの VM をどこに移動すべきかを決定します。ストレージの互換性、ノードのキャパシティー、アンチアフィニティールールを考慮します。</p>
+<p><strong>移行計画の生成</strong>&#8201;&#8212;&#8201;メトリクスに基づいて、エージェントはどの VM をどこに移動すべきかを決定します。ストレージの互換性、ノードのキャパシティー、Anti-Affinity ルールを考慮します。</p>
 </li>
 <li>
 <p><strong>レビュー用の計画の提示</strong>&#8201;&#8212;&#8201;エージェントは、提案された各移行、移行タイプ、各ノードへの予想されるリソースへの影響を示す表として、完全な移行計画を表示します。</p>
@@ -558,7 +609,7 @@ web-02  worker-01  Running</pre>
 </thead>
 <tbody>
 <tr>
-<td class="tableblock halign-left valign-top"><p class="tableblock">ストレージアクセスモード</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">ストレージ Access Mode</p></td>
 <td class="tableblock halign-left valign-top"><p class="tableblock">ReadWriteMany (RWX)</p></td>
 <td class="tableblock halign-left valign-top"><p class="tableblock">ReadWriteOnce (RWO)</p></td>
 </tr>
@@ -625,7 +676,7 @@ web-02  worker-01  Running</pre>
 <div class="ulist">
 <ul>
 <li>
-<p>VM が一度に 1 つのノードにのみマウントできる <code>ReadWriteOnce</code> (RWO) アクセスモードの PVC を使用している。</p>
+<p>VM が一度に 1 つのノードにのみマウントできる <code>ReadWriteOnce</code> (RWO) Access Mode の PVC を使用している。</p>
 </li>
 <li>
 <p>基盤となる StorageClass がボリュームのクローン作成またはマルチアタッチをサポートしていない。</p>
@@ -658,20 +709,20 @@ web-02  worker-01  Running</pre>
 </div>
 </li>
 <li>
-<p>エージェントは VM を検証し、ターゲットノードの準備状態と容量を確認し、ストレージのアクセスモードを検査して、移行計画を提示します。</p>
+<p>エージェントは VM を検証し、ターゲットノードの準備状態と容量を確認し、ストレージの Access Mode を検査して、移行計画を提示します。</p>
 <div class="listingblock">
 <div class="content">
 <pre>## VM Migration Plan
 
-| Parameter  | Value                  |
+| Parameter    | Value                                    |
 |--------------|------------------------------------------|
-| VM Name   | `web-01`                 |
-| Namespace  | `my-vms`                 |
-| Source Node | `worker-01`               |
-| Target Node | `worker-02`               |
-| Migration  | Live (zero downtime)           |
-| Storage   | web-01-rootdisk (30Gi, RWX) - compatible |
-| Est. Duration| ~1-2 minutes               |
+| VM Name      | `web-01`                                 |
+| Namespace    | `my-vms`                                 |
+| Source Node  | `worker-01`                              |
+| Target Node  | `worker-02`                              |
+| Migration    | Live (zero downtime)                     |
+| Storage      | web-01-rootdisk (30Gi, RWX) - compatible |
+| Est. Duration| ~1-2 minutes                             |
 
 **Impact**: No downtime. Active connections preserved.
 
@@ -694,12 +745,12 @@ Proceed with migration? (yes/no)</pre>
 <pre>## VM Migration Progress
 
 Scheduling... Target pod created on worker-02
-Pre-copy...  Memory transfer in progress (2.1 GiB)
-Iterative... Round 1: 45 MiB dirty pages
-Iterative... Round 2: 8 MiB dirty pages
+Pre-copy...   Memory transfer in progress (2.1 GiB)
+Iterative...  Round 1: 45 MiB dirty pages
+Iterative...  Round 2: 8 MiB dirty pages
 Switchover... VM paused on source, final pages transferred
-Running...  VM resumed on worker-02
-Cleanup...  Source pod terminated on worker-01
+Running...    VM resumed on worker-02
+Cleanup...    Source pod terminated on worker-01
 
 ## VM Migration Successful
 
@@ -731,7 +782,7 @@ Cleanup...  Source pod terminated on worker-01
 <h2 id="_シナリオ例_2_コールドマイグレーション_rwo_ストレージ"><a class="anchor" href="#_シナリオ例_2_コールドマイグレーション_rwo_ストレージ"></a>シナリオ例 2: コールドマイグレーション (RWO ストレージ)</h2>
 <div class="sectionbody">
 <div class="paragraph">
-<p>この例では、ストレージが <code>ReadWriteOnce</code> アクセスモードを使用しているためライブマイグレーションができない VM に対するコールドマイグレーションを示します。</p>
+<p>この例では、ストレージが <code>ReadWriteOnce</code> Access Mode を使用しているためライブマイグレーションができない VM に対するコールドマイグレーションを示します。</p>
 </div>
 <div class="olist arabic">
 <ol class="arabic">
@@ -744,20 +795,20 @@ Cleanup...  Source pod terminated on worker-01
 </div>
 </li>
 <li>
-<p>エージェントは VM の PVC が RWO アクセスモードを使用していることを検出し、必要なダウンタイムについて警告します。</p>
+<p>エージェントは VM の PVC が RWO Access Mode を使用していることを検出し、必要なダウンタイムについて警告します。</p>
 <div class="listingblock">
 <div class="content">
 <pre>## VM Migration Plan
 
-| Parameter  | Value                     |
+| Parameter    | Value                                          |
 |--------------|------------------------------------------------|
-| VM Name   | `db-01`                    |
-| Namespace  | `my-vms`                    |
-| Source Node | `worker-02`                  |
-| Target Node | `worker-01`                  |
-| Migration  | Cold (brief downtime required)         |
-| Storage   | db-01-rootdisk (30Gi, RWO) - live incompatible |
-| Est. Duration| ~3-5 minutes                  |
+| VM Name      | `db-01`                                        |
+| Namespace    | `my-vms`                                       |
+| Source Node  | `worker-02`                                    |
+| Target Node  | `worker-01`                                    |
+| Migration    | Cold (brief downtime required)                 |
+| Storage      | db-01-rootdisk (30Gi, RWO) - live incompatible |
+| Est. Duration| ~3-5 minutes                                   |
 
 WARNING: Cold migration requires stopping the VM. The VM will be
 unavailable for approximately 3-5 minutes. Active network connections
@@ -828,10 +879,10 @@ Step 3/3: Starting VM db-01 on worker-01... Running
 
 VMs on worker-01: 2
 
-| VM   | Storage Access | Migration Type | Target Node | Est. Duration |
+| VM     | Storage Access | Migration Type | Target Node | Est. Duration |
 |--------|----------------|----------------|-------------|---------------|
-| web-01 | RWX      | Live      | worker-02  | ~1-2 min   |
-| web-02 | RWX      | Live      | worker-02  | ~1-2 min   |
+| web-01 | RWX            | Live           | worker-02   | ~1-2 min      |
+| web-02 | RWX            | Live           | worker-02   | ~1-2 min      |
 
 **Target node capacity check**:
 - worker-02: 4/8 vCPU used, 12Gi/32Gi memory used - sufficient for 2 additional VMs
@@ -914,19 +965,19 @@ starting maintenance to prevent new VMs from scheduling.</pre>
 <div class="content">
 <pre>## Cluster Analysis
 
-| Node   | vCPU Used | vCPU Total | Mem Used | Mem Total | VMs | Load |
+| Node      | vCPU Used | vCPU Total | Mem Used | Mem Total | VMs | Load  |
 |-----------|-----------|------------|----------|-----------|-----|-------|
-| worker-01 | 1/8    | 12.5%   | 4Gi   | 32Gi   | 1  | Low  |
-| worker-02 | 3/8    | 37.5%   | 12Gi   | 32Gi   | 3  | High |
+| worker-01 | 1/8       | 12.5%      | 4Gi      | 32Gi      | 1   | Low   |
+| worker-02 | 3/8       | 37.5%      | 12Gi     | 32Gi      | 3   | High  |
 
 **Imbalance detected**: worker-02 hosts 75% of VMs with 3x the resource
 utilization of worker-01.
 
 ## Proposed Migration Plan
 
-| VM   | From   | To    | Type | Reason             |
+| VM     | From      | To        | Type | Reason                          |
 |--------|-----------|-----------|------|---------------------------------|
-| web-02 | worker-02 | worker-01 | Live | Balance CPU/memory utilization |
+| web-02 | worker-02 | worker-01 | Live | Balance CPU/memory utilization  |
 
 **After rebalancing**:
 - worker-01: 2 VMs, ~25% CPU, ~25% memory
@@ -956,7 +1007,7 @@ Approve rebalancing plan? (yes/no)</pre>
 
 ## Rebalancing Complete
 
-| Node   | Before     | After     |
+| Node      | Before         | After          |
 |-----------|----------------|----------------|
 | worker-01 | 1 VM, 12.5% CPU | 2 VMs, 25% CPU |
 | worker-02 | 3 VMs, 37.5% CPU | 2 VMs, 25% CPU |
@@ -979,10 +1030,10 @@ Cluster load is now balanced across worker nodes.</pre>
 </div>
 <div class="listingblock">
 <div class="content">
-<pre>NAME   NODE    PHASE
-db-01  worker-01  Running
-web-01  worker-02  Running
-web-02  worker-01  Running</pre>
+<pre>NAME     NODE        PHASE
+db-01    worker-01   Running
+web-01   worker-02   Running
+web-02   worker-01   Running</pre>
 </div>
 </div>
 </div>
@@ -994,9 +1045,9 @@ web-02  worker-01  Running</pre>
 <p>移行を開始する前に、<code>vm-rebalance</code> スキルは VM のストレージ設定が要求された移行タイプをサポートしているかどうかを検証します。エージェントは以下のチェックを実行します:</p>
 </div>
 <div class="sect2">
-<h3 id="_アクセスモードのチェック"><a class="anchor" href="#_アクセスモードのチェック"></a>アクセスモードのチェック</h3>
+<h3 id="_access_mode_のチェック"><a class="anchor" href="#_access_mode_のチェック"></a>Access Mode のチェック</h3>
 <div class="paragraph">
-<p>エージェントは PVC のアクセスモードを検査して、移行の適格性を判断します:</p>
+<p>エージェントは PVC の Access Mode を検査して、移行の適格性を判断します:</p>
 </div>
 <table class="tableblock frame-all grid-all stretch">
 <colgroup>
@@ -1006,7 +1057,7 @@ web-02  worker-01  Running</pre>
 </colgroup>
 <thead>
 <tr>
-<th class="tableblock halign-left valign-top">アクセスモード</th>
+<th class="tableblock halign-left valign-top">Access Mode</th>
 <th class="tableblock halign-left valign-top">ライブマイグレーション</th>
 <th class="tableblock halign-left valign-top">コールドマイグレーション</th>
 </tr>
@@ -1030,7 +1081,7 @@ web-02  worker-01  Running</pre>
 </tbody>
 </table>
 <div class="paragraph">
-<p>VM の PVC アクセスモードを確認できます:</p>
+<p>VM の PVC Access Mode を確認できます:</p>
 </div>
 <div class="listingblock execute">
 <div class="content">
@@ -1039,10 +1090,10 @@ web-02  worker-01  Running</pre>
 </div>
 <div class="listingblock">
 <div class="content">
-<pre>NAME         ACCESS     CAPACITY
-db-01-rootdisk    ReadWriteOnce  30Gi
-web-01-rootdisk   ReadWriteMany  30Gi
-web-02-rootdisk   ReadWriteMany  30Gi</pre>
+<pre>NAME                 ACCESS          CAPACITY
+db-01-rootdisk       ReadWriteOnce   30Gi
+web-01-rootdisk      ReadWriteMany   30Gi
+web-02-rootdisk      ReadWriteMany   30Gi</pre>
 </div>
 </div>
 </div>
@@ -1057,7 +1108,7 @@ web-02-rootdisk   ReadWriteMany  30Gi</pre>
 </div>
 </div>
 <div class="paragraph">
-<p>マルチアタッチをサポートする CSI ドライバーを使用する StorageClass (RWX を備えた Ceph RBD や CephFS など) は、ライブマイグレーションを可能にします。単一ノードへのアタッチに制限されている StorageClass (local-volume や特定の LVM 実装など) では、コールドマイグレーションが必要です。</p>
+<p>マルチアタッチをサポートする CSI ドライバーを使用する Storage Class (RWX を備えた Ceph RBD や CephFS など) は、ライブマイグレーションを可能にします。単一ノードへのアタッチに制限されている Storage Class (local-volume や特定の LVM 実装など) では、コールドマイグレーションが必要です。</p>
 </div>
 </div>
 </div>
@@ -1080,9 +1131,9 @@ web-02-rootdisk   ReadWriteMany  30Gi</pre>
 </div>
 <div class="listingblock">
 <div class="content">
-<pre>NAME    STATUS  SCHEDULABLE
-worker-01  Ready  &lt;none&gt;
-worker-02  Ready  &lt;none&gt;</pre>
+<pre>NAME        STATUS   SCHEDULABLE
+worker-01   Ready    &lt;none&gt;
+worker-02   Ready    &lt;none&gt;</pre>
 </div>
 </div>
 <div class="paragraph">
@@ -1090,7 +1141,7 @@ worker-02  Ready  &lt;none&gt;</pre>
 </div>
 </div>
 <div class="sect2">
-<h3 id="_taint_の検証"><a class="anchor" href="#_taint_の検証"></a>taint の検証</h3>
+<h3 id="_taint_の検証"><a class="anchor" href="#_taint_の検証"></a>Taint の検証</h3>
 <div class="paragraph">
 <p>エージェントは、ターゲットノードに VM の Pod が許容 (tolerate) していない Taint があるかどうかを確認します。許容されない Taint が存在する場合、エージェントは別のターゲットノードを選択するか、適切なターゲットが利用できないことを通知します。</p>
 </div>
@@ -1128,7 +1179,7 @@ worker-02  Ready  &lt;none&gt;</pre>
 <div class="ulist">
 <ul>
 <li>
-<p>エージェントは、続行する前に移行タイプ (ライブまたはコールド)、移行元ノード、移行先ノード、および予想される影響を提示します。</p>
+<p>エージェントは、続行する前に移行タイプ (ライブまたはコールド)、移行元ノード、移行先ノード、予想される影響を提示します。</p>
 </li>
 <li>
 <p>コールド移行には、ダウンタイムに関する明示的な警告が含まれます。</p>
@@ -1228,7 +1279,7 @@ worker-02  Ready  &lt;none&gt;</pre>
 <p>自動リバランスは、クラスターの CPU およびメモリ使用率を分析し、VM を均等に分散するためのマイグレーションプランを提案します。</p>
 </li>
 <li>
-<p>エージェントは、マイグレーションを提案する前に、ターゲットノードの準備状態 (スケジューリング可能性、taint、リソース容量) およびストレージの互換性を検証します。</p>
+<p>エージェントは、マイグレーションを提案する前に、ターゲットノードの準備状態 (スケジューリング可能性、Taint、リソース容量) およびストレージの互換性を検証します。</p>
 </li>
 <li>
 <p>すべてのマイグレーション操作には、ユーザーによる明示的な確認が必要です。コールドマイグレーションにはダウンタイムの警告が含まれます。</p>
@@ -1274,8 +1325,8 @@ worker-02  Ready  &lt;none&gt;</pre>
 </div>
 </div>
 <nav class="pagination">
-  <span class="prev"><a href="ai-skill-chaining.html">Day-2 スキルチェイニング</a></span>
-  <span class="next"><a href="../appendix/glossary.html">Glossary</a></span>
+  <span class="prev"><a href="ai-vm-snapshot-management.html">VM スナップショット管理</a></span>
+  <span class="next"><a href="ai-skill-chaining.html">Day-2 スキルチェイニング</a></span>
 </nav>
 </article>
   </div>

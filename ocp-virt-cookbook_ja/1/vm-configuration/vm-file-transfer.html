@@ -1,0 +1,1266 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>仮想マシンとの間でのファイルの転送 :: OpenShift Virtualization cookbook</title>
+    <link rel="prev" href="ssh-access-windows-vms.html">
+    <link rel="next" href="internal-dns-for-vms.html">
+    <meta name="generator" content="Antora 3.2.0-alpha.12">
+    <link rel="stylesheet" href="../../../_/css/site.css">
+    <link rel="stylesheet" href="../../../_/css/vendor/tabs.css">
+    <link rel="stylesheet" href="../../../_/css/vendor/collapsible.css">
+    <link rel="stylesheet" href="../../../_/css/vendor/reading-time.css">
+    <link rel="stylesheet" href="../../../_/css/vendor/audio-transcript.css">
+    <link rel="stylesheet" href="../../../_/css/vendor/diagram-font.css">
+    <script>var uiRootPath = '../../../_'</script>
+  </head>
+  <body class="article">
+<header class="header">
+  <nav class="navbar">
+    <div class="navbar-brand">
+      <a class="navbar-item" href="https://www.redhat.com" target="_blank"><img src="../../../_/img/redhat-logo.png" height="40px" alt="Red Hat"></a>
+      <a class="navbar-item" style="font-size: 24px; color: white" href="../../..">OpenShift Virtualization cookbook</a>
+      <button class="navbar-burger" data-target="topbar-nav">
+        <span></span>
+        <span></span>
+        <span></span>
+      </button>
+    </div>
+    <div id="topbar-nav" class="navbar-menu">
+      <div class="navbar-end">
+        <a class="navbar-item" href="https://github.com/RedHatQuickCourses/REPLACEREPONAME/issues" target="_blank">Report Issues</a>
+      </div>
+    </div>
+  </nav>
+</header>
+<div class="body">
+<div class="nav-container" data-component="ocp-virt-cookbook_ja" data-version="1">
+  <aside class="nav">
+    <div class="panels">
+<div class="nav-panel-menu is-active" data-panel="menu">
+  <nav class="nav-menu">
+    <h3 class="title"><a href="../index.html">OpenShift Virtualization cookbook</a></h3>
+<ul class="nav-list">
+  <li class="nav-item" data-depth="0">
+<ul class="nav-list">
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="../index.html">はじめに</a>
+  </li>
+</ul>
+  </li>
+  <li class="nav-item" data-depth="0">
+<ul class="nav-list">
+  <li class="nav-item" data-depth="1">
+    <button class="nav-item-toggle"></button>
+    <a class="nav-link" href="../getting-started/index.html">スタートガイド</a>
+<ul class="nav-list">
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../getting-started/vm-quick-start.html">クイックスタート</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../getting-started/prerequisites.html">前提条件</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../getting-started/architecture-overview.html">アーキテクチャの概要</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../getting-started/install-openshift-virtualization.html">OpenShift Virtualization のインストール</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../getting-started/default-storage-class.html">ストレージ設定</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../getting-started/create-vm-web-console.html">Web コンソールを使用した VM の作成</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../getting-started/create-vm-cli-yaml.html">CLI からの VM の作成</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../getting-started/vm-lifecycle-states.html">VM ライフサイクルの状態</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../getting-started/virtctl-basics.html">Virtctl の基礎</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../getting-started/cloud-init-fundamentals.html">cloud-init の基礎</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../getting-started/cloud-init-deep-dive.html">Cloud-init 詳細解説</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../getting-started/installing-qemu-guest-agent.html">QEMU Guest Agent のインストール</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../getting-started/hosted-control-planes.html">Hosted Control Plane</a>
+  </li>
+</ul>
+  </li>
+</ul>
+  </li>
+  <li class="nav-item" data-depth="0">
+<ul class="nav-list">
+  <li class="nav-item" data-depth="1">
+    <button class="nav-item-toggle"></button>
+    <a class="nav-link" href="../storage/index.html">ストレージ設定</a>
+<ul class="nav-list">
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/choosing-storage-class.html">Storage Class の選択</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/creating-managing-storage-class.html">Storage Class の作成と管理</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/storage-profiles.html">Storage Profile</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/lvm-operator.html">LVM Operator のインストール</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/odf-ceph-storage.html">ODF/Ceph Storage</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/hostpath-provisioner.html">HostPath Provisioner</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/lvm-troubleshooting.html">LVM のトラブルシューティング</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/multi-disk-configuration.html">マルチディスク VM</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/expanding-vm-disk-size.html">VM ディスクサイズの拡張</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/cdi-operations.html">CDI Operations</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/disk-io-tuning.html">ディスク I/O チューニング</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/storage-profiles.html">Storage Profile</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/nfs-storage.html">VM 向け NFS ストレージ</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/live-migration-storage.html">ライブマイグレーションストレージ</a>
+  </li>
+</ul>
+  </li>
+</ul>
+  </li>
+  <li class="nav-item" data-depth="0">
+<ul class="nav-list">
+  <li class="nav-item" data-depth="1">
+    <button class="nav-item-toggle"></button>
+    <a class="nav-link" href="../networking/index.html">ネットワーク構成</a>
+<ul class="nav-list">
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/static-ip-configuration.html">静的 IP の設定</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/dual-stack-vms.html">デュアルスタック IPv4/IPv6 VM</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/cloud-init-troubleshooting.html">cloud-init トラブルシューティング</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/udn-primary-networks.html">UDN プライマリネットワーク</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/udn-deep-dive.html">UDN の詳細</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/layer2-secondary.html">Layer 2 セカンダリーネットワーク</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/localnet-secondary.html">CUDN を使用した Localnet セカンダリーネットワーク</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/localnet-vlan.html">NAD を使用した VLAN 対応の localnet セカンダリーネットワーク</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/cudn-localnet-vlan.html">CUDN を使用した VLAN 対応の localnet セカンダリーネットワーク</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/linux-bridges.html">Linux bridge</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/sriov-secondary.html">SR-IOV セカンダリーネットワーク</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/network-policies-vms.html">VM の Network Policy</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/metallb-loadbalancer.html">VM 向け MetalLB ロードバランサー</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/vm-ingress-routes.html">VM Ingress および Routes</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/ovs-bridge-troubleshooting.html">Localnet ネットワークのトラブルシューティング</a>
+  </li>
+</ul>
+  </li>
+</ul>
+  </li>
+  <li class="nav-item" data-depth="0">
+<ul class="nav-list">
+  <li class="nav-item" data-depth="1">
+    <button class="nav-item-toggle"></button>
+    <a class="nav-link" href="index.html">仮想マシンの設定</a>
+<ul class="nav-list">
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="remote-access-linux-vms.html">Linux 仮想マシンへのリモートアクセス</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="remote-access-windows-vms.html">RDP を使用した Windows VM へのリモートアクセス</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="ssh-access-windows-vms.html">SSH 経由での Windows VM へのリモートアクセス</a>
+  </li>
+  <li class="nav-item is-current-page" data-depth="2">
+    <a class="nav-link" href="vm-file-transfer.html">VM ファイル転送</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="internal-dns-for-vms.html">VM の内部 DNS</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="remote-access-linux-troubleshooting.html">Linux VM リモートアクセスのトラブルシューティング</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="vm-templates.html">仮想マシンテンプレート</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="instancetype-preference.html">Instancetype と Preference</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="windows-vm-virtio-drivers.html">VirtIO ドライバーを使用した Windows VM のデプロイ</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="legacy-windows-versions.html">レガシー Windows バージョン</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="infrastructure-node-placement.html">Infrastructure 配置戦略</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="node-placement-affinity.html">ノードの配置と Affinity</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="scheduling-tolerations-taints.html">Toleration と Taint を使用したスケジューリング</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="hyperconverged-configuration.html">HyperConverged の設定</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="hotplug-volumes-interfaces.html">ボリュームとインターフェースのホットプラグ詳細解説</a>
+  </li>
+</ul>
+  </li>
+</ul>
+  </li>
+  <li class="nav-item" data-depth="0">
+<ul class="nav-list">
+  <li class="nav-item" data-depth="1">
+    <button class="nav-item-toggle"></button>
+    <a class="nav-link" href="../performance/index.html">VM パフォーマンスチューニング</a>
+<ul class="nav-list">
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../performance/resource-limits-qos.html">Resource limits と QoS</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../performance/cpu-pinning.html">専用 CPU 配置</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../performance/numa-hugepages.html">NUMA と Hugepages</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../performance/realtime-vms.html">リアルタイム VM</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../performance/vm-monitoring-metrics.html">VM のモニタリングとメトリクス</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../performance/nested-virtualization.html">Nested Virtualization</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../performance/windows-vm-optimization.html">Windows VM の最適化</a>
+  </li>
+</ul>
+  </li>
+</ul>
+  </li>
+  <li class="nav-item" data-depth="0">
+<ul class="nav-list">
+  <li class="nav-item" data-depth="1">
+    <button class="nav-item-toggle"></button>
+    <a class="nav-link" href="../vm-lifecycle/index.html">VM のライフサイクル管理</a>
+<ul class="nav-list">
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-lifecycle/boot-order-boot-sources.html">VM のブート順序とブートソース</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-lifecycle/custom-golden-images.html">カスタムゴールデンイメージ</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-lifecycle/windows-golden-images.html">Windows ゴールデンイメージ</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-lifecycle/automated-golden-image-pipeline.html">自動化されたゴールデンイメージパイプライン</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-lifecycle/import-qcow2-boot-volume.html">qcow2 ブートボリュームのインポート</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-lifecycle/cloning-vms.html">VM のクローン作成</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-lifecycle/vm-snapshots.html">VM スナップショット</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-lifecycle/vm-export-import.html">VM のエクスポートとインポート</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-lifecycle/live-migration.html">ライブマイグレーション</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-lifecycle/migrate-from-vmware-mtv.html">VMware からの移行 (MTV)</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-lifecycle/golden-images-troubleshooting.html">ゴールデンイメージトラブルシューティング</a>
+  </li>
+</ul>
+  </li>
+</ul>
+  </li>
+  <li class="nav-item" data-depth="0">
+<ul class="nav-list">
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="../manifests/index.html">マニフェスト</a>
+  </li>
+</ul>
+  </li>
+  <li class="nav-item" data-depth="0">
+<ul class="nav-list">
+  <li class="nav-item" data-depth="1">
+    <button class="nav-item-toggle"></button>
+    <a class="nav-link" href="../api/index.html">API ガイド</a>
+<ul class="nav-list">
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../api/api-component-overview.html">API コンポーネントの概要</a>
+  </li>
+</ul>
+  </li>
+</ul>
+  </li>
+  <li class="nav-item" data-depth="0">
+<ul class="nav-list">
+  <li class="nav-item" data-depth="1">
+    <button class="nav-item-toggle"></button>
+    <a class="nav-link" href="../agentic-vm-management/index.html">AI エージェントによる VM 管理</a>
+<ul class="nav-list">
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../agentic-vm-management/getting-started.html">rh-virt の開始</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../agentic-vm-management/natural-language-vm-create.html">自然言語による VM 作成</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../agentic-vm-management/ai-vm-lifecycle.html">AI VM ライフサイクル操作</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../agentic-vm-management/vm-clone.html">VM のクローン作成</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../agentic-vm-management/ai-vm-snapshot-management.html">VM スナップショット管理</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../agentic-vm-management/ai-vm-rebalance.html">VM のリバランスとライブマイグレーション</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../agentic-vm-management/ai-skill-chaining.html">Day-2 スキルチェイニング</a>
+  </li>
+</ul>
+  </li>
+</ul>
+  </li>
+  <li class="nav-item" data-depth="0">
+<ul class="nav-list">
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="../appendix/glossary.html">Glossary</a>
+  </li>
+</ul>
+  </li>
+</ul>
+  </nav>
+</div>
+<div class="nav-panel-explore" data-panel="explore">
+  <div class="context">
+    <span class="title">OpenShift Virtualization cookbook</span>
+    <span class="version">1</span>
+  </div>
+  <ul class="components">
+    <li class="component is-current">
+      <a class="title" href="../index.html">OpenShift Virtualization cookbook</a>
+      <ul class="versions">
+        <li class="version is-current is-latest">
+          <a href="../index.html">1</a>
+        </li>
+      </ul>
+    </li>
+  </ul>
+</div>
+    </div>
+  </aside>
+</div>
+<main class="article">
+<div class="toolbar" role="navigation">
+<button class="nav-toggle"></button>
+  <a href="../index.html" class="home-link"></a>
+<nav class="breadcrumbs" aria-label="breadcrumbs">
+  <ul>
+    <li><a href="../index.html">OpenShift Virtualization cookbook</a></li>
+    <li><a href="index.html">仮想マシンの設定</a></li>
+    <li><a href="vm-file-transfer.html">VM ファイル転送</a></li>
+  </ul>
+</nav>
+</div>
+  <div class="content">
+<aside class="toc sidebar" data-title="Contents" data-levels="2">
+  <div class="toc-menu"></div>
+</aside>
+<article class="doc">
+<h1 class="page">仮想マシンとの間でのファイルの転送</h1>
+<div class="sect1">
+<h2 id="_概要"><a class="anchor" href="#_概要"></a>概要</h2>
+<div class="sectionbody">
+<div class="paragraph">
+<p>このガイドでは、コマンドラインインターフェースを使用して仮想マシンにファイルをアップロードする方法を説明します。
+ターゲット VM に OpenSSH がインストールされ、実行されている場合、同じ手順が Linux VM と Windows VM の両方で機能します。</p>
+</div>
+<div class="paragraph">
+<p>したがって、このチュートリアルを使用して VM との間でファイルを転送するには、OpenSSH サーバー (VM 側) と <code>ssh</code> プロトコルが必要です。</p>
+</div>
+<div class="admonitionblock important">
+<table>
+<tr>
+<td class="icon">
+<i class="fa icon-important" title="Important"></i>
+</td>
+<td class="content">
+このチュートリアルでは、実際のユーザー名、VM 名 (またはホスト名や IP アドレス)、ファイルパスに置き換える必要がある <code>&lt;placeholders&gt;</code> を使用します。
+コマンド例は、変更せずにコピーして貼り付けて実行することはできません。
+</td>
+</tr>
+</table>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="_学習内容"><a class="anchor" href="#_学習内容"></a>学習内容</h2>
+<div class="sectionbody">
+<div class="paragraph">
+<p>このガイドでは、次の方法を説明します。</p>
+</div>
+<div class="ulist">
+<ul>
+<li>
+<p><a href="#prepare_local_env">ローカル環境の準備</a></p>
+</li>
+<li>
+<p><a href="#ssh_connection_string">SSH 接続文字列の使用</a></p>
+</li>
+<li>
+<p><a href="#transfer_files_virtctl">virtctl を使用したファイルの転送</a></p>
+<div class="ulist">
+<ul>
+<li>
+<p><a href="#upload_files_virtctl">virtctl を使用した仮想マシンへのファイルのアップロード</a></p>
+<div class="ulist">
+<ul>
+<li>
+<p><a href="#upload_rhel_virtctl">virtctl を使用して RHEL VM にファイルをアップロードする。</a></p>
+</li>
+<li>
+<p><a href="#upload_windows_virtctl">virtctl を使用して Windows VM にファイルをアップロードする。</a></p>
+</li>
+</ul>
+</div>
+</li>
+<li>
+<p><a href="#download_files_virtctl">virtctl を使用して仮想マシンからファイルをダウンロードする。</a></p>
+<div class="ulist">
+<ul>
+<li>
+<p><a href="#download_rhel_virtctl">virtctl を使用して RHEL VM からファイルをダウンロードする。</a></p>
+</li>
+<li>
+<p><a href="#download_windows_virtctl">virtctl を使用して Windows VM からファイルをダウンロードする。</a></p>
+</li>
+</ul>
+</div>
+</li>
+</ul>
+</div>
+</li>
+<li>
+<p><a href="#transfer_files_native">ネイティブツールを使用したファイルの転送。</a></p>
+</li>
+<li>
+<p>ファイル転送の完了後、<a href="#cleanup_disable_ssh">オプションで OpenSSH を無効にします</a>。</p>
+</li>
+</ul>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="_ビジネスユースケース"><a class="anchor" href="#_ビジネスユースケース"></a>ビジネスユースケース</h2>
+<div class="sectionbody">
+<div class="paragraph">
+<p>このガイドでは、VM との間でファイルを転送する 2 つの主要な方法の使用手順を紹介します。</p>
+</div>
+<div class="ulist">
+<ul>
+<li>
+<p><code>virtctl</code> の使用</p>
+</li>
+<li>
+<p>ネイティブのファイル転送ツールを使用する</p>
+</li>
+</ul>
+</div>
+<div class="paragraph">
+<p><code>virtctl</code> を使用して VM にファイルを転送することには欠点がありますが (<a href="#transfer_files_virtctl"><code>virtctl</code> セクション</a>の冒頭の警告を参照)、
+<code>virtctl</code> を使用したファイル転送が適している正当なケースもあります。</p>
+</div>
+<div class="paragraph">
+<p>次のような場合に <code>virtctl</code> の使用を検討できます:</p>
+</div>
+<div class="ulist">
+<ul>
+<li>
+<p>VM に直接のインターネットアクセスがなく、VM にファイルをアップロード (または VM からダウンロード) するためのシンプルな手段が必要な場合。</p>
+</li>
+<li>
+<p>Kubernetes <code>Service</code> を使用してクラスター内部ネットワーク経由で、または <code>LoadBalancer Service</code> を使用してパブリックインターネット経由で、VM を <code>ssh</code> プロトコルに公開したくない場合。</p>
+</li>
+<li>
+<p>永続的なアクセスよりも、<code>ssh</code> プロトコルを使用した一時的な公開が望ましい場合 (この場合でもネイティブツールを使用できます)。</p>
+</li>
+</ul>
+</div>
+<div class="paragraph">
+<p>次の場合はネイティブのファイル転送ツールを使用してください:</p>
+</div>
+<div class="ulist">
+<ul>
+<li>
+<p>本番環境で大きなファイルを転送する必要がある場合、または多数の同時接続が必要な場合。</p>
+</li>
+<li>
+<p>インターネットから直接、またはクラスター内部ネットワーク経由で VM への <code>ssh</code> アクセスが必要な場合。</p>
+</li>
+<li>
+<p>手動または Ansible を使用して、将来のファイル転送やリモート管理のために <code>ssh</code> プロトコルへの安定したアクセスが必要な場合 (<code>ssh</code> アクセスを一時的に設定することも可能です)。</p>
+</li>
+</ul>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="_前提条件"><a class="anchor" href="#_前提条件"></a>前提条件</h2>
+<div class="sectionbody">
+<div class="paragraph">
+<p>このガイドは、以下のツールまたはインフラストラクチャがインストール済み、または利用可能であることを前提としています。</p>
+</div>
+<div class="ulist">
+<ul>
+<li>
+<p>OpenShift 4.18 以降のクラスター</p>
+</li>
+<li>
+<p>OpenShift Virtualization アドオン</p>
+</li>
+<li>
+<p><code>virtctl</code> バイナリ</p>
+</li>
+<li>
+<p>互換性のあるクライアント側シェル環境。ここでは主に <code>bash</code> を使用しますが、Windows ゲスト向けに PowerShell の例もいくつか記載しています。</p>
+</li>
+<li>
+<p>ファイル転送のホストとして使用できる 1 つ以上の VM。以下に、さまざまなオペレーティングシステムで VM を作成するためのガイドを示します。</p>
+<div class="ulist">
+<ul>
+<li>
+<p><a href="../getting-started/vm-quick-start.html" class="xref page" target="_blank" rel="noopener">VM クイックスタート (Fedora VM の迅速な作成)</a></p>
+</li>
+<li>
+<p><a href="../getting-started/create-vm-cli-yaml.html" class="xref page" target="_blank" rel="noopener">RHEL VM の作成 (手順 1 を参照)</a></p>
+</li>
+<li>
+<p><a href="windows-vm-virtio-drivers.html" class="xref page" target="_blank" rel="noopener">VirtIO ドライバーを有効にした Windows VM の作成</a></p>
+</li>
+</ul>
+</div>
+</li>
+<li>
+<p>ファイルおよびディレクトリ転送のシードに使用される <code>git</code> バイナリ。</p>
+</li>
+<li>
+<p>該当する VM ゲストオペレーティングシステムで OpenSSH サーバーが設定され、実行されていること:</p>
+<div class="ulist">
+<ul>
+<li>
+<p><a href="remote-access-linux-vms.html" class="xref page" target="_blank" rel="noopener">RHEL および Fedora VM 用の SSH アクセスの設定</a></p>
+</li>
+<li>
+<p><a href="ssh-access-windows-vms.html" class="xref page" target="_blank" rel="noopener">Windows VM 用の SSH アクセスの設定</a></p>
+</li>
+</ul>
+</div>
+</li>
+<li>
+<p>ネイティブファイル転送ツールに関するセクションでは、以下の追加要件が必要です:</p>
+<div class="ulist">
+<ul>
+<li>
+<p>VM を公開する Kubernetes <code>Service</code> (上記の RHEL または Windows 固有のチュートリアルのいずれかを参照してください)。</p>
+</li>
+<li>
+<p><code>rsync</code> ツール (<code>scp</code> も必要ですが、通常は <code>ssh</code> クライアントツールと一緒にインストールされます)。</p>
+</li>
+</ul>
+</div>
+</li>
+<li>
+<p>すべての VM には、パスワードで保護されたユーザーアカウントが事前に設定されており、OpenSSH でパスワードまたは公開鍵ログインのいずれかが有効になっている必要があります。</p>
+</li>
+</ul>
+</div>
+<div class="sect2">
+<h3 id="prepare_local_env"><a class="anchor" href="#prepare_local_env"></a>ローカル環境の準備</h3>
+<div class="paragraph">
+<p>このセクションでは、チュートリアルの残りの部分で使用するデータソースを取得します。
+シンプルさ (および一貫性) を保つため、すべての例でこのドキュメントの Git リポジトリを使用します。</p>
+</div>
+<div class="paragraph">
+<p><code>ssh</code> と <code>scp</code> の細かい違いについて説明したところで、<code>git</code> コマンドを使用してドキュメントのリポジトリをクローンします:</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre>git clone https://github.com/RedHatQuickCourses/ocp-virt-cookbook</pre>
+</div>
+</div>
+<div class="paragraph">
+<p>先ほどダウンロードしたリポジトリにディレクトリを変更します。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre>cd ocp-virt-cookbook</pre>
+</div>
+</div>
+<div class="paragraph">
+<p>ローカルのコンテンツソースが利用可能になったので、このまま続行するか、<code>ssh</code> 接続文字列の使用方法をすでに知っている場合は<a href="#transfer_files_virtctl">先に進む</a>ことができます。</p>
+</div>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="ssh_connection_string"><a class="anchor" href="#ssh_connection_string"></a>SSH 接続文字列の使用</h2>
+<div class="sectionbody">
+<div class="paragraph">
+<p><code>virtctl</code> を選択するか、<code>scp</code> や <code>rsync</code> などのネイティブツールを選択するかに関係なく、ファイル転送の送信元または送信先として <code>ssh</code> 接続文字列を使用します。</p>
+</div>
+<div class="paragraph">
+<p><code>ssh</code> 接続文字列の内訳は以下のとおりです。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre>&lt;username&gt;@&lt;vm-name&gt;:&lt;filepath&gt;</pre>
+</div>
+</div>
+<div class="ulist">
+<ul>
+<li>
+<p><strong>&lt;username&gt;</strong> - リモートマシン上のユーザーアカウントの名前。</p>
+</li>
+<li>
+<p><strong>&lt;vm-name&gt;</strong> - <code>vm/</code> または <code>vmi/</code> プレフィックスが付いた <code>VirtualMachine</code> または <code>VirtualMachineInstance</code> の Kubernetes リソース名。</p>
+</li>
+<li>
+<p><strong>&lt;filepath&gt;</strong> - ユーザーのホームディレクトリからの相対パス、またはリモートマシン上のファイルやディレクトリへの絶対パス。</p>
+</li>
+</ul>
+</div>
+<div class="admonitionblock note">
+<table>
+<tr>
+<td class="icon">
+<i class="fa icon-note" title="Note"></i>
+</td>
+<td class="content">
+<div class="title">ssh および scp オプションについて</div>
+<div class="paragraph">
+<p>実際の <code>scp</code> コマンドと同様に、<code>virtctl scp</code> でも次のオプションがサポートされています。オプションは <code>&lt;src&gt;</code> または <code>&lt;dest&gt;</code> パラメーターの前に渡されます。</p>
+</div>
+<div class="ulist">
+<ul>
+<li>
+<p><strong>-i &lt;ssh-keypath&gt;</strong> - 接続時にパスワードの代わりに使用できる (デフォルト以外の) 秘密鍵を渡すには、このオプションを指定します。一致する公開鍵が、リモートホスト上のユーザーの <code>.ssh/authorized_keys</code> ファイルに含まれている必要があります。</p>
+</li>
+<li>
+<p><strong>-r</strong> --------------- 再帰的にコピーします。<code>cp</code> コマンドと同様に、ローカルかリモートかにかかわらず、ソースディレクトリの内容全体 (ファイルおよびサブディレクトリ) をコピーできるようにするには、このオプションを使用します。</p>
+</li>
+</ul>
+</div>
+</td>
+</tr>
+</table>
+</div>
+<div class="paragraph">
+<p><code>ssh</code> 接続文字列の使用方法の基本を説明したので、続いて <code>virtctl</code> を使用したファイル転送について説明します。</p>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="transfer_files_virtctl"><a class="anchor" href="#transfer_files_virtctl"></a>virtctl を使用したファイルの転送</h2>
+<div class="sectionbody">
+<div class="admonitionblock warning">
+<table>
+<tr>
+<td class="icon">
+<i class="fa icon-warning" title="Warning"></i>
+</td>
+<td class="content">
+<div class="paragraph">
+<p>特に大規模なファイル転送 (サイズ、時間、または同時接続数が多い場合) に <code>virtctl</code> を使用すると、Control Plane を介したポートフォワーディングに依存するため、API サーバーに大きな負荷がかかる可能性があります。</p>
+</div>
+<div class="paragraph">
+<p>そのため、Kubernetes の <code>Service</code> リソースを使用して VM の <code>ssh</code> ポートを公開し、<code>scp</code> や <code>rsync</code> などのネイティブツールを使用してファイルを転送することをお勧めします。</p>
+</div>
+<div class="paragraph">
+<p>ユースケースにより適している場合は、<a href="#transfer_files_native">ネイティブのファイル転送ツールの使用</a> のセクションを参照してください。</p>
+</div>
+</td>
+</tr>
+</table>
+</div>
+<div class="paragraph">
+<p>上記の警告にもかかわらず、ファイル転送に <code>virtctl</code> を使用することは、VM との間でファイルを転送する最も迅速で簡単な方法です。</p>
+</div>
+<div class="paragraph">
+<p>このプロセスはすべてのプラットフォームで基本的に同じですが、主な違いは、Windows システムにはドライブ文字が付いたディスクボリューム (およびそれに伴う絶対ファイルパス) がある点です。
+そのため、このセクションは Linux ベースと Windows ベースのファイル転送コマンドをそれぞれ説明するサブセクションに分かれています。</p>
+</div>
+<div class="paragraph">
+<p>基本構文は (<code>cp</code> や <code>scp</code> と同様に) <code>virtctl scp &lt;src&gt; &lt;dest&gt;</code> です。ここで、一方の引数はローカルファイルパスで、もう一方は <code>ssh</code> 接続文字列です。</p>
+</div>
+<div class="sect2">
+<h3 id="upload_files_virtctl"><a class="anchor" href="#upload_files_virtctl"></a>virtctl を使用したファイルのアップロード</h3>
+<div class="paragraph">
+<p>ローカルにダウンロードした Git リポジトリにあるファイルを使用して、以下のコマンド例では RHEL (または Fedora) と Windows システムの両方で実行されるいくつかの異なるアップロード操作を示します。</p>
+</div>
+<div class="paragraph">
+<p>アップロードする場合、<code>ssh</code> ホスト接続文字列は <code>virtctl scp</code> コマンドの最後のパラメーターまたは宛先部分になります。
+以下のコマンドで使用されている <code>&lt;placeholders&gt;</code> に注意してください。
+これらはそれぞれ、ユースケースに該当する値に置き換える必要があります。</p>
+</div>
+<div class="sect3">
+<h4 id="upload_rhel_virtctl"><a class="anchor" href="#upload_rhel_virtctl"></a>virtctl を使用した RHEL、Fedora、その他の Linux VM へのアップロード</h4>
+<div class="paragraph">
+<p><code>&lt;username&gt;</code> および <code>&lt;vm-name&gt;</code> を <em>ご使用の</em> VM の値に置き換えて、<code>README.md</code> ファイルを VM 上の <code>/var/tmp</code> ディレクトリにアップロードします。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre>virtctl scp README.md &lt;username&gt;@vm/&lt;vm-name&gt;:/var/tmp/</pre>
+</div>
+</div>
+<div class="paragraph">
+<p><code>-r</code> フラグ (再帰的にコピーすることを意味する) を渡して、<code>images</code> ディレクトリをユーザーのホームディレクトリにアップロードします。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre>virtctl scp -r images/ &lt;username&gt;@vm/&lt;vm-name&gt;:</pre>
+</div>
+</div>
+<div class="admonitionblock note">
+<table>
+<tr>
+<td class="icon">
+<i class="fa icon-note" title="Note"></i>
+</td>
+<td class="content">
+空のパス (具体的には、<code>ssh</code> 接続文字列の <code>:</code> の後の部分) は、デフォルトでユーザーのホームディレクトリになります。
+</td>
+</tr>
+</table>
+</div>
+</div>
+<div class="sect3">
+<h4 id="upload_windows_virtctl"><a class="anchor" href="#upload_windows_virtctl"></a>virtctl を使用した Windows VM へのアップロード</h4>
+<div class="paragraph">
+<p><code>&lt;username&gt;</code> と <code>&lt;vm-name&gt;</code> を該当する値に置き換えて、<code>README.md</code> ファイルを Windows VM 上のユーザーのホームディレクトリにアップロードします。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre>virtctl scp README.md &lt;username&gt;@vm/&lt;vm-name&gt;:</pre>
+</div>
+</div>
+<div class="admonitionblock note">
+<table>
+<tr>
+<td class="icon">
+<i class="fa icon-note" title="Note"></i>
+</td>
+<td class="content">
+RHEL、Fedora、その他の Linux システムと同様に、空のパス (<code>:</code> 記号の後に定義) は Windows システムでもデフォルトでユーザーのホームディレクトリになります。
+</td>
+</tr>
+</table>
+</div>
+<div class="paragraph">
+<p>Git リポジトリのルート (クライアントマシン上の現在の作業ディレクトリになっているはずです) から <code>images/</code> ディレクトリを Public Pictures ディレクトリにアップロードします。
+前の手順と同様に <code>&lt;username&gt;</code> と <code>&lt;vm-name&gt;</code> を置き換えてください。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre>virtctl scp -r images/ &lt;username&gt;@vm/&lt;vm-name&gt;:C:/Users/Public/Pictures/</pre>
+</div>
+</div>
+<div class="admonitionblock note">
+<table>
+<tr>
+<td class="icon">
+<i class="fa icon-note" title="Note"></i>
+</td>
+<td class="content">
+Linux ホストと Windows ホストへのアップロードにおける構文の唯一の違いは、ファイルパスです。
+これは、Windows がドライブ文字 (<code>C:</code>) を使用するのに対し、Linux システムは単一のルートファイルシステム (<code>/</code>) を使用するためです。
+ただし、Windows のターゲット VM で <code>scp</code> を使用する場合、宛先パスには、Windows で通常使用されるバックスラッシュ (<code>\</code>) ではなく、スラッシュ (<code>/</code>) 区切り文字が使用されます。
+</td>
+</tr>
+</table>
+</div>
+</div>
+</div>
+<div class="sect2">
+<h3 id="download_files_virtctl"><a class="anchor" href="#download_files_virtctl"></a>virtctl を使用したファイルのダウンロード</h3>
+<div class="paragraph">
+<p>ダウンロードは (構文的には) アップロードの逆の操作です。
+<code>virtctl scp</code> のソースパラメーターが <code>ssh</code> 接続文字列になり、宛先パラメーターがローカルパスまたはファイル名になります。</p>
+</div>
+<div class="paragraph">
+<p>以前にアップロードしたファイルとディレクトリを使用して、同じファイルとディレクトリのバックアップコピーをローカルに作成します。
+これにより、以前のように既存のファイル名やディレクトリ名をそのまま引き継ぐのではなく、ダウンロード (またはアップロード) するファイルの名前を変更する方法を示します。</p>
+</div>
+<div class="paragraph">
+<p><code>&lt;placeholders&gt;</code> は、引き続きご使用の環境に合った値に置き換える必要があることに注意してください。</p>
+</div>
+<div class="sect3">
+<h4 id="download_rhel_virtctl"><a class="anchor" href="#download_rhel_virtctl"></a>virtctl を使用した RHEL、Fedora、その他の Linux VM からのダウンロード</h4>
+<div class="paragraph">
+<p>RHEL VM 上の <code>/var/tmp</code> から <code>README.md</code> ファイルを現在のディレクトリにダウンロードし、<code>README.bak</code> という名前を付けます。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre>virtctl scp &lt;username&gt;@vm/&lt;vm-name&gt;:/var/tmp/README.md ./README.bak</pre>
+</div>
+</div>
+<div class="paragraph">
+<p>RHEL VM 上のユーザーのホームディレクトリから <code>images</code> フォルダーをダウンロードし (<code>-r</code> フラグを使用して再帰的にコピー)、<code>images.d</code> という名前を付けて現在のディレクトリに配置します。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre>virtctl scp -r &lt;username&gt;@vm/&lt;vm-name&gt;:images ./images.d</pre>
+</div>
+</div>
+</div>
+<div class="sect3">
+<h4 id="download_windows_virtctl"><a class="anchor" href="#download_windows_virtctl"></a>virtctl を使用した Windows VM からのダウンロード</h4>
+<div class="paragraph">
+<p>ユーザーのホームディレクトリから <code>README.md</code> ファイルをダウンロードし、ローカルに <code>README.bkp</code> として保存します。必要に応じて <code>&lt;username&gt;</code> と <code>&lt;vm-name&gt;</code> を置き換えてください:</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre>virtctl scp &lt;username&gt;@vm/&lt;vm-name&gt;:README.md ./README.bkp</pre>
+</div>
+</div>
+<div class="paragraph">
+<p>Public Pictures ディレクトリから <code>images</code> フォルダーをダウンロードし、ローカルに <code>images.bak.d</code> として保存します。先ほどと同様に <code>&lt;username&gt;</code> と <code>&lt;vm-name&gt;</code> を置き換えてください:</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre>virtctl scp -r &lt;username&gt;@vm/&lt;vm-name&gt;:C:/Users/Public/Pictures/images ./images.bak.d</pre>
+</div>
+</div>
+<div class="paragraph">
+<p>演習を終了し、後処理を行う場合は、<a href="#cleanup_disable_ssh">クリーンアップと OpenSSH の無効化</a> に進んでください。
+それ以外の場合は、ネイティブツールを使用したファイル転送に進みます。</p>
+</div>
+</div>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="transfer_files_native"><a class="anchor" href="#transfer_files_native"></a>ネイティブツールを使用したファイル転送</h2>
+<div class="sectionbody">
+<div class="paragraph">
+<p>このセクションでは、従来から Linux ネイティブであるツールを使用して、VM との間でファイルを転送する方法について説明します。
+<code>scp</code> と <code>rsync</code> の両方を扱いますが、<code>virtctl</code> のセクションとは異なり、Windows 固有の例は扱いません。</p>
+</div>
+<div class="admonitionblock note">
+<table>
+<tr>
+<td class="icon">
+<i class="fa icon-note" title="Note"></i>
+</td>
+<td class="content">
+これらの同じツールを使用して Windows VM との間でファイルを転送することもできますが、<a href="#ssh_connection_string">SSH 接続文字列</a> のパス部分にあるドライブ文字を考慮することを忘れないでください。
+</td>
+</tr>
+</table>
+</div>
+<div class="admonitionblock important">
+<table>
+<tr>
+<td class="icon">
+<i class="fa icon-important" title="Important"></i>
+</td>
+<td class="content">
+「前提条件」セクションで説明したように、続行するには Kubernetes の <code>Service</code> を使用して VM を <code>ssh</code> プロトコルに公開する必要があります。
+</td>
+</tr>
+</table>
+</div>
+<div class="sect2">
+<h3 id="transfer_files_scp"><a class="anchor" href="#transfer_files_scp"></a>SCP を使用したファイルの転送</h3>
+<div class="paragraph">
+<p><code>scp</code> ツール (secure copy の略) は、RHEL エコシステムにおいて RHEL ホスト間でファイルを転送するための一般的なツールです。</p>
+</div>
+<div class="paragraph">
+<p><code>virtctl</code> セクションで説明したように、<code>virtctl scp</code> コマンドは基本的に <code>scp</code> ツールを模倣したものであり、OpenShift Control Plane を介してクライアントから VM への接続を自動的に転送する点のみが異なります。これにより、API サーバーレベルでオーバーヘッドが発生する可能性があり、大きなファイルを転送する場合や多数の同時転送を行う場合には接続の安定性に問題が生じることもあります。</p>
+</div>
+<div class="paragraph">
+<p>そのため、従来の <code>scp</code> ユーティリティは、本番環境、または大容量のファイル転送や多数のファイル転送が必要な環境において、より堅牢なソリューションとなります。</p>
+</div>
+<div class="paragraph">
+<p><code>scp</code> を使用したアップロードは、<code>virtctl</code> コマンドを使用しない点を除けば、<code>virtctl</code> を使用する場合とほぼ同じです。
+主な違いは、<code>VirtualMachine</code> または <code>VirtualMachineInstance</code> の名前の代わりに、
+VM を公開している <code>Service</code> のドメイン名または IP アドレス (パブリックまたはプライベート) を使用する点です。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre>scp README.md &lt;user&gt;@&lt;hostname-or-ip-address&gt;:/run/tmpfiles.d/</pre>
+</div>
+</div>
+<div class="paragraph">
+<p>ディレクトリをアップロードするには、ソースパラメーターとしてローカルディレクトリのパスを指定し、<code>-r</code> フラグを追加するだけです。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre>scp -r images &lt;user&gt;@&lt;hostname-or-ip-address&gt;:/run/tmpfiles.d/</pre>
+</div>
+</div>
+<div class="paragraph">
+<p>上記のコマンドで <code>&lt;user&gt;</code> と <code>&lt;hostname-or-ip-address&gt;</code> を正しく置き換えた場合、VM 上の <code>/run/tmpfiles.d/</code> ディレクトリに <code>README.md</code> と <code>images</code> フォルダーの両方が存在するはずです。</p>
+</div>
+<div class="paragraph">
+<p><code>scp</code> と <code>virtctl scp</code> は使用方法が非常に似ているため、増分データ転送やディレクトリ同期などの追加機能が必要な場合は、<code>rsync</code> の使用に進んでください。</p>
+</div>
+<div class="admonitionblock note">
+<table>
+<tr>
+<td class="icon">
+<i class="fa icon-note" title="Note"></i>
+</td>
+<td class="content">
+Linux ホストの <code>/var/tmp</code> にファイルをリモートコピーしていた以前の場合とは異なり、<code>/run/tmpfiles.d</code> ディレクトリは再起動時に消去されるため、残ったファイルのクリーンアップは任意です。
+</td>
+</tr>
+</table>
+</div>
+</div>
+<div class="sect2">
+<h3 id="transfer_files_rsync"><a class="anchor" href="#transfer_files_rsync"></a>rsync を使用したファイルの転送</h3>
+<div class="paragraph">
+<p><code>scp</code> は <code>ssh</code> プロトコルを使用してネットワーク経由でファイルを転送するための専用ツールですが、<code>rsync</code> は <code>ssh</code> 経由でのリモート同期 (こちらが真の力と言えるでしょう) だけでなく、セカンダリーディスクボリュームへのデータ同期のためにローカルでも同様に役立ちます。</p>
+</div>
+<div class="paragraph">
+<p>頻繁に更新されるローカルのデータリポジトリがあり、(適切なバックアップを保持することに加えて) そのディレクトリのセカンダリーコピーを最新の状態に保つ必要があるとします。このような場合、<code>rsync</code> は非常に役立ちます。</p>
+</div>
+<div class="paragraph">
+<p><code>rsync</code> を使用する場合は、変更時刻、ユーザー/グループの所有権、パーミッションなどのファイルおよびディレクトリのメタデータや、シンボリックリンク、デバイスノード、その他の特殊ファイルなどの特殊なケースを保持することを慎重に検討する必要があります。</p>
+</div>
+<div class="paragraph">
+<p><code>rsync</code> コマンドに <code>-a</code> オプションを渡すと、上記のメタデータおよび特殊ファイルはすべて保持されます。
+デフォルトでは <em>処理されない</em> 追加のケースもあり、以下のとおりです (それぞれのオプションフラグを括弧内に示します)。</p>
+</div>
+<div class="ulist">
+<ul>
+<li>
+<p>作成時刻およびアクセス時刻 (<code>-N</code> および <code>-U</code>)</p>
+</li>
+<li>
+<p>POSIX ACL および拡張属性 (<code>-A</code> および <code>-X</code>)</p>
+</li>
+<li>
+<p>ハードリンク (<code>-H</code>)</p>
+</li>
+</ul>
+</div>
+<div class="paragraph">
+<p>(<code>-a</code> 以外の) 上記のオプションは必要ない場合もありますが、<code>rsync</code> には進捗状況を追跡するのに役立つ、ユーザーフレンドリーなオプションが他にもいくつかあります。</p>
+</div>
+<div class="ulist">
+<ul>
+<li>
+<p><code>-v</code> - 詳細モード (現在転送中のファイルとディレクトリを一覧表示します)</p>
+</li>
+<li>
+<p><code>-P</code> - 現在の進行状況を表示します</p>
+</li>
+</ul>
+</div>
+<div class="paragraph">
+<p>このガイドのすべての <code>rsync</code> コマンド例では、フラグ <code>-avP</code> を選択しています。</p>
+</div>
+<div class="paragraph">
+<p>このガイドの最初にクローンした Git リポジトリの単純な同期は、次のように簡単に行えます (<code>ocp-virt-cookbook/</code> リポジトリが現在の作業ディレクトリであると仮定します)。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre>rsync -avP ./ &lt;user&gt;@&lt;hostname-or-ip-address&gt;:ocp-virt-cookbook/</pre>
+</div>
+</div>
+<div class="admonitionblock note">
+<table>
+<tr>
+<td class="icon">
+<i class="fa icon-note" title="Note"></i>
+</td>
+<td class="content">
+<code>rsync</code> は、VM 上のユーザーのホームディレクトリに、ローカル Git リポジトリの内容を含む <code>ocp-virt-cookbook</code> という名前のディレクトリを作成します。
+</td>
+</tr>
+</table>
+</div>
+<div class="paragraph">
+<p><code>rsync</code> コマンドは、Git リポジトリの <code>.gitignore</code> に似たテキストファイルを使用して、除外するファイルやディレクトリを渡すこともサポートしています。</p>
+</div>
+<div class="paragraph">
+<p>不要なファイルおよびディレクトリの以下のリストを含む <code>rsync</code> 除外ファイルを作成します。</p>
+</div>
+<div class="listingblock">
+<div class="content">
+<pre>build/
+scripts/
+tests/
+*.sh</pre>
+</div>
+</div>
+<div class="admonitionblock note">
+<table>
+<tr>
+<td class="icon">
+<i class="fa icon-note" title="Note"></i>
+</td>
+<td class="content">
+<code>rsync</code> のデータ除外は相対ファイル名とパスに基づいているため、名前で除外されたファイルやディレクトリは、ソースデータディレクトリ内のすべてのサブディレクトリからも除外されます。
+</td>
+</tr>
+</table>
+</div>
+<div class="paragraph">
+<p>上記のサンプルファイルの内容を、Git リポジトリのルート (現在の作業ディレクトリである必要があります) にある <code>rsync-file-exclusions.lst</code> という名前のファイルに貼り付けます。
+保存したら、今回は除外するファイルとディレクトリのリストを渡して <code>rsync</code> コマンドを実行できます。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre>rsync -avP --exclude-from=rsync-file-exclusions.lst ./ &lt;user&gt;@&lt;hostname-or-ip-address&gt;:ocp-virt-cookbook2</pre>
+</div>
+</div>
+<div class="paragraph">
+<p>これを確認するには、宛先マシンに <code>ssh</code> で接続します。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre>ssh &lt;user&gt;@&lt;hostname-or-ip-address&gt;</pre>
+</div>
+</div>
+<div class="paragraph">
+<p>ログインしたら、2 つの Git リポジトリに対して簡単な <code>diff</code> を実行します。
+除外されたファイルは <code>ocp-virt-cookbook/</code> にのみ存在し、
+<code>rsync-file-exclusions.lst</code> ファイルは 2 つ目のリポジトリにのみ存在することに注意してください。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre>diff -u ocp-virt-cookbook{,2}</pre>
+</div>
+</div>
+<div class="paragraph">
+<p>次のセクションに進む前に、両方の Git リポジトリをクリーンアップします。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre>rm -rf ocp-virt-cookbook{,2}/</pre>
+</div>
+</div>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="cleanup_disable_ssh"><a class="anchor" href="#cleanup_disable_ssh"></a>クリーンアップと OpenSSH の無効化</h2>
+<div class="sectionbody">
+<div class="admonitionblock important">
+<table>
+<tr>
+<td class="icon">
+<i class="fa icon-important" title="Important"></i>
+</td>
+<td class="content">
+初期セットアップと同様に、クリーンアップ手順を実行するには、<code>virtctl console</code> (RHEL/Fedora)、<code>virtctl vnc</code> (Windows)、
+または OpenShift Virtualization で提供されているコンソールビューアーを使用して VM コンソールに接続する必要があります。
+</td>
+</tr>
+</table>
+</div>
+<div class="paragraph">
+<p>ローカルファイルをクリーンアップするには、Git リポジトリディレクトリから移動して削除します。</p>
+</div>
+<div class="listingblock execute">
+<div class="title">親ディレクトリへの移動</div>
+<div class="content">
+<pre>cd ../</pre>
+</div>
+</div>
+<div class="listingblock execute">
+<div class="title">Git リポジトリの削除</div>
+<div class="content">
+<pre>rm -rf ocp-virt-cookbook/</pre>
+</div>
+</div>
+<div class="paragraph">
+<p>VM から残ったファイルをクリーンアップするには、必要に応じて次のコマンドを実行します。</p>
+</div>
+<div class="paragraph">
+<p>RHEL/Fedora VM の場合は、VM 自体で次の <code>rm</code> コマンドを実行するだけです。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre>rm -rf /var/tmp/README.md ~/images</pre>
+</div>
+</div>
+<div class="paragraph">
+<p>Windows から残ったファイルを削除するには、PowerShell ウィンドウを開き (<code>WIN+R</code> を押して <code>powershell</code> と入力し、<code>ENTER</code> を押す)、次のコマンドを実行します。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre>Remove-Item -Path "$HOME/README.md", "C:\Users\Public\Pictures\images" -Recurse</pre>
+</div>
+</div>
+<div class="sect2">
+<h3 id="_オプション_openssh_サーバーの無効化"><a class="anchor" href="#_オプション_openssh_サーバーの無効化"></a>オプション: OpenSSH サーバーの無効化</h3>
+<div class="paragraph">
+<p>ファイルの転送が完了し、VM の攻撃対象領域を減らしたい場合、またはリモート管理や今後のファイル転送のために <code>ssh</code> や <code>scp</code> アクセスを使用しない場合は、OpenSSH サーバーを無効にする手順に進みます。</p>
+</div>
+<div class="paragraph">
+<p>OpenSSH サーバープロセスを停止するには:</p>
+</div>
+<div class="listingblock execute">
+<div class="title">RHEL および Fedora の場合</div>
+<div class="content">
+<pre>sudo systemctl stop sshd</pre>
+</div>
+</div>
+<div class="listingblock execute">
+<div class="title">Debian および Ubuntu の場合</div>
+<div class="content">
+<pre>sudo systemctl stop ssh</pre>
+</div>
+</div>
+<div class="listingblock execute">
+<div class="title">Windows の場合 (管理者権限の PowerShell ウィンドウで実行)</div>
+<div class="content">
+<pre>Stop-Service sshd</pre>
+</div>
+</div>
+<div class="paragraph">
+<p>起動時に OpenSSH が実行されないように無効にするには:</p>
+</div>
+<div class="listingblock execute">
+<div class="title">RHEL および Fedora の場合</div>
+<div class="content">
+<pre>sudo systemctl disable sshd</pre>
+</div>
+</div>
+<div class="listingblock execute">
+<div class="title">Debian および Ubuntu の場合</div>
+<div class="content">
+<pre>sudo systemctl disable ssh</pre>
+</div>
+</div>
+<div class="listingblock execute">
+<div class="title">Windows の場合 (管理者権限の PowerShell ウィンドウで実行)</div>
+<div class="content">
+<pre>Set-Service -Name sshd -StartupType 'Manual'</pre>
+</div>
+</div>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="_まとめ"><a class="anchor" href="#_まとめ"></a>まとめ</h2>
+<div class="sectionbody">
+<div class="paragraph">
+<p>このガイドでは、以下のトピックについて学習しました。</p>
+</div>
+<div class="ulist">
+<ul>
+<li>
+<p><code>virtctl</code> を使用して、クライアントマシンから VM にファイルおよびディレクトリをアップロードする方法</p>
+</li>
+<li>
+<p><code>virtctl</code> を使用して、VM からクライアントマシンにファイルおよびディレクトリをダウンロードする方法</p>
+</li>
+<li>
+<p>オプションで、ファイル転送の完了後に VM 上の OpenSSH サーバーを無効にする方法</p>
+</li>
+</ul>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="_参照"><a class="anchor" href="#_参照"></a>参照</h2>
+<div class="sectionbody">
+<div class="ulist">
+<ul>
+<li>
+<p><a href="https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/virtualization/getting-started#vm-connection-commands_virt-using-the-cli-tools" target="_blank" rel="noopener">OpenShift Virtualization - はじめに - VM 接続コマンド</a></p>
+</li>
+<li>
+<p><a href="https://www.redhat.com/en/blog/sync-rsync" target="_blank" rel="noopener">rsync を使用して Linux のファイルとディレクトリを同期する</a></p>
+</li>
+</ul>
+</div>
+</div>
+</div>
+<nav class="pagination">
+  <span class="prev"><a href="ssh-access-windows-vms.html">SSH 経由での Windows VM へのリモートアクセス</a></span>
+  <span class="next"><a href="internal-dns-for-vms.html">VM の内部 DNS</a></span>
+</nav>
+</article>
+  </div>
+</main>
+</div>
+<footer class="footer">
+  <img src="../../../_/img/rhl-logo-red.png" height="40px" alt="Red Hat"  href="https://redhat.com" >
+</footer><script id="site-script" src="../../../_/js/site.js" data-ui-root-path="../../../_"></script>
+<script async src="../../../_/js/vendor/highlight.js"></script>
+<script defer src="../../../_/js/vendor/tabs.js"></script>
+<script defer src="../../../_/js/vendor/reading-time.js"></script>
+<script src="../../../_/js/vendor/lunr.js"></script>
+<script src="../../../_/js/search-ui.js" id="search-ui-script" data-site-root-path="../../.." data-snippet-length="100" data-stylesheet="../../../_/css/search.css"></script>
+<script async src="../../../search-index.js"></script>
+  </body>
+</html>

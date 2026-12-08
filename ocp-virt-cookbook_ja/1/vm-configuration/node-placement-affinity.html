@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <title>Selector および Affinity rule による VM ノードの配置 :: OpenShift Virtualization cookbook</title>
     <link rel="prev" href="infrastructure-node-placement.html">
-    <link rel="next" href="hotplug-volumes-interfaces.html">
+    <link rel="next" href="scheduling-tolerations-taints.html">
     <meta name="generator" content="Antora 3.2.0-alpha.12">
     <link rel="stylesheet" href="../../../_/css/site.css">
     <link rel="stylesheet" href="../../../_/css/vendor/tabs.css">
@@ -68,9 +68,6 @@
     <a class="nav-link" href="../getting-started/install-openshift-virtualization.html">OpenShift Virtualization のインストール</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../getting-started/installing-qemu-guest-agent.html">QEMU guest agent のインストール</a>
-  </li>
-  <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../getting-started/default-storage-class.html">ストレージ設定</a>
   </li>
   <li class="nav-item" data-depth="2">
@@ -88,6 +85,15 @@
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../getting-started/cloud-init-fundamentals.html">cloud-init の基礎</a>
   </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../getting-started/cloud-init-deep-dive.html">Cloud-init 詳細解説</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../getting-started/installing-qemu-guest-agent.html">QEMU Guest Agent のインストール</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../getting-started/hosted-control-planes.html">Hosted Control Plane</a>
+  </li>
 </ul>
   </li>
 </ul>
@@ -99,10 +105,16 @@
     <a class="nav-link" href="../storage/index.html">ストレージ設定</a>
 <ul class="nav-list">
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../storage/lvm-operator.html">LVM Operator のインストール</a>
+    <a class="nav-link" href="../storage/choosing-storage-class.html">Storage Class の選択</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../storage/lvm-troubleshooting.html">LVM のトラブルシューティング</a>
+    <a class="nav-link" href="../storage/creating-managing-storage-class.html">Storage Class の作成と管理</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/storage-profiles.html">Storage Profile</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/lvm-operator.html">LVM Operator のインストール</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../storage/odf-ceph-storage.html">ODF/Ceph Storage</a>
@@ -111,7 +123,7 @@
     <a class="nav-link" href="../storage/hostpath-provisioner.html">HostPath Provisioner</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../storage/creating-managing-storage-class.html">StorageClass の作成と管理</a>
+    <a class="nav-link" href="../storage/lvm-troubleshooting.html">LVM のトラブルシューティング</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../storage/multi-disk-configuration.html">マルチディスク VM</a>
@@ -124,6 +136,15 @@
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../storage/disk-io-tuning.html">ディスク I/O チューニング</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/storage-profiles.html">Storage Profile</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/nfs-storage.html">VM 向け NFS ストレージ</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/live-migration-storage.html">ライブマイグレーションストレージ</a>
   </li>
 </ul>
   </li>
@@ -139,10 +160,19 @@
     <a class="nav-link" href="../networking/static-ip-configuration.html">静的 IP の設定</a>
   </li>
   <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/dual-stack-vms.html">デュアルスタック IPv4/IPv6 VM</a>
+  </li>
+  <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../networking/cloud-init-troubleshooting.html">cloud-init トラブルシューティング</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../networking/udn-primary-networks.html">UDN プライマリネットワーク</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/udn-deep-dive.html">UDN の詳細</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/layer2-secondary.html">Layer 2 セカンダリーネットワーク</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../networking/localnet-secondary.html">CUDN を使用した Localnet セカンダリーネットワーク</a>
@@ -154,22 +184,16 @@
     <a class="nav-link" href="../networking/cudn-localnet-vlan.html">CUDN を使用した VLAN 対応の localnet セカンダリーネットワーク</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../networking/layer2-secondary.html">Layer 2 セカンダリーネットワーク</a>
-  </li>
-  <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../networking/linux-bridges.html">Linux bridge</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../networking/sriov-secondary.html">SR-IOV セカンダリーネットワーク</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../networking/network-policies-vms.html">VM のネットワークポリシー</a>
+    <a class="nav-link" href="../networking/network-policies-vms.html">VM の Network Policy</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../networking/metallb-loadbalancer.html">VM 向け MetalLB ロードバランサー</a>
-  </li>
-  <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../networking/dual-stack-vms.html">デュアルスタック IPv4/IPv6 VM</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../networking/vm-ingress-routes.html">VM Ingress および Routes</a>
@@ -188,19 +212,28 @@
     <a class="nav-link" href="index.html">仮想マシンの設定</a>
 <ul class="nav-list">
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="internal-dns-for-vms.html">VM の内部 DNS</a>
-  </li>
-  <li class="nav-item" data-depth="2">
     <a class="nav-link" href="remote-access-linux-vms.html">Linux 仮想マシンへのリモートアクセス</a>
-  </li>
-  <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="remote-access-linux-troubleshooting.html">Linux VM リモートアクセスのトラブルシューティング</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="remote-access-windows-vms.html">RDP を使用した Windows VM へのリモートアクセス</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="ssh-access-windows-vms.html">SSH 経由での Windows VM へのリモートアクセス</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="vm-file-transfer.html">VM ファイル転送</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="internal-dns-for-vms.html">VM の内部 DNS</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="remote-access-linux-troubleshooting.html">Linux VM リモートアクセスのトラブルシューティング</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="vm-templates.html">仮想マシンテンプレート</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="instancetype-preference.html">Instancetype と Preference</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="windows-vm-virtio-drivers.html">VirtIO ドライバーを使用した Windows VM のデプロイ</a>
@@ -215,13 +248,13 @@
     <a class="nav-link" href="node-placement-affinity.html">ノードの配置と Affinity</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="hotplug-volumes-interfaces.html">ボリュームとインターフェースのホットプラグ</a>
+    <a class="nav-link" href="scheduling-tolerations-taints.html">Toleration と Taint を使用したスケジューリング</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="vm-templates.html">仮想マシンテンプレート</a>
+    <a class="nav-link" href="hyperconverged-configuration.html">HyperConverged の設定</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="instancetype-preference.html">Instancetype と Preference</a>
+    <a class="nav-link" href="hotplug-volumes-interfaces.html">ボリュームとインターフェースのホットプラグ詳細解説</a>
   </li>
 </ul>
   </li>
@@ -248,6 +281,12 @@
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../performance/vm-monitoring-metrics.html">VM のモニタリングとメトリクス</a>
   </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../performance/nested-virtualization.html">Nested Virtualization</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../performance/windows-vm-optimization.html">Windows VM の最適化</a>
+  </li>
 </ul>
   </li>
 </ul>
@@ -256,10 +295,10 @@
 <ul class="nav-list">
   <li class="nav-item" data-depth="1">
     <button class="nav-item-toggle"></button>
-    <a class="nav-link" href="../vm-lifecycle/index.html">VM ライフサイクル管理</a>
+    <a class="nav-link" href="../vm-lifecycle/index.html">VM のライフサイクル管理</a>
 <ul class="nav-list">
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../vm-lifecycle/import-qcow2-boot-volume.html">qcow2 ブートボリュームのインポート</a>
+    <a class="nav-link" href="../vm-lifecycle/boot-order-boot-sources.html">VM のブート順序とブートソース</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../vm-lifecycle/custom-golden-images.html">カスタムゴールデンイメージ</a>
@@ -268,7 +307,10 @@
     <a class="nav-link" href="../vm-lifecycle/windows-golden-images.html">Windows ゴールデンイメージ</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../vm-lifecycle/golden-images-troubleshooting.html">ゴールデンイメージトラブルシューティング</a>
+    <a class="nav-link" href="../vm-lifecycle/automated-golden-image-pipeline.html">自動化されたゴールデンイメージパイプライン</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-lifecycle/import-qcow2-boot-volume.html">qcow2 ブートボリュームのインポート</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../vm-lifecycle/cloning-vms.html">VM のクローン作成</a>
@@ -277,7 +319,16 @@
     <a class="nav-link" href="../vm-lifecycle/vm-snapshots.html">VM スナップショット</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../vm-lifecycle/boot-order-boot-sources.html">VM のブート順序とブートソース</a>
+    <a class="nav-link" href="../vm-lifecycle/vm-export-import.html">VM のエクスポートとインポート</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-lifecycle/live-migration.html">ライブマイグレーション</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-lifecycle/migrate-from-vmware-mtv.html">VMware からの移行 (MTV)</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-lifecycle/golden-images-troubleshooting.html">ゴールデンイメージトラブルシューティング</a>
   </li>
 </ul>
   </li>
@@ -325,10 +376,10 @@
     <a class="nav-link" href="../agentic-vm-management/ai-vm-snapshot-management.html">VM スナップショット管理</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../agentic-vm-management/ai-skill-chaining.html">Day-2 スキルチェイニング</a>
+    <a class="nav-link" href="../agentic-vm-management/ai-vm-rebalance.html">VM のリバランスとライブマイグレーション</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../agentic-vm-management/ai-vm-rebalance.html">VM のリバランスとライブマイグレーション</a>
+    <a class="nav-link" href="../agentic-vm-management/ai-skill-chaining.html">Day-2 スキルチェイニング</a>
   </li>
 </ul>
   </li>
@@ -388,20 +439,20 @@
 <p>ノードの配置は、どの OpenShift クラスターノードで仮想マシンを実行するかを制御します。デフォルトでは、Kubernetes スケジューラーが利用可能なノード全体に VM を自動的に配置しますが、特定のハードウェアを持つノードで特定の VM を実行する、ワークロードを分離する、あるいはパフォーマンスや可用性の理由から VM 同士を近くに配置したり遠ざけたりするなど、より詳細な制御が必要になることがよくあります。</p>
 </div>
 <div class="paragraph">
-<p>このチュートリアルでは、OpenShift Virtualization における VM 配置を制御するための、NodeSelector、NodeAffinity、PodAffinity/Anti-Affinity rule について説明します。</p>
+<p>このチュートリアルでは、OpenShift Virtualization における VM 配置を制御するための、Node Selector、Node Affinity、Pod Affinity/Anti-Affinity rule について説明します。</p>
 </div>
 <div class="sect2">
 <h3 id="_学習内容"><a class="anchor" href="#_学習内容"></a>学習内容</h3>
 <div class="ulist">
 <ul>
 <li>
-<p>単純なノード配置に NodeSelector を使用する方法</p>
+<p>単純なノード配置に Node Selector を使用する方法</p>
 </li>
 <li>
-<p>NodeAffinity rule (必須 (required)、優先 (preferred)) の設定方法</p>
+<p>Node Affinity rule (必須 (required)、優先 (preferred)) の設定方法</p>
 </li>
 <li>
-<p>VM の共存を制御するために PodAffinity/Anti-Affinity を使用する方法</p>
+<p>VM の共存を制御するために Pod Affinity/Anti-Affinity を使用する方法</p>
 </li>
 <li>
 <p>ノードにラベルを付け、配置を確認する方法</p>
@@ -456,17 +507,17 @@
 </thead>
 <tbody>
 <tr>
-<td class="tableblock halign-left valign-top"><p class="tableblock">NodeSelector</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Node Selector</p></td>
 <td class="tableblock halign-left valign-top"><p class="tableblock">特定のラベルを持つノードに VM を配置する</p></td>
 <td class="tableblock halign-left valign-top"><p class="tableblock">シンプルで理解しやすい</p></td>
 </tr>
 <tr>
-<td class="tableblock halign-left valign-top"><p class="tableblock">NodeAffinity</p></td>
-<td class="tableblock halign-left valign-top"><p class="tableblock">必須 (required) /優先 (preferred) ルールを用いた複雑なノード選択</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Node Affinity</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">必須 (required) / 優先 (preferred) ルールを用いた複雑なノード選択</p></td>
 <td class="tableblock halign-left valign-top"><p class="tableblock">柔軟性が高く、複数の条件をサポート</p></td>
 </tr>
 <tr>
-<td class="tableblock halign-left valign-top"><p class="tableblock">PodAffinity/Anti-Affinity</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Pod Affinity/Anti-Affinity</p></td>
 <td class="tableblock halign-left valign-top"><p class="tableblock">他の VM や Pod に関連付けて VM を配置する</p></td>
 <td class="tableblock halign-left valign-top"><p class="tableblock">VM の共存パターンを制御する</p></td>
 </tr>
@@ -581,10 +632,10 @@ oc label node $WORKER1 gpu-</code></pre>
 </div>
 </div>
 <div class="sect1">
-<h2 id="_nodeselector_の使用"><a class="anchor" href="#_nodeselector_の使用"></a>NodeSelector の使用</h2>
+<h2 id="_node_selector_の使用"><a class="anchor" href="#_node_selector_の使用"></a>Node Selector の使用</h2>
 <div class="sectionbody">
 <div class="paragraph">
-<p>NodeSelector は、ノードラベルを正確に一致させることで VM の配置を制御する最もシンプルな方法です。</p>
+<p>Node Selector は、ノードラベルを正確に一致させることで VM の配置を制御する最もシンプルな方法です。</p>
 </div>
 <div class="sect2">
 <h3 id="_チュートリアル用_namespace_の作成"><a class="anchor" href="#_チュートリアル用_namespace_の作成"></a>チュートリアル用 namespace の作成</h3>
@@ -598,7 +649,7 @@ oc label node $WORKER1 gpu-</code></pre>
 </div>
 </div>
 <div class="sect2">
-<h3 id="_基本的な_nodeselector_の例"><a class="anchor" href="#_基本的な_nodeselector_の例"></a>基本的な NodeSelector の例</h3>
+<h3 id="_基本的な_node_selector_の例"><a class="anchor" href="#_基本的な_node_selector_の例"></a>基本的な Node Selector の例</h3>
 <div class="paragraph">
 <p><code>storage=ssd</code> というラベルを持つノードでのみ実行される VM を作成します。</p>
 </div>
@@ -626,6 +677,10 @@ metadata:
   namespace: vm-placement
 spec:
   runStrategy: Manual
+  instancetype:
+    name: u1.large
+  preference:
+    name: fedora
   template:
     metadata:
       labels:
@@ -634,29 +689,24 @@ spec:
       nodeSelector:
         storage: ssd  # VM will only run on nodes with storage=ssd label
       domain:
-        cpu:
-          cores: 2
-        memory:
-          guest: 4Gi
         devices:
           disks:
-          - name: rootdisk
-            disk:
-              bus: virtio
-          - name: cloudinitdisk
-            disk:
-              bus: virtio
+            - name: rootdisk
+              disk: {}
+            - name: cloudinitdisk
+              disk: {}
       volumes:
-      - name: rootdisk
-        containerDisk:
-          image: quay.io/containerdisks/fedora:43
-      - name: cloudinitdisk
-        cloudInitNoCloud:
-          userData: |
-            #cloud-config
-            user: fedora
-            password: fedora
-            chpasswd: { expire: False }</code></pre>
+        - name: rootdisk
+          containerDisk:
+            image: quay.io/containerdisks/fedora:43
+        - name: cloudinitdisk
+          cloudInitNoCloud:
+            userData: |
+              #cloud-config
+              user: fedora
+              password: fedora
+              chpasswd:
+                expire: false</code></pre>
 </div>
 </div>
 <div class="paragraph">
@@ -709,7 +759,7 @@ ip-10-0-24-89.ec2.internal   Ready    worker   30d   v1.30.0   ssd</code></pre>
 <div class="sect2">
 <h3 id="_複数のラベル選択"><a class="anchor" href="#_複数のラベル選択"></a>複数のラベル選択</h3>
 <div class="paragraph">
-<p>NodeSelector は複数のラベルをサポートしています (すべて一致する必要があります) 。</p>
+<p>Node Selector は複数のラベルをサポートしています (すべて一致する必要があります)。</p>
 </div>
 <div class="listingblock">
 <div class="content">
@@ -729,13 +779,13 @@ ip-10-0-24-89.ec2.internal   Ready    worker   30d   v1.30.0   ssd</code></pre>
 </div>
 </div>
 <div class="sect1">
-<h2 id="_nodeaffinity_の使用"><a class="anchor" href="#_nodeaffinity_の使用"></a>NodeAffinity の使用</h2>
+<h2 id="_node_affinity_の使用"><a class="anchor" href="#_node_affinity_の使用"></a>Node Affinity の使用</h2>
 <div class="sectionbody">
 <div class="paragraph">
-<p>NodeAffinity は、必須 (required) および優先 (preferred) ルールにより、より柔軟なノード選択を提供します。</p>
+<p>Node Affinity は、必須 (required) および優先 (preferred) ルールにより、より柔軟なノード選択を提供します。</p>
 </div>
 <div class="sect2">
-<h3 id="_nodeaffinity_の必須_required_設定"><a class="anchor" href="#_nodeaffinity_の必須_required_設定"></a>NodeAffinity の必須 (required) 設定</h3>
+<h3 id="_node_affinity_の必須_required_設定"><a class="anchor" href="#_node_affinity_の必須_required_設定"></a>Node Affinity の必須 (required) 設定</h3>
 <div class="paragraph">
 <p>required Affinity (ハード要件) は、一致するノードが存在しない場合にスケジュールを防止します。</p>
 </div>
@@ -751,6 +801,10 @@ metadata:
   namespace: vm-placement
 spec:
   runStrategy: Manual
+  instancetype:
+    name: u1.large
+  preference:
+    name: fedora
   template:
     metadata:
       labels:
@@ -760,40 +814,35 @@ spec:
         nodeAffinity:
           requiredDuringSchedulingIgnoredDuringExecution:
             nodeSelectorTerms:
-            - matchExpressions:
-              - key: gpu
-                operator: In
-                values:
-                - nvidia-t4
-                - nvidia-a100
-              - key: env
-                operator: In
-                values:
-                - production
+              - matchExpressions:
+                  - key: gpu
+                    operator: In
+                    values:
+                      - nvidia-t4
+                      - nvidia-a100
+                  - key: env
+                    operator: In
+                    values:
+                      - production
       domain:
-        cpu:
-          cores: 4
-        memory:
-          guest: 8Gi
         devices:
           disks:
-          - name: rootdisk
-            disk:
-              bus: virtio
-          - name: cloudinitdisk
-            disk:
-              bus: virtio
+            - name: rootdisk
+              disk: {}
+            - name: cloudinitdisk
+              disk: {}
       volumes:
-      - name: rootdisk
-        containerDisk:
-          image: quay.io/containerdisks/fedora:43
-      - name: cloudinitdisk
-        cloudInitNoCloud:
-          userData: |
-            #cloud-config
-            user: fedora
-            password: fedora
-            chpasswd: { expire: False }</code></pre>
+        - name: rootdisk
+          containerDisk:
+            image: quay.io/containerdisks/fedora:43
+        - name: cloudinitdisk
+          cloudInitNoCloud:
+            userData: |
+              #cloud-config
+              user: fedora
+              password: fedora
+              chpasswd:
+                expire: false</code></pre>
 </div>
 </div>
 <div class="paragraph">
@@ -817,7 +866,7 @@ spec:
 </div>
 </div>
 <div class="sect2">
-<h3 id="_nodeaffinity_の優先_preferred_設定"><a class="anchor" href="#_nodeaffinity_の優先_preferred_設定"></a>NodeAffinity の優先 (preferred) 設定</h3>
+<h3 id="_node_affinity_の優先_preferred_設定"><a class="anchor" href="#_node_affinity_の優先_preferred_設定"></a>Node Affinity の優先 (preferred) 設定</h3>
 <div class="paragraph">
 <p>preferred Affinity (ソフト要件) は、一致するノードへの配置を試みますが、必要に応じて他のノードを使用することも可能です。</p>
 </div>
@@ -833,6 +882,10 @@ metadata:
   namespace: vm-placement
 spec:
   runStrategy: Manual
+  instancetype:
+    name: u1.large
+  preference:
+    name: fedora
   template:
     metadata:
       labels:
@@ -841,44 +894,39 @@ spec:
       affinity:
         nodeAffinity:
           preferredDuringSchedulingIgnoredDuringExecution:
-          - weight: 100
-            preference:
-              matchExpressions:
-              - key: storage
-                operator: In
-                values:
-                - nvme
-          - weight: 50
-            preference:
-              matchExpressions:
-              - key: storage
-                operator: In
-                values:
-                - ssd
+            - weight: 100
+              preference:
+                matchExpressions:
+                  - key: storage
+                    operator: In
+                    values:
+                      - nvme
+            - weight: 50
+              preference:
+                matchExpressions:
+                  - key: storage
+                    operator: In
+                    values:
+                      - ssd
       domain:
-        cpu:
-          cores: 2
-        memory:
-          guest: 2Gi
         devices:
           disks:
-          - name: rootdisk
-            disk:
-              bus: virtio
-          - name: cloudinitdisk
-            disk:
-              bus: virtio
+            - name: rootdisk
+              disk: {}
+            - name: cloudinitdisk
+              disk: {}
       volumes:
-      - name: rootdisk
-        containerDisk:
-          image: quay.io/containerdisks/fedora:43
-      - name: cloudinitdisk
-        cloudInitNoCloud:
-          userData: |
-            #cloud-config
-            user: fedora
-            password: fedora
-            chpasswd: { expire: False }</code></pre>
+        - name: rootdisk
+          containerDisk:
+            image: quay.io/containerdisks/fedora:43
+        - name: cloudinitdisk
+          cloudInitNoCloud:
+            userData: |
+              #cloud-config
+              user: fedora
+              password: fedora
+              chpasswd:
+                expire: false</code></pre>
 </div>
 </div>
 <div class="paragraph">
@@ -931,15 +979,15 @@ spec:
 </div>
 </div>
 <div class="sect1">
-<h2 id="_podaffinity_と_anti_affinity_の使用"><a class="anchor" href="#_podaffinity_と_anti_affinity_の使用"></a>PodAffinity と Anti-Affinity の使用</h2>
+<h2 id="_pod_affinity_と_anti_affinity_の使用"><a class="anchor" href="#_pod_affinity_と_anti_affinity_の使用"></a>Pod Affinity と Anti-Affinity の使用</h2>
 <div class="sectionbody">
 <div class="paragraph">
-<p>PodAffinity および Anti-Affinity は、他の VM や Pod に関連付けて VM の配置を制御し、共存や分離のパターンを実現します。</p>
+<p>Pod Affinity および Anti-Affinity は、他の VM や Pod に関連付けて VM の配置を制御し、共存や分離のパターンを実現します。</p>
 </div>
 <div class="sect2">
-<h3 id="_podaffinity_vm_を一緒に実行する"><a class="anchor" href="#_podaffinity_vm_を一緒に実行する"></a>PodAffinity: VM を一緒に実行する</h3>
+<h3 id="_pod_affinity_vm_を一緒に実行する"><a class="anchor" href="#_pod_affinity_vm_を一緒に実行する"></a>Pod Affinity: VM を一緒に実行する</h3>
 <div class="paragraph">
-<p>PodAffinity を使用して、VM を同じノード上または同じアベイラビリティーゾーン内で実行します。</p>
+<p>Pod Affinity を使用して、VM を同じノード上または同じアベイラビリティーゾーン内で実行します。</p>
 </div>
 <div class="paragraph">
 <p><a href="_attachments/node-placement-affinity/vm-pod-affinity.yaml" class="xref attachment">Download vm-pod-affinity.yaml</a></p>
@@ -953,6 +1001,10 @@ metadata:
   namespace: vm-placement
 spec:
   runStrategy: Manual
+  instancetype:
+    name: u1.large
+  preference:
+    name: fedora
   template:
     metadata:
       labels:
@@ -962,37 +1014,32 @@ spec:
       affinity:
         podAffinity:
           requiredDuringSchedulingIgnoredDuringExecution:
-          - labelSelector:
-              matchExpressions:
-              - key: app
-                operator: In
-                values:
-                - database
-            topologyKey: kubernetes.io/hostname
+            - labelSelector:
+                matchExpressions:
+                  - key: app
+                    operator: In
+                    values:
+                      - database
+              topologyKey: kubernetes.io/hostname
       domain:
-        cpu:
-          cores: 2
-        memory:
-          guest: 2Gi
         devices:
           disks:
-          - name: rootdisk
-            disk:
-              bus: virtio
-          - name: cloudinitdisk
-            disk:
-              bus: virtio
+            - name: rootdisk
+              disk: {}
+            - name: cloudinitdisk
+              disk: {}
       volumes:
-      - name: rootdisk
-        containerDisk:
-          image: quay.io/containerdisks/fedora:43
-      - name: cloudinitdisk
-        cloudInitNoCloud:
-          userData: |
-            #cloud-config
-            user: fedora
-            password: fedora
-            chpasswd: { expire: False }</code></pre>
+        - name: rootdisk
+          containerDisk:
+            image: quay.io/containerdisks/fedora:43
+        - name: cloudinitdisk
+          cloudInitNoCloud:
+            userData: |
+              #cloud-config
+              user: fedora
+              password: fedora
+              chpasswd:
+                expire: false</code></pre>
 </div>
 </div>
 <div class="paragraph">
@@ -1029,9 +1076,9 @@ spec:
 </table>
 </div>
 <div class="sect2">
-<h3 id="_podanti_affinity_vm_を分離する"><a class="anchor" href="#_podanti_affinity_vm_を分離する"></a>PodAnti-Affinity: VM を分離する</h3>
+<h3 id="_pod_anti_affinity_vm_を分離する"><a class="anchor" href="#_pod_anti_affinity_vm_を分離する"></a>Pod Anti-Affinity: VM を分離する</h3>
 <div class="paragraph">
-<p>高可用性を確保するために、PodAnti-Affinity を使用してノード間に VM を分散させます。</p>
+<p>高可用性を確保するために、Pod Anti-Affinity を使用してノード間に VM を分散させます。</p>
 </div>
 <div class="paragraph">
 <p><a href="_attachments/node-placement-affinity/vm-pod-anti-affinity.yaml" class="xref attachment">Download vm-pod-anti-affinity.yaml</a></p>
@@ -1045,6 +1092,10 @@ metadata:
   namespace: vm-placement
 spec:
   runStrategy: Manual
+  instancetype:
+    name: u1.large
+  preference:
+    name: fedora
   template:
     metadata:
       labels:
@@ -1054,37 +1105,32 @@ spec:
       affinity:
         podAntiAffinity:
           requiredDuringSchedulingIgnoredDuringExecution:
-          - labelSelector:
-              matchExpressions:
-              - key: app
-                operator: In
-                values:
-                - redis-cache
-            topologyKey: kubernetes.io/hostname
+            - labelSelector:
+                matchExpressions:
+                  - key: app
+                    operator: In
+                    values:
+                      - redis-cache
+              topologyKey: kubernetes.io/hostname
       domain:
-        cpu:
-          cores: 2
-        memory:
-          guest: 4Gi
         devices:
           disks:
-          - name: rootdisk
-            disk:
-              bus: virtio
-          - name: cloudinitdisk
-            disk:
-              bus: virtio
+            - name: rootdisk
+              disk: {}
+            - name: cloudinitdisk
+              disk: {}
       volumes:
-      - name: rootdisk
-        containerDisk:
-          image: quay.io/containerdisks/fedora:43
-      - name: cloudinitdisk
-        cloudInitNoCloud:
-          userData: |
-            #cloud-config
-            user: fedora
-            password: fedora
-            chpasswd: { expire: False }</code></pre>
+        - name: rootdisk
+          containerDisk:
+            image: quay.io/containerdisks/fedora:43
+        - name: cloudinitdisk
+          cloudInitNoCloud:
+            userData: |
+              #cloud-config
+              user: fedora
+              password: fedora
+              chpasswd:
+                expire: false</code></pre>
 </div>
 </div>
 <div class="paragraph">
@@ -1092,7 +1138,7 @@ spec:
 </div>
 </div>
 <div class="sect2">
-<h3 id="_preferred_podanti_affinity"><a class="anchor" href="#_preferred_podanti_affinity"></a>preferred PodAnti-Affinity</h3>
+<h3 id="_pod_anti_affinity_の優先_preferred_設定"><a class="anchor" href="#_pod_anti_affinity_の優先_preferred_設定"></a>Pod Anti-Affinity の優先 (preferred) 設定</h3>
 <div class="paragraph">
 <p>厳格な制約なしでベストエフォート型の分散を行う場合:</p>
 </div>
@@ -1177,7 +1223,7 @@ spec:
 <h2 id="_一般的な配置パターン"><a class="anchor" href="#_一般的な配置パターン"></a>一般的な配置パターン</h2>
 <div class="sectionbody">
 <div class="sect2">
-<h3 id="_パターン_1_高可用性データベースクラスタ"><a class="anchor" href="#_パターン_1_高可用性データベースクラスタ"></a>パターン 1: 高可用性データベースクラスタ</h3>
+<h3 id="_パターン_1_高可用性データベースクラスター"><a class="anchor" href="#_パターン_1_高可用性データベースクラスター"></a>パターン 1: 高可用性データベースクラスター</h3>
 <div class="paragraph">
 <p>データベース VM を複数のノードに分散させる:</p>
 </div>
@@ -1228,7 +1274,7 @@ spec:
 </div>
 </div>
 <div class="paragraph">
-<p>NodeSelector と Taints/Toleration を組み合わせて、GPU ノードを GPU ワークロード専用として予約します。</p>
+<p>Node Selector と Taint/Toleration を組み合わせて、GPU ノードを GPU ワークロード専用として予約します。</p>
 </div>
 </div>
 <div class="sect2">
@@ -1302,7 +1348,7 @@ spec:
 <p><strong>Scheduling</strong> サブタブに移動します。</p>
 </li>
 <li>
-<p>設定された NodeSelector、Affinity、Toleration が表示されます。</p>
+<p>設定された Node Selector、Affinity、Toleration が表示されます。</p>
 </li>
 <li>
 <p><strong>Overview</strong> タブで、VM がどのノードで実行されているかを確認します。</p>
@@ -1345,10 +1391,10 @@ oc describe vmi &lt;vm-name&gt; -n vm-placement</code></pre>
 <div class="ulist">
 <ul>
 <li>
-<p>NodeSelector または required Affinity rule に一致するノードが存在しない。</p>
+<p>Node Selector または required Affinity rule に一致するノードが存在しない。</p>
 </li>
 <li>
-<p>一致するすべてのノードが満杯 (CPU/メモリ不足) 。</p>
+<p>一致するすべてのノードが満杯 (CPU/メモリ不足)。</p>
 </li>
 <li>
 <p>ノード上の Taint によりスケジュールが許可されていない。</p>
@@ -1460,7 +1506,7 @@ oc get vm &lt;vm-name&gt; -n vm-placement -o yaml | grep -A 15 "podAntiAffinity:
 <div class="ulist">
 <ul>
 <li>
-<p><strong>ラベルの不一致</strong>: Anti-Affinity のラベル Selector が VM ラベルと一致していない。</p>
+<p><strong>ラベルの不一致</strong>: Anti-Affinity の Label Selector が VM ラベルと一致していない。</p>
 </li>
 <li>
 <p><strong>間違ったトポロジーキー</strong>: ホスト名の代わりにゾーンを使用している。</p>
@@ -1484,22 +1530,22 @@ oc get vm &lt;vm-name&gt; -n vm-placement -o yaml | grep -A 15 "podAntiAffinity:
 <pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash"># VM のラベルを確認
 oc get vm &lt;vm-name&gt; -n vm-placement -o jsonpath='{.spec.template.metadata.labels}' | jq
 
-# Anti-Affinity のセレクターがラベルと一致しているか確認
+# Anti-Affinity の Selector がラベルと一致しているか確認
 oc get vm &lt;vm-name&gt; -n vm-placement -o yaml | grep -A 5 "labelSelector:"</code></pre>
 </div>
 </div>
 </div>
 <div class="sect2">
-<h3 id="_nodeselector_が無視される"><a class="anchor" href="#_nodeselector_が無視される"></a>NodeSelector が無視される</h3>
+<h3 id="_node_selector_が無視される"><a class="anchor" href="#_node_selector_が無視される"></a>Node Selector が無視される</h3>
 <div class="paragraph">
 <p><strong>問題</strong>: VM が指定されたラベルを持たないノードで実行されています。</p>
 </div>
 <div class="paragraph">
-<p><strong>NodeSelector が正しく定義されているか確認します</strong>:</p>
+<p><strong>Node Selector が正しく定義されているか確認します</strong>:</p>
 </div>
 <div class="listingblock execute">
 <div class="content">
-<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash"># VM の spec を表示
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash"># VM spec を表示
 oc get vm &lt;vm-name&gt; -n vm-placement -o yaml | grep -A 5 "nodeSelector:"
 
 # spec.template.spec の配下にあることを確認 (spec 直下ではない)
@@ -1511,7 +1557,7 @@ oc get vm &lt;vm-name&gt; -n vm-placement -o jsonpath='{.spec.template.spec.node
 </div>
 <div class="listingblock">
 <div class="content">
-<pre class="highlightjs highlight"><code class="language-yaml hljs" data-lang="yaml"># 誤り - VM の spec レベルの nodeSelector
+<pre class="highlightjs highlight"><code class="language-yaml hljs" data-lang="yaml"># 誤り - VM spec レベルの nodeSelector
 spec:
   nodeSelector:    # This is ignored!
     storage: ssd
@@ -1574,19 +1620,19 @@ oc get nodes --show-labels | grep -E "storage|workload"</code></pre>
 <div class="ulist">
 <ul>
 <li>
-<p>NodeSelector、NodeAffinity、PodAffinity/Anti-Affinity の違い</p>
+<p>Node Selector、Node Affinity、Pod Affinity/Anti-Affinity の違い</p>
 </li>
 <li>
 <p>配置制御のためにノードにラベルを付ける方法</p>
 </li>
 <li>
-<p>単純な配置制約に NodeSelector を使用する方法</p>
+<p>単純な配置制約に Node Selector を使用する方法</p>
 </li>
 <li>
-<p>必須 (required)、優先 (preferred) NodeAffinity ルールの設定方法</p>
+<p>必須 (required)、優先 (preferred) Node Affinity ルールの設定方法</p>
 </li>
 <li>
-<p>VM の共存や分離のために PodAffinity/Anti-Affinity を使用する方法</p>
+<p>VM の共存や分離のために Pod Affinity/Anti-Affinity を使用する方法</p>
 </li>
 <li>
 <p>HA、パフォーマンス、分離のための一般的な配置パターン</p>
@@ -1610,7 +1656,7 @@ oc get nodes --show-labels | grep -E "storage|workload"</code></pre>
 <p><a href="../getting-started/virtctl-basics.html" class="xref page">virtctl を使用した VM 管理</a> - VM 管理のための CLI コマンド</p>
 </li>
 <li>
-<p><a href="https://docs.redhat.com/en/documentation/openshift_container_platform/latest/html/virtualization/nodes#virt-node-placement-vms" target="_blank" rel="noopener">仮想マシンのノード配置 - Red Hat ドキュメント</a></p>
+<p><a href="https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/virtualization/nodes#virt-node-placement-vms" target="_blank" rel="noopener">仮想マシンのノード配置 - Red Hat ドキュメント</a></p>
 </li>
 <li>
 <p><a href="https://kubernetes.io/docs/concepts/scheduling-eviction/assign-pod-node/" target="_blank" rel="noopener">Pod のノードへの割り当て - Kubernetes ドキュメント</a></p>
@@ -1624,7 +1670,7 @@ oc get nodes --show-labels | grep -E "storage|workload"</code></pre>
 </div>
 <nav class="pagination">
   <span class="prev"><a href="infrastructure-node-placement.html">Infrastructure 配置戦略</a></span>
-  <span class="next"><a href="hotplug-volumes-interfaces.html">ボリュームとインターフェースのホットプラグ</a></span>
+  <span class="next"><a href="scheduling-tolerations-taints.html">Toleration と Taint を使用したスケジューリング</a></span>
 </nav>
 </article>
   </div>

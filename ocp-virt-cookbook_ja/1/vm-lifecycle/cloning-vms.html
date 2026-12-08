@@ -4,7 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <title>仮想マシンのクローン作成による迅速なデプロイ :: OpenShift Virtualization cookbook</title>
-    <link rel="prev" href="golden-images-troubleshooting.html">
+    <link rel="prev" href="import-qcow2-boot-volume.html">
     <link rel="next" href="vm-snapshots.html">
     <meta name="generator" content="Antora 3.2.0-alpha.12">
     <link rel="stylesheet" href="../../../_/css/site.css">
@@ -68,9 +68,6 @@
     <a class="nav-link" href="../getting-started/install-openshift-virtualization.html">OpenShift Virtualization のインストール</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../getting-started/installing-qemu-guest-agent.html">QEMU guest agent のインストール</a>
-  </li>
-  <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../getting-started/default-storage-class.html">ストレージ設定</a>
   </li>
   <li class="nav-item" data-depth="2">
@@ -88,6 +85,15 @@
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../getting-started/cloud-init-fundamentals.html">cloud-init の基礎</a>
   </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../getting-started/cloud-init-deep-dive.html">Cloud-init 詳細解説</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../getting-started/installing-qemu-guest-agent.html">QEMU Guest Agent のインストール</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../getting-started/hosted-control-planes.html">Hosted Control Plane</a>
+  </li>
 </ul>
   </li>
 </ul>
@@ -99,10 +105,16 @@
     <a class="nav-link" href="../storage/index.html">ストレージ設定</a>
 <ul class="nav-list">
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../storage/lvm-operator.html">LVM Operator のインストール</a>
+    <a class="nav-link" href="../storage/choosing-storage-class.html">Storage Class の選択</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../storage/lvm-troubleshooting.html">LVM のトラブルシューティング</a>
+    <a class="nav-link" href="../storage/creating-managing-storage-class.html">Storage Class の作成と管理</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/storage-profiles.html">Storage Profile</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/lvm-operator.html">LVM Operator のインストール</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../storage/odf-ceph-storage.html">ODF/Ceph Storage</a>
@@ -111,7 +123,7 @@
     <a class="nav-link" href="../storage/hostpath-provisioner.html">HostPath Provisioner</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../storage/creating-managing-storage-class.html">StorageClass の作成と管理</a>
+    <a class="nav-link" href="../storage/lvm-troubleshooting.html">LVM のトラブルシューティング</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../storage/multi-disk-configuration.html">マルチディスク VM</a>
@@ -124,6 +136,15 @@
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../storage/disk-io-tuning.html">ディスク I/O チューニング</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/storage-profiles.html">Storage Profile</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/nfs-storage.html">VM 向け NFS ストレージ</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/live-migration-storage.html">ライブマイグレーションストレージ</a>
   </li>
 </ul>
   </li>
@@ -139,10 +160,19 @@
     <a class="nav-link" href="../networking/static-ip-configuration.html">静的 IP の設定</a>
   </li>
   <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/dual-stack-vms.html">デュアルスタック IPv4/IPv6 VM</a>
+  </li>
+  <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../networking/cloud-init-troubleshooting.html">cloud-init トラブルシューティング</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../networking/udn-primary-networks.html">UDN プライマリネットワーク</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/udn-deep-dive.html">UDN の詳細</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/layer2-secondary.html">Layer 2 セカンダリーネットワーク</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../networking/localnet-secondary.html">CUDN を使用した Localnet セカンダリーネットワーク</a>
@@ -154,22 +184,16 @@
     <a class="nav-link" href="../networking/cudn-localnet-vlan.html">CUDN を使用した VLAN 対応の localnet セカンダリーネットワーク</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../networking/layer2-secondary.html">Layer 2 セカンダリーネットワーク</a>
-  </li>
-  <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../networking/linux-bridges.html">Linux bridge</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../networking/sriov-secondary.html">SR-IOV セカンダリーネットワーク</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../networking/network-policies-vms.html">VM のネットワークポリシー</a>
+    <a class="nav-link" href="../networking/network-policies-vms.html">VM の Network Policy</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../networking/metallb-loadbalancer.html">VM 向け MetalLB ロードバランサー</a>
-  </li>
-  <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../networking/dual-stack-vms.html">デュアルスタック IPv4/IPv6 VM</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../networking/vm-ingress-routes.html">VM Ingress および Routes</a>
@@ -188,19 +212,28 @@
     <a class="nav-link" href="../vm-configuration/index.html">仮想マシンの設定</a>
 <ul class="nav-list">
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../vm-configuration/internal-dns-for-vms.html">VM の内部 DNS</a>
-  </li>
-  <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../vm-configuration/remote-access-linux-vms.html">Linux 仮想マシンへのリモートアクセス</a>
-  </li>
-  <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../vm-configuration/remote-access-linux-troubleshooting.html">Linux VM リモートアクセスのトラブルシューティング</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../vm-configuration/remote-access-windows-vms.html">RDP を使用した Windows VM へのリモートアクセス</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../vm-configuration/ssh-access-windows-vms.html">SSH 経由での Windows VM へのリモートアクセス</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/vm-file-transfer.html">VM ファイル転送</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/internal-dns-for-vms.html">VM の内部 DNS</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/remote-access-linux-troubleshooting.html">Linux VM リモートアクセスのトラブルシューティング</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/vm-templates.html">仮想マシンテンプレート</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/instancetype-preference.html">Instancetype と Preference</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../vm-configuration/windows-vm-virtio-drivers.html">VirtIO ドライバーを使用した Windows VM のデプロイ</a>
@@ -215,13 +248,13 @@
     <a class="nav-link" href="../vm-configuration/node-placement-affinity.html">ノードの配置と Affinity</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../vm-configuration/hotplug-volumes-interfaces.html">ボリュームとインターフェースのホットプラグ</a>
+    <a class="nav-link" href="../vm-configuration/scheduling-tolerations-taints.html">Toleration と Taint を使用したスケジューリング</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../vm-configuration/vm-templates.html">仮想マシンテンプレート</a>
+    <a class="nav-link" href="../vm-configuration/hyperconverged-configuration.html">HyperConverged の設定</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../vm-configuration/instancetype-preference.html">Instancetype と Preference</a>
+    <a class="nav-link" href="../vm-configuration/hotplug-volumes-interfaces.html">ボリュームとインターフェースのホットプラグ詳細解説</a>
   </li>
 </ul>
   </li>
@@ -248,6 +281,12 @@
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../performance/vm-monitoring-metrics.html">VM のモニタリングとメトリクス</a>
   </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../performance/nested-virtualization.html">Nested Virtualization</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../performance/windows-vm-optimization.html">Windows VM の最適化</a>
+  </li>
 </ul>
   </li>
 </ul>
@@ -256,10 +295,10 @@
 <ul class="nav-list">
   <li class="nav-item" data-depth="1">
     <button class="nav-item-toggle"></button>
-    <a class="nav-link" href="index.html">VM ライフサイクル管理</a>
+    <a class="nav-link" href="index.html">VM のライフサイクル管理</a>
 <ul class="nav-list">
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="import-qcow2-boot-volume.html">qcow2 ブートボリュームのインポート</a>
+    <a class="nav-link" href="boot-order-boot-sources.html">VM のブート順序とブートソース</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="custom-golden-images.html">カスタムゴールデンイメージ</a>
@@ -268,7 +307,10 @@
     <a class="nav-link" href="windows-golden-images.html">Windows ゴールデンイメージ</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="golden-images-troubleshooting.html">ゴールデンイメージトラブルシューティング</a>
+    <a class="nav-link" href="automated-golden-image-pipeline.html">自動化されたゴールデンイメージパイプライン</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="import-qcow2-boot-volume.html">qcow2 ブートボリュームのインポート</a>
   </li>
   <li class="nav-item is-current-page" data-depth="2">
     <a class="nav-link" href="cloning-vms.html">VM のクローン作成</a>
@@ -277,7 +319,16 @@
     <a class="nav-link" href="vm-snapshots.html">VM スナップショット</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="boot-order-boot-sources.html">VM のブート順序とブートソース</a>
+    <a class="nav-link" href="vm-export-import.html">VM のエクスポートとインポート</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="live-migration.html">ライブマイグレーション</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="migrate-from-vmware-mtv.html">VMware からの移行 (MTV)</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="golden-images-troubleshooting.html">ゴールデンイメージトラブルシューティング</a>
   </li>
 </ul>
   </li>
@@ -325,10 +376,10 @@
     <a class="nav-link" href="../agentic-vm-management/ai-vm-snapshot-management.html">VM スナップショット管理</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../agentic-vm-management/ai-skill-chaining.html">Day-2 スキルチェイニング</a>
+    <a class="nav-link" href="../agentic-vm-management/ai-vm-rebalance.html">VM のリバランスとライブマイグレーション</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../agentic-vm-management/ai-vm-rebalance.html">VM のリバランスとライブマイグレーション</a>
+    <a class="nav-link" href="../agentic-vm-management/ai-skill-chaining.html">Day-2 スキルチェイニング</a>
   </li>
 </ul>
   </li>
@@ -370,7 +421,7 @@
 <nav class="breadcrumbs" aria-label="breadcrumbs">
   <ul>
     <li><a href="../index.html">OpenShift Virtualization cookbook</a></li>
-    <li><a href="index.html">VM ライフサイクル管理</a></li>
+    <li><a href="index.html">VM のライフサイクル管理</a></li>
     <li><a href="cloning-vms.html">VM のクローン作成</a></li>
   </ul>
 </nav>
@@ -444,7 +495,7 @@
 <p><strong>スケールアウトテスト</strong>: Web サーバー VM を 10 回クローンして、複数の同一インスタンス全体で負荷をシミュレートします。</p>
 </li>
 <li>
-<p><strong>クロス namespace デプロイ</strong>: 検証済みの VM をステージング namespace から本番 namespace に昇格させ、RBAC でソースへのアクセスを制御します。<a href="#_namespace_をまたぐクローンの作成">namespace をまたぐクローンの作成</a> を参照してください。</p>
+<p><strong>クロス namespace デプロイ</strong>: 検証済みの VM をステージング namespace から本番 namespace に昇格させ、RBAC でソースへのアクセスを制御します。<a href="#cloning-across-namespaces">namespace をまたぐクローンの作成</a> を参照してください。</p>
 </li>
 <li>
 <p><strong>ディザスターリカバリーテスト</strong>: 本番 VM を DR namespace にクローンし、クローンに対してフェイルオーバー手順を実行してから削除することで、実行中の本番 VM に影響を与えません。</p>
@@ -586,31 +637,31 @@
 </div>
 <div class="literalblock">
 <div class="content">
-<pre>Webコンソールのクローン — 最もシンプル、同一 namespace
+<pre>Web コンソールでのクローン作成  — 最も簡単、同一 namespace
 │
 └─ ソース VM
    │
-   └─ コンソールでのクローン操作
+   └─ コンソールのクローン操作
       │
-      └─ ソースディスクの完全なコピーを持つ新しいVM
+      └─ 新しい VM (ソースディスクの完全なコピーを持つ)
 
-CLI DataVolume クローン — スクリプト化可能、namespace をまたいで動作
+CLI での DataVolume クローン  — スクリプト化でき、namespace をまたいで使える
 │
 └─ ソース PVC
    │
    └─ DataVolume  — spec.source.pvc
       │
-      └─ 新たな PVC
+      └─ 新しい PVC
          │
-         └─ そのPVCを参照する新しいVM
+         └─ その PVC を参照する新しい VM
 
-ゴールデンイメージからのクローン作成 — 用意された1つのイメージから多数のVMを作成
+ゴールデンイメージからのクローン  — 準備した 1 つのイメージから多数の VM
 │
 └─ DataSource
    │
    └─ DataVolume  — spec.sourceRef
       │
-      └─ 新たな VM</pre>
+      └─ 新しい VM</pre>
 </div>
 </div>
 <div class="paragraph">
@@ -659,7 +710,7 @@ CLI DataVolume クローン — スクリプト化可能、namespace をまた�
 <i class="fa icon-important" title="Important"></i>
 </td>
 <td class="content">
-3 つのパスはすべて、ディスクの完全で独立したコピーを生成します。クローンはスナップショットではなく、ソースへの参照でもないため、それぞれがソースボリュームと同じ容量のストレージを消費します。クローン数にソースボリュームサイズを掛けた値として容量を計画してください。<a href="#storage-capacity-requirements">ストレージ容量の要件</a> を参照してください。
+3 つのパスはすべて、ディスクの完全で独立したコピーを生成します。クローンはスナップショットではなく、ソースへの参照でもないため、それぞれがソースボリュームと同じ容量のストレージを消費します。クローン数にソースボリュームサイズを掛けた値として容量を計画してください。<a href="#storage-space-requirements">ストレージ容量の要件</a> を参照してください。
 </td>
 </tr>
 </table>
@@ -776,7 +827,8 @@ spec:
               #cloud-config
               user: fedora
               password: fedora123
-              chpasswd: { expire: false }
+              chpasswd:
+                expire: false
               ssh_pwauth: true
               runcmd:
                 - dnf install -y nginx
@@ -838,7 +890,7 @@ spec:
 <div class="ulist">
 <ul>
 <li>
-<p>新しい VM の名前を入力します (例: <code>webserver-clone-1</code>) 。</p>
+<p>新しい VM の名前を入力します (例: <code>webserver-clone-1</code>)。</p>
 </li>
 <li>
 <p>必要に応じて「作成後に仮想マシンを開始する」にチェックを入れて即座に開始します。</p>
@@ -970,7 +1022,7 @@ spec:
 <table>
 <tr>
 <td><i class="conum" data-value="1"></i><b>1</b></td>
-<td><code>WaitForFirstConsumer</code> バインディングモードを使用する Storage Class で必要</td>
+<td><code>WaitForFirstConsumer</code> Binding Mode を使用する Storage Class で必要</td>
 </tr>
 <tr>
 <td><i class="conum" data-value="2"></i><b>2</b></td>
@@ -985,7 +1037,7 @@ spec:
 <i class="fa icon-important" title="Important"></i>
 </td>
 <td class="content">
-<code>cdi.kubevirt.io/storage.bind.immediate.requested: "true"</code> アノテーションは、<code>WaitForFirstConsumer</code> バインディングモードを使用する Storage Class (AWS EBS gp3-csi、Azure Disk など) において重要です。このアノテーションがないと、VM が使用しようとするまで DataVolume は <code>PendingPopulation</code> 状態のままになります。
+<code>cdi.kubevirt.io/storage.bind.immediate.requested: "true"</code> アノテーションは、<code>WaitForFirstConsumer</code> Binding Mode を使用する Storage Class (AWS EBS gp3-csi、Azure Disk など) において重要です。このアノテーションがないと、VM が使用しようとするまで DataVolume は <code>PendingPopulation</code> 状態のままになります。
 </td>
 </tr>
 </table>
@@ -1178,12 +1230,26 @@ spec:
 <p><strong>4. 不要なフィールドを削除:</strong></p>
 </div>
 <div class="paragraph">
-<p>自動生成される以下のメタデータフィールドを削除します。
-* <code>metadata.uid</code>
-* <code>metadata.resourceVersion</code>
-* <code>metadata.creationTimestamp</code>
-* <code>metadata.generation</code>
-* <code>status</code> セクション (セクション全体)</p>
+<p>自動生成される以下のメタデータフィールドを削除します。</p>
+</div>
+<div class="ulist">
+<ul>
+<li>
+<p><code>metadata.uid</code></p>
+</li>
+<li>
+<p><code>metadata.resourceVersion</code></p>
+</li>
+<li>
+<p><code>metadata.creationTimestamp</code></p>
+</li>
+<li>
+<p><code>metadata.generation</code></p>
+</li>
+<li>
+<p><code>status</code> セクション (セクション全体)</p>
+</li>
+</ul>
 </div>
 <div class="paragraph">
 <p><strong>5. MAC アドレスを削除 (重要) :</strong></p>
@@ -1315,7 +1381,8 @@ spec:
               fqdn: webserver-custom.local
               manage_etc_hosts: true
               password: fedora123
-              chpasswd: { expire: false }
+              chpasswd:
+                expire: false
               ssh_pwauth: true
               runcmd:
                 - hostnamectl set-hostname webserver-custom
@@ -1369,17 +1436,17 @@ virtctl start webserver-custom -n vm-cloning-demo</code></pre>
 # 出力: webserver-custom
 
 systemctl status nginx
-# nginxが実行中であることを確認 (ソースから継承)
+# nginx が実行中であることを確認 (ソースから継承)
 
 curl localhost
-# カスタムHTMLを表示</code></pre>
+# カスタム HTML を表示</code></pre>
 </div>
 </div>
 </div>
 </div>
 </div>
 <div class="sect1">
-<h2 id="_namespace_をまたぐクローンの作成"><a class="anchor" href="#_namespace_をまたぐクローンの作成"></a>namespace をまたぐクローンの作成</h2>
+<h2 id="cloning-across-namespaces"><a class="anchor" href="#cloning-across-namespaces"></a>namespace をまたぐクローンの作成</h2>
 <div class="sectionbody">
 <div class="paragraph">
 <p>環境分離 (開発、テスト、本番) のために、別の namespace へ VM をクローンします。</p>
@@ -1395,7 +1462,7 @@ curl localhost
 <div class="sect2">
 <h3 id="_namespace_をまたぐクローン作成のための_rbac_設定"><a class="anchor" href="#_namespace_をまたぐクローン作成のための_rbac_設定"></a>namespace をまたぐクローン作成のための RBAC 設定</h3>
 <div class="paragraph">
-<p>ターゲット namespace のサービスアカウントには、ソース namespace の PVC へアクセスする権限が必要です。</p>
+<p>ターゲット namespace の Service Account には、ソース namespace の PVC へアクセスする権限が必要です。</p>
 </div>
 <div class="paragraph">
 <p><a href="_attachments/cloning-vms/cross-namespace-clone-rbac.yaml" class="xref attachment">cross-namespace-clone-rbac.yaml をダウンロード</a></p>
@@ -1413,9 +1480,15 @@ rules:
     verbs: ["get", "list"]
   - apiGroups: ["cdi.kubevirt.io"]
     resources: ["datavolumes"]
-    verbs: ["get", "list"]
----
-apiVersion: rbac.authorization.k8s.io/v1
+    verbs: ["get", "list"]</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>Role を本番環境の namespace の default Service Account にバインドします:</p>
+</div>
+<div class="listingblock">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-yaml hljs" data-lang="yaml">apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
 metadata:
   name: allow-clone-from-demo
@@ -1442,7 +1515,7 @@ subjects:
 <div class="sect2">
 <h3 id="_namespace_をまたぐクローン作成"><a class="anchor" href="#_namespace_をまたぐクローン作成"></a>namespace をまたぐクローン作成</h3>
 <div class="paragraph">
-<p>demo namespace からクローンする DataVolume を production namespace に作成します。</p>
+<p>Demo namespace からクローンする DataVolume を Production namespace に作成します。</p>
 </div>
 <div class="paragraph">
 <p><a href="_attachments/cloning-vms/cross-namespace-clone-datavolume.yaml" class="xref attachment">cross-namespace-clone-datavolume.yaml をダウンロード</a></p>
@@ -1540,7 +1613,8 @@ spec:
               fqdn: webserver-prod.production.local
               manage_etc_hosts: true
               password: fedora123
-              chpasswd: { expire: false }
+              chpasswd:
+                expire: false
               ssh_pwauth: true
               runcmd:
                 - hostnamectl set-hostname webserver-prod
@@ -1641,7 +1715,7 @@ cdi.kubevirt.io/cloneType: copy      # Host-assisted cloning</code></pre>
 </div>
 </div>
 <div class="sect2">
-<h3 id="storage-capacity-requirements"><a class="anchor" href="#storage-capacity-requirements"></a>ストレージ容量の要件</h3>
+<h3 id="storage-space-requirements"><a class="anchor" href="#storage-space-requirements"></a>ストレージ容量の要件</h3>
 <div class="paragraph">
 <p>各クローンには完全なストレージ割り当てが必要です。</p>
 </div>
@@ -1767,16 +1841,16 @@ webserver-custom-disk         Succeeded   N/A        5m</code></pre>
 <pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash"># ホスト名の確認
 hostname
 
-# ソースVMから継承したソフトウェアの確認
+# ソース VM のソフトウェアの確認
 systemctl status nginx
 
-# cloud-initステータスの確認
+# cloud-init ステータスの確認
 cloud-init status
 
-# cloud-initログの表示
+# cloud-init ログの表示
 sudo cat /var/log/cloud-init-output.log
 
-# マシンIDの確認 (カスタマイズされている場合)
+# マシン ID の確認 (カスタマイズされている場合)
 cat /etc/machine-id</code></pre>
 </div>
 </div>
@@ -1792,10 +1866,20 @@ cat /etc/machine-id</code></pre>
 <p><strong>状況</strong>: DataVolume が長時間 <code>CloneInProgress</code> と表示される。</p>
 </div>
 <div class="paragraph">
-<p><strong>考えられる原因</strong>:
-* ソースボリュームが大きい
-* ストレージまたはネットワークが遅い
-* 大規模ボリュームでの Host-assisted cloning</p>
+<p><strong>考えられる原因</strong>:</p>
+</div>
+<div class="ulist">
+<ul>
+<li>
+<p>ソースボリュームが大きい</p>
+</li>
+<li>
+<p>ストレージまたはネットワークが遅い</p>
+</li>
+<li>
+<p>大規模ボリュームでの Host-assisted cloning</p>
+</li>
+</ul>
 </div>
 <div class="paragraph">
 <p><strong>解決策</strong>:</p>
@@ -1805,10 +1889,10 @@ cat /etc/machine-id</code></pre>
 <pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash"># クローンイベントを確認
 oc describe dv &lt;datavolume-name&gt; -n &lt;namespace&gt;
 
-# CDI Podを確認
+# CDI Pod を確認
 oc get pods -n &lt;namespace&gt; | grep cdi
 
-# CDIログを表示
+# CDI ログを表示
 oc logs &lt;cdi-pod&gt; -n &lt;namespace&gt;</code></pre>
 </div>
 </div>
@@ -1829,7 +1913,7 @@ oc logs &lt;cdi-pod&gt; -n &lt;namespace&gt;</code></pre>
 <pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash"># ロールが存在するか確認
 oc get role datavolume-cloner -n &lt;source-namespace&gt;
 
-# ロールバインディングを確認
+# Role Binding を確認
 oc get rolebinding -n &lt;source-namespace&gt;
 
 # 権限をテスト
@@ -1894,10 +1978,10 @@ oc edit resourcequota &lt;quota-name&gt; -n &lt;namespace&gt;</code></pre>
 </div>
 <div class="listingblock execute">
 <div class="content">
-<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash"># ソースPVCが存在するか確認
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash"># ソース PVC が存在するか確認
 oc get pvc -n &lt;source-namespace&gt;
 
-# DataVolumeのソース参照を確認
+# DataVolume のソース参照を確認
 oc get dv &lt;datavolume-name&gt; -n &lt;namespace&gt; -o yaml</code></pre>
 </div>
 </div>
@@ -1911,23 +1995,33 @@ oc get dv &lt;datavolume-name&gt; -n &lt;namespace&gt; -o yaml</code></pre>
 <p><strong>状況</strong>: DataVolume は成功したが、VM が「Scheduling」または「Starting」のままになる。</p>
 </div>
 <div class="paragraph">
-<p><strong>考えられる原因</strong>:
-* PVC がバインドされていない
-* リソース不足
-* ノードスケジューリングの問題</p>
+<p><strong>考えられる原因</strong>:</p>
+</div>
+<div class="ulist">
+<ul>
+<li>
+<p>PVC がバインドされていない</p>
+</li>
+<li>
+<p>リソース不足</p>
+</li>
+<li>
+<p>ノードスケジューリングの問題</p>
+</li>
+</ul>
 </div>
 <div class="paragraph">
 <p><strong>解決策</strong>:</p>
 </div>
 <div class="listingblock execute">
 <div class="content">
-<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash"># PVCステータスを確認
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash"># PVC ステータスを確認
 oc get pvc -n &lt;namespace&gt;
 
-# VMイベントを確認
+# VM イベントを確認
 oc describe vm &lt;vm-name&gt; -n &lt;namespace&gt;
 
-# VMIを確認 (存在する場合)
+# VMI を確認 (存在する場合)
 oc describe vmi &lt;vm-name&gt; -n &lt;namespace&gt;</code></pre>
 </div>
 </div>
@@ -1983,6 +2077,12 @@ oc delete namespace vm-cloning-production</code></pre>
 <p>OpenShift Virtualization における VM クローンの仕組み</p>
 </li>
 <li>
+<p>クローンが適切なアプローチとなるビジネスシナリオ</p>
+</li>
+<li>
+<p>Web コンソール、CLI での DataVolume、ゴールデンイメージの各方法の比較と選び方</p>
+</li>
+<li>
 <p>Web コンソールと CLI によるクローン方法の違い</p>
 </li>
 <li>
@@ -2028,14 +2128,14 @@ oc delete namespace vm-cloning-production</code></pre>
 <div class="ulist">
 <ul>
 <li>
-<p><a href="https://docs.redhat.com/en/documentation/openshift_container_platform/4.20/html/virtualization/advanced-vm-creation#virt-creating-vms-by-cloning-pvcs" target="_blank" rel="noopener">PVC のクローンによる VM の作成</a></p>
+<p><a href="https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/virtualization/managing-vms#virt-creating-vms-by-cloning-pvcs" target="_blank" rel="noopener">PVC のクローンによる VM の作成</a></p>
 </li>
 </ul>
 </div>
 </div>
 </div>
 <nav class="pagination">
-  <span class="prev"><a href="golden-images-troubleshooting.html">ゴールデンイメージトラブルシューティング</a></span>
+  <span class="prev"><a href="import-qcow2-boot-volume.html">qcow2 ブートボリュームのインポート</a></span>
   <span class="next"><a href="vm-snapshots.html">VM スナップショット</a></span>
 </nav>
 </article>

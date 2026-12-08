@@ -4,7 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <title>異なる Storage Class を使用したマルチディスク VM の構成 :: OpenShift Virtualization cookbook</title>
-    <link rel="prev" href="creating-managing-storage-class.html">
+    <link rel="prev" href="lvm-troubleshooting.html">
     <link rel="next" href="expanding-vm-disk-size.html">
     <meta name="generator" content="Antora 3.2.0-alpha.12">
     <link rel="stylesheet" href="../../../_/css/site.css">
@@ -68,9 +68,6 @@
     <a class="nav-link" href="../getting-started/install-openshift-virtualization.html">OpenShift Virtualization のインストール</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../getting-started/installing-qemu-guest-agent.html">QEMU guest agent のインストール</a>
-  </li>
-  <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../getting-started/default-storage-class.html">ストレージ設定</a>
   </li>
   <li class="nav-item" data-depth="2">
@@ -88,6 +85,15 @@
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../getting-started/cloud-init-fundamentals.html">cloud-init の基礎</a>
   </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../getting-started/cloud-init-deep-dive.html">Cloud-init 詳細解説</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../getting-started/installing-qemu-guest-agent.html">QEMU Guest Agent のインストール</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../getting-started/hosted-control-planes.html">Hosted Control Plane</a>
+  </li>
 </ul>
   </li>
 </ul>
@@ -99,10 +105,16 @@
     <a class="nav-link" href="index.html">ストレージ設定</a>
 <ul class="nav-list">
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="lvm-operator.html">LVM Operator のインストール</a>
+    <a class="nav-link" href="choosing-storage-class.html">Storage Class の選択</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="lvm-troubleshooting.html">LVM のトラブルシューティング</a>
+    <a class="nav-link" href="creating-managing-storage-class.html">Storage Class の作成と管理</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="storage-profiles.html">Storage Profile</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="lvm-operator.html">LVM Operator のインストール</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="odf-ceph-storage.html">ODF/Ceph Storage</a>
@@ -111,7 +123,7 @@
     <a class="nav-link" href="hostpath-provisioner.html">HostPath Provisioner</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="creating-managing-storage-class.html">StorageClass の作成と管理</a>
+    <a class="nav-link" href="lvm-troubleshooting.html">LVM のトラブルシューティング</a>
   </li>
   <li class="nav-item is-current-page" data-depth="2">
     <a class="nav-link" href="multi-disk-configuration.html">マルチディスク VM</a>
@@ -124,6 +136,15 @@
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="disk-io-tuning.html">ディスク I/O チューニング</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="storage-profiles.html">Storage Profile</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="nfs-storage.html">VM 向け NFS ストレージ</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="live-migration-storage.html">ライブマイグレーションストレージ</a>
   </li>
 </ul>
   </li>
@@ -139,10 +160,19 @@
     <a class="nav-link" href="../networking/static-ip-configuration.html">静的 IP の設定</a>
   </li>
   <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/dual-stack-vms.html">デュアルスタック IPv4/IPv6 VM</a>
+  </li>
+  <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../networking/cloud-init-troubleshooting.html">cloud-init トラブルシューティング</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../networking/udn-primary-networks.html">UDN プライマリネットワーク</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/udn-deep-dive.html">UDN の詳細</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/layer2-secondary.html">Layer 2 セカンダリーネットワーク</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../networking/localnet-secondary.html">CUDN を使用した Localnet セカンダリーネットワーク</a>
@@ -154,22 +184,16 @@
     <a class="nav-link" href="../networking/cudn-localnet-vlan.html">CUDN を使用した VLAN 対応の localnet セカンダリーネットワーク</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../networking/layer2-secondary.html">Layer 2 セカンダリーネットワーク</a>
-  </li>
-  <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../networking/linux-bridges.html">Linux bridge</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../networking/sriov-secondary.html">SR-IOV セカンダリーネットワーク</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../networking/network-policies-vms.html">VM のネットワークポリシー</a>
+    <a class="nav-link" href="../networking/network-policies-vms.html">VM の Network Policy</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../networking/metallb-loadbalancer.html">VM 向け MetalLB ロードバランサー</a>
-  </li>
-  <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../networking/dual-stack-vms.html">デュアルスタック IPv4/IPv6 VM</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../networking/vm-ingress-routes.html">VM Ingress および Routes</a>
@@ -188,19 +212,28 @@
     <a class="nav-link" href="../vm-configuration/index.html">仮想マシンの設定</a>
 <ul class="nav-list">
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../vm-configuration/internal-dns-for-vms.html">VM の内部 DNS</a>
-  </li>
-  <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../vm-configuration/remote-access-linux-vms.html">Linux 仮想マシンへのリモートアクセス</a>
-  </li>
-  <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../vm-configuration/remote-access-linux-troubleshooting.html">Linux VM リモートアクセスのトラブルシューティング</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../vm-configuration/remote-access-windows-vms.html">RDP を使用した Windows VM へのリモートアクセス</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../vm-configuration/ssh-access-windows-vms.html">SSH 経由での Windows VM へのリモートアクセス</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/vm-file-transfer.html">VM ファイル転送</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/internal-dns-for-vms.html">VM の内部 DNS</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/remote-access-linux-troubleshooting.html">Linux VM リモートアクセスのトラブルシューティング</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/vm-templates.html">仮想マシンテンプレート</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/instancetype-preference.html">Instancetype と Preference</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../vm-configuration/windows-vm-virtio-drivers.html">VirtIO ドライバーを使用した Windows VM のデプロイ</a>
@@ -215,13 +248,13 @@
     <a class="nav-link" href="../vm-configuration/node-placement-affinity.html">ノードの配置と Affinity</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../vm-configuration/hotplug-volumes-interfaces.html">ボリュームとインターフェースのホットプラグ</a>
+    <a class="nav-link" href="../vm-configuration/scheduling-tolerations-taints.html">Toleration と Taint を使用したスケジューリング</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../vm-configuration/vm-templates.html">仮想マシンテンプレート</a>
+    <a class="nav-link" href="../vm-configuration/hyperconverged-configuration.html">HyperConverged の設定</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../vm-configuration/instancetype-preference.html">Instancetype と Preference</a>
+    <a class="nav-link" href="../vm-configuration/hotplug-volumes-interfaces.html">ボリュームとインターフェースのホットプラグ詳細解説</a>
   </li>
 </ul>
   </li>
@@ -248,6 +281,12 @@
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../performance/vm-monitoring-metrics.html">VM のモニタリングとメトリクス</a>
   </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../performance/nested-virtualization.html">Nested Virtualization</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../performance/windows-vm-optimization.html">Windows VM の最適化</a>
+  </li>
 </ul>
   </li>
 </ul>
@@ -256,10 +295,10 @@
 <ul class="nav-list">
   <li class="nav-item" data-depth="1">
     <button class="nav-item-toggle"></button>
-    <a class="nav-link" href="../vm-lifecycle/index.html">VM ライフサイクル管理</a>
+    <a class="nav-link" href="../vm-lifecycle/index.html">VM のライフサイクル管理</a>
 <ul class="nav-list">
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../vm-lifecycle/import-qcow2-boot-volume.html">qcow2 ブートボリュームのインポート</a>
+    <a class="nav-link" href="../vm-lifecycle/boot-order-boot-sources.html">VM のブート順序とブートソース</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../vm-lifecycle/custom-golden-images.html">カスタムゴールデンイメージ</a>
@@ -268,7 +307,10 @@
     <a class="nav-link" href="../vm-lifecycle/windows-golden-images.html">Windows ゴールデンイメージ</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../vm-lifecycle/golden-images-troubleshooting.html">ゴールデンイメージトラブルシューティング</a>
+    <a class="nav-link" href="../vm-lifecycle/automated-golden-image-pipeline.html">自動化されたゴールデンイメージパイプライン</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-lifecycle/import-qcow2-boot-volume.html">qcow2 ブートボリュームのインポート</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../vm-lifecycle/cloning-vms.html">VM のクローン作成</a>
@@ -277,7 +319,16 @@
     <a class="nav-link" href="../vm-lifecycle/vm-snapshots.html">VM スナップショット</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../vm-lifecycle/boot-order-boot-sources.html">VM のブート順序とブートソース</a>
+    <a class="nav-link" href="../vm-lifecycle/vm-export-import.html">VM のエクスポートとインポート</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-lifecycle/live-migration.html">ライブマイグレーション</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-lifecycle/migrate-from-vmware-mtv.html">VMware からの移行 (MTV)</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-lifecycle/golden-images-troubleshooting.html">ゴールデンイメージトラブルシューティング</a>
   </li>
 </ul>
   </li>
@@ -325,10 +376,10 @@
     <a class="nav-link" href="../agentic-vm-management/ai-vm-snapshot-management.html">VM スナップショット管理</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../agentic-vm-management/ai-skill-chaining.html">Day-2 スキルチェイニング</a>
+    <a class="nav-link" href="../agentic-vm-management/ai-vm-rebalance.html">VM のリバランスとライブマイグレーション</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../agentic-vm-management/ai-vm-rebalance.html">VM のリバランスとライブマイグレーション</a>
+    <a class="nav-link" href="../agentic-vm-management/ai-skill-chaining.html">Day-2 スキルチェイニング</a>
   </li>
 </ul>
   </li>
@@ -388,7 +439,7 @@
 <p>本チュートリアルでは、それぞれ異なる Storage Class を使用する複数のディスクを持つ仮想マシン (VM) を構成する方法を解説します。マルチディスク構成により、OS のブートディスクには高速なストレージを、データボリュームには低速で安価なストレージを使用するといったストレージの階層化が可能になります。このパターンは、データベースのワークロード、アプリケーションサーバー、OS とアプリケーションデータを分離するあらゆる VM で一般的です。</p>
 </div>
 <div class="paragraph">
-<p>2 つのディスクを持つ VM を作成します。1 つはデフォルト StorageClass を使用するブートディスク、もう 1 つは 2 番目の StorageClass を使用するデータディスクです。その後、ゲスト OS 内で両方のディスクがアクセス可能であることを確認します。</p>
+<p>2 つのディスクを持つ VM を作成します。1 つは Default StorageClass を使用するブートディスク、もう 1 つは 2 番目の StorageClass を使用するデータディスクです。その後、ゲスト OS 内で両方のディスクがアクセス可能であることを確認します。</p>
 </div>
 </div>
 </div>
@@ -407,17 +458,9 @@
 <p><strong><code>oc</code> CLI</strong> および <strong><code>virtctl</code> CLI</strong> がインストール済みであること</p>
 </li>
 <li>
-<p><strong>デフォルト StorageClass</strong> が構成済みであること (例: <code>lvms-vg1</code>)</p>
+<p><strong>Default StorageClass</strong> が構成済みであること (例: <code>lvms-vg1</code>)</p>
 </li>
 </ul>
-</div>
-<div class="paragraph">
-<p>テスト済みバージョン:</p>
-</div>
-<div class="listingblock">
-<div class="content">
-<pre>OpenShift 4.20, 4.21</pre>
-</div>
 </div>
 </div>
 </div>
@@ -462,7 +505,7 @@
 <p>クラスターに StorageClass が 1 つしかない場合でも、両方のディスクに同じ StorageClass を指定することで本チュートリアルを進めることは可能です。ただし、ストレージの階層化を実現するために、2 番目の StorageClass を作成します。</p>
 </div>
 <div class="paragraph">
-<p>LVM ストレージを使用するクラスターでは、デフォルトの <code>lvms-vg1</code> StorageClass が既に存在します。本チュートリアルでは、異なるストレージ層をシミュレートするために、<code>Retain</code>(保持) reclaim policy を持つ 2 番目の StorageClass を作成します。</p>
+<p>LVM ストレージを使用するクラスターでは、デフォルトの <code>lvms-vg1</code> StorageClass が既に存在します。本チュートリアルでは、異なるストレージ層をシミュレートするために、<code>Retain</code>(保持) Reclaim Policy を持つ 2 番目の StorageClass を作成します。</p>
 </div>
 <div class="paragraph">
 <p><a href="_attachments/multi-disk-configuration/sc-data-retain.yaml" class="xref attachment">sc-data-retain.yaml をダウンロード</a></p>
@@ -490,13 +533,13 @@ EOF</code></pre>
 </div>
 </div>
 <div class="paragraph">
-<p>想定される出力:</p>
+<p>出力例:</p>
 </div>
 <div class="listingblock">
 <div class="content">
-<pre>NAME                 PROVISIONER   RECLAIMPOLICY   VOLUMEBINDINGMODE      ALLOWVOLUMEEXPANSION   AGE
+<pre class="highlightjs highlight"><code class="language-text hljs" data-lang="text">NAME                 PROVISIONER   RECLAIMPOLICY   VOLUMEBINDINGMODE      ALLOWVOLUMEEXPANSION   AGE
 lvms-vg1 (default)   topolvm.io    Delete          WaitForFirstConsumer   true                   30d
-lvms-vg1-retain      topolvm.io    Retain          WaitForFirstConsumer   true                   5s</pre>
+lvms-vg1-retain      topolvm.io    Retain          WaitForFirstConsumer   true                   5s</code></pre>
 </div>
 </div>
 </div>
@@ -510,7 +553,7 @@ lvms-vg1-retain      topolvm.io    Retain          WaitForFirstConsumer   true  
 <div class="ulist">
 <ul>
 <li>
-<p><strong>rootdisk</strong>: ブートディスク (30Gi、default StorageClass)。Fedora ブートソースからクローンします。</p>
+<p><strong>rootdisk</strong>: ブートディスク (30Gi、Default StorageClass)。Fedora ブートソースからクローンします。</p>
 </li>
 <li>
 <p><strong>datadisk</strong>: データディスク (10Gi、2 番目の StorageClass)。空のボリュームとして作成します。</p>
@@ -544,6 +587,10 @@ metadata:
   name: multi-disk-vm
   namespace: multi-disk-demo
 spec:
+  instancetype:
+    name: u1.small
+  preference:
+    name: fedora
   runStrategy: Always
   template:
     metadata:
@@ -553,22 +600,15 @@ spec:
       domain:
         devices:
           disks:
-          - name: rootdisk
-            disk:
-              bus: virtio
-            bootOrder: 1
-          - name: datadisk
-            disk:
-              bus: virtio
-          - name: cloudinitdisk
-            disk:
-              bus: virtio
+          - disk: {}
+            name: rootdisk
+          - disk: {}
+            name: datadisk
+          - disk: {}
+            name: cloudinitdisk
           interfaces:
-          - name: default
-            masquerade: {}
-        resources:
-          requests:
-            memory: 1Gi
+          - masquerade: {}
+            name: default
       networks:
       - name: default
         pod: {}
@@ -587,32 +627,36 @@ spec:
             chpasswd:
               expire: false
   dataVolumeTemplates:
-  - metadata:
+  - apiVersion: cdi.kubevirt.io/v1beta1
+    kind: DataVolume
+    metadata:
       name: multi-disk-rootdisk
     spec:
-      pvc:
+      sourceRef:
+        kind: DataSource
+        name: fedora
+        namespace: openshift-virtualization-os-images
+      storage:
         accessModes:
         - ReadWriteOnce
         resources:
           requests:
             storage: 30Gi
         storageClassName: lvms-vg1
-      source:
-        registry:
-          pullMethod: node
-          url: docker://quay.io/containerdisks/fedora:latest
-  - metadata:
+  - apiVersion: cdi.kubevirt.io/v1beta1
+    kind: DataVolume
+    metadata:
       name: multi-disk-datadisk
     spec:
-      pvc:
+      source:
+        blank: {}
+      storage:
         accessModes:
         - ReadWriteOnce
         resources:
           requests:
             storage: 10Gi
         storageClassName: lvms-vg1-retain
-      source:
-        blank: {}
 EOF</code></pre>
 </div>
 </div>
@@ -621,10 +665,10 @@ EOF</code></pre>
 <div class="ulist">
 <ul>
 <li>
-<p>rootdisk 上の <strong><code>bootOrder: 1</code></strong> は、VM が OS ディスクから起動することを保証します。</p>
+<p><strong><code>instancetype</code></strong> と <strong><code>preference</code></strong> は、VM のコンピュートリソースと OS 固有のデフォルト設定を定義し、インラインの <code>cpu</code>、<code>memory</code>、<code>resources</code> フィールドを置き換えます。</p>
 </li>
 <li>
-<p>rootdisk 上の <strong><code>source.registry</code></strong> は、Fedora のコンテナディスクイメージを Pull します。</p>
+<p>rootdisk 上の <strong><code>sourceRef</code></strong> は、<code>openshift-virtualization-os-images</code> namespace にある Fedora のブートソースからクローンします。</p>
 </li>
 <li>
 <p>datadisk 上の <strong><code>source.blank: {}</code></strong> は、空のフォーマットされていないボリュームを作成します。</p>
@@ -660,12 +704,12 @@ EOF</code></pre>
 </div>
 </div>
 <div class="paragraph">
-<p>想定される出力:</p>
+<p>出力例:</p>
 </div>
 <div class="listingblock">
 <div class="content">
-<pre>NAME            AGE   STATUS    READY
-multi-disk-vm   3m    Running   True</pre>
+<pre class="highlightjs highlight"><code class="language-text hljs" data-lang="text">NAME            AGE   STATUS    READY
+multi-disk-vm   3m    Running   True</code></pre>
 </div>
 </div>
 <div class="paragraph">
@@ -677,13 +721,13 @@ multi-disk-vm   3m    Running   True</pre>
 </div>
 </div>
 <div class="paragraph">
-<p>想定される出力:</p>
+<p>出力例:</p>
 </div>
 <div class="listingblock">
 <div class="content">
-<pre>NAME                   STATUS   VOLUME       CAPACITY   ACCESS MODES   STORAGECLASS      AGE
+<pre class="highlightjs highlight"><code class="language-text hljs" data-lang="text">NAME                   STATUS   VOLUME       CAPACITY   ACCESS MODES   STORAGECLASS      AGE
 multi-disk-rootdisk    Bound    pvc-xxxx     30Gi       RWO            lvms-vg1          3m
-multi-disk-datadisk    Bound    pvc-yyyy     10Gi       RWO            lvms-vg1-retain   3m</pre>
+multi-disk-datadisk    Bound    pvc-yyyy     10Gi       RWO            lvms-vg1-retain   3m</code></pre>
 </div>
 </div>
 </div>
@@ -711,18 +755,18 @@ multi-disk-datadisk    Bound    pvc-yyyy     10Gi       RWO            lvms-vg1-
 </div>
 </div>
 <div class="paragraph">
-<p>想定される出力:</p>
+<p>出力例:</p>
 </div>
 <div class="listingblock">
 <div class="content">
-<pre>NAME   MAJ:MIN RM  SIZE RO TYPE MOUNTPOINTS
+<pre class="highlightjs highlight"><code class="language-text hljs" data-lang="text">NAME   MAJ:MIN RM  SIZE RO TYPE MOUNTPOINTS
 vda    252:0    0   30G  0 disk
 |-vda1 252:1    0    1M  0 part
 |-vda2 252:2    0  1.9G  0 part [SWAP]
 |-vda3 252:3    0    1G  0 part /boot
 `-vda4 252:4    0 27.1G  0 part /
 vdb    252:16   0   10G  0 disk
-vdc    252:32   0    1M  0 disk</pre>
+vdc    252:32   0    1M  0 disk</code></pre>
 </div>
 </div>
 <div class="paragraph">
@@ -751,12 +795,12 @@ sudo mount /dev/vdb /mnt/data</code></pre>
 </div>
 </div>
 <div class="paragraph">
-<p>想定される出力:</p>
+<p>出力例:</p>
 </div>
 <div class="listingblock">
 <div class="content">
-<pre>Filesystem      Size  Used Avail Use% Mounted on
-/dev/vdb         10G   105M  9.9G   2% /mnt/data</pre>
+<pre class="highlightjs highlight"><code class="language-text hljs" data-lang="text">Filesystem      Size  Used Avail Use% Mounted on
+/dev/vdb         10G   105M  9.9G   2% /mnt/data</code></pre>
 </div>
 </div>
 <div class="paragraph">
@@ -926,7 +970,7 @@ sudo mount /dev/vdb /mnt/data</code></pre>
 <p><a href="https://kubevirt.io/user-guide/storage/disks_and_volumes/" target="_blank" rel="noopener">Disks and Volumes - KubeVirt User Guide</a></p>
 </li>
 <li>
-<p><a href="https://docs.redhat.com/en/documentation/openshift_container_platform/4.18/html/virtualization/storage#virt-configuring-storage-profile" target="_blank" rel="noopener">Configuring Storage Profiles - OpenShift Documentation</a></p>
+<p><a href="https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/virtualization/storage#virt-configuring-storage-profile" target="_blank" rel="noopener">Configuring Storage Profiles - OpenShift Documentation</a></p>
 </li>
 <li>
 <p><a href="../vm-lifecycle/boot-order-boot-sources.html" class="xref page">ブート順序とブートソース</a></p>
@@ -939,7 +983,7 @@ sudo mount /dev/vdb /mnt/data</code></pre>
 </div>
 </div>
 <nav class="pagination">
-  <span class="prev"><a href="creating-managing-storage-class.html">StorageClass の作成と管理</a></span>
+  <span class="prev"><a href="lvm-troubleshooting.html">LVM のトラブルシューティング</a></span>
   <span class="next"><a href="expanding-vm-disk-size.html">VM ディスクサイズの拡張</a></span>
 </nav>
 </article>

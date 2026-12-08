@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <title>Windows ゴールデンイメージの作成 :: OpenShift Virtualization cookbook</title>
     <link rel="prev" href="custom-golden-images.html">
-    <link rel="next" href="golden-images-troubleshooting.html">
+    <link rel="next" href="automated-golden-image-pipeline.html">
     <meta name="generator" content="Antora 3.2.0-alpha.12">
     <link rel="stylesheet" href="../../../_/css/site.css">
     <link rel="stylesheet" href="../../../_/css/vendor/tabs.css">
@@ -68,9 +68,6 @@
     <a class="nav-link" href="../getting-started/install-openshift-virtualization.html">OpenShift Virtualization のインストール</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../getting-started/installing-qemu-guest-agent.html">QEMU guest agent のインストール</a>
-  </li>
-  <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../getting-started/default-storage-class.html">ストレージ設定</a>
   </li>
   <li class="nav-item" data-depth="2">
@@ -88,6 +85,15 @@
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../getting-started/cloud-init-fundamentals.html">cloud-init の基礎</a>
   </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../getting-started/cloud-init-deep-dive.html">Cloud-init 詳細解説</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../getting-started/installing-qemu-guest-agent.html">QEMU Guest Agent のインストール</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../getting-started/hosted-control-planes.html">Hosted Control Plane</a>
+  </li>
 </ul>
   </li>
 </ul>
@@ -99,10 +105,16 @@
     <a class="nav-link" href="../storage/index.html">ストレージ設定</a>
 <ul class="nav-list">
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../storage/lvm-operator.html">LVM Operator のインストール</a>
+    <a class="nav-link" href="../storage/choosing-storage-class.html">Storage Class の選択</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../storage/lvm-troubleshooting.html">LVM のトラブルシューティング</a>
+    <a class="nav-link" href="../storage/creating-managing-storage-class.html">Storage Class の作成と管理</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/storage-profiles.html">Storage Profile</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/lvm-operator.html">LVM Operator のインストール</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../storage/odf-ceph-storage.html">ODF/Ceph Storage</a>
@@ -111,7 +123,7 @@
     <a class="nav-link" href="../storage/hostpath-provisioner.html">HostPath Provisioner</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../storage/creating-managing-storage-class.html">StorageClass の作成と管理</a>
+    <a class="nav-link" href="../storage/lvm-troubleshooting.html">LVM のトラブルシューティング</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../storage/multi-disk-configuration.html">マルチディスク VM</a>
@@ -124,6 +136,15 @@
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../storage/disk-io-tuning.html">ディスク I/O チューニング</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/storage-profiles.html">Storage Profile</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/nfs-storage.html">VM 向け NFS ストレージ</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/live-migration-storage.html">ライブマイグレーションストレージ</a>
   </li>
 </ul>
   </li>
@@ -139,10 +160,19 @@
     <a class="nav-link" href="../networking/static-ip-configuration.html">静的 IP の設定</a>
   </li>
   <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/dual-stack-vms.html">デュアルスタック IPv4/IPv6 VM</a>
+  </li>
+  <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../networking/cloud-init-troubleshooting.html">cloud-init トラブルシューティング</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../networking/udn-primary-networks.html">UDN プライマリネットワーク</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/udn-deep-dive.html">UDN の詳細</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/layer2-secondary.html">Layer 2 セカンダリーネットワーク</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../networking/localnet-secondary.html">CUDN を使用した Localnet セカンダリーネットワーク</a>
@@ -154,22 +184,16 @@
     <a class="nav-link" href="../networking/cudn-localnet-vlan.html">CUDN を使用した VLAN 対応の localnet セカンダリーネットワーク</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../networking/layer2-secondary.html">Layer 2 セカンダリーネットワーク</a>
-  </li>
-  <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../networking/linux-bridges.html">Linux bridge</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../networking/sriov-secondary.html">SR-IOV セカンダリーネットワーク</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../networking/network-policies-vms.html">VM のネットワークポリシー</a>
+    <a class="nav-link" href="../networking/network-policies-vms.html">VM の Network Policy</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../networking/metallb-loadbalancer.html">VM 向け MetalLB ロードバランサー</a>
-  </li>
-  <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../networking/dual-stack-vms.html">デュアルスタック IPv4/IPv6 VM</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../networking/vm-ingress-routes.html">VM Ingress および Routes</a>
@@ -188,19 +212,28 @@
     <a class="nav-link" href="../vm-configuration/index.html">仮想マシンの設定</a>
 <ul class="nav-list">
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../vm-configuration/internal-dns-for-vms.html">VM の内部 DNS</a>
-  </li>
-  <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../vm-configuration/remote-access-linux-vms.html">Linux 仮想マシンへのリモートアクセス</a>
-  </li>
-  <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../vm-configuration/remote-access-linux-troubleshooting.html">Linux VM リモートアクセスのトラブルシューティング</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../vm-configuration/remote-access-windows-vms.html">RDP を使用した Windows VM へのリモートアクセス</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../vm-configuration/ssh-access-windows-vms.html">SSH 経由での Windows VM へのリモートアクセス</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/vm-file-transfer.html">VM ファイル転送</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/internal-dns-for-vms.html">VM の内部 DNS</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/remote-access-linux-troubleshooting.html">Linux VM リモートアクセスのトラブルシューティング</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/vm-templates.html">仮想マシンテンプレート</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/instancetype-preference.html">Instancetype と Preference</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../vm-configuration/windows-vm-virtio-drivers.html">VirtIO ドライバーを使用した Windows VM のデプロイ</a>
@@ -215,13 +248,13 @@
     <a class="nav-link" href="../vm-configuration/node-placement-affinity.html">ノードの配置と Affinity</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../vm-configuration/hotplug-volumes-interfaces.html">ボリュームとインターフェースのホットプラグ</a>
+    <a class="nav-link" href="../vm-configuration/scheduling-tolerations-taints.html">Toleration と Taint を使用したスケジューリング</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../vm-configuration/vm-templates.html">仮想マシンテンプレート</a>
+    <a class="nav-link" href="../vm-configuration/hyperconverged-configuration.html">HyperConverged の設定</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../vm-configuration/instancetype-preference.html">Instancetype と Preference</a>
+    <a class="nav-link" href="../vm-configuration/hotplug-volumes-interfaces.html">ボリュームとインターフェースのホットプラグ詳細解説</a>
   </li>
 </ul>
   </li>
@@ -248,6 +281,12 @@
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../performance/vm-monitoring-metrics.html">VM のモニタリングとメトリクス</a>
   </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../performance/nested-virtualization.html">Nested Virtualization</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../performance/windows-vm-optimization.html">Windows VM の最適化</a>
+  </li>
 </ul>
   </li>
 </ul>
@@ -256,10 +295,10 @@
 <ul class="nav-list">
   <li class="nav-item" data-depth="1">
     <button class="nav-item-toggle"></button>
-    <a class="nav-link" href="index.html">VM ライフサイクル管理</a>
+    <a class="nav-link" href="index.html">VM のライフサイクル管理</a>
 <ul class="nav-list">
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="import-qcow2-boot-volume.html">qcow2 ブートボリュームのインポート</a>
+    <a class="nav-link" href="boot-order-boot-sources.html">VM のブート順序とブートソース</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="custom-golden-images.html">カスタムゴールデンイメージ</a>
@@ -268,7 +307,10 @@
     <a class="nav-link" href="windows-golden-images.html">Windows ゴールデンイメージ</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="golden-images-troubleshooting.html">ゴールデンイメージトラブルシューティング</a>
+    <a class="nav-link" href="automated-golden-image-pipeline.html">自動化されたゴールデンイメージパイプライン</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="import-qcow2-boot-volume.html">qcow2 ブートボリュームのインポート</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="cloning-vms.html">VM のクローン作成</a>
@@ -277,7 +319,16 @@
     <a class="nav-link" href="vm-snapshots.html">VM スナップショット</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="boot-order-boot-sources.html">VM のブート順序とブートソース</a>
+    <a class="nav-link" href="vm-export-import.html">VM のエクスポートとインポート</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="live-migration.html">ライブマイグレーション</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="migrate-from-vmware-mtv.html">VMware からの移行 (MTV)</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="golden-images-troubleshooting.html">ゴールデンイメージトラブルシューティング</a>
   </li>
 </ul>
   </li>
@@ -325,10 +376,10 @@
     <a class="nav-link" href="../agentic-vm-management/ai-vm-snapshot-management.html">VM スナップショット管理</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../agentic-vm-management/ai-skill-chaining.html">Day-2 スキルチェイニング</a>
+    <a class="nav-link" href="../agentic-vm-management/ai-vm-rebalance.html">VM のリバランスとライブマイグレーション</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../agentic-vm-management/ai-vm-rebalance.html">VM のリバランスとライブマイグレーション</a>
+    <a class="nav-link" href="../agentic-vm-management/ai-skill-chaining.html">Day-2 スキルチェイニング</a>
   </li>
 </ul>
   </li>
@@ -370,7 +421,7 @@
 <nav class="breadcrumbs" aria-label="breadcrumbs">
   <ul>
     <li><a href="../index.html">OpenShift Virtualization cookbook</a></li>
-    <li><a href="index.html">VM ライフサイクル管理</a></li>
+    <li><a href="index.html">VM のライフサイクル管理</a></li>
     <li><a href="windows-golden-images.html">Windows ゴールデンイメージ</a></li>
   </ul>
 </nav>
@@ -499,10 +550,10 @@
 </div>
 </div>
 <div class="sect1">
-<h2 id="_ステップ_1_namespace_と_serviceaccount_の準備"><a class="anchor" href="#_ステップ_1_namespace_と_serviceaccount_の準備"></a>ステップ 1: Namespace と ServiceAccount の準備</h2>
+<h2 id="_ステップ_1_namespace_と_service_account_の準備"><a class="anchor" href="#_ステップ_1_namespace_と_service_account_の準備"></a>ステップ 1: namespace と Service Account の準備</h2>
 <div class="sectionbody">
 <div class="paragraph">
-<p>パイプラインは <code>default</code> namespace で実行されます。<code>modify-windows-iso-file</code> パイプラインタスクがワークスペースボリュームに書き込みを行うには、特定のユーザー ID およびグループ ID が必要です。<code>pipeline</code> サービスアカウントに <code>anyuid</code> Security Context Constraint (SCC) を付与します。</p>
+<p>パイプラインは <code>default</code> namespace で実行されます。<code>modify-windows-iso-file</code> パイプラインタスクがワークスペースボリュームに書き込みを行うには、特定のユーザー ID およびグループ ID が必要です。<code>pipeline</code> Service Account に <code>anyuid</code> Security Context Constraint (SCC) を付与します。</p>
 </div>
 <div class="listingblock execute">
 <div class="content">
@@ -724,7 +775,7 @@ data:
     # VirtIO guest driver をインストール
     Start-Process msiexec -Wait -ArgumentList "/i E:\virtio-win-gt-x64.msi /qn /passive /norestart"
 
-    # QEMU guest agent をインストール
+    # QEMU Guest Agent をインストール
     Start-Process msiexec -Wait -ArgumentList "/i E:\guest-agent\qemu-ga-x86_64.msi /qn /passive /norestart"
 
     # sysprep がインストール時の応答ファイルを再利用するのを防ぐため、キャッシュされた unattend.xml の名前を変更
@@ -750,7 +801,7 @@ data:
 <div class="olist arabic">
 <ol class="arabic">
 <li>
-<p><strong>windowsPE</strong>&#8201;&#8212;&#8201;ファイルがディスクにコピーされる前の Windows プレインストール環境中に実行されます。インストーラーが VirtIO SCSI ディスクと NIC を認識できるように、VirtIO ストレージ (<code>viostor</code>) およびネットワーク (<code>NetKVM</code>) ドライバーをロードします。また、ディスクを GPT レイアウト (EFI、MSR、およびプライマリーパーティション) でパーティション分割し、Windows Server 2025 Datacenter (Desktop Experience) エディションを選択して EULA に同意します。</p>
+<p><strong>windowsPE</strong>&#8201;&#8212;&#8201;ファイルがディスクにコピーされる前の Windows プレインストール環境中に実行されます。インストーラーが VirtIO SCSI ディスクと NIC を認識できるように、VirtIO ストレージ (<code>viostor</code>) およびネットワーク (<code>NetKVM</code>) ドライバーをロードします。また、ディスクを GPT レイアウト (EFI、MSR、プライマリパーティション) でパーティション分割し、Windows Server 2025 Datacenter (Desktop Experience) エディションを選択して EULA に同意します。</p>
 </li>
 <li>
 <p><strong>specialize</strong>&#8201;&#8212;&#8201;ファイルがディスクにコピーされた後に実行されます。地域と言語の設定を <code>en-US</code> に設定します。</p>
@@ -775,7 +826,7 @@ data:
 <p><code>E:\</code> にマウントされた VirtIO コンテナディスクから VirtIO guest driver package (<code>virtio-win-gt-x64.msi</code>) をインストールします。</p>
 </li>
 <li>
-<p>デプロイ後に OpenShift が VM と通信できるように、QEMU guest agent (<code>qemu-ga-x86_64.msi</code>) をインストールします。</p>
+<p>デプロイ後に OpenShift が VM と通信できるように、QEMU Guest Agent (<code>qemu-ga-x86_64.msi</code>) をインストールします。</p>
 </li>
 <li>
 <p>キャッシュされた <code>C:\Windows\Panther\unattend.xml</code> を <code>unattend.install.xml</code> に名前変更します。これにより、クローンされた VM の初回起動時に sysprep がインストール時の応答ファイルを読み込むのを防ぎます。</p>
@@ -931,7 +982,7 @@ spec:
 </div>
 </div>
 <div class="listingblock">
-<div class="title">想定される出力</div>
+<div class="title">出力例</div>
 <div class="content">
 <pre class="highlightjs highlight"><code class="language-text hljs" data-lang="text">NAME      PHASE       PROGRESS   RESTARTS   AGE
 win2k25   Succeeded   100.0%                45m</code></pre>
@@ -943,7 +994,7 @@ win2k25   Succeeded   100.0%                45m</code></pre>
 </div>
 </div>
 <div class="listingblock">
-<div class="title">想定される出力</div>
+<div class="title">出力例</div>
 <div class="content">
 <pre class="highlightjs highlight"><code class="language-text hljs" data-lang="text">NAME      AGE
 win2k25   45m</code></pre>
@@ -958,7 +1009,7 @@ win2k25   45m</code></pre>
 </div>
 </div>
 <div class="listingblock">
-<div class="title">想定される出力</div>
+<div class="title">出力例</div>
 <div class="content">
 <pre class="highlightjs highlight"><code class="language-text hljs" data-lang="text">NAME                              SUCCEEDED   REASON      STARTTIME   COMPLETIONTIME
 windows2k25-installer-run-abcde   True        Succeeded   50m         5m</code></pre>
@@ -984,7 +1035,7 @@ windows2k25-installer-run-abcde   True        Succeeded   50m         5m</code><
 <i class="fa icon-warning" title="Warning"></i>
 </td>
 <td class="content">
-この例のパスワードはデモ目的でのみ使用されます。実稼働環境では強力で一意なパスワードを使用してください。
+この例のパスワードはデモ目的でのみ使用されます。本番環境では強力で一意なパスワードを使用してください。
 </td>
 </tr>
 </table>
@@ -1170,14 +1221,14 @@ spec:
 </div>
 </div>
 <div class="listingblock">
-<div class="title">想定される出力</div>
+<div class="title">出力例</div>
 <div class="content">
 <pre class="highlightjs highlight"><code class="language-text hljs" data-lang="text">NAME            AGE   PHASE     IP             NODENAME     READY
 win2k25-vm-1    8m    Running   10.128.1.155   worker-01    True</code></pre>
 </div>
 </div>
 <div class="paragraph">
-<p>QEMU guest agent によって報告されたゲスト OS 情報をクエリします。</p>
+<p>QEMU Guest Agent によって報告されたゲスト OS 情報をクエリします。</p>
 </div>
 <div class="listingblock execute">
 <div class="content">
@@ -1185,7 +1236,7 @@ win2k25-vm-1    8m    Running   10.128.1.155   worker-01    True</code></pre>
 </div>
 </div>
 <div class="listingblock">
-<div class="title">想定される出力</div>
+<div class="title">出力例</div>
 <div class="content">
 <pre class="highlightjs highlight"><code class="language-json hljs" data-lang="json">{
     "id": "mswindows",
@@ -1198,7 +1249,7 @@ win2k25-vm-1    8m    Running   10.128.1.155   worker-01    True</code></pre>
 </div>
 </div>
 <div class="paragraph">
-<p><code>guestOSInfo</code> フィールドが空の場合は、さらに数分お待ちください。QEMU guest agent は OOBE の完了後に起動しますが、初回起動時には最大 5 分かかる場合があります。</p>
+<p><code>guestOSInfo</code> フィールドが空の場合は、さらに数分お待ちください。QEMU Guest Agent は OOBE の完了後に起動しますが、初回起動時には最大 5 分かかる場合があります。</p>
 </div>
 <div class="paragraph">
 <p>ホスト名が正しく設定されたことを確認するには、VNC コンソール経由で接続します。
@@ -1318,7 +1369,7 @@ macOS では、<code>virtctl</code> は VNC ビューアーを自動検出しな
 </tr>
 <tr>
 <td class="tableblock halign-left valign-top"><p class="tableblock"><strong>ISO の変更時に Permission denied が発生する</strong></p></td>
-<td class="tableblock halign-left valign-top"><p class="tableblock">ステップ 4 に示すように、<code>fsGroup: 107</code> および <code>runAsUser: 107</code> を指定して PipelineRun に <code>taskRunSpecs</code> セクションを追加してください。また、<code>anyuid</code> SCC が <code>pipeline</code> サービスアカウントに付与されていることを確認してください。</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">ステップ 4 に示すように、<code>fsGroup: 107</code> および <code>runAsUser: 107</code> を指定して PipelineRun に <code>taskRunSpecs</code> セクションを追加してください。また、<code>anyuid</code> SCC が <code>pipeline</code> Service Account に付与されていることを確認してください。</p></td>
 </tr>
 <tr>
 <td class="tableblock halign-left valign-top"><p class="tableblock"><strong>パイプラインがタイムアウトする</strong></p></td>
@@ -1334,11 +1385,11 @@ macOS では、<code>virtctl</code> は VNC ビューアーを自動検出しな
 </tr>
 <tr>
 <td class="tableblock halign-left valign-top"><p class="tableblock"><strong>クローンされた VM の起動後の応答が遅い</strong></p></td>
-<td class="tableblock halign-left valign-top"><p class="tableblock">初回起動時、Windows OOBE はバックグラウンドで最大 5 分間実行されます。VM が応答しないと判断する前に、ゲストエージェントが <code>guestOSInfo</code> を報告するのを待ってください。</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">初回起動時、Windows OOBE はバックグラウンドで最大 5 分間実行されます。VM が応答しないと判断する前に、Guest Agent が <code>guestOSInfo</code> を報告するのを待ってください。</p></td>
 </tr>
 <tr>
-<td class="tableblock halign-left valign-top"><p class="tableblock"><strong>ゲストエージェントが OS 情報を報告しない</strong></p></td>
-<td class="tableblock halign-left valign-top"><p class="tableblock"><code>post-install.ps1</code> スクリプトによって QEMU guest agent がインストールされたことを確認してください。VM コンソールに接続し、<code>services.msc</code> で <code>QEMU Guest Agent</code> サービスが実行されていることを確認してください。</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><strong>Guest Agent が OS 情報を報告しない</strong></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>post-install.ps1</code> スクリプトによって QEMU Guest Agent がインストールされたことを確認してください。VM コンソールに接続し、<code>services.msc</code> で <code>QEMU Guest Agent</code> サービスが実行されていることを確認してください。</p></td>
 </tr>
 </tbody>
 </table>
@@ -1398,7 +1449,7 @@ oc delete dv win2k25 -n default</code></pre>
 <p>クローンごとの sysprep カスタマイズ (ホスト名、管理者パスワード、RDP) を使用して、ゴールデンイメージから VM をデプロイ</p>
 </li>
 <li>
-<p>ゲストエージェント情報を使用してデプロイされた VM を確認</p>
+<p>Guest Agent 情報を使用してデプロイされた VM を確認</p>
 </li>
 <li>
 <p>ゴールデンイメージを更新し、他の Windows バージョン向けにプロセスを適応させる方法を学習しました</p>
@@ -1442,7 +1493,7 @@ oc delete dv win2k25 -n default</code></pre>
 </div>
 <nav class="pagination">
   <span class="prev"><a href="custom-golden-images.html">カスタムゴールデンイメージ</a></span>
-  <span class="next"><a href="golden-images-troubleshooting.html">ゴールデンイメージトラブルシューティング</a></span>
+  <span class="next"><a href="automated-golden-image-pipeline.html">自動化されたゴールデンイメージパイプライン</a></span>
 </nav>
 </article>
   </div>

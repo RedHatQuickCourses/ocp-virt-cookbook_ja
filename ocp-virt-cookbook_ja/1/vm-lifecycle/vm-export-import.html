@@ -1,0 +1,2048 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>クラスター間での VM の移動のためのエクスポートとインポート :: OpenShift Virtualization cookbook</title>
+    <link rel="prev" href="vm-snapshots.html">
+    <link rel="next" href="live-migration.html">
+    <meta name="generator" content="Antora 3.2.0-alpha.12">
+    <link rel="stylesheet" href="../../../_/css/site.css">
+    <link rel="stylesheet" href="../../../_/css/vendor/tabs.css">
+    <link rel="stylesheet" href="../../../_/css/vendor/collapsible.css">
+    <link rel="stylesheet" href="../../../_/css/vendor/reading-time.css">
+    <link rel="stylesheet" href="../../../_/css/vendor/audio-transcript.css">
+    <link rel="stylesheet" href="../../../_/css/vendor/diagram-font.css">
+    <script>var uiRootPath = '../../../_'</script>
+  </head>
+  <body class="article">
+<header class="header">
+  <nav class="navbar">
+    <div class="navbar-brand">
+      <a class="navbar-item" href="https://www.redhat.com" target="_blank"><img src="../../../_/img/redhat-logo.png" height="40px" alt="Red Hat"></a>
+      <a class="navbar-item" style="font-size: 24px; color: white" href="../../..">OpenShift Virtualization cookbook</a>
+      <button class="navbar-burger" data-target="topbar-nav">
+        <span></span>
+        <span></span>
+        <span></span>
+      </button>
+    </div>
+    <div id="topbar-nav" class="navbar-menu">
+      <div class="navbar-end">
+        <a class="navbar-item" href="https://github.com/RedHatQuickCourses/REPLACEREPONAME/issues" target="_blank">Report Issues</a>
+      </div>
+    </div>
+  </nav>
+</header>
+<div class="body">
+<div class="nav-container" data-component="ocp-virt-cookbook_ja" data-version="1">
+  <aside class="nav">
+    <div class="panels">
+<div class="nav-panel-menu is-active" data-panel="menu">
+  <nav class="nav-menu">
+    <h3 class="title"><a href="../index.html">OpenShift Virtualization cookbook</a></h3>
+<ul class="nav-list">
+  <li class="nav-item" data-depth="0">
+<ul class="nav-list">
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="../index.html">はじめに</a>
+  </li>
+</ul>
+  </li>
+  <li class="nav-item" data-depth="0">
+<ul class="nav-list">
+  <li class="nav-item" data-depth="1">
+    <button class="nav-item-toggle"></button>
+    <a class="nav-link" href="../getting-started/index.html">スタートガイド</a>
+<ul class="nav-list">
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../getting-started/vm-quick-start.html">クイックスタート</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../getting-started/prerequisites.html">前提条件</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../getting-started/architecture-overview.html">アーキテクチャの概要</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../getting-started/install-openshift-virtualization.html">OpenShift Virtualization のインストール</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../getting-started/default-storage-class.html">ストレージ設定</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../getting-started/create-vm-web-console.html">Web コンソールを使用した VM の作成</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../getting-started/create-vm-cli-yaml.html">CLI からの VM の作成</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../getting-started/vm-lifecycle-states.html">VM ライフサイクルの状態</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../getting-started/virtctl-basics.html">Virtctl の基礎</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../getting-started/cloud-init-fundamentals.html">cloud-init の基礎</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../getting-started/cloud-init-deep-dive.html">Cloud-init 詳細解説</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../getting-started/installing-qemu-guest-agent.html">QEMU Guest Agent のインストール</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../getting-started/hosted-control-planes.html">Hosted Control Plane</a>
+  </li>
+</ul>
+  </li>
+</ul>
+  </li>
+  <li class="nav-item" data-depth="0">
+<ul class="nav-list">
+  <li class="nav-item" data-depth="1">
+    <button class="nav-item-toggle"></button>
+    <a class="nav-link" href="../storage/index.html">ストレージ設定</a>
+<ul class="nav-list">
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/choosing-storage-class.html">Storage Class の選択</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/creating-managing-storage-class.html">Storage Class の作成と管理</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/storage-profiles.html">Storage Profile</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/lvm-operator.html">LVM Operator のインストール</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/odf-ceph-storage.html">ODF/Ceph Storage</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/hostpath-provisioner.html">HostPath Provisioner</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/lvm-troubleshooting.html">LVM のトラブルシューティング</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/multi-disk-configuration.html">マルチディスク VM</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/expanding-vm-disk-size.html">VM ディスクサイズの拡張</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/cdi-operations.html">CDI Operations</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/disk-io-tuning.html">ディスク I/O チューニング</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/storage-profiles.html">Storage Profile</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/nfs-storage.html">VM 向け NFS ストレージ</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/live-migration-storage.html">ライブマイグレーションストレージ</a>
+  </li>
+</ul>
+  </li>
+</ul>
+  </li>
+  <li class="nav-item" data-depth="0">
+<ul class="nav-list">
+  <li class="nav-item" data-depth="1">
+    <button class="nav-item-toggle"></button>
+    <a class="nav-link" href="../networking/index.html">ネットワーク構成</a>
+<ul class="nav-list">
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/static-ip-configuration.html">静的 IP の設定</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/dual-stack-vms.html">デュアルスタック IPv4/IPv6 VM</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/cloud-init-troubleshooting.html">cloud-init トラブルシューティング</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/udn-primary-networks.html">UDN プライマリネットワーク</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/udn-deep-dive.html">UDN の詳細</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/layer2-secondary.html">Layer 2 セカンダリーネットワーク</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/localnet-secondary.html">CUDN を使用した Localnet セカンダリーネットワーク</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/localnet-vlan.html">NAD を使用した VLAN 対応の localnet セカンダリーネットワーク</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/cudn-localnet-vlan.html">CUDN を使用した VLAN 対応の localnet セカンダリーネットワーク</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/linux-bridges.html">Linux bridge</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/sriov-secondary.html">SR-IOV セカンダリーネットワーク</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/network-policies-vms.html">VM の Network Policy</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/metallb-loadbalancer.html">VM 向け MetalLB ロードバランサー</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/vm-ingress-routes.html">VM Ingress および Routes</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/ovs-bridge-troubleshooting.html">Localnet ネットワークのトラブルシューティング</a>
+  </li>
+</ul>
+  </li>
+</ul>
+  </li>
+  <li class="nav-item" data-depth="0">
+<ul class="nav-list">
+  <li class="nav-item" data-depth="1">
+    <button class="nav-item-toggle"></button>
+    <a class="nav-link" href="../vm-configuration/index.html">仮想マシンの設定</a>
+<ul class="nav-list">
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/remote-access-linux-vms.html">Linux 仮想マシンへのリモートアクセス</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/remote-access-windows-vms.html">RDP を使用した Windows VM へのリモートアクセス</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/ssh-access-windows-vms.html">SSH 経由での Windows VM へのリモートアクセス</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/vm-file-transfer.html">VM ファイル転送</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/internal-dns-for-vms.html">VM の内部 DNS</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/remote-access-linux-troubleshooting.html">Linux VM リモートアクセスのトラブルシューティング</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/vm-templates.html">仮想マシンテンプレート</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/instancetype-preference.html">Instancetype と Preference</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/windows-vm-virtio-drivers.html">VirtIO ドライバーを使用した Windows VM のデプロイ</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/legacy-windows-versions.html">レガシー Windows バージョン</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/infrastructure-node-placement.html">Infrastructure 配置戦略</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/node-placement-affinity.html">ノードの配置と Affinity</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/scheduling-tolerations-taints.html">Toleration と Taint を使用したスケジューリング</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/hyperconverged-configuration.html">HyperConverged の設定</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/hotplug-volumes-interfaces.html">ボリュームとインターフェースのホットプラグ詳細解説</a>
+  </li>
+</ul>
+  </li>
+</ul>
+  </li>
+  <li class="nav-item" data-depth="0">
+<ul class="nav-list">
+  <li class="nav-item" data-depth="1">
+    <button class="nav-item-toggle"></button>
+    <a class="nav-link" href="../performance/index.html">VM パフォーマンスチューニング</a>
+<ul class="nav-list">
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../performance/resource-limits-qos.html">Resource limits と QoS</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../performance/cpu-pinning.html">専用 CPU 配置</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../performance/numa-hugepages.html">NUMA と Hugepages</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../performance/realtime-vms.html">リアルタイム VM</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../performance/vm-monitoring-metrics.html">VM のモニタリングとメトリクス</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../performance/nested-virtualization.html">Nested Virtualization</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../performance/windows-vm-optimization.html">Windows VM の最適化</a>
+  </li>
+</ul>
+  </li>
+</ul>
+  </li>
+  <li class="nav-item" data-depth="0">
+<ul class="nav-list">
+  <li class="nav-item" data-depth="1">
+    <button class="nav-item-toggle"></button>
+    <a class="nav-link" href="index.html">VM のライフサイクル管理</a>
+<ul class="nav-list">
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="boot-order-boot-sources.html">VM のブート順序とブートソース</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="custom-golden-images.html">カスタムゴールデンイメージ</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="windows-golden-images.html">Windows ゴールデンイメージ</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="automated-golden-image-pipeline.html">自動化されたゴールデンイメージパイプライン</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="import-qcow2-boot-volume.html">qcow2 ブートボリュームのインポート</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="cloning-vms.html">VM のクローン作成</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="vm-snapshots.html">VM スナップショット</a>
+  </li>
+  <li class="nav-item is-current-page" data-depth="2">
+    <a class="nav-link" href="vm-export-import.html">VM のエクスポートとインポート</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="live-migration.html">ライブマイグレーション</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="migrate-from-vmware-mtv.html">VMware からの移行 (MTV)</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="golden-images-troubleshooting.html">ゴールデンイメージトラブルシューティング</a>
+  </li>
+</ul>
+  </li>
+</ul>
+  </li>
+  <li class="nav-item" data-depth="0">
+<ul class="nav-list">
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="../manifests/index.html">マニフェスト</a>
+  </li>
+</ul>
+  </li>
+  <li class="nav-item" data-depth="0">
+<ul class="nav-list">
+  <li class="nav-item" data-depth="1">
+    <button class="nav-item-toggle"></button>
+    <a class="nav-link" href="../api/index.html">API ガイド</a>
+<ul class="nav-list">
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../api/api-component-overview.html">API コンポーネントの概要</a>
+  </li>
+</ul>
+  </li>
+</ul>
+  </li>
+  <li class="nav-item" data-depth="0">
+<ul class="nav-list">
+  <li class="nav-item" data-depth="1">
+    <button class="nav-item-toggle"></button>
+    <a class="nav-link" href="../agentic-vm-management/index.html">AI エージェントによる VM 管理</a>
+<ul class="nav-list">
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../agentic-vm-management/getting-started.html">rh-virt の開始</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../agentic-vm-management/natural-language-vm-create.html">自然言語による VM 作成</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../agentic-vm-management/ai-vm-lifecycle.html">AI VM ライフサイクル操作</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../agentic-vm-management/vm-clone.html">VM のクローン作成</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../agentic-vm-management/ai-vm-snapshot-management.html">VM スナップショット管理</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../agentic-vm-management/ai-vm-rebalance.html">VM のリバランスとライブマイグレーション</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../agentic-vm-management/ai-skill-chaining.html">Day-2 スキルチェイニング</a>
+  </li>
+</ul>
+  </li>
+</ul>
+  </li>
+  <li class="nav-item" data-depth="0">
+<ul class="nav-list">
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="../appendix/glossary.html">Glossary</a>
+  </li>
+</ul>
+  </li>
+</ul>
+  </nav>
+</div>
+<div class="nav-panel-explore" data-panel="explore">
+  <div class="context">
+    <span class="title">OpenShift Virtualization cookbook</span>
+    <span class="version">1</span>
+  </div>
+  <ul class="components">
+    <li class="component is-current">
+      <a class="title" href="../index.html">OpenShift Virtualization cookbook</a>
+      <ul class="versions">
+        <li class="version is-current is-latest">
+          <a href="../index.html">1</a>
+        </li>
+      </ul>
+    </li>
+  </ul>
+</div>
+    </div>
+  </aside>
+</div>
+<main class="article">
+<div class="toolbar" role="navigation">
+<button class="nav-toggle"></button>
+  <a href="../index.html" class="home-link"></a>
+<nav class="breadcrumbs" aria-label="breadcrumbs">
+  <ul>
+    <li><a href="../index.html">OpenShift Virtualization cookbook</a></li>
+    <li><a href="index.html">VM のライフサイクル管理</a></li>
+    <li><a href="vm-export-import.html">VM のエクスポートとインポート</a></li>
+  </ul>
+</nav>
+</div>
+  <div class="content">
+<aside class="toc sidebar" data-title="Contents" data-levels="2">
+  <div class="toc-menu"></div>
+</aside>
+<article class="doc">
+<h1 class="page">クラスター間での VM の移動のためのエクスポートとインポート</h1>
+<div class="sect1">
+<h2 id="_概要"><a class="anchor" href="#_概要"></a>概要</h2>
+<div class="sectionbody">
+<div class="paragraph">
+<p>このチュートリアルでは、OpenShift Virtualization クラスターから仮想マシンをエクスポートし、別のクラスターまたは同じクラスターにインポートする方法を説明します。VM エクスポートでは、コンテナレジストリ、オブジェクトストレージ、またはクラスター間の直接接続を通じて移動できるポータブルなディスクイメージと VM マニフェストが生成されます。</p>
+</div>
+<div class="paragraph">
+<p>クローン作成とスナップショットは単一のクラスター内で動作します。エクスポートとインポートは、宛先が別のクラスター、バックアップシステム、または別のチームである場合に使用するツールです。</p>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="_ユースケース"><a class="anchor" href="#_ユースケース"></a>ユースケース</h2>
+<div class="sectionbody">
+<div class="ulist">
+<ul>
+<li>
+<p><strong>開発から本番環境への段階的な展開</strong>: 検証済みの VM を最初から再構築することなく、開発クラスターからステージングクラスター、本番環境のクラスターへと移動します。</p>
+</li>
+<li>
+<p><strong>オフラインバックアップ</strong>: VM ディスクを S3 互換ストレージにエクスポートし、クラスター外で長期間保持します</p>
+</li>
+<li>
+<p><strong>ディザスターリカバリー</strong>: リカバリークラスターにインポートできる重要な VM のエクスポート済みコピーを保持します</p>
+</li>
+<li>
+<p><strong>VM の共有</strong>: 他のチームやクラスターが利用できるように、VM イメージをコンテナイメージとして公開します</p>
+</li>
+<li>
+<p><strong>環境間の移行</strong>: オンプレミス、ホスト型、エッジの各クラスター間で VM を移動します</p>
+</li>
+</ul>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="_vm_エクスポートの仕組み"><a class="anchor" href="#_vm_エクスポートの仕組み"></a>VM エクスポートの仕組み</h2>
+<div class="sectionbody">
+<div class="paragraph">
+<p>VM のエクスポートは、<code>VirtualMachineExport</code> カスタムリソースによって制御されます。このリソースを作成すると、エクスポートコントローラーが Export Pod を起動し、認証された HTTP エンドポイント経由で VM のディスクとマニフェストを提供します。</p>
+</div>
+<div class="literalblock">
+<div class="content">
+<pre>ソースクラスター
+│
+└─ VirtualMachineExport  ──  VirtualMachine、VirtualMachineSnapshot、PVC のいずれかを参照
+   │
+   ├─ token secret  ──  すべてのダウンロードリクエストに Bearer トークンが必要
+   │
+   ├─ Export Pod + Service  ──  /volumes/&lt;name&gt;/disk.img でディスクを提供
+   │
+   └─ OpenShift Route  ──  エンドポイントを HTTPS でクラスター外部に公開</pre>
+</div>
+</div>
+<div class="paragraph">
+<p>VirtualMachineExport の <code>status</code> ブロックには、ダウンロード URL が含まれます。以下の 2 種類の URL ファミリーが提供されます。</p>
+</div>
+<div class="ulist">
+<ul>
+<li>
+<p><strong>内部 URL</strong>: クラスター内部からのみアクセス可能</p>
+</li>
+<li>
+<p><strong>外部 URL</strong>: OpenShift Route 経由でアクセス可能で、クラスター間やワークステーションでのダウンロードに使用されます</p>
+</li>
+</ul>
+</div>
+<div class="paragraph">
+<p>すべてのダウンロードリクエストでは、<code>x-kubevirt-export-token</code> HTTP ヘッダーにトークンを含める必要があります。<code>virtctl vmexport</code> コマンドファミリーを使用すると、リソースの作成、トークンの読み取り、ダウンロードが自動的に実行されます。</p>
+</div>
+<div class="paragraph">
+<p>サポートされているソースタイプ:</p>
+</div>
+<table class="tableblock frame-all grid-all stretch">
+<colgroup>
+<col style="width: 33.3333%;">
+<col style="width: 33.3333%;">
+<col style="width: 33.3334%;">
+</colgroup>
+<thead>
+<tr>
+<th class="tableblock halign-left valign-top">ソースタイプ</th>
+<th class="tableblock halign-left valign-top">ディスクデータ</th>
+<th class="tableblock halign-left valign-top">VM マニフェスト</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">VirtualMachine</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">VM にアタッチされているすべての PVC および DataVolume ディスク</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">含まれる</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">VirtualMachineSnapshot</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">スナップショットにキャプチャされたすべてのディスク</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">含まれる</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">PersistentVolumeClaim</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">単一の PVC</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">含まれない</p></td>
+</tr>
+</tbody>
+</table>
+<div class="paragraph">
+<p>KubeVirt ディスクの場合、エクスポートサーバーは次の 2 つの形式を提供します:</p>
+</div>
+<div class="ulist">
+<ul>
+<li>
+<p><strong>raw</strong> (<code>disk.img</code>): 保存されているままのディスクイメージ</p>
+</li>
+<li>
+<p><strong>gzip</strong> (<code>disk.img.gz</code>): 転送用に圧縮されたディスクイメージ (<code>virtctl vmexport download</code> のデフォルト)</p>
+</li>
+</ul>
+</div>
+<div class="sect2">
+<h3 id="_virtualmachineexport_の有効期間"><a class="anchor" href="#_virtualmachineexport_の有効期間"></a>VirtualMachineExport の有効期間</h3>
+<div class="paragraph">
+<p>VirtualMachineExport は短命なリソースです。デフォルトでは 2 時間である有効期間 (TTL) が切れると自動的に削除されます。エクスポートをより長く維持する必要がある場合は、作成時に長い TTL を設定し、有効期限が切れたらエクスポートを再作成してください。</p>
+</div>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="_前提条件"><a class="anchor" href="#_前提条件"></a>前提条件</h2>
+<div class="sectionbody">
+<div class="ulist">
+<ul>
+<li>
+<p>ソースクラスターに OpenShift Virtualization Operator がインストールされた OpenShift 4.18+</p>
+</li>
+<li>
+<p>ハードウェア仮想化が利用可能な Worker Node: ベアメタルホストまたは AWS <code>.metal</code> インスタンス。Nested Virtualization のない通常のクラウド VM は <code>/dev/kvm</code> を公開しないため、このチュートリアルの VM はそれらのノードにスケジュールできません</p>
+</li>
+<li>
+<p>クラスター間ワークフローの場合は、OpenShift Virtualization がインストールされた 2 つ目の OpenShift クラスター</p>
+</li>
+<li>
+<p>インストール済みの CLI ツール: <code>oc</code>、<code>virtctl</code></p>
+</li>
+<li>
+<p>コンテナレジストリのセクション用に、<code>podman</code> または <code>docker</code> がインストールされていること</p>
+</li>
+<li>
+<p>コンテナレジストリのセクション用に、quay.io アカウントまたは内部コンテナレジストリへのアクセス権があること</p>
+</li>
+<li>
+<p>オプション: オフラインバックアップのセクション用に、<code>aws</code> CLI および S3 互換オブジェクトストア</p>
+</li>
+<li>
+<p>事前に推奨されるチュートリアル: <a href="import-qcow2-boot-volume.html" class="xref page">qcow2 ブートボリュームのインポート</a>、<a href="cloning-vms.html" class="xref page">VM のクローン作成</a>、<a href="vm-snapshots.html" class="xref page">VM スナップショット</a></p>
+</li>
+</ul>
+</div>
+<div class="admonitionblock tip">
+<table>
+<tr>
+<td class="icon">
+<i class="fa icon-tip" title="Tip"></i>
+</td>
+<td class="content">
+このチュートリアル全体は、単一のクラスターで実行できます。<code>vm-export-demo</code> namespace をソース環境、<code>vm-import-demo</code> をターゲット環境として扱います。実際のクラスター間ワークフローに移行する場合は、<code>oc</code> コンテキストまたは <code>KUBECONFIG</code> を切り替えて、ソース側のコマンドを一方のクラスターに対して実行し、ターゲット側のコマンドをもう一方のクラスターに対して実行します。
+</td>
+</tr>
+</table>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="_デモ環境の準備"><a class="anchor" href="#_デモ環境の準備"></a>デモ環境の準備</h2>
+<div class="sectionbody">
+<div class="sect2">
+<h3 id="_ステップ_1_namespace_の作成"><a class="anchor" href="#_ステップ_1_namespace_の作成"></a>ステップ 1: namespace の作成</h3>
+<div class="paragraph">
+<p>このチュートリアルで使用する 2 つの namespace を作成します。2 つのクラスターを使用する場合は、ソースクラスターに <code>vm-export-demo</code> を作成し、ターゲットクラスターに <code>vm-import-demo</code> を作成します。</p>
+</div>
+<div class="paragraph">
+<p><a href="_attachments/vm-export-import/namespace-vm-export-demo.yaml" class="xref attachment">namespace-vm-export-demo.yaml をダウンロード</a></p>
+</div>
+<div class="listingblock">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-yaml hljs" data-lang="yaml">apiVersion: v1
+kind: Namespace
+metadata:
+  name: vm-export-demo</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p><a href="_attachments/vm-export-import/namespace-vm-import-demo.yaml" class="xref attachment">namespace-vm-import-demo.yaml をダウンロード</a></p>
+</div>
+<div class="listingblock">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-yaml hljs" data-lang="yaml">apiVersion: v1
+kind: Namespace
+metadata:
+  name: vm-import-demo</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>両方の namespace を適用します:</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc apply -f namespace-vm-export-demo.yaml
+oc apply -f namespace-vm-import-demo.yaml</code></pre>
+</div>
+</div>
+</div>
+<div class="sect2">
+<h3 id="_ステップ_2_デモ_vm_の作成"><a class="anchor" href="#_ステップ_2_デモ_vm_の作成"></a>ステップ 2: デモ VM の作成</h3>
+<div class="paragraph">
+<p>ソース namespace にデモ VM を作成します。この VM は、DataVolume にインポートされたコンテナイメージから Fedora を起動し、エクスポート対象となる実際の PVC バッキングディスクを備えています:</p>
+</div>
+<div class="paragraph">
+<p><a href="_attachments/vm-export-import/vm-app-server.yaml" class="xref attachment">vm-app-server.yaml をダウンロード</a></p>
+</div>
+<div class="listingblock">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-yaml hljs" data-lang="yaml">apiVersion: kubevirt.io/v1
+kind: VirtualMachine
+metadata:
+  name: app-server
+  namespace: vm-export-demo
+  labels:
+    app: app-server
+spec:
+  runStrategy: Always
+  template:
+    metadata:
+      labels:
+        kubevirt.io/vm: app-server
+    spec:
+      domain:
+        cpu:
+          cores: 1
+        devices:
+          disks:
+            - name: rootdisk
+              disk:
+                bus: virtio
+            - name: cloudinitdisk
+              disk:
+                bus: virtio
+          interfaces:
+            - name: default
+              masquerade: {}
+          rng: {}
+        memory:
+          guest: 2Gi
+      networks:
+        - name: default
+          pod: {}
+      volumes:
+        - name: rootdisk
+          dataVolume:
+            name: app-server-root
+        - name: cloudinitdisk
+          cloudInitNoCloud:
+            userData: |-
+              #cloud-config
+              user: fedora
+              password: fedora123
+              chpasswd:
+                expire: false
+              ssh_pwauth: true
+  dataVolumeTemplates:
+    - metadata:
+        name: app-server-root
+      spec:
+        source:
+          registry:
+            url: "docker://quay.io/containerdisks/fedora:latest"
+        storage:
+          resources:
+            requests:
+              storage: 10Gi</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>VM を適用します。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc apply -f vm-app-server.yaml</code></pre>
+</div>
+</div>
+</div>
+<div class="sect2">
+<h3 id="_ステップ_3_ソース_vm_の確認"><a class="anchor" href="#_ステップ_3_ソース_vm_の確認"></a>ステップ 3: ソース VM の確認</h3>
+<div class="paragraph">
+<p>DataVolume のインポートが完了し、VM が起動するまで待ちます。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc get dv app-server-root -n vm-export-demo -w</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>出力例:</p>
+</div>
+<div class="listingblock">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-text hljs" data-lang="text">NAME              PHASE        PROGRESS   RESTARTS   AGE
+app-server-root   Succeeded    100.0%     0          2m</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>フェーズが <code>Succeeded</code> になったら、Ctrl+C を押して監視を停止します。VM が実行中であることを確認します。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc get vm app-server -n vm-export-demo</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>出力例:</p>
+</div>
+<div class="listingblock">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-text hljs" data-lang="text">NAME         AGE   STATUS    READY
+app-server   3m    Running   True</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>VirtualMachineInstance がアクティブであり、ノードにスケジュールされていることを確認します。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc get vmi app-server -n vm-export-demo</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>出力例:</p>
+</div>
+<div class="listingblock">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-text hljs" data-lang="text">NAME         AGE   PHASE     IP           NODENAME   READY
+app-server   3m    Running   10.244.1.5   worker-1   True</code></pre>
+</div>
+</div>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="exporting-a-vm-from-the-source-cluster"><a class="anchor" href="#exporting-a-vm-from-the-source-cluster"></a>ソースクラスターからの VM のエクスポート</h2>
+<div class="sectionbody">
+<div class="paragraph">
+<p>このセクションでは、エクスポートの作成、ダウンロードリンクの読み取り、ディスクイメージおよび VM マニフェストの取得について説明します。</p>
+</div>
+<div class="sect2">
+<h3 id="_preparing_the_vm_for_a_consistent_export"><a class="anchor" href="#_preparing_the_vm_for_a_consistent_export"></a>ステップ 1: 一貫性のあるエクスポートに向けた VM の準備</h3>
+<div class="paragraph">
+<p>エクスポートする前に VM を停止します。停止した VM は、電源がオフのサーバーがクリーンにイメージ化されるのと同様に、一貫性のあるクリーンなディスクのコピーを保証します。VM を稼働させたままにする必要がある場合は、<a href="vm-snapshots.html" class="xref page">VM スナップショット</a> で説明されているように、代わりに VirtualMachineSnapshot をエクスポートし、クラッシュ整合性のあるコピーとして受け入れてください。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">virtctl stop app-server -n vm-export-demo</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>VM が停止したことを確認します。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc get vm app-server -n vm-export-demo</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>出力例:</p>
+</div>
+<div class="listingblock">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-text hljs" data-lang="text">NAME         AGE   STATUS    READY
+app-server   5m    Stopped   False</code></pre>
+</div>
+</div>
+</div>
+<div class="sect2">
+<h3 id="_creating_the_virtualmachineexport"><a class="anchor" href="#_creating_the_virtualmachineexport"></a>ステップ 2: VirtualMachineExport の作成</h3>
+<div class="paragraph">
+<p>最も簡単な方法は <code>virtctl vmexport create</code> を使用することです。これにより、VirtualMachineExport が作成され、token secret が自動的に生成されます。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">virtctl vmexport create app-server-export --vm=app-server -n vm-export-demo</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>最初の引数は VirtualMachineExport オブジェクトの名前であり、<code>--vm</code> にはソース VM の名前を指定します。<code>--snapshot=&lt;snapshot-name&gt;</code> を使用してスナップショットをエクスポートしたり、<code>--pvc=&lt;pvc-name&gt;</code> を使用して単一の PVC をエクスポートしたりすることもできます。</p>
+</div>
+<div class="paragraph">
+<p>デフォルトの 2 時間よりも長くエクスポートを利用できるようにするには、明示的な TTL を設定します。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">virtctl vmexport create app-server-export --vm=app-server --ttl=24h \
+  -n vm-export-demo</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>GitOps で管理されている環境では、マニフェストから同じリソースを作成します。まず、トークン値を生成します。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">openssl rand -hex 32</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>生成された値をシークレットに保存します。</p>
+</div>
+<div class="paragraph">
+<p><a href="_attachments/vm-export-import/export-token-secret.yaml" class="xref attachment">export-token-secret.yaml のダウンロード</a></p>
+</div>
+<div class="listingblock">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-yaml hljs" data-lang="yaml">apiVersion: v1
+kind: Secret
+metadata:
+  name: app-server-export-token
+  namespace: vm-export-demo
+stringData:
+  token: &lt;generated-token&gt;</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>次に、エクスポートオブジェクトからシークレットを参照します。</p>
+</div>
+<div class="paragraph">
+<p><a href="_attachments/vm-export-import/virtualmachineexport-app-server.yaml" class="xref attachment">virtualmachineexport-app-server.yaml のダウンロード</a></p>
+</div>
+<div class="listingblock">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-yaml hljs" data-lang="yaml">apiVersion: export.kubevirt.io/v1beta1
+kind: VirtualMachineExport
+metadata:
+  name: app-server-export
+  namespace: vm-export-demo
+spec:
+  tokenSecretRef: app-server-export-token
+  source:
+    apiGroup: kubevirt.io
+    kind: VirtualMachine
+    name: app-server</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>両方のマニフェストを適用します。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc apply -f export-token-secret.yaml
+oc apply -f virtualmachineexport-app-server.yaml</code></pre>
+</div>
+</div>
+</div>
+<div class="sect2">
+<h3 id="_waiting_for_the_export_to_become_ready"><a class="anchor" href="#_waiting_for_the_export_to_become_ready"></a>ステップ 3: エクスポートの準備完了を待つ</h3>
+<div class="paragraph">
+<p>エクスポートコントローラーは Export Pod を起動し、Route を介して公開します。ディスクの提供準備が完了したことをエクスポートが報告するまで待機します。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc wait vmexport app-server-export --for=condition=Ready --timeout=5m \
+  -n vm-export-demo</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>出力例:</p>
+</div>
+<div class="listingblock">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-text hljs" data-lang="text">virtualmachineexport.export.kubevirt.io/app-server-export condition met</code></pre>
+</div>
+</div>
+</div>
+<div class="sect2">
+<h3 id="reading-the-download-links"><a class="anchor" href="#reading-the-download-links"></a>ステップ 4: ダウンロードリンクの読み取り</h3>
+<div class="paragraph">
+<p>ダウンロード URL は <code>status</code> ブロックにあります。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc get vmexport app-server-export -n vm-export-demo -o yaml</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>出力の中で重要なのは <code>status.links</code> セクションです。ダウンロード URL は、外部アクセス (Route) 用と内部アクセス (クラスター内) 用に分けて、それぞれ <code>status.links.external.volumes</code> と <code>status.links.internal.volumes</code> の下に一覧表示されます。</p>
+</div>
+<div class="listingblock">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-yaml hljs" data-lang="yaml">status:
+  links:
+    external:
+      volumes:
+        - name: app-server-root
+          formats:
+            - format: raw
+              url: https://virt-exportproxy-openshift-cnv.apps.example.com/api/export.kubevirt.io/v1beta1/namespaces/vm-export-demo/virtualmachineexports/app-server-export/volumes/app-server-root/disk.img
+            - format: gzip
+              url: https://virt-exportproxy-openshift-cnv.apps.example.com/api/export.kubevirt.io/v1beta1/namespaces/vm-export-demo/virtualmachineexports/app-server-export/volumes/app-server-root/disk.img.gz</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>各ボリュームエントリには、その形式と URL が一覧表示されます。ボリュームには、VM テンプレート内で使用されるディスクデバイス名 (<code>rootdisk</code>) ではなく、それをバッキングする DataVolume の名前 (<code>app-server-root</code>) が付けられます。外部 URL は OpenShift Route を経由し、<code>status.links.internal</code> の下にある内部 URL はクラスター内でのみ解決されます。</p>
+</div>
+<div class="paragraph">
+<p>ボリューム名と URL を直接抽出するには:</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc get vmexport app-server-export -n vm-export-demo \
+  -o jsonpath='{.status.links.external.volumes[*].name}'</code></pre>
+</div>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc get vmexport app-server-export -n vm-export-demo \
+  -o jsonpath='{.status.links.external.volumes[*].formats[*].url}'</code></pre>
+</div>
+</div>
+</div>
+<div class="sect2">
+<h3 id="_downloading_the_exported_disk"><a class="anchor" href="#_downloading_the_exported_disk"></a>ステップ 5: エクスポートされたディスクのダウンロード</h3>
+<div class="paragraph">
+<p><code>virtctl vmexport download</code> を使用してルートディスクをダウンロードします。デフォルトは gzip 形式で、ダウンロード中に透過的に解凍されます:</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">virtctl vmexport download app-server-export --volume=app-server-root \
+  --output=app-server-root.img --insecure --keep-vme -n vm-export-demo</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p><code>--insecure</code> フラグは Route 証明書の検証をスキップします。これは自己署名証明書を使用するラボ環境で必要です。TLS 検証に関する本番環境のガイダンスについては、<a href="#verifying-data-integrity">データの整合性の検証</a> を参照してください。</p>
+</div>
+<div class="paragraph">
+<p>ダウンロードしたファイルが有効な raw ディスクイメージであることを確認します。KubeVirt はディスクの元のソースに関係なく PVC の内容を raw イメージとしてエクスポートするため、ソース VM がコンテナレジストリイメージから構築された場合でもファイルは raw 形式になります。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">qemu-img info app-server-root.img</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>出力例:</p>
+</div>
+<div class="listingblock">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-text hljs" data-lang="text">image: app-server-root.img
+file format: raw
+virtual size: 5.5 GiB (5962612224 bytes)
+disk size: 5.5 GiB</code></pre>
+</div>
+</div>
+</div>
+<div class="sect2">
+<h3 id="_accessing_the_export_with_token_authenticated_urls"><a class="anchor" href="#_accessing_the_export_with_token_authenticated_urls"></a>ステップ 6: トークン認証 URL を使用したエクスポートへのアクセス</h3>
+<div class="paragraph">
+<p><code>virtctl</code> ラッパーは基盤となるメカニズムを隠蔽しますが、すべてのエクスポートダウンロードはヘッダーにトークンを含む HTTP GET です。これを理解することで、エクスポートを任意の HTTP クライアントやパイプラインと統合できるようになります。</p>
+</div>
+<div class="paragraph">
+<p>トークンを取得します。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">virtctl vmexport get-token app-server-export -n vm-export-demo</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p><code>curl</code> を使用して、<a href="#reading-the-download-links">ステップ 4: ダウンロードリンクの読み取り</a> のエクスポートステータスから読み取ったトークンと完全な外部 URL を指定し、gzip 形式のディスクを直接ダウンロードします。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">curl --insecure -H "x-kubevirt-export-token: &lt;export-token&gt;" \
+  -o app-server-root.img.gz "&lt;external-gzip-url&gt;"</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>アーカイブを解凍します。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">gunzip app-server-root.img.gz</code></pre>
+</div>
+</div>
+<div class="admonitionblock tip">
+<table>
+<tr>
+<td class="icon">
+<i class="fa icon-tip" title="Tip"></i>
+</td>
+<td class="content">
+ワークステーションがクラスターの Route に到達できない場合は、<code>virtctl vmexport download</code> コマンドに <code>--port-forward</code> を追加します。これにより、エクスポートサービスに転送されたローカルポート経由でダウンロードがトンネリングされるため、外部 ingress のないクラスターで便利です。
+</td>
+</tr>
+</table>
+</div>
+</div>
+<div class="sect2">
+<h3 id="downloading-the-vm-manifest"><a class="anchor" href="#downloading-the-vm-manifest"></a>ステップ 7: VM マニフェストのダウンロード</h3>
+<div class="paragraph">
+<p>VirtualMachine エクスポートは VM マニフェストも公開するため、VM spec を手動で書き直す代わりに、ターゲットクラスターで再適用できます。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">virtctl vmexport download app-server-export --manifest \
+  --output=app-server-manifest.yaml --insecure -n vm-export-demo</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>マニフェストは別のクラスターに直接適用することはできません。ソース PVC を参照し、クラスター固有のメタデータが含まれ、ソースディスクを作成した DataVolume テンプレートが含まれているためです。<a href="#_recreating_the_vm">ステップ 2: VM の再作成</a> に必要な編集内容と、そのまま使用できるターゲットマニフェストを示します。</p>
+</div>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="_vm_ディスクのコンテナイメージとしてのパッケージ化"><a class="anchor" href="#_vm_ディスクのコンテナイメージとしてのパッケージ化"></a>VM ディスクのコンテナイメージとしてのパッケージ化</h2>
+<div class="sectionbody">
+<div class="paragraph">
+<p>コンテナレジストリは、VM ディスクの便利な転送手段です。認証、バージョニング、レプリケーションを提供し、すべてのクラスターはそこからプルする方法をすでに認識しています。この方法でパッケージ化された VM ディスクは <strong>containerDisk</strong> と呼ばれます。</p>
+</div>
+<div class="sect2">
+<h3 id="_ステップ_1_containerfile_の作成"><a class="anchor" href="#_ステップ_1_containerfile_の作成"></a>ステップ 1: Containerfile の作成</h3>
+<div class="paragraph">
+<p>ダウンロードしたディスクの隣に <code>Containerfile</code> を作成します。ディスクイメージは、コンテナイメージの <code>/disk/</code> ディレクトリに配置する必要があります。</p>
+</div>
+<div class="listingblock">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-dockerfile hljs" data-lang="dockerfile">FROM scratch
+COPY app-server-root.img /disk/</code></pre>
+</div>
+</div>
+</div>
+<div class="sect2">
+<h3 id="_ステップ_2_イメージのビルドとプッシュ"><a class="anchor" href="#_ステップ_2_イメージのビルドとプッシュ"></a>ステップ 2: イメージのビルドとプッシュ</h3>
+<div class="paragraph">
+<p>クラスターの Worker Node のアーキテクチャを明示的に指定して、イメージをビルドします。<code>FROM scratch</code> にはプラットフォームを推測するためのベースイメージがないため、<code>--platform</code> を指定しないと、ビルドは <code>podman build</code> を実行しているマシンのアーキテクチャで、警告なしにイメージにタグ付けします。これは、Apple Silicon やその他の arm64 ワークステーションでビルドし、クラスターが amd64 で実行されている場合に問題となります。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">podman build --platform linux/amd64 \
+  -t quay.io/&lt;quay-username&gt;/vm-images:app-server .</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>プッシュする前にアーキテクチャを確認します。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">podman image inspect quay.io/&lt;quay-username&gt;/vm-images:app-server \
+  --format '{{.Architecture}}'</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>レジストリにログインします。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">podman login quay.io</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>イメージをプッシュします。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">podman push quay.io/&lt;quay-username&gt;/vm-images:app-server</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>quay.io 上のリポジトリは公開されているか、ターゲットクラスターが <a href="#importing-from-a-container-registry">オプション 2: コンテナレジストリからのインポート</a> で説明されているように認証を行う必要があります。</p>
+</div>
+<div class="admonitionblock note">
+<table>
+<tr>
+<td class="icon">
+<i class="fa icon-note" title="Note"></i>
+</td>
+<td class="content">
+コンテナイメージには、ほとんどのレジストリで 20 GiB のレイヤーサイズ制限があります。これより大きいディスクの場合は、代わりに <a href="#offline-backup-to-s3-compatible-storage">S3 互換ストレージへのオフラインバックアップ</a> で説明されているオブジェクトストレージパスを使用してください。
+</td>
+</tr>
+</table>
+</div>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="importing-a-vm-into-the-target-cluster"><a class="anchor" href="#importing-a-vm-into-the-target-cluster"></a>ターゲットクラスターへの VM のインポート</h2>
+<div class="sectionbody">
+<div class="paragraph">
+<p>ターゲットクラスターには、DataVolume にインポートされたディスクと、VM 定義の 2 つが必要です。このセクションでは 3 つのインポートパスを紹介します。いずれか 1 つを選択してください。どれを選んでも同じ結果になります。</p>
+</div>
+<div class="paragraph">
+<p>このセクションのすべてのコマンドはターゲットクラスターに対して実行されます。2 つのクラスターを使用している場合は、続行する前に <code>oc</code> コンテキストまたは <code>KUBECONFIG</code> を切り替えてください。</p>
+</div>
+<div class="sect2">
+<h3 id="_ステップ_1_インポート方法の選択"><a class="anchor" href="#_ステップ_1_インポート方法の選択"></a>ステップ 1: インポート方法の選択</h3>
+<div class="sect3">
+<h4 id="_uploading_a_local_disk_with_virtctl_image_upload"><a class="anchor" href="#_uploading_a_local_disk_with_virtctl_image_upload"></a>オプション 1: virtctl image-upload を使用したローカルディスクのアップロード</h4>
+<div class="paragraph">
+<p>エクスポートされたディスクファイルがワークステーション上にある場合は、直接アップロードします。これは、<a href="import-qcow2-boot-volume.html" class="xref page">qcow2 ブートボリュームのインポート</a> で説明されているメカニズムと同じです。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">virtctl image-upload dv app-server-root \
+  --image-path=app-server-root.img \
+  --size=10Gi \
+  --insecure \
+  -n vm-import-demo</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>インポートの進行状況を監視します:</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc get dv app-server-root -n vm-import-demo -w</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>出力例:</p>
+</div>
+<div class="listingblock">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-text hljs" data-lang="text">NAME              PHASE        PROGRESS   RESTARTS   AGE
+app-server-root   Succeeded    100.0%     0          3m</code></pre>
+</div>
+</div>
+</div>
+<div class="sect3">
+<h4 id="importing-from-a-container-registry"><a class="anchor" href="#importing-from-a-container-registry"></a>オプション 2: コンテナレジストリからのインポート</h4>
+<div class="paragraph">
+<p>前のセクションでディスクをレジストリにプッシュした場合は、DataVolume としてインポートします。CDI がイメージをプルし、<code>/disk/</code> からディスクを抽出して、新しい PVC に書き込みます。</p>
+</div>
+<div class="paragraph">
+<p><a href="_attachments/vm-export-import/dv-registry-import.yaml" class="xref attachment">dv-registry-import.yaml のダウンロード</a></p>
+</div>
+<div class="listingblock">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-yaml hljs" data-lang="yaml">apiVersion: cdi.kubevirt.io/v1beta1
+kind: DataVolume
+metadata:
+  name: app-server-root
+  namespace: vm-import-demo
+  annotations:
+    cdi.kubevirt.io/storage.bind.immediate.requested: "true"
+spec:
+  source:
+    registry:
+      url: "docker://quay.io/&lt;quay-username&gt;/vm-images:app-server"
+  storage:
+    resources:
+      requests:
+        storage: 10Gi</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>DataVolume を適用します。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc apply -f dv-registry-import.yaml</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>プライベートリポジトリの場合は、まずターゲットクラスターにレジストリ認証情報のシークレットを作成します。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc create secret docker-registry quay-credentials --docker-server=quay.io \
+  --docker-username=&lt;quay-username&gt; --docker-password=&lt;registry-token&gt; \
+  -n vm-import-demo</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>次に、<code>spec.source.registry.secretRef: quay-credentials</code> を使用して DataVolume からそれを参照します。</p>
+</div>
+<div class="paragraph">
+<p>インポートを監視します。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc get dv app-server-root -n vm-import-demo -w</code></pre>
+</div>
+</div>
+</div>
+<div class="sect3">
+<h4 id="importing-over-http"><a class="anchor" href="#importing-over-http"></a>オプション 3: HTTP 経由でのインポート</h4>
+<div class="paragraph">
+<p>エクスポートされたディスクが Web サーバーまたはオブジェクトストレージでホストされている場合は、HTTP 経由でインポートします。これは S3 互換ストレージからのリストアに使用されるパスであり、URL は署名付きオブジェクト URL になります。</p>
+</div>
+<div class="paragraph">
+<p><a href="_attachments/vm-export-import/dv-http-import.yaml" class="xref attachment">dv-http-import.yaml をダウンロード</a></p>
+</div>
+<div class="listingblock">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-yaml hljs" data-lang="yaml">apiVersion: cdi.kubevirt.io/v1beta1
+kind: DataVolume
+metadata:
+  name: app-server-root
+  namespace: vm-import-demo
+  annotations:
+    cdi.kubevirt.io/storage.bind.immediate.requested: "true"
+spec:
+  source:
+    http:
+      url: "&lt;http-url-to-disk&gt;"
+  storage:
+    resources:
+      requests:
+        storage: 10Gi</code></pre>
+</div>
+</div>
+<div class="admonitionblock note">
+<table>
+<tr>
+<td class="icon">
+<i class="fa icon-note" title="Note"></i>
+</td>
+<td class="content">
+URL がパブリックに信頼されていない証明書を使用して HTTPS 経由で提供されている場合 (セルフホスト型の S3 互換ストアでよく見られます)、インポートは証明書検証に失敗します。サーバーの CA 証明書を保持する ConfigMap を作成します。
+</td>
+</tr>
+</table>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc create configmap s3-backup-ca --from-file=ca.pem=&lt;ca-certificate-file&gt; \
+  -n vm-import-demo</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>次に、上記のマニフェストの <code>url</code> の横に <code>certConfigMap: s3-backup-ca</code> を追加します。AWS S3 やその他のパブリックに信頼されているエンドポイントからのインポートでは、このような設定は不要です。</p>
+</div>
+<div class="paragraph">
+<p>DataVolume を適用します。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc apply -f dv-http-import.yaml</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>インポートを監視します。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc get dv app-server-root -n vm-import-demo -w</code></pre>
+</div>
+</div>
+</div>
+</div>
+<div class="sect2">
+<h3 id="_recreating_the_vm"><a class="anchor" href="#_recreating_the_vm"></a>ステップ 2: VM の再作成</h3>
+<div id="recreating-the-vm" class="paragraph">
+<p><a href="#downloading-the-vm-manifest">ステップ 7: VM マニフェストのダウンロード</a> でダウンロードしたマニフェストから開始し、以下の編集を行います:</p>
+</div>
+<div class="olist arabic">
+<ol class="arabic">
+<li>
+<p><code>status: {}</code> および <code>metadata</code> 配下の不要なアノテーション (<code>kubectl.kubernetes.io/last-applied-configuration</code>、<code>kubemacpool.io/transaction-timestamp</code>、<code>kubevirt.io/latest-observed-api-version</code>、<code>kubevirt.io/storage-observed-api-version</code>) を削除します。これらはいずれもターゲットクラスターには適用されず、クラスター側で独自に生成されます。</p>
+</li>
+<li>
+<p>namespace を <code>vm-import-demo</code> に変更します</p>
+</li>
+<li>
+<p><code>dataVolumeTemplates</code> セクションを削除します。virtctl はその <code>source</code> を書き換え、エクスポートサーバー自身の内部 Kubernetes Service URL からプルするようにします。この際、このダウンロードには含まれていない <code>certConfigMap</code> と <code>secretExtraHeaders</code> シークレットで認証されます。これはここでは使用できません。ディスクはすでにインポート済みの DataVolume として存在しています。</p>
+</li>
+<li>
+<p>ボリュームがインポート済みの DataVolume を指すようにし、<code>volumes</code> エントリが <code>name: rootdisk</code> および <code>dataVolume.name: app-server-root</code> となるようにします</p>
+</li>
+</ol>
+</div>
+<div class="paragraph">
+<p>結果は以下のようになります。</p>
+</div>
+<div class="paragraph">
+<p><a href="_attachments/vm-export-import/vm-app-server-imported.yaml" class="xref attachment">vm-app-server-imported.yaml をダウンロード</a></p>
+</div>
+<div class="listingblock">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-yaml hljs" data-lang="yaml">apiVersion: kubevirt.io/v1
+kind: VirtualMachine
+metadata:
+  name: app-server
+  namespace: vm-import-demo
+  labels:
+    app: app-server
+spec:
+  runStrategy: Halted
+  template:
+    metadata:
+      labels:
+        kubevirt.io/vm: app-server
+    spec:
+      domain:
+        cpu:
+          cores: 1
+        devices:
+          disks:
+            - name: rootdisk
+              disk:
+                bus: virtio
+            - name: cloudinitdisk
+              disk:
+                bus: virtio
+          interfaces:
+            - name: default
+              masquerade: {}
+          rng: {}
+        memory:
+          guest: 2Gi
+      networks:
+        - name: default
+          pod: {}
+      volumes:
+        - name: rootdisk
+          dataVolume:
+            name: app-server-root
+        - name: cloudinitdisk
+          cloudInitNoCloud:
+            userData: |-
+              #cloud-config
+              user: fedora
+              password: fedora123
+              chpasswd:
+                expire: false
+              ssh_pwauth: true</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>VM を適用します。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc apply -f vm-app-server-imported.yaml</code></pre>
+</div>
+</div>
+</div>
+<div class="sect2">
+<h3 id="_verifying_the_imported_vm"><a class="anchor" href="#_verifying_the_imported_vm"></a>ステップ 3: インポートした VM の検証</h3>
+<div class="paragraph">
+<p>VM を起動します。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">virtctl start app-server -n vm-import-demo</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p><code>Running</code> 状態になることを確認します。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc get vm app-server -n vm-import-demo</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>出力例:</p>
+</div>
+<div class="listingblock">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-text hljs" data-lang="text">NAME         AGE   STATUS    READY
+app-server   1m    Running   True</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>VirtualMachineInstance がアクティブであることを確認します。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc get vmi app-server -n vm-import-demo</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>起動し、Guest Agent を報告し、トラフィックを処理する VM は、移行を完了しています。コンソールからログインして、オペレーティングシステム自体が正常であることを確認します。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">virtctl console app-server -n vm-import-demo</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>ユーザー <code>fedora</code>、パスワード <code>fedora123</code> でログインします。切断するには <code>exit</code> と入力します。より厳密な確認については、<a href="#verifying-data-integrity">データの整合性の検証</a> を参照してください。</p>
+</div>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="cross-cluster-migration-workflow"><a class="anchor" href="#cross-cluster-migration-workflow"></a>クロスクラスターマイグレーションのワークフロー</h2>
+<div class="sectionbody">
+<div class="paragraph">
+<p>全体のワークフローは、前のセクションの内容を反復可能な手順として連結し、クラスター間の転送手段としてコンテナレジストリまたはオブジェクトストレージを使用します。両方のクラスターは共有レジストリまたはバケットにアクセスできるだけでよく、互いに直接アクセスする必要はありません。これは、開発環境から本番環境への展開、共有、バックアップのパターンです。</p>
+</div>
+<div class="literalblock">
+<div class="content">
+<pre>Source cluster                 Transport                    Target cluster
+──────────────                 ─────────                    ──────────────
+Stop the VM            ┌─────────────────────────┐        Create DataVolume
+       │               │  Container registry     │        (registry or HTTP import)
+       ▼               │  or object storage      │              │
+VirtualMachineExport ─►│                         │◄─────────────┘
+       │               └─────────────────────────┘              ▼
+Download disk                                             Apply VM manifest
+and manifest                                                    │
+                                                                ▼
+                                                          Start and verify</pre>
+</div>
+</div>
+<div class="admonitionblock note">
+<table>
+<tr>
+<td class="icon">
+<i class="fa icon-note" title="Note"></i>
+</td>
+<td class="content">
+<code>virtctl vmexport download --manifest --include-secret</code> は、Export Pod とターゲット DataVolume 間でストレージを使用しない直接転送を行うために、VM マニフェストと認証シークレットをバンドルできます。実際には、これは同じクラスター内でのみ機能します。バンドルされたマニフェストのディスクソースは常にエクスポートサービスの内部 Kubernetes Service DNS 名であり、他のクラスターからは解決できません。また、マニフェスト自体の <code>namespace</code> フィールドはソース namespace であるため、別のターゲット namespace に適用しようとすると競合します。実際のクラスター間移動には、以下のレジストリまたはオブジェクトストレージのパスを使用してください。
+</td>
+</tr>
+</table>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="offline-backup-to-s3-compatible-storage"><a class="anchor" href="#offline-backup-to-s3-compatible-storage"></a>S3 互換ストレージへのオフラインバックアップ</h2>
+<div class="sectionbody">
+<div class="paragraph">
+<p>オブジェクトストレージはバックアップに適した転送手段です。安価で耐久性が高く、どのクラスターからも独立しています。AWS S3、MinIO、オブジェクトストレージを備えた Red Hat OpenShift Data Foundation など、あらゆる S3 互換ストアが機能します。</p>
+</div>
+<div class="sect2">
+<h3 id="_ステップ_1_ディスクのエクスポートとチェックサムの計算"><a class="anchor" href="#_ステップ_1_ディスクのエクスポートとチェックサムの計算"></a>ステップ 1: ディスクのエクスポートとチェックサムの計算</h3>
+<div class="paragraph">
+<p><a href="#exporting-a-vm-from-the-source-cluster">ソースクラスターからの VM のエクスポート</a> に示すようにディスクをエクスポートしてダウンロードし、チェックサムを計算して、チェックサムファイルの横にアップロードします。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">sha256sum app-server-root.img &gt; app-server-root.sha256</code></pre>
+</div>
+</div>
+<div class="admonitionblock note">
+<table>
+<tr>
+<td class="icon">
+<i class="fa icon-note" title="Note"></i>
+</td>
+<td class="content">
+macOS の場合は、代わりに <code>shasum -a 256 app-server-root.img &gt; app-server-root.sha256</code> を使用します。
+</td>
+</tr>
+</table>
+</div>
+</div>
+<div class="sect2">
+<h3 id="_ステップ_2_バックアップファイルのアップロード"><a class="anchor" href="#_ステップ_2_バックアップファイルのアップロード"></a>ステップ 2: バックアップファイルのアップロード</h3>
+<div class="paragraph">
+<p>両方のファイルをバックアップバケットにアップロードします。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">aws s3 cp app-server-root.img \
+  s3://&lt;backup-bucket&gt;/vm-backups/app-server/app-server-root.img</code></pre>
+</div>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">aws s3 cp app-server-root.sha256 \
+  s3://&lt;backup-bucket&gt;/vm-backups/app-server/app-server-root.sha256</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>MinIO やその他の S3 互換ストアの場合、<code>mc cp</code> コマンドは <code>aws s3 cp</code> と同等の代替手段になります。</p>
+</div>
+<div class="paragraph">
+<p>リストアが自己完結するように、ディスクと一緒に VM マニフェストを保存します。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">aws s3 cp app-server-manifest.yaml \
+  s3://&lt;backup-bucket&gt;/vm-backups/app-server/app-server-manifest.yaml</code></pre>
+</div>
+</div>
+</div>
+<div class="sect2">
+<h3 id="_restoring_from_backup"><a class="anchor" href="#_restoring_from_backup"></a>ステップ 3: バックアップからのリストア</h3>
+<div class="paragraph">
+<p>リストアは、署名付き URL を使用した HTTP インポートです。インポートに十分な有効期限を持つ URL を生成します。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">aws s3 presign s3://&lt;backup-bucket&gt;/vm-backups/app-server/app-server-root.img \
+  --expires-in 43200</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p><a href="#importing-over-http">オプション 3: HTTP 経由でのインポート</a> とまったく同じように署名付き URL を使用して DataVolume を作成し、<a href="#_recreating_the_vm">ステップ 2: VM の再作成</a> の編集を加えた保存済みの VM マニフェストを適用して、VM を起動します。</p>
+</div>
+<div class="paragraph">
+<p>保持はクラスター内ではなくストレージ層で適用します。バケットのライフサイクルルールを設定して古いバックアッププレフィックスを期限切れにし、誤削除防止にはオブジェクトストレージのバージョニングを利用します。バックアップの合間にクラスター内で何も実行する必要がないため、これがオフラインバックアップ戦略となります。</p>
+</div>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="_共有用の_vm_イメージの公開"><a class="anchor" href="#_共有用の_vm_イメージの公開"></a>共有用の VM イメージの公開</h2>
+<div class="sectionbody">
+<div class="paragraph">
+<p>ディスクがコンテナレジストリに格納されると、その共有は利用側の問題になります。他のチームは、イメージを手動でコピーすることなく、クローン元となる安定した名前付きの参照を必要とします。CDI は <code>DataImportCron</code> を使用してこれを提供します。<code>DataImportCron</code> はレジストリイメージを namespace に定期的にインポートし、その結果を指す最新の <code>DataSource</code> を維持します。</p>
+</div>
+<div class="sect2">
+<h3 id="_ステップ_1_dataimportcron_の作成"><a class="anchor" href="#_ステップ_1_dataimportcron_の作成"></a>ステップ 1: DataImportCron の作成</h3>
+<div class="paragraph">
+<p>利用側の namespace に DataImportCron を作成します。</p>
+</div>
+<div class="paragraph">
+<p><a href="_attachments/vm-export-import/dataimportcron-shared-image.yaml" class="xref attachment">dataimportcron-shared-image.yaml をダウンロード</a></p>
+</div>
+<div class="listingblock">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-yaml hljs" data-lang="yaml">apiVersion: cdi.kubevirt.io/v1beta1
+kind: DataImportCron
+metadata:
+  name: app-server-image
+  namespace: vm-import-demo
+spec:
+  schedule: "0 2 * * *"
+  managedDataSource: app-server-image
+  template:
+    spec:
+      source:
+        registry:
+          url: "docker://quay.io/&lt;quay-username&gt;/vm-images:app-server"
+      storage:
+        resources:
+          requests:
+            storage: 10Gi</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>適用します:</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc apply -f dataimportcron-shared-image.yaml</code></pre>
+</div>
+</div>
+</div>
+<div class="sect2">
+<h3 id="_ステップ_2_datasource_の準備状態の確認"><a class="anchor" href="#_ステップ_2_datasource_の準備状態の確認"></a>ステップ 2: DataSource の準備状態の確認</h3>
+<div class="paragraph">
+<p>管理対象の DataSource が準備完了になることを確認します:</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc wait datasource app-server-image --for=condition=Ready --timeout=10m \
+  -n vm-import-demo</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>出力例:</p>
+</div>
+<div class="listingblock">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-text hljs" data-lang="text">datasource.cdi.kubevirt.io/app-server-image condition met</code></pre>
+</div>
+</div>
+</div>
+<div class="sect2">
+<h3 id="_ステップ_3_datasource_からのクローン"><a class="anchor" href="#_ステップ_3_datasource_からのクローン"></a>ステップ 3: DataSource からのクローン</h3>
+<div class="paragraph">
+<p>その namespace 内の VM は、参照によって DataSource からクローンされ、作成時にディスクの新しいコピーを受け取ります。</p>
+</div>
+<div class="listingblock">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-yaml hljs" data-lang="yaml">apiVersion: kubevirt.io/v1
+kind: VirtualMachine
+metadata:
+  name: app-server-clone
+  namespace: vm-import-demo
+spec:
+  runStrategy: Halted
+  template:
+    metadata:
+      labels:
+        kubevirt.io/vm: app-server-clone
+    spec:
+      domain:
+        cpu:
+          cores: 1
+        devices:
+          disks:
+            - name: rootdisk
+              disk:
+                bus: virtio
+          rng: {}
+        memory:
+          guest: 2Gi
+  dataVolumeTemplates:
+    - metadata:
+        name: app-server-clone-root
+      spec:
+        sourceRef:
+          kind: DataSource
+          name: app-server-image
+          namespace: vm-import-demo
+        storage:
+          resources:
+            requests:
+              storage: 10Gi
+  volumes:
+    - name: rootdisk
+      dataVolume:
+        name: app-server-clone-root</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>利用側の各 namespace には、独自の DataImportCron、または中央の namespace にある共有 DataSource へのアクセスを許可する RBAC ルールが必要です。これは、ゴールデンイメージのチュートリアル <a href="custom-golden-images.html" class="xref page">カスタムゴールデンイメージ</a> で使用されているのと同じパターンです。</p>
+</div>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="verifying-data-integrity"><a class="anchor" href="#verifying-data-integrity"></a>データの整合性の検証</h2>
+<div class="sectionbody">
+<div class="paragraph">
+<p>エクスポートとインポートのチェーンにおけるすべてのホップはファイル転送であり、すべての転送でデータがサイレントに破損する可能性があります。検証を行うことで、動作するデモが信頼できる手順へと変わります。</p>
+</div>
+<div class="sect2">
+<h3 id="_checksums"><a class="anchor" href="#_checksums"></a>ステップ 1: チェックサム</h3>
+<div class="paragraph">
+<p>ダウンロード直後にソース側でチェックサムを計算します。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">sha256sum app-server-root.img</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>レジストリへのアップロード後、ターゲット側でのレジストリからのダウンロード後、バックアップストレージからの取得後など、下流の各保存ポイントで再度計算します。値は完全に一致する必要があります。バックアップのセクションで行っているように、チェックサムをアーティファクトの横に保存し、検証が値を記憶していることに依存しないようにします。</p>
+</div>
+</div>
+<div class="sect2">
+<h3 id="_image_validation"><a class="anchor" href="#_image_validation"></a>ステップ 2: イメージの検証</h3>
+<div class="paragraph">
+<p><code>qemu-img check</code> は、qcow2 などの形式に見られる内部整合性構造を検証します。KubeVirt が常にエクスポートする形式である raw イメージはサポートしていないため、ここでは使用できません。</p>
+</div>
+<div class="paragraph">
+<p>raw イメージの場合、<code>qemu-img info</code> が利用可能な検証方法です。ファイルがディスクイメージとして解析できることを確認し、実際のサイズを報告することで、途中で切れたダウンロード、ゼロ長のファイル、または実際にはディスクイメージではないファイルを検出します。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">qemu-img info app-server-root.img</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>解析に失敗したファイル、またはエクスポート時に生成されたサイズと一致しないサイズを報告するファイルは、転送中に破損しています。インポートするのではなく、再ダウンロードしてください。このチェックでは、形式自体は整っているファイル内部の微細なビットレベルの破損は検出できません。上記のチェックサム比較こそが、すべてのホップにわたるバイト単位の整合性を証明するものです。</p>
+</div>
+</div>
+<div class="sect2">
+<h3 id="_post_import_validation"><a class="anchor" href="#_post_import_validation"></a>ステップ 3: インポート後の検証</h3>
+<div class="paragraph">
+<p>DataVolume が <code>Succeeded</code> を報告したら、CDI が書き込んだサイズとフォーマットを確認します。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc get dv app-server-root -n vm-import-demo \
+  -o jsonpath='{.status.phase}{"\n"}{.status.progress}'</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>決定的なテストは機能テストです。つまり、VM が起動し、<code>Ready True</code> の状態で <code>Running</code> を報告し、コンソールで応答することです。サイレント破損があるディスクでもインポート自体は成功することがよくありますが、起動時に失敗します。重要な VM の場合は、切り替える前に、データベースの整合性チェックなどのアプリケーションレベルのチェックをインポート後に実行してください。</p>
+</div>
+</div>
+<div class="sect2">
+<h3 id="_encryption_in_transit"><a class="anchor" href="#_encryption_in_transit"></a>ステップ 4: 転送中の暗号化</h3>
+<div class="ulist">
+<ul>
+<li>
+<p>エクスポート Route は HTTPS 経由で提供されるため、クラスターとワークステーション間のダウンロードはデフォルトで暗号化されます。<code>--insecure</code> フラグは証明書の検証のみを無効にし、暗号化は無効にしません。自己署名証明書を使用するラボ環境では許容されますが、本番環境では代わりにダウンロード側でクラスター CA を信頼するか、<code>--port-forward</code> を使用して API サーバー経由でトンネリングしてください。</p>
+</li>
+<li>
+<p>レジストリへのプッシュおよびプルは HTTPS 経由で暗号化され、レジストリの認証情報またはプルシークレットを使用して認証されます。</p>
+</li>
+<li>
+<p>オブジェクトストレージの転送には HTTPS エンドポイントが使用され、署名付き URL によってスコープが限定された期間限定の認可が追加されます。</p>
+</li>
+<li>
+<p>内部エクスポート URL は平文の HTTP です。クラスターネットワーク外に出ることはありませんが、信頼できないパス経由で内部トラフィックをルーティングするのではなく、外部 URL または <code>--port-forward</code> を使用してください。</p>
+</li>
+</ul>
+</div>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="_エクスポートおよびインポートワークフローの自動化"><a class="anchor" href="#_エクスポートおよびインポートワークフローの自動化"></a>エクスポートおよびインポートワークフローの自動化</h2>
+<div class="sectionbody">
+<div class="paragraph">
+<p>上記の手動手順は、VM の停止、エクスポートの作成、準備完了の待機、ディスクとマニフェストのダウンロード、任意のトランスポートへの転送、ターゲットへのインポートという 6 つのステップで構成されています。各ステップは単一の CLI コマンドであるため、ワークフロー全体を簡単にスクリプト化できます。</p>
+</div>
+<div class="sect2">
+<h3 id="_ステップ_1_エクスポートのダウンロードの自動化"><a class="anchor" href="#_ステップ_1_エクスポートのダウンロードの自動化"></a>ステップ 1: エクスポートのダウンロードの自動化</h3>
+<div class="paragraph">
+<p><code>virtctl vmexport</code> には、無人実行向けに設計されたフラグが含まれています。</p>
+</div>
+<div class="ulist">
+<ul>
+<li>
+<p><code>--ttl</code> はエクスポートが存在する期間を制限するため、パイプラインが失敗しても、残ったエクスポートは自動的に削除されます</p>
+</li>
+<li>
+<p><code>--readiness-timeout</code> は、エクスポートが準備完了にならない場合にハングするのではなく、コマンドを失敗させます</p>
+</li>
+<li>
+<p><code>--retry</code> は、一時的なダウンロードエラーを再試行します</p>
+</li>
+<li>
+<p><code>--delete-vme</code> は、ダウンロードが成功した後にエクスポートオブジェクトを削除します</p>
+</li>
+</ul>
+</div>
+<div class="paragraph">
+<p>たとえば、無人ダウンロードは次のようになります。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">virtctl vmexport download app-server-export --volume=app-server-root \
+  --output=app-server-root.img --insecure --retry=3 --readiness-timeout=10m \
+  --delete-vme -n vm-export-demo</code></pre>
+</div>
+</div>
+</div>
+<div class="sect2">
+<h3 id="_ステップ_2_ターゲットインポートの自動化"><a class="anchor" href="#_ステップ_2_ターゲットインポートの自動化"></a>ステップ 2: ターゲットインポートの自動化</h3>
+<div class="paragraph">
+<p>自動実行のターゲット側は、<a href="#importing-a-vm-into-the-target-cluster">ターゲットクラスターへの VM のインポート</a> のインポートシーケンスであり、VM が起動される前に DataVolume が準備完了状態になることを条件とします。</p>
+</div>
+<div class="paragraph">
+<p><a href="_attachments/vm-export-import/dv-registry-import.yaml" class="xref attachment">dv-registry-import.yaml のダウンロード</a></p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc apply -f dv-registry-import.yaml</code></pre>
+</div>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc wait dv app-server-root --for=condition=Ready --timeout=10m -n vm-import-demo</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p><a href="_attachments/vm-export-import/vm-app-server-imported.yaml" class="xref attachment">vm-app-server-imported.yaml のダウンロード</a></p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc apply -f vm-app-server-imported.yaml</code></pre>
+</div>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">virtctl start app-server -n vm-import-demo</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p><code>oc wait</code> コマンドはインポートが完了するまでブロックするため、スクリプト内でステップが直接連鎖します。インポートが失敗するかタイムアウトを超えて停止すると、ゼロ以外の終了コードが返され、不完全なディスクに対して VM が起動される前にパイプラインが停止します。</p>
+</div>
+<div class="paragraph">
+<p>プラットフォームがすでに提供している任意のスケジューラーでコマンドシーケンスをラップします。一般的なパターンは次のとおりです。</p>
+</div>
+<div class="ulist">
+<ul>
+<li>
+<p><strong>CI パイプライン</strong>: Jenkins または GitLab CI ジョブでエクスポート、ダウンロード、プッシュのシーケンスを実行し、チェックサム検証ステップをゲートとして設けることで、破損した転送データがレジストリに到達するのを防ぎます</p>
+</li>
+<li>
+<p><strong>スケジュールされたバックアップ</strong>: <code>oc</code> と <code>virtctl</code> を含むコンテナを実行する OpenShift CronJob または外部スケジューラーにより、選択した VM に対して S3 へのエクスポート手順を毎晩実行します</p>
+</li>
+<li>
+<p><strong>ディザスターリカバリーレプリケーション</strong>: 同じスケジュールされたジョブを 2 つ目のクラスターに向け、レジストリまたは HTTP DataVolume を使用してインポートすることで、DR クラスターが常に最新のコピーを保持するようにします</p>
+</li>
+</ul>
+</div>
+<div class="paragraph">
+<p>どのスケジューラーを選択する場合でも、自動化フロー内にチェックサムの比較を組み込んでください。転送を検証しないバックアップパイプラインは、破損したディスクをそのまま静かにバックアップしてしまいます。</p>
+</div>
+<div class="paragraph">
+<p>自動エクスポートにおける 2 つの安全ルール: コピーの一貫性を常に保つために停止中またはスナップショットベースの VM に対してスケジュールすること、そしてパイプラインがクラッシュした場合に認証済みのエクスポートエンドポイントが必要以上に長く公開され続けないよう、短い TTL を使用することです。</p>
+</div>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="_トラブルシューティング"><a class="anchor" href="#_トラブルシューティング"></a>トラブルシューティング</h2>
+<div class="sectionbody">
+<div class="sect2">
+<h3 id="_virtualmachineexport_が_ready_にならない"><a class="anchor" href="#_virtualmachineexport_が_ready_にならない"></a>VirtualMachineExport が Ready にならない</h3>
+<div class="paragraph">
+<p>条件とイベントを確認します。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc describe vmexport app-server-export -n vm-export-demo</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>一般的な原因としては、ソース VM がディスクを使用中のまま実行されている、<code>tokenSecretRef</code> で参照されている token secret が存在しない、または Export Pod の起動に失敗したなどが挙げられます。Export Pod を直接確認します。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc get pods -n vm-export-demo</code></pre>
+</div>
+</div>
+</div>
+<div class="sect2">
+<h3 id="_ダウンロード時の証明書エラー"><a class="anchor" href="#_ダウンロード時の証明書エラー"></a>ダウンロード時の証明書エラー</h3>
+<div class="paragraph">
+<p><code>x509: certificate signed by unknown authority</code> のようなエラーは、ワークステーションで Route の証明書が信頼されていないことを意味します。ラボ環境では <code>--insecure</code> を使用してください。本番環境では、ダウンロードするシステムにクラスター CA 証明書をインストールするか、<code>--port-forward</code> を使用してください。</p>
+</div>
+</div>
+<div class="sect2">
+<h3 id="_ダウンロード時の_401_unauthorized"><a class="anchor" href="#_ダウンロード時の_401_unauthorized"></a>ダウンロード時の 401 Unauthorized</h3>
+<div class="paragraph">
+<p>トークンが欠落しているか、誤っているか、別のエクスポートに属しています。現在のトークンを取得し、シークレット名が <code>spec.tokenSecretRef</code> と一致することを確認します:</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">virtctl vmexport get-token app-server-export -n vm-export-demo</code></pre>
+</div>
+</div>
+</div>
+<div class="sect2">
+<h3 id="_virtualmachineexport_が消失した"><a class="anchor" href="#_virtualmachineexport_が消失した"></a>VirtualMachineExport が消失した</h3>
+<div class="paragraph">
+<p>エクスポートは TTL (デフォルトでは 2 時間) が切れると削除されます。長時間の転送の場合は、エクスポートを再作成し、<code>--ttl</code> を使用して期間を延長してください。</p>
+</div>
+</div>
+<div class="sect2">
+<h3 id="_インポート_datavolume_が_importinprogress_のまま停止している"><a class="anchor" href="#_インポート_datavolume_が_importinprogress_のまま停止している"></a>インポート DataVolume が ImportInProgress のまま停止している</h3>
+<div class="paragraph">
+<p>実際の転送は importer Pod が実行します。実際のエラーを確認するには、この Pod を調査してください:</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc get pods -n vm-import-demo</code></pre>
+</div>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc logs &lt;importer-pod-name&gt; -n vm-import-demo</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>一般的な原因としては、レジストリリポジトリがプライベートであり <code>secretRef</code> が設定されていないこと、ターゲットクラスターがレジストリまたは HTTP URL を名前解決できないか到達できないこと、あるいは URL が有効期限切れの署名付き URL であることなどが挙げられます。</p>
+</div>
+</div>
+<div class="sect2">
+<h3 id="_インポートした_vm_が起動しない"><a class="anchor" href="#_インポートした_vm_が起動しない"></a>インポートした VM が起動しない</h3>
+<div class="paragraph">
+<p>インポートは完了したものの起動に失敗する VM は、通常ディスクが破損しています。ソースファイルに対して <code>qemu-img info</code> を実行し、引き続き解析可能で想定どおりのサイズが報告されることを確認し、転送前後のチェックサムを比較してから再インポートしてください。イメージが破損していない場合は、インポートした VM の Volume Mode と Access Mode をソース PVC と比較してください。</p>
+</div>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="_クリーンアップ"><a class="anchor" href="#_クリーンアップ"></a>クリーンアップ</h2>
+<div class="sectionbody">
+<div class="sect2">
+<h3 id="_ステップ_1_ソースリソースの削除"><a class="anchor" href="#_ステップ_1_ソースリソースの削除"></a>ステップ 1: ソースリソースの削除</h3>
+<div class="paragraph">
+<p>ソースクラスターで、エクスポート、VM、namespace を削除します。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">virtctl vmexport delete app-server-export -n vm-export-demo</code></pre>
+</div>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc delete vm app-server -n vm-export-demo
+oc delete namespace vm-export-demo</code></pre>
+</div>
+</div>
+</div>
+<div class="sect2">
+<h3 id="_ステップ_2_ターゲットリソースの削除"><a class="anchor" href="#_ステップ_2_ターゲットリソースの削除"></a>ステップ 2: ターゲットリソースの削除</h3>
+<div class="paragraph">
+<p>ターゲットクラスターで、VM、インポートされたディスク、共有リソース、namespace を削除します。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc delete vm app-server app-server-clone -n vm-import-demo
+oc delete dataimportcron app-server-image -n vm-import-demo
+oc delete dv --all -n vm-import-demo
+oc delete secret quay-credentials -n vm-import-demo
+oc delete namespace vm-import-demo</code></pre>
+</div>
+</div>
+</div>
+<div class="sect2">
+<h3 id="_ステップ_3_ワークステーションアーティファクトの削除"><a class="anchor" href="#_ステップ_3_ワークステーションアーティファクトの削除"></a>ステップ 3: ワークステーションアーティファクトの削除</h3>
+<div class="paragraph">
+<p>ワークステーションのアーティファクトを削除します。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">rm -f app-server-root.img app-server-root.sha256 app-server-manifest.yaml \
+  Containerfile</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>quay.io のコンテナイメージおよび S3 にアップロードされたオブジェクトはクラスター外にあります。不要になった場合は、レジストリコンソールおよびストレージコンソールから削除してください。</p>
+</div>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="_まとめ"><a class="anchor" href="#_まとめ"></a>まとめ</h2>
+<div class="sectionbody">
+<div class="paragraph">
+<p>このチュートリアルでは、以下の内容を学習しました。</p>
+</div>
+<div class="ulist">
+<ul>
+<li>
+<p>VirtualMachineExport リソースとは何か、またトークン認証されたダウンロードエンドポイントがどのように機能するか</p>
+</li>
+<li>
+<p><code>virtctl vmexport create</code> またはマニフェストからエクスポートを作成する方法、および <code>virtctl vmexport download</code> または通常の <code>curl</code> を使用してディスクを取得する方法</p>
+</li>
+<li>
+<p>VM ディスクを containerDisk イメージとしてパッケージ化し、コンテナレジストリにプッシュする方法</p>
+</li>
+<li>
+<p>ターゲットクラスターにディスクをインポートする 3 つの方法: <code>virtctl image-upload</code>、レジストリ DataVolume、HTTP DataVolume</p>
+</li>
+<li>
+<p>エクスポートした VM マニフェストをターゲットクラスターに適応させて再適用する方法</p>
+</li>
+<li>
+<p>レジストリまたはオブジェクトストレージをトランスポートとして使用し、これらの手順を反復可能なクロスクラスターマイグレーションに連結する方法</p>
+</li>
+<li>
+<p>オフラインバックアップのために VM ディスクを S3 互換ストレージにエクスポートする方法、および署名付き URL を使用してそれらをリストアする方法</p>
+</li>
+<li>
+<p>DataImportCron および DataSource リソースを使用して、共有用の VM イメージを公開する方法</p>
+</li>
+<li>
+<p>チェックサム、<code>qemu-img info</code>、インポート後の検証を使用して整合性を確認する方法と、転送がどのように暗号化されるか</p>
+</li>
+<li>
+<p>スクリプト向けの vmexport フラグ、スケジューラー、CI パイプラインを使用してワークフローを自動化する方法</p>
+</li>
+</ul>
+</div>
+<div class="paragraph">
+<p>エクスポートとインポートによって VM ライフサイクルのツールボックスが完成します。クローン作成とスナップショットはクラスター内で VM を移動させますが、エクスポートとインポートはクラスター間、バックアップ、他のチームへ VM を移動させます。</p>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="_参照"><a class="anchor" href="#_参照"></a>参照</h2>
+<div class="sectionbody">
+<div class="ulist">
+<ul>
+<li>
+<p><a href="import-qcow2-boot-volume.html" class="xref page">qcow2 ブートボリュームのインポート</a> - クラスターへのディスクイメージのアップロード</p>
+</li>
+<li>
+<p><a href="cloning-vms.html" class="xref page">VM のクローン作成</a> - エクスポートおよびインポートに代わる同一クラスター内の手段</p>
+</li>
+<li>
+<p><a href="vm-snapshots.html" class="xref page">VM スナップショット</a> - エクスポートも可能なポイントインタイムコピー</p>
+</li>
+<li>
+<p><a href="custom-golden-images.html" class="xref page">カスタムゴールデンイメージ</a> - DataSource 共有パターンの詳細</p>
+</li>
+<li>
+<p><a href="../storage/cdi-operations.html" class="xref page">CDI の操作</a> - CDI のインポート、クローン、アップロードの仕組み</p>
+</li>
+<li>
+<p><a href="https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/virtualization/managing-vms#virt-exporting-vms" target="_blank" rel="noopener">仮想マシンのエクスポート</a></p>
+</li>
+<li>
+<p><a href="https://kubevirt.io/user-guide/storage/export_api/" target="_blank" rel="noopener">KubeVirt VM エクスポートドキュメント</a></p>
+</li>
+<li>
+<p><a href="https://kubevirt.io/user-guide/storage/disks_and_volumes/#containerdisk" target="_blank" rel="noopener">KubeVirt containerDisks</a></p>
+</li>
+</ul>
+</div>
+</div>
+</div>
+<nav class="pagination">
+  <span class="prev"><a href="vm-snapshots.html">VM スナップショット</a></span>
+  <span class="next"><a href="live-migration.html">ライブマイグレーション</a></span>
+</nav>
+</article>
+  </div>
+</main>
+</div>
+<footer class="footer">
+  <img src="../../../_/img/rhl-logo-red.png" height="40px" alt="Red Hat"  href="https://redhat.com" >
+</footer><script id="site-script" src="../../../_/js/site.js" data-ui-root-path="../../../_"></script>
+<script async src="../../../_/js/vendor/highlight.js"></script>
+<script defer src="../../../_/js/vendor/tabs.js"></script>
+<script defer src="../../../_/js/vendor/reading-time.js"></script>
+<script src="../../../_/js/vendor/lunr.js"></script>
+<script src="../../../_/js/search-ui.js" id="search-ui-script" data-site-root-path="../../.." data-snippet-length="100" data-stylesheet="../../../_/css/search.css"></script>
+<script async src="../../../search-index.js"></script>
+  </body>
+</html>

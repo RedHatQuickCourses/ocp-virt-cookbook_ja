@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <title>VM ワークロード用の MetalLB およびロードバランサーサービス :: OpenShift Virtualization cookbook</title>
     <link rel="prev" href="network-policies-vms.html">
-    <link rel="next" href="dual-stack-vms.html">
+    <link rel="next" href="vm-ingress-routes.html">
     <meta name="generator" content="Antora 3.2.0-alpha.12">
     <link rel="stylesheet" href="../../../_/css/site.css">
     <link rel="stylesheet" href="../../../_/css/vendor/tabs.css">
@@ -68,9 +68,6 @@
     <a class="nav-link" href="../getting-started/install-openshift-virtualization.html">OpenShift Virtualization のインストール</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../getting-started/installing-qemu-guest-agent.html">QEMU guest agent のインストール</a>
-  </li>
-  <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../getting-started/default-storage-class.html">ストレージ設定</a>
   </li>
   <li class="nav-item" data-depth="2">
@@ -88,6 +85,15 @@
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../getting-started/cloud-init-fundamentals.html">cloud-init の基礎</a>
   </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../getting-started/cloud-init-deep-dive.html">Cloud-init 詳細解説</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../getting-started/installing-qemu-guest-agent.html">QEMU Guest Agent のインストール</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../getting-started/hosted-control-planes.html">Hosted Control Plane</a>
+  </li>
 </ul>
   </li>
 </ul>
@@ -99,10 +105,16 @@
     <a class="nav-link" href="../storage/index.html">ストレージ設定</a>
 <ul class="nav-list">
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../storage/lvm-operator.html">LVM Operator のインストール</a>
+    <a class="nav-link" href="../storage/choosing-storage-class.html">Storage Class の選択</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../storage/lvm-troubleshooting.html">LVM のトラブルシューティング</a>
+    <a class="nav-link" href="../storage/creating-managing-storage-class.html">Storage Class の作成と管理</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/storage-profiles.html">Storage Profile</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/lvm-operator.html">LVM Operator のインストール</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../storage/odf-ceph-storage.html">ODF/Ceph Storage</a>
@@ -111,7 +123,7 @@
     <a class="nav-link" href="../storage/hostpath-provisioner.html">HostPath Provisioner</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../storage/creating-managing-storage-class.html">StorageClass の作成と管理</a>
+    <a class="nav-link" href="../storage/lvm-troubleshooting.html">LVM のトラブルシューティング</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../storage/multi-disk-configuration.html">マルチディスク VM</a>
@@ -124,6 +136,15 @@
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../storage/disk-io-tuning.html">ディスク I/O チューニング</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/storage-profiles.html">Storage Profile</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/nfs-storage.html">VM 向け NFS ストレージ</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/live-migration-storage.html">ライブマイグレーションストレージ</a>
   </li>
 </ul>
   </li>
@@ -139,10 +160,19 @@
     <a class="nav-link" href="static-ip-configuration.html">静的 IP の設定</a>
   </li>
   <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="dual-stack-vms.html">デュアルスタック IPv4/IPv6 VM</a>
+  </li>
+  <li class="nav-item" data-depth="2">
     <a class="nav-link" href="cloud-init-troubleshooting.html">cloud-init トラブルシューティング</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="udn-primary-networks.html">UDN プライマリネットワーク</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="udn-deep-dive.html">UDN の詳細</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="layer2-secondary.html">Layer 2 セカンダリーネットワーク</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="localnet-secondary.html">CUDN を使用した Localnet セカンダリーネットワーク</a>
@@ -154,22 +184,16 @@
     <a class="nav-link" href="cudn-localnet-vlan.html">CUDN を使用した VLAN 対応の localnet セカンダリーネットワーク</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="layer2-secondary.html">Layer 2 セカンダリーネットワーク</a>
-  </li>
-  <li class="nav-item" data-depth="2">
     <a class="nav-link" href="linux-bridges.html">Linux bridge</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="sriov-secondary.html">SR-IOV セカンダリーネットワーク</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="network-policies-vms.html">VM のネットワークポリシー</a>
+    <a class="nav-link" href="network-policies-vms.html">VM の Network Policy</a>
   </li>
   <li class="nav-item is-current-page" data-depth="2">
     <a class="nav-link" href="metallb-loadbalancer.html">VM 向け MetalLB ロードバランサー</a>
-  </li>
-  <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="dual-stack-vms.html">デュアルスタック IPv4/IPv6 VM</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="vm-ingress-routes.html">VM Ingress および Routes</a>
@@ -188,19 +212,28 @@
     <a class="nav-link" href="../vm-configuration/index.html">仮想マシンの設定</a>
 <ul class="nav-list">
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../vm-configuration/internal-dns-for-vms.html">VM の内部 DNS</a>
-  </li>
-  <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../vm-configuration/remote-access-linux-vms.html">Linux 仮想マシンへのリモートアクセス</a>
-  </li>
-  <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../vm-configuration/remote-access-linux-troubleshooting.html">Linux VM リモートアクセスのトラブルシューティング</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../vm-configuration/remote-access-windows-vms.html">RDP を使用した Windows VM へのリモートアクセス</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../vm-configuration/ssh-access-windows-vms.html">SSH 経由での Windows VM へのリモートアクセス</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/vm-file-transfer.html">VM ファイル転送</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/internal-dns-for-vms.html">VM の内部 DNS</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/remote-access-linux-troubleshooting.html">Linux VM リモートアクセスのトラブルシューティング</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/vm-templates.html">仮想マシンテンプレート</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/instancetype-preference.html">Instancetype と Preference</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../vm-configuration/windows-vm-virtio-drivers.html">VirtIO ドライバーを使用した Windows VM のデプロイ</a>
@@ -215,13 +248,13 @@
     <a class="nav-link" href="../vm-configuration/node-placement-affinity.html">ノードの配置と Affinity</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../vm-configuration/hotplug-volumes-interfaces.html">ボリュームとインターフェースのホットプラグ</a>
+    <a class="nav-link" href="../vm-configuration/scheduling-tolerations-taints.html">Toleration と Taint を使用したスケジューリング</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../vm-configuration/vm-templates.html">仮想マシンテンプレート</a>
+    <a class="nav-link" href="../vm-configuration/hyperconverged-configuration.html">HyperConverged の設定</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../vm-configuration/instancetype-preference.html">Instancetype と Preference</a>
+    <a class="nav-link" href="../vm-configuration/hotplug-volumes-interfaces.html">ボリュームとインターフェースのホットプラグ詳細解説</a>
   </li>
 </ul>
   </li>
@@ -248,6 +281,12 @@
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../performance/vm-monitoring-metrics.html">VM のモニタリングとメトリクス</a>
   </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../performance/nested-virtualization.html">Nested Virtualization</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../performance/windows-vm-optimization.html">Windows VM の最適化</a>
+  </li>
 </ul>
   </li>
 </ul>
@@ -256,10 +295,10 @@
 <ul class="nav-list">
   <li class="nav-item" data-depth="1">
     <button class="nav-item-toggle"></button>
-    <a class="nav-link" href="../vm-lifecycle/index.html">VM ライフサイクル管理</a>
+    <a class="nav-link" href="../vm-lifecycle/index.html">VM のライフサイクル管理</a>
 <ul class="nav-list">
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../vm-lifecycle/import-qcow2-boot-volume.html">qcow2 ブートボリュームのインポート</a>
+    <a class="nav-link" href="../vm-lifecycle/boot-order-boot-sources.html">VM のブート順序とブートソース</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../vm-lifecycle/custom-golden-images.html">カスタムゴールデンイメージ</a>
@@ -268,7 +307,10 @@
     <a class="nav-link" href="../vm-lifecycle/windows-golden-images.html">Windows ゴールデンイメージ</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../vm-lifecycle/golden-images-troubleshooting.html">ゴールデンイメージトラブルシューティング</a>
+    <a class="nav-link" href="../vm-lifecycle/automated-golden-image-pipeline.html">自動化されたゴールデンイメージパイプライン</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-lifecycle/import-qcow2-boot-volume.html">qcow2 ブートボリュームのインポート</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../vm-lifecycle/cloning-vms.html">VM のクローン作成</a>
@@ -277,7 +319,16 @@
     <a class="nav-link" href="../vm-lifecycle/vm-snapshots.html">VM スナップショット</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../vm-lifecycle/boot-order-boot-sources.html">VM のブート順序とブートソース</a>
+    <a class="nav-link" href="../vm-lifecycle/vm-export-import.html">VM のエクスポートとインポート</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-lifecycle/live-migration.html">ライブマイグレーション</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-lifecycle/migrate-from-vmware-mtv.html">VMware からの移行 (MTV)</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-lifecycle/golden-images-troubleshooting.html">ゴールデンイメージトラブルシューティング</a>
   </li>
 </ul>
   </li>
@@ -325,10 +376,10 @@
     <a class="nav-link" href="../agentic-vm-management/ai-vm-snapshot-management.html">VM スナップショット管理</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../agentic-vm-management/ai-skill-chaining.html">Day-2 スキルチェイニング</a>
+    <a class="nav-link" href="../agentic-vm-management/ai-vm-rebalance.html">VM のリバランスとライブマイグレーション</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../agentic-vm-management/ai-vm-rebalance.html">VM のリバランスとライブマイグレーション</a>
+    <a class="nav-link" href="../agentic-vm-management/ai-skill-chaining.html">Day-2 スキルチェイニング</a>
   </li>
 </ul>
   </li>
@@ -388,7 +439,7 @@
 <p>このチュートリアルでは、ベアメタル OpenShift クラスター上で MetalLB を設定し、LoadBalancer タイプの Service を介して仮想マシンサービスを公開する方法を説明します。OpenShift Route は Ingress コントローラーを通じて HTTP/HTTPS トラフィックを処理しますが、多くの VM ワークロードでは、SSH、データベース、RDP、カスタム TCP/UDP サービスなどの非 HTTP プロトコルに対する直接的な外部アクセスが必要です。</p>
 </div>
 <div class="paragraph">
-<p>MetalLB は、設定されたプールから外部 IP アドレスを割り当て、レイヤー 2 (ARP/NDP) または BGP プロトコルを介してそれらをアドバタイズすることで、ベアメタルクラスターでの LoadBalancer Service のサポートを提供します。</p>
+<p>MetalLB は、設定されたプールから外部 IP アドレスを割り当て、Layer 2 (ARP/NDP) または BGP プロトコルを介してそれらをアドバタイズすることで、ベアメタルクラスターでの LoadBalancer Service のサポートを提供します。</p>
 </div>
 </div>
 </div>
@@ -404,7 +455,7 @@
 <p>クラウドロードバランサーのないベアメタルクラスターまたはインフラストラクチャー</p>
 </li>
 <li>
-<p>クラスターノードと同じレイヤー 2 ネットワーク上の IP アドレス範囲 (L2 モード用)</p>
+<p>クラスターノードと同じ Layer 2 ネットワーク上の IP アドレス範囲 (L2 モード用)</p>
 </li>
 <li>
 <p>クラスター管理者アクセス</p>
@@ -480,8 +531,8 @@
 apiVersion: operators.coreos.com/v1
 kind: OperatorGroup
 metadata:
- name: metallb-operator
- namespace: metallb-system
+  name: metallb-operator
+  namespace: metallb-system
 spec: {}
 EOF</code></pre>
 </div>
@@ -498,13 +549,13 @@ EOF</code></pre>
 apiVersion: operators.coreos.com/v1alpha1
 kind: Subscription
 metadata:
- name: metallb-operator
- namespace: metallb-system
+  name: metallb-operator
+  namespace: metallb-system
 spec:
- channel: stable
- name: metallb-operator
- source: redhat-operators
- sourceNamespace: openshift-marketplace
+  channel: stable
+  name: metallb-operator
+  source: redhat-operators
+  sourceNamespace: openshift-marketplace
 EOF</code></pre>
 </div>
 </div>
@@ -544,8 +595,8 @@ EOF</code></pre>
 apiVersion: metallb.io/v1beta1
 kind: MetalLB
 metadata:
- name: metallb
- namespace: metallb-system
+  name: metallb
+  namespace: metallb-system
 spec: {}
 EOF</code></pre>
 </div>
@@ -572,7 +623,7 @@ EOF</code></pre>
 <h2 id="_ステップ_3_ip_アドレスプールの設定"><a class="anchor" href="#_ステップ_3_ip_アドレスプールの設定"></a>ステップ 3: IP アドレスプールの設定</h2>
 <div class="sectionbody">
 <div class="paragraph">
-<p>MetalLB が LoadBalancer サービスに割り当てることができる IP アドレスのプールを定義します。これらのアドレスは、クラスターノードと同じレイヤー 2 ネットワーク上でルーティング可能である必要があり、他のデバイスに割り当てられていてはなりません。</p>
+<p>MetalLB が LoadBalancer サービスに割り当てることができる IP アドレスのプールを定義します。これらのアドレスは、クラスターノードと同じ Layer 2 ネットワーク上でルーティング可能である必要があり、他のデバイスに割り当てられていてはなりません。</p>
 </div>
 <div class="admonitionblock important">
 <table>
@@ -595,11 +646,11 @@ EOF</code></pre>
 apiVersion: metallb.io/v1beta1
 kind: IPAddressPool
 metadata:
- name: vm-services-pool
- namespace: metallb-system
+  name: vm-services-pool
+  namespace: metallb-system
 spec:
- addresses:
- - 192.168.2.200-192.168.2.210
+  addresses:
+    - 192.168.2.200-192.168.2.210
 EOF</code></pre>
 </div>
 </div>
@@ -620,11 +671,11 @@ EOF</code></pre>
 apiVersion: metallb.io/v1beta1
 kind: L2Advertisement
 metadata:
- name: vm-services-l2
- namespace: metallb-system
+  name: vm-services-l2
+  namespace: metallb-system
 spec:
- ipAddressPools:
- - vm-services-pool
+  ipAddressPools:
+    - vm-services-pool
 EOF</code></pre>
 </div>
 </div>
@@ -650,51 +701,51 @@ EOF</code></pre>
 apiVersion: kubevirt.io/v1
 kind: VirtualMachine
 metadata:
- name: web-vm
- namespace: metallb-demo
- labels:
- app: web-vm
-spec:
- runStrategy: Always
- instancetype:
- name: u1.small
- preference:
- name: fedora
- template:
- metadata:
+  name: web-vm
+  namespace: metallb-demo
   labels:
-  app: web-vm
- spec:
-  domain:
-  devices:
-   disks:
-   - name: containerdisk
-    disk: {}
-   - name: cloudinitdisk
-    disk: {}
-   interfaces:
-   - name: default
-    masquerade: {}
-  networks:
-  - name: default
-   pod: {}
-  volumes:
-  - name: containerdisk
-   containerDisk:
-   image: quay.io/containerdisks/fedora:40
-  - name: cloudinitdisk
-   cloudInitNoCloud:
-   userData: |
-    #cloud-config
-    user: fedora
-    password: changeme
-    chpasswd:
-    expire: false
-    ssh_pwauth: true
-    packages:
-    - nginx
-    runcmd:
-    - systemctl enable --now nginx
+    app: web-vm
+spec:
+  runStrategy: Always
+  instancetype:
+    name: u1.small
+  preference:
+    name: fedora
+  template:
+    metadata:
+      labels:
+        app: web-vm
+    spec:
+      domain:
+        devices:
+          disks:
+            - name: containerdisk
+              disk: {}
+            - name: cloudinitdisk
+              disk: {}
+          interfaces:
+            - name: default
+              masquerade: {}
+      networks:
+        - name: default
+          pod: {}
+      volumes:
+        - name: containerdisk
+          containerDisk:
+            image: quay.io/containerdisks/fedora:40
+        - name: cloudinitdisk
+          cloudInitNoCloud:
+            userData: |
+              #cloud-config
+              user: fedora
+              password: changeme
+              chpasswd:
+                expire: false
+              ssh_pwauth: true
+              packages:
+                - nginx
+              runcmd:
+                - systemctl enable --now nginx
 EOF</code></pre>
 </div>
 </div>
@@ -723,17 +774,17 @@ EOF</code></pre>
 apiVersion: v1
 kind: Service
 metadata:
- name: web-vm-lb
- namespace: metallb-demo
+  name: web-vm-lb
+  namespace: metallb-demo
 spec:
- type: LoadBalancer
- selector:
- app: web-vm
- ports:
- - name: http
-  protocol: TCP
-  port: 80
-  targetPort: 80
+  type: LoadBalancer
+  selector:
+    app: web-vm
+  ports:
+    - name: http
+      protocol: TCP
+      port: 80
+      targetPort: 80
 EOF</code></pre>
 </div>
 </div>
@@ -746,12 +797,12 @@ EOF</code></pre>
 </div>
 </div>
 <div class="paragraph">
-<p>想定される出力には、MetalLB プールからの EXTERNAL-IP が表示されます。</p>
+<p>出力例には、MetalLB プールからの EXTERNAL-IP が表示されます。</p>
 </div>
 <div class="listingblock">
 <div class="content">
-<pre class="highlightjs highlight"><code class="language-text hljs" data-lang="text">NAME  TYPE   CLUSTER-IP  EXTERNAL-IP  PORT(S)  AGE
-web-vm-lb LoadBalancer 172.30.x.x  192.168.2.200 80:3xxxx/TCP ...</code></pre>
+<pre class="highlightjs highlight"><code class="language-text hljs" data-lang="text">NAME        TYPE           CLUSTER-IP     EXTERNAL-IP     PORT(S)        AGE
+web-vm-lb   LoadBalancer   172.30.x.x     192.168.2.200   80:3xxxx/TCP   ...</code></pre>
 </div>
 </div>
 <div class="paragraph">
@@ -779,17 +830,17 @@ web-vm-lb LoadBalancer 172.30.x.x  192.168.2.200 80:3xxxx/TCP ...</code></pre>
 apiVersion: v1
 kind: Service
 metadata:
- name: web-vm-ssh
- namespace: metallb-demo
+  name: web-vm-ssh
+  namespace: metallb-demo
 spec:
- type: LoadBalancer
- selector:
- app: web-vm
- ports:
- - name: ssh
-  protocol: TCP
-  port: 22
-  targetPort: 22
+  type: LoadBalancer
+  selector:
+    app: web-vm
+  ports:
+    - name: ssh
+      protocol: TCP
+      port: 22
+      targetPort: 22
 EOF</code></pre>
 </div>
 </div>
@@ -822,25 +873,25 @@ EOF</code></pre>
 <pre class="highlightjs highlight"><code class="language-yaml hljs" data-lang="yaml">apiVersion: v1
 kind: Service
 metadata:
- name: multi-port-vm
- namespace: metallb-demo
+  name: multi-port-vm
+  namespace: metallb-demo
 spec:
- type: LoadBalancer
- selector:
- app: web-vm
- ports:
- - name: http
-  protocol: TCP
-  port: 80
-  targetPort: 80
- - name: https
-  protocol: TCP
-  port: 443
-  targetPort: 443
- - name: ssh
-  protocol: TCP
-  port: 22
-  targetPort: 22</code></pre>
+  type: LoadBalancer
+  selector:
+    app: web-vm
+  ports:
+    - name: http
+      protocol: TCP
+      port: 80
+      targetPort: 80
+    - name: https
+      protocol: TCP
+      port: 443
+      targetPort: 443
+    - name: ssh
+      protocol: TCP
+      port: 22
+      targetPort: 22</code></pre>
 </div>
 </div>
 <div class="paragraph">
@@ -875,12 +926,12 @@ spec:
 <pre class="highlightjs highlight"><code class="language-yaml hljs" data-lang="yaml">apiVersion: metallb.io/v1beta2
 kind: BGPPeer
 metadata:
- name: upstream-router
- namespace: metallb-system
+  name: upstream-router
+  namespace: metallb-system
 spec:
- myASN: 64500
- peerASN: 64501
- peerAddress: 192.168.2.1</code></pre>
+  myASN: 64500
+  peerASN: 64501
+  peerAddress: 192.168.2.1</code></pre>
 </div>
 </div>
 <div class="listingblock">
@@ -888,11 +939,11 @@ spec:
 <pre class="highlightjs highlight"><code class="language-yaml hljs" data-lang="yaml">apiVersion: metallb.io/v1beta1
 kind: BGPAdvertisement
 metadata:
- name: bgp-advertisement
- namespace: metallb-system
+  name: bgp-advertisement
+  namespace: metallb-system
 spec:
- ipAddressPools:
- - vm-services-pool</code></pre>
+  ipAddressPools:
+    - vm-services-pool</code></pre>
 </div>
 </div>
 <div class="admonitionblock note">
@@ -913,7 +964,7 @@ BGP モードの設定は、ネットワークインフラストラクチャー�
 <h2 id="_gateway_api_kubernetes_ネイティブの_ingress_標準"><a class="anchor" href="#_gateway_api_kubernetes_ネイティブの_ingress_標準"></a>Gateway API: Kubernetes ネイティブの Ingress 標準</h2>
 <div class="sectionbody">
 <div class="paragraph">
-<p>OpenShift 4.19 以降、Kubernetes Gateway API は OpenShift Routes と並ぶ Ingress オプションとして一般提供されています。Gateway API は、GatewayClass、Gateway、および HTTPRoute カスタムリソースを通じてロール指向の L7 トラフィック管理を提供し、OpenShift Service Mesh 3 を介した Envoy によってサポートされ、Ingress Operator によって管理されます。</p>
+<p>OpenShift 4.19 以降、Kubernetes Gateway API は OpenShift Routes と並ぶ Ingress オプションとして一般提供されています。Gateway API は、GatewayClass、Gateway、HTTPRoute カスタムリソースを通じてロール指向の L7 トラフィック管理を提供し、OpenShift Service Mesh 3 を介した Envoy によってサポートされ、Ingress Operator によって管理されます。</p>
 </div>
 <div class="paragraph">
 <p>Gateway API は、VM の virt-launcher Pod を選択する ClusterIP Service に HTTP/HTTPS/gRPC トラフィックをルーティングすることで、VM ワークロードと連携します。ベアメタルクラスターでは、MetalLB が基盤となる LoadBalancer として機能し、Gateway の Service に外部 IP を提供できます。</p>
@@ -926,18 +977,18 @@ BGP モードの設定は、ネットワークインフラストラクチャー�
 <pre class="highlightjs highlight"><code class="language-yaml hljs" data-lang="yaml">apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
 metadata:
- name: web-vm-route
- namespace: metallb-demo
+  name: web-vm-route
+  namespace: metallb-demo
 spec:
- parentRefs:
- - name: my-gateway
-  namespace: openshift-ingress
- hostnames:
- - "web-vm.apps.example.com"
- rules:
- - backendRefs:
-  - name: web-vm-lb
-   port: 80</code></pre>
+  parentRefs:
+    - name: my-gateway
+      namespace: openshift-ingress
+  hostnames:
+    - "web-vm.apps.example.com"
+  rules:
+    - backendRefs:
+        - name: web-vm-lb
+          port: 80</code></pre>
 </div>
 </div>
 <div class="paragraph">
@@ -1015,7 +1066,7 @@ spec:
 <div class="listingblock">
 <div class="content">
 <pre class="highlightjs highlight"><code class="language-yaml hljs" data-lang="yaml">spec:
- externalTrafficPolicy: Local</code></pre>
+  externalTrafficPolicy: Local</code></pre>
 </div>
 </div>
 <div class="paragraph">
@@ -1124,8 +1175,8 @@ MetalLB Operator は継続して使用できるようにインストールされ
 </div>
 </div>
 <nav class="pagination">
-  <span class="prev"><a href="network-policies-vms.html">VM のネットワークポリシー</a></span>
-  <span class="next"><a href="dual-stack-vms.html">デュアルスタック IPv4/IPv6 VM</a></span>
+  <span class="prev"><a href="network-policies-vms.html">VM の Network Policy</a></span>
+  <span class="next"><a href="vm-ingress-routes.html">VM Ingress および Routes</a></span>
 </nav>
 </article>
   </div>

@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <title>VM スナップショットの作成と管理 :: OpenShift Virtualization cookbook</title>
     <link rel="prev" href="cloning-vms.html">
-    <link rel="next" href="boot-order-boot-sources.html">
+    <link rel="next" href="vm-export-import.html">
     <meta name="generator" content="Antora 3.2.0-alpha.12">
     <link rel="stylesheet" href="../../../_/css/site.css">
     <link rel="stylesheet" href="../../../_/css/vendor/tabs.css">
@@ -68,9 +68,6 @@
     <a class="nav-link" href="../getting-started/install-openshift-virtualization.html">OpenShift Virtualization のインストール</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../getting-started/installing-qemu-guest-agent.html">QEMU guest agent のインストール</a>
-  </li>
-  <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../getting-started/default-storage-class.html">ストレージ設定</a>
   </li>
   <li class="nav-item" data-depth="2">
@@ -88,6 +85,15 @@
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../getting-started/cloud-init-fundamentals.html">cloud-init の基礎</a>
   </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../getting-started/cloud-init-deep-dive.html">Cloud-init 詳細解説</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../getting-started/installing-qemu-guest-agent.html">QEMU Guest Agent のインストール</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../getting-started/hosted-control-planes.html">Hosted Control Plane</a>
+  </li>
 </ul>
   </li>
 </ul>
@@ -99,10 +105,16 @@
     <a class="nav-link" href="../storage/index.html">ストレージ設定</a>
 <ul class="nav-list">
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../storage/lvm-operator.html">LVM Operator のインストール</a>
+    <a class="nav-link" href="../storage/choosing-storage-class.html">Storage Class の選択</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../storage/lvm-troubleshooting.html">LVM のトラブルシューティング</a>
+    <a class="nav-link" href="../storage/creating-managing-storage-class.html">Storage Class の作成と管理</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/storage-profiles.html">Storage Profile</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/lvm-operator.html">LVM Operator のインストール</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../storage/odf-ceph-storage.html">ODF/Ceph Storage</a>
@@ -111,7 +123,7 @@
     <a class="nav-link" href="../storage/hostpath-provisioner.html">HostPath Provisioner</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../storage/creating-managing-storage-class.html">StorageClass の作成と管理</a>
+    <a class="nav-link" href="../storage/lvm-troubleshooting.html">LVM のトラブルシューティング</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../storage/multi-disk-configuration.html">マルチディスク VM</a>
@@ -124,6 +136,15 @@
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../storage/disk-io-tuning.html">ディスク I/O チューニング</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/storage-profiles.html">Storage Profile</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/nfs-storage.html">VM 向け NFS ストレージ</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/live-migration-storage.html">ライブマイグレーションストレージ</a>
   </li>
 </ul>
   </li>
@@ -139,10 +160,19 @@
     <a class="nav-link" href="../networking/static-ip-configuration.html">静的 IP の設定</a>
   </li>
   <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/dual-stack-vms.html">デュアルスタック IPv4/IPv6 VM</a>
+  </li>
+  <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../networking/cloud-init-troubleshooting.html">cloud-init トラブルシューティング</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../networking/udn-primary-networks.html">UDN プライマリネットワーク</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/udn-deep-dive.html">UDN の詳細</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/layer2-secondary.html">Layer 2 セカンダリーネットワーク</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../networking/localnet-secondary.html">CUDN を使用した Localnet セカンダリーネットワーク</a>
@@ -154,22 +184,16 @@
     <a class="nav-link" href="../networking/cudn-localnet-vlan.html">CUDN を使用した VLAN 対応の localnet セカンダリーネットワーク</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../networking/layer2-secondary.html">Layer 2 セカンダリーネットワーク</a>
-  </li>
-  <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../networking/linux-bridges.html">Linux bridge</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../networking/sriov-secondary.html">SR-IOV セカンダリーネットワーク</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../networking/network-policies-vms.html">VM のネットワークポリシー</a>
+    <a class="nav-link" href="../networking/network-policies-vms.html">VM の Network Policy</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../networking/metallb-loadbalancer.html">VM 向け MetalLB ロードバランサー</a>
-  </li>
-  <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../networking/dual-stack-vms.html">デュアルスタック IPv4/IPv6 VM</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../networking/vm-ingress-routes.html">VM Ingress および Routes</a>
@@ -188,19 +212,28 @@
     <a class="nav-link" href="../vm-configuration/index.html">仮想マシンの設定</a>
 <ul class="nav-list">
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../vm-configuration/internal-dns-for-vms.html">VM の内部 DNS</a>
-  </li>
-  <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../vm-configuration/remote-access-linux-vms.html">Linux 仮想マシンへのリモートアクセス</a>
-  </li>
-  <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../vm-configuration/remote-access-linux-troubleshooting.html">Linux VM リモートアクセスのトラブルシューティング</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../vm-configuration/remote-access-windows-vms.html">RDP を使用した Windows VM へのリモートアクセス</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../vm-configuration/ssh-access-windows-vms.html">SSH 経由での Windows VM へのリモートアクセス</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/vm-file-transfer.html">VM ファイル転送</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/internal-dns-for-vms.html">VM の内部 DNS</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/remote-access-linux-troubleshooting.html">Linux VM リモートアクセスのトラブルシューティング</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/vm-templates.html">仮想マシンテンプレート</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/instancetype-preference.html">Instancetype と Preference</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../vm-configuration/windows-vm-virtio-drivers.html">VirtIO ドライバーを使用した Windows VM のデプロイ</a>
@@ -215,13 +248,13 @@
     <a class="nav-link" href="../vm-configuration/node-placement-affinity.html">ノードの配置と Affinity</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../vm-configuration/hotplug-volumes-interfaces.html">ボリュームとインターフェースのホットプラグ</a>
+    <a class="nav-link" href="../vm-configuration/scheduling-tolerations-taints.html">Toleration と Taint を使用したスケジューリング</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../vm-configuration/vm-templates.html">仮想マシンテンプレート</a>
+    <a class="nav-link" href="../vm-configuration/hyperconverged-configuration.html">HyperConverged の設定</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../vm-configuration/instancetype-preference.html">Instancetype と Preference</a>
+    <a class="nav-link" href="../vm-configuration/hotplug-volumes-interfaces.html">ボリュームとインターフェースのホットプラグ詳細解説</a>
   </li>
 </ul>
   </li>
@@ -248,6 +281,12 @@
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../performance/vm-monitoring-metrics.html">VM のモニタリングとメトリクス</a>
   </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../performance/nested-virtualization.html">Nested Virtualization</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../performance/windows-vm-optimization.html">Windows VM の最適化</a>
+  </li>
 </ul>
   </li>
 </ul>
@@ -256,10 +295,10 @@
 <ul class="nav-list">
   <li class="nav-item" data-depth="1">
     <button class="nav-item-toggle"></button>
-    <a class="nav-link" href="index.html">VM ライフサイクル管理</a>
+    <a class="nav-link" href="index.html">VM のライフサイクル管理</a>
 <ul class="nav-list">
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="import-qcow2-boot-volume.html">qcow2 ブートボリュームのインポート</a>
+    <a class="nav-link" href="boot-order-boot-sources.html">VM のブート順序とブートソース</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="custom-golden-images.html">カスタムゴールデンイメージ</a>
@@ -268,7 +307,10 @@
     <a class="nav-link" href="windows-golden-images.html">Windows ゴールデンイメージ</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="golden-images-troubleshooting.html">ゴールデンイメージトラブルシューティング</a>
+    <a class="nav-link" href="automated-golden-image-pipeline.html">自動化されたゴールデンイメージパイプライン</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="import-qcow2-boot-volume.html">qcow2 ブートボリュームのインポート</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="cloning-vms.html">VM のクローン作成</a>
@@ -277,7 +319,16 @@
     <a class="nav-link" href="vm-snapshots.html">VM スナップショット</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="boot-order-boot-sources.html">VM のブート順序とブートソース</a>
+    <a class="nav-link" href="vm-export-import.html">VM のエクスポートとインポート</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="live-migration.html">ライブマイグレーション</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="migrate-from-vmware-mtv.html">VMware からの移行 (MTV)</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="golden-images-troubleshooting.html">ゴールデンイメージトラブルシューティング</a>
   </li>
 </ul>
   </li>
@@ -325,10 +376,10 @@
     <a class="nav-link" href="../agentic-vm-management/ai-vm-snapshot-management.html">VM スナップショット管理</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../agentic-vm-management/ai-skill-chaining.html">Day-2 スキルチェイニング</a>
+    <a class="nav-link" href="../agentic-vm-management/ai-vm-rebalance.html">VM のリバランスとライブマイグレーション</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../agentic-vm-management/ai-vm-rebalance.html">VM のリバランスとライブマイグレーション</a>
+    <a class="nav-link" href="../agentic-vm-management/ai-skill-chaining.html">Day-2 スキルチェイニング</a>
   </li>
 </ul>
   </li>
@@ -370,7 +421,7 @@
 <nav class="breadcrumbs" aria-label="breadcrumbs">
   <ul>
     <li><a href="../index.html">OpenShift Virtualization cookbook</a></li>
-    <li><a href="index.html">VM ライフサイクル管理</a></li>
+    <li><a href="index.html">VM のライフサイクル管理</a></li>
     <li><a href="vm-snapshots.html">VM スナップショット</a></li>
   </ul>
 </nav>
@@ -385,36 +436,34 @@
 <h2 id="_概要"><a class="anchor" href="#_概要"></a>概要</h2>
 <div class="sectionbody">
 <div class="paragraph">
-<p>VM スナップショットは、ディスクや (オプションで) メモリ状態を含む、特定の時点における仮想マシンの状態をキャプチャします。スナップショットを使用すると、アップデート失敗後の迅速なロールバックや、変更の安全なテスト、メンテナンス作業前の復元ポイントの作成が可能になります。</p>
+<p>VM スナップショットは、ディスクや (オプションで) メモリ状態を含む、特定の時点における仮想マシンの状態をキャプチャします。スナップショットを使用すると、アップデート失敗後の迅速なロールバックや、変更の安全なテスト、メンテナンス作業前のリストアポイントの作成が可能になります。</p>
 </div>
 <div class="paragraph">
-<p>このチュートリアルでは、OpenShift Virtualization で VM スナップショットを作成、管理、および復元する方法について説明します。</p>
+<p>このチュートリアルでは、OpenShift Virtualization で VM スナップショットを作成、管理、リストアする方法について説明します。</p>
 </div>
 <div class="sect2">
 <h3 id="_学習内容"><a class="anchor" href="#_学習内容"></a>学習内容</h3>
 <div class="ulist">
 <ul>
 <li>
+<p>スナップショットが適切なツールとなる場面と、スナップショットがサポートする運用手順</p>
+</li>
+<li>
 <p>VM スナップショットリソースの仕組みと、オンラインスナップショット、オフラインスナップショットの違い</p>
+</li>
+<li>
+<p>スナップショットとリストアによって、VM のディスク状態が時間の経過とともにどのように変化するか</p>
 </li>
 <li>
 <p>Web コンソールおよび CLI を使用したスナップショットの作成、管理、削除方法</p>
 </li>
 <li>
-<p>スナップショットからの VM の復元方法</p>
+<p>スナップショットからの VM のリストア方法</p>
 </li>
 <li>
 <p>スナップショットに関するストレージの要件と考慮事項</p>
 </li>
 </ul>
-</div>
-<div class="paragraph">
-<p>テスト済みバージョン:</p>
-</div>
-<div class="listingblock">
-<div class="content">
-<pre class="highlightjs highlight"><code class="language-text hljs" data-lang="text">OpenShift 4.20</code></pre>
-</div>
 </div>
 </div>
 </div>
@@ -523,33 +572,52 @@ ocs-storagecluster-rbdplugin-snapclass   openshift-storage.rbd.csi.ceph.com   De
 </dd>
 </dl>
 </div>
+<div class="paragraph">
+<p>これらのリソースは、標準の Kubernetes CSI スナップショットの仕組みの上に構築されています。ユーザーが VirtualMachineSnapshot を作成すると、コントローラーがその下位にあるすべてのリソースを作成します。VM の各ディスクにつき 1 つの VolumeSnapshot が生成され、ストレージバックエンドが実際のポイントインタイムのディスクデータを保持します。</p>
+</div>
+<div class="literalblock">
+<div class="content">
+<pre>VirtualMachine  — スナップショットの対象
+│
+└─ VirtualMachineSnapshot  — ユーザーが作成するリクエスト
+   │
+   └─ VirtualMachineSnapshotContent  — バインドされた結果 (VM spec + ボリューム参照)
+      │
+      └─ VolumeSnapshot  — VM のディスクごとに 1 つの CSI スナップショット
+         │
+         └─ ストレージバックエンド上の基盤となるディスクの状態</pre>
+</div>
+</div>
+<div class="paragraph">
+<p>このため、3 つのディスクを持つ VM では 3 つの VolumeSnapshot が生成され、スナップショットのサポートは OpenShift Virtualization 自体ではなくストレージプロバイダーに依存します。</p>
+</div>
 </div>
 <div class="sect2">
 <h3 id="_スナップショットのタイムライン"><a class="anchor" href="#_スナップショットのタイムライン"></a>スナップショットのタイムライン</h3>
 <div class="paragraph">
-<p>スナップショットは、ある特定の時点における VM のディスク状態をキャプチャします。後のスナップショットが以前のスナップショットを置き換えることはなく、復元を行っても復元元のスナップショットが消費（消去）されることはありません。以下のタイムラインは、2 つのスナップショットとロールバックを経る VM の流れを示しています。T1 で状態 A がキャプチャされ、VM が状態 B に変化し、T3 で状態 B がキャプチャされ、T4 で問題が発生して状態 A への復元が必要になります。復元を実行する前に VM を停止する必要があること、およびロールバック後も後のスナップショットは保持される点に注意してください。</p>
+<p>スナップショットは、ある特定の時点における VM のディスク状態をキャプチャします。後のスナップショットが以前のスナップショットを置き換えることはなく、リストアを行ってもリストア元のスナップショットが消費 (消去) されることはありません。以下のタイムラインは、2 つのスナップショットとロールバックを経る VM の流れを示しています。T1 で状態 A がキャプチャされ、VM が状態 B に変化し、T3 で状態 B がキャプチャされ、T4 で問題が発生して状態 A へのリストアが必要になります。リストアを実行する前に VM を停止する必要があること、およびロールバック後も後のスナップショットは保持される点に注意してください。</p>
 </div>
 <div class="literalblock">
 <div class="content">
-<pre>T1  VMディスク = 状態 A   (VM稼働中)
+<pre>T1  VM ディスク = 状態 A   (VM 実行中)
 │
 ├─ Snapshot-1 を取得  — 状態 A をキャプチャ
 │
-T2  VM ディスク = 状態 B   (構成変更、パッチ適用済み)
+T2  VM ディスク = 状態 B   (設定変更、パッチ適用済み)
 │
 T3  Snapshot-2 を取得  — 状態 B をキャプチャ
 │
-T4  状態 B で問題が検出
+T4  状態 B で問題を検出
 │
-├─ VMを停止  (復元前に必須)
+├─ VM を停止  (リストア前に必須)
 │
-└─ Snapshot-1 を復元  — VM ディスク = s再び状態Aに
+└─ Snapshot-1 をリストア  — VM ディスク = 再び状態 A
 
-Snapshot-2 は依然として存在するため、状態 B は復元可能なままです。</pre>
+Snapshot-2 は残っているため、状態 B にも戻せる</pre>
 </div>
 </div>
 <div class="paragraph">
-<p>復元手順の詳細は <a href="#restore-from-snapshot">スナップショットからの復元</a> で説明されています。</p>
+<p>リストア手順の詳細は <a href="#_restoring_from_snapshots">スナップショットからのリストア</a> で説明されています。</p>
 </div>
 </div>
 <div class="sect2">
@@ -576,7 +644,7 @@ Snapshot-2 は依然として存在するため、状態 B は復元可能なま
 <tr>
 <td class="tableblock halign-left valign-top"><p class="tableblock">オンラインスナップショット</p></td>
 <td class="tableblock halign-left valign-top"><p class="tableblock">VM の実行中に取得されるスナップショット。一貫性のためにファイルシステムの静止 (quiescing) が必要。</p></td>
-<td class="tableblock halign-left valign-top"><p class="tableblock">VM 内に QEMU guest agent がインストールされ、実行されている必要がある。</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">VM 内に QEMU Guest Agent がインストールされ、実行されている必要がある。</p></td>
 </tr>
 </tbody>
 </table>
@@ -587,13 +655,13 @@ Snapshot-2 は依然として存在するため、状態 B は復元可能なま
 <i class="fa icon-tip" title="Tip"></i>
 </td>
 <td class="content">
-クリティカルなワークロードの場合は、オフラインスナップショットを使用するか、ファイルシステムの一貫性を保証するためにオンラインスナップショット用の QEMU guest agent がインストールされていることを確認してください。
+クリティカルなワークロードの場合は、オフラインスナップショットを使用するか、ファイルシステムの一貫性を保証するためにオンラインスナップショット用の QEMU Guest Agent がインストールされていることを確認してください。
 </td>
 </tr>
 </table>
 </div>
 <div class="paragraph">
-<p>オンラインスナップショットのデフォルトのタイムアウトは 5 分です。この期間内にスナップショットが完了しない場合、ステータスは <code>Failed</code> に設定され、ファイルシステムは復帰 (thaw) し、VM は通常の動作を再開します。この期限は、VirtualMachineSnapshot の spec で <code>failureDeadline</code> フィールドを設定することで調整可能です (例: <code>failureDeadline: 10m</code>) 。</p>
+<p>オンラインスナップショットのデフォルトのタイムアウトは 5 分です。この期間内にスナップショットが完了しない場合、ステータスは <code>Failed</code> に設定され、ファイルシステムは復帰 (thaw) し、VM は通常の動作を再開します。この期限は、VirtualMachineSnapshot の spec で <code>failureDeadline</code> フィールドを設定することで調整可能です (例: <code>failureDeadline: 10m</code>)。</p>
 </div>
 </div>
 <div class="sect2">
@@ -619,15 +687,15 @@ Snapshot-2 は依然として存在するため、状態 B は復元可能なま
 </tr>
 <tr>
 <td class="tableblock halign-left valign-top"><p class="tableblock"><code>GuestAgent</code></p></td>
-<td class="tableblock halign-left valign-top"><p class="tableblock">QEMU guest agent が正常にファイルシステムを静止させた。アプリケーション整合性のあるスナップショットである。</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">QEMU Guest Agent が正常にファイルシステムを静止させた。アプリケーション整合性のあるスナップショットである。</p></td>
 </tr>
 <tr>
 <td class="tableblock halign-left valign-top"><p class="tableblock"><code>NoGuestAgent</code></p></td>
-<td class="tableblock halign-left valign-top"><p class="tableblock">QEMU guest agent がインストールされていないか、準備ができていない。クラッシュ整合性のみのスナップショットである。</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">QEMU Guest Agent がインストールされていないか、準備ができていない。クラッシュ整合性のみのスナップショットである。</p></td>
 </tr>
 <tr>
 <td class="tableblock halign-left valign-top"><p class="tableblock"><code>QuiesceFailed</code></p></td>
-<td class="tableblock halign-left valign-top"><p class="tableblock">guest agent が静止を試みたが失敗した。スナップショットは作成されたが、アプリケーション整合性は保証されない。</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Guest Agent が静止を試みたが失敗した。スナップショットは作成されたが、アプリケーション整合性は保証されない。</p></td>
 </tr>
 </tbody>
 </table>
@@ -801,7 +869,7 @@ Status:
 <p><strong>Phase</strong>: <code>InProgress</code>、<code>Succeeded</code>、または <code>Failed</code></p>
 </li>
 <li>
-<p><strong>ReadyToUse</strong>: <code>true</code> の場合、復元に利用可能 (Web コンソールの Status 列では <strong>Ready</strong> と表示)</p>
+<p><strong>ReadyToUse</strong>: <code>true</code> の場合、リストアに利用可能 (Web コンソールの Status 列では <strong>Ready</strong> と表示)</p>
 </li>
 <li>
 <p><strong>Error</strong>: スナップショットが失敗した場合のエラーメッセージ</p>
@@ -896,10 +964,10 @@ vmsnapshot-cd166db8-00be-4aa9-972e-dea669527bfd-volume-rootdisk   true         d
 </div>
 </div>
 <div class="sect1">
-<h2 id="restore-from-snapshot"><a class="anchor" href="#restore-from-snapshot"></a>スナップショットからの復元</h2>
+<h2 id="_restoring_from_snapshots"><a class="anchor" href="#_restoring_from_snapshots"></a>スナップショットからのリストア</h2>
 <div class="sectionbody">
 <div class="paragraph">
-<p>スナップショットから VM を復元すると、VM のディスクがスナップショット取得時の状態に戻ります。</p>
+<p>スナップショットから VM をリストアすると、VM のディスクがスナップショット取得時の状態に戻ります。</p>
 </div>
 <div class="admonitionblock important">
 <table>
@@ -908,26 +976,26 @@ vmsnapshot-cd166db8-00be-4aa9-972e-dea669527bfd-volume-rootdisk   true         d
 <i class="fa icon-important" title="Important"></i>
 </td>
 <td class="content">
-スナップショットから復元する前に、VM を停止する必要があります。VirtualMachineRestore の spec に <code>targetReadinessPolicy: StopTarget</code> を設定することで、このプロセスを自動化できます。他のオプションには <code>FailImmediate</code> (デフォルト) 、<code>WaitGracePeriod</code> (最大 5 分待機) 、<code>WaitEventually</code> (無期限待機) があります。詳細については、<a href="https://docs.redhat.com/en/documentation/openshift_container_platform/latest/html/virtualization/backup-and-restore" target="_blank" rel="noopener">公式ドキュメント</a>を参照してください。
+スナップショットからリストアする前に、VM を停止する必要があります。VirtualMachineRestore spec に <code>targetReadinessPolicy: StopTarget</code> を設定することで、このプロセスを自動化できます。他のオプションには <code>FailImmediate</code> (デフォルト)、<code>WaitGracePeriod</code> (最大 5 分待機)、<code>WaitEventually</code> (無期限待機) があります。詳細については、<a href="https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/virtualization/backup-and-restore" target="_blank" rel="noopener">公式ドキュメント</a>を参照してください。
 </td>
 </tr>
 </table>
 </div>
 <div class="sect2">
-<h3 id="_web_コンソールを使用した復元"><a class="anchor" href="#_web_コンソールを使用した復元"></a>Web コンソールを使用した復元</h3>
+<h3 id="_web_コンソールを使用したリストア"><a class="anchor" href="#_web_コンソールを使用したリストア"></a>Web コンソールを使用したリストア</h3>
 <div class="olist arabic">
 <ol class="arabic">
 <li>
 <p>VM の詳細ページに移動します。</p>
 </li>
 <li>
-<p>VM が停止していることを確認します (実行中の場合は停止してください) 。</p>
+<p>VM が停止していることを確認します (実行中の場合は停止してください)。</p>
 </li>
 <li>
 <p><strong>Snapshots</strong> タブに移動します。</p>
 </li>
 <li>
-<p>復元したいスナップショットの横にあるケバブメニュー (3 つの点) をクリックします。</p>
+<p>リストアしたいスナップショットの横にあるケバブメニュー (3 つの点) をクリックします。</p>
 </li>
 <li>
 <p><strong>Restore VirtualMachineSnapshot</strong> を選択します。</p>
@@ -938,10 +1006,10 @@ vmsnapshot-cd166db8-00be-4aa9-972e-dea669527bfd-volume-rootdisk   true         d
 </div>
 </li>
 <li>
-<p>復元操作を確定します。</p>
+<p>リストア操作を確定します。</p>
 <div class="imageblock">
 <div class="content">
-<img src="_images/vm-snapshots/snapshot-restore-confirm.png" alt="スナップショット復元の確認ダイアログ">
+<img src="_images/vm-snapshots/snapshot-restore-confirm.png" alt="スナップショットリストアの確認ダイアログ">
 </div>
 </div>
 </li>
@@ -949,7 +1017,7 @@ vmsnapshot-cd166db8-00be-4aa9-972e-dea669527bfd-volume-rootdisk   true         d
 </div>
 </div>
 <div class="sect2">
-<h3 id="_cli_を使用した復元"><a class="anchor" href="#_cli_を使用した復元"></a>CLI を使用した復元</h3>
+<h3 id="_cli_を使用したリストア"><a class="anchor" href="#_cli_を使用したリストア"></a>CLI を使用したリストア</h3>
 <div class="paragraph">
 <p>VirtualMachineRestore リソースを作成します。</p>
 </div>
@@ -972,7 +1040,7 @@ spec:
 </div>
 </div>
 <div class="paragraph">
-<p>復元を適用します。</p>
+<p>リストアを適用します。</p>
 </div>
 <div class="listingblock execute">
 <div class="content">
@@ -981,9 +1049,9 @@ spec:
 </div>
 </div>
 <div class="sect2">
-<h3 id="_復元の確認"><a class="anchor" href="#_復元の確認"></a>復元の確認</h3>
+<h3 id="_リストアの確認"><a class="anchor" href="#_リストアの確認"></a>リストアの確認</h3>
 <div class="paragraph">
-<p>復元ステータスを確認します。</p>
+<p>リストアステータスを確認します。</p>
 </div>
 <div class="listingblock execute">
 <div class="content">
@@ -1008,7 +1076,7 @@ database-vm-restore-01   VirtualMachine   database-vm   true       2m</code></pr
 </div>
 </div>
 <div class="paragraph">
-<p>復元が完了したら、VM を起動します。</p>
+<p>リストアが完了したら、VM を起動します。</p>
 </div>
 <div class="listingblock execute">
 <div class="content">
@@ -1016,7 +1084,7 @@ database-vm-restore-01   VirtualMachine   database-vm   true       2m</code></pr
 </div>
 </div>
 <div class="paragraph">
-<p>VM が復元された状態で実行されていることを確認します。</p>
+<p>VM がリストアされた状態で実行されていることを確認します。</p>
 </div>
 <div class="listingblock execute">
 <div class="content">
@@ -1193,7 +1261,7 @@ vmsnapshot-cd166db8-00be-4aa9-972e-dea669527bfd-volume-rootdisk   true         d
 <p>オンラインスナップショットがタイムアウトした (デフォルトは 5 分の <code>failureDeadline</code>)</p>
 </li>
 <li>
-<p>QEMU guest agent が応答していない</p>
+<p>QEMU Guest Agent が応答していない</p>
 </li>
 <li>
 <p>ストレージプロバイダーが低速、または応答していない</p>
@@ -1218,11 +1286,11 @@ vmsnapshot-cd166db8-00be-4aa9-972e-dea669527bfd-volume-rootdisk   true         d
 <p><strong>問題</strong>: スナップショットは完了したが、Indication に <code>NoGuestAgent</code> または <code>QuiesceFailed</code> が表示されており、クラッシュ整合性のみのスナップショットになっている。</p>
 </div>
 <div class="paragraph">
-<p><strong>解決策</strong>: VM 内で QEMU guest agent をインストールして起動します。</p>
+<p><strong>解決策</strong>: VM 内で QEMU Guest Agent をインストールして起動します。</p>
 </div>
 <div class="listingblock">
 <div class="content">
-<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash"># Fedora/RHEL VMの場合
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash"># Fedora/RHEL VM の場合
 sudo dnf install -y qemu-guest-agent
 sudo systemctl enable --now qemu-guest-agent</code></pre>
 </div>
@@ -1237,12 +1305,12 @@ sudo systemctl enable --now qemu-guest-agent</code></pre>
 </div>
 </div>
 <div class="sect2">
-<h3 id="_vm_が実行中のため復元に失敗する"><a class="anchor" href="#_vm_が実行中のため復元に失敗する"></a>VM が実行中のため復元に失敗する</h3>
+<h3 id="_vm_が実行中のためリストアに失敗する"><a class="anchor" href="#_vm_が実行中のためリストアに失敗する"></a>VM が実行中のためリストアに失敗する</h3>
 <div class="paragraph">
 <p><strong>問題</strong>: ターゲットの VM が停止していないというエラーで VirtualMachineRestore が失敗する。</p>
 </div>
 <div class="paragraph">
-<p><strong>解決策</strong>: 復元前に VM を停止するか、VirtualMachineRestore の spec に <code>targetReadinessPolicy: StopTarget</code> を設定して、コントローラーに自動的に停止させます。</p>
+<p><strong>解決策</strong>: リストア前に VM を停止するか、VirtualMachineRestore の spec に <code>targetReadinessPolicy: StopTarget</code> を設定して、コントローラーに自動的に停止させます。</p>
 </div>
 <div class="listingblock execute">
 <div class="content">
@@ -1303,10 +1371,16 @@ oc get volumesnapshot -n vm-snapshots</code></pre>
 <div class="ulist">
 <ul>
 <li>
-<p>OpenShift Virtualization における VM スナップショットリソースの仕組み</p>
+<p>スナップショットを使用するタイミングと、スナップショットがバックアップの代替にならない理由</p>
 </li>
 <li>
-<p>オンラインスナップショットとオフラインスナップショットの違い、Indication の意味</p>
+<p>VirtualMachineSnapshot から各ディスクの VolumeSnapshot まで、OpenShift Virtualization における VM スナップショットリソースの仕組み</p>
+</li>
+<li>
+<p>スナップショットとリストアによって、VM のディスク状態が時間の経過とともにどのように変化するか</p>
+</li>
+<li>
+<p>オンラインスナップショットとオフラインスナップショットの違い、およびスナップショットの Indication</p>
 </li>
 <li>
 <p>Web コンソールおよび CLI を使用したスナップショットの作成方法</p>
@@ -1315,7 +1389,7 @@ oc get volumesnapshot -n vm-snapshots</code></pre>
 <p>スナップショットの管理、一覧表示、削除方法</p>
 </li>
 <li>
-<p>スナップショットからの VM の復元方法</p>
+<p>スナップショットからの VM のリストア方法</p>
 </li>
 <li>
 <p>スナップショットに関するストレージ要件と考慮事項</p>
@@ -1342,7 +1416,7 @@ oc get volumesnapshot -n vm-snapshots</code></pre>
 <p><a href="cloning-vms.html" class="xref page">仮想マシンのクローン作成による迅速なデプロイ</a> - VM のクローン作成 (スナップショットからのクローン作成を含む)</p>
 </li>
 <li>
-<p><a href="https://docs.redhat.com/en/documentation/openshift_container_platform/latest/html/virtualization/backup-and-restore" target="_blank" rel="noopener">VM スナップショットを使用したバックアップと復元 - Red Hat ドキュメント</a></p>
+<p><a href="https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/virtualization/backup-and-restore" target="_blank" rel="noopener">VM スナップショットを使用したバックアップとリストア - Red Hat ドキュメント</a></p>
 </li>
 <li>
 <p><a href="https://kubevirt.io/user-guide/storage/snapshot_restore_api/" target="_blank" rel="noopener">Snapshot Restore API - KubeVirt ユーザーガイド</a></p>
@@ -1353,7 +1427,7 @@ oc get volumesnapshot -n vm-snapshots</code></pre>
 </div>
 <nav class="pagination">
   <span class="prev"><a href="cloning-vms.html">VM のクローン作成</a></span>
-  <span class="next"><a href="boot-order-boot-sources.html">VM のブート順序とブートソース</a></span>
+  <span class="next"><a href="vm-export-import.html">VM のエクスポートとインポート</a></span>
 </nav>
 </article>
   </div>

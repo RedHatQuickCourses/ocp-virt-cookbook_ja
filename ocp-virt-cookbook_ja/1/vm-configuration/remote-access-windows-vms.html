@@ -4,7 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <title>Red Hat OpenShift 上の Windows 11 VM にリモートデスクトップでアクセスする方法 :: OpenShift Virtualization cookbook</title>
-    <link rel="prev" href="remote-access-linux-troubleshooting.html">
+    <link rel="prev" href="remote-access-linux-vms.html">
     <link rel="next" href="ssh-access-windows-vms.html">
     <meta name="generator" content="Antora 3.2.0-alpha.12">
     <link rel="stylesheet" href="../../../_/css/site.css">
@@ -68,9 +68,6 @@
     <a class="nav-link" href="../getting-started/install-openshift-virtualization.html">OpenShift Virtualization のインストール</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../getting-started/installing-qemu-guest-agent.html">QEMU guest agent のインストール</a>
-  </li>
-  <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../getting-started/default-storage-class.html">ストレージ設定</a>
   </li>
   <li class="nav-item" data-depth="2">
@@ -88,6 +85,15 @@
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../getting-started/cloud-init-fundamentals.html">cloud-init の基礎</a>
   </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../getting-started/cloud-init-deep-dive.html">Cloud-init 詳細解説</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../getting-started/installing-qemu-guest-agent.html">QEMU Guest Agent のインストール</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../getting-started/hosted-control-planes.html">Hosted Control Plane</a>
+  </li>
 </ul>
   </li>
 </ul>
@@ -99,10 +105,16 @@
     <a class="nav-link" href="../storage/index.html">ストレージ設定</a>
 <ul class="nav-list">
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../storage/lvm-operator.html">LVM Operator のインストール</a>
+    <a class="nav-link" href="../storage/choosing-storage-class.html">Storage Class の選択</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../storage/lvm-troubleshooting.html">LVM のトラブルシューティング</a>
+    <a class="nav-link" href="../storage/creating-managing-storage-class.html">Storage Class の作成と管理</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/storage-profiles.html">Storage Profile</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/lvm-operator.html">LVM Operator のインストール</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../storage/odf-ceph-storage.html">ODF/Ceph Storage</a>
@@ -111,7 +123,7 @@
     <a class="nav-link" href="../storage/hostpath-provisioner.html">HostPath Provisioner</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../storage/creating-managing-storage-class.html">StorageClass の作成と管理</a>
+    <a class="nav-link" href="../storage/lvm-troubleshooting.html">LVM のトラブルシューティング</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../storage/multi-disk-configuration.html">マルチディスク VM</a>
@@ -124,6 +136,15 @@
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../storage/disk-io-tuning.html">ディスク I/O チューニング</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/storage-profiles.html">Storage Profile</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/nfs-storage.html">VM 向け NFS ストレージ</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/live-migration-storage.html">ライブマイグレーションストレージ</a>
   </li>
 </ul>
   </li>
@@ -139,10 +160,19 @@
     <a class="nav-link" href="../networking/static-ip-configuration.html">静的 IP の設定</a>
   </li>
   <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/dual-stack-vms.html">デュアルスタック IPv4/IPv6 VM</a>
+  </li>
+  <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../networking/cloud-init-troubleshooting.html">cloud-init トラブルシューティング</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../networking/udn-primary-networks.html">UDN プライマリネットワーク</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/udn-deep-dive.html">UDN の詳細</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/layer2-secondary.html">Layer 2 セカンダリーネットワーク</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../networking/localnet-secondary.html">CUDN を使用した Localnet セカンダリーネットワーク</a>
@@ -154,22 +184,16 @@
     <a class="nav-link" href="../networking/cudn-localnet-vlan.html">CUDN を使用した VLAN 対応の localnet セカンダリーネットワーク</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../networking/layer2-secondary.html">Layer 2 セカンダリーネットワーク</a>
-  </li>
-  <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../networking/linux-bridges.html">Linux bridge</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../networking/sriov-secondary.html">SR-IOV セカンダリーネットワーク</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../networking/network-policies-vms.html">VM のネットワークポリシー</a>
+    <a class="nav-link" href="../networking/network-policies-vms.html">VM の Network Policy</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../networking/metallb-loadbalancer.html">VM 向け MetalLB ロードバランサー</a>
-  </li>
-  <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../networking/dual-stack-vms.html">デュアルスタック IPv4/IPv6 VM</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../networking/vm-ingress-routes.html">VM Ingress および Routes</a>
@@ -188,19 +212,28 @@
     <a class="nav-link" href="index.html">仮想マシンの設定</a>
 <ul class="nav-list">
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="internal-dns-for-vms.html">VM の内部 DNS</a>
-  </li>
-  <li class="nav-item" data-depth="2">
     <a class="nav-link" href="remote-access-linux-vms.html">Linux 仮想マシンへのリモートアクセス</a>
-  </li>
-  <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="remote-access-linux-troubleshooting.html">Linux VM リモートアクセスのトラブルシューティング</a>
   </li>
   <li class="nav-item is-current-page" data-depth="2">
     <a class="nav-link" href="remote-access-windows-vms.html">RDP を使用した Windows VM へのリモートアクセス</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="ssh-access-windows-vms.html">SSH 経由での Windows VM へのリモートアクセス</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="vm-file-transfer.html">VM ファイル転送</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="internal-dns-for-vms.html">VM の内部 DNS</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="remote-access-linux-troubleshooting.html">Linux VM リモートアクセスのトラブルシューティング</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="vm-templates.html">仮想マシンテンプレート</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="instancetype-preference.html">Instancetype と Preference</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="windows-vm-virtio-drivers.html">VirtIO ドライバーを使用した Windows VM のデプロイ</a>
@@ -215,13 +248,13 @@
     <a class="nav-link" href="node-placement-affinity.html">ノードの配置と Affinity</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="hotplug-volumes-interfaces.html">ボリュームとインターフェースのホットプラグ</a>
+    <a class="nav-link" href="scheduling-tolerations-taints.html">Toleration と Taint を使用したスケジューリング</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="vm-templates.html">仮想マシンテンプレート</a>
+    <a class="nav-link" href="hyperconverged-configuration.html">HyperConverged の設定</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="instancetype-preference.html">Instancetype と Preference</a>
+    <a class="nav-link" href="hotplug-volumes-interfaces.html">ボリュームとインターフェースのホットプラグ詳細解説</a>
   </li>
 </ul>
   </li>
@@ -248,6 +281,12 @@
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../performance/vm-monitoring-metrics.html">VM のモニタリングとメトリクス</a>
   </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../performance/nested-virtualization.html">Nested Virtualization</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../performance/windows-vm-optimization.html">Windows VM の最適化</a>
+  </li>
 </ul>
   </li>
 </ul>
@@ -256,10 +295,10 @@
 <ul class="nav-list">
   <li class="nav-item" data-depth="1">
     <button class="nav-item-toggle"></button>
-    <a class="nav-link" href="../vm-lifecycle/index.html">VM ライフサイクル管理</a>
+    <a class="nav-link" href="../vm-lifecycle/index.html">VM のライフサイクル管理</a>
 <ul class="nav-list">
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../vm-lifecycle/import-qcow2-boot-volume.html">qcow2 ブートボリュームのインポート</a>
+    <a class="nav-link" href="../vm-lifecycle/boot-order-boot-sources.html">VM のブート順序とブートソース</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../vm-lifecycle/custom-golden-images.html">カスタムゴールデンイメージ</a>
@@ -268,7 +307,10 @@
     <a class="nav-link" href="../vm-lifecycle/windows-golden-images.html">Windows ゴールデンイメージ</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../vm-lifecycle/golden-images-troubleshooting.html">ゴールデンイメージトラブルシューティング</a>
+    <a class="nav-link" href="../vm-lifecycle/automated-golden-image-pipeline.html">自動化されたゴールデンイメージパイプライン</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-lifecycle/import-qcow2-boot-volume.html">qcow2 ブートボリュームのインポート</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../vm-lifecycle/cloning-vms.html">VM のクローン作成</a>
@@ -277,7 +319,16 @@
     <a class="nav-link" href="../vm-lifecycle/vm-snapshots.html">VM スナップショット</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../vm-lifecycle/boot-order-boot-sources.html">VM のブート順序とブートソース</a>
+    <a class="nav-link" href="../vm-lifecycle/vm-export-import.html">VM のエクスポートとインポート</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-lifecycle/live-migration.html">ライブマイグレーション</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-lifecycle/migrate-from-vmware-mtv.html">VMware からの移行 (MTV)</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-lifecycle/golden-images-troubleshooting.html">ゴールデンイメージトラブルシューティング</a>
   </li>
 </ul>
   </li>
@@ -325,10 +376,10 @@
     <a class="nav-link" href="../agentic-vm-management/ai-vm-snapshot-management.html">VM スナップショット管理</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../agentic-vm-management/ai-skill-chaining.html">Day-2 スキルチェイニング</a>
+    <a class="nav-link" href="../agentic-vm-management/ai-vm-rebalance.html">VM のリバランスとライブマイグレーション</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../agentic-vm-management/ai-vm-rebalance.html">VM のリバランスとライブマイグレーション</a>
+    <a class="nav-link" href="../agentic-vm-management/ai-skill-chaining.html">Day-2 スキルチェイニング</a>
   </li>
 </ul>
   </li>
@@ -398,26 +449,95 @@
 </div>
 </div>
 <div class="sect1">
+<h2 id="_ユースケース"><a class="anchor" href="#_ユースケース"></a>ユースケース</h2>
+<div class="sectionbody">
+<table class="tableblock frame-all grid-all stretch">
+<colgroup>
+<col style="width: 33.3333%;">
+<col style="width: 66.6667%;">
+</colgroup>
+<thead>
+<tr>
+<th class="tableblock halign-left valign-top">ユースケース</th>
+<th class="tableblock halign-left valign-top">説明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">開発者デスクトップ</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">場所を問わずアクセス可能な、Visual Studio や .NET ワークロード向けのクラウドホスト型開発環境としての Windows VM</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">CI/CD Windows エージェント</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">失敗したパイプライン実行のデバッグ用に RDP 経由でアクセス可能な、.NET アプリケーション向け Windows ビルドエージェント</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">レガシーアプリケーションのホスティング</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">OpenShift 上でホストされ、エンドユーザーがリモートでアクセスする SAP GUI や社内ツールなどの Windows GUI アプリケーション</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">トレーニングとラボ</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">トレーニングセッション向けに受講者ごとにプロビジョニングされ、それぞれが一意の RDP エンドポイントで公開される Windows VM</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+</div>
+<div class="sect1">
 <h2 id="_ネットワークトポロジー"><a class="anchor" href="#_ネットワークトポロジー"></a>ネットワークトポロジー</h2>
 <div class="sectionbody">
-<div class="sect2">
-<h3 id="_ネットワークアーキテクチャの理解"><a class="anchor" href="#_ネットワークアーキテクチャの理解"></a>ネットワークアーキテクチャの理解</h3>
 <div class="paragraph">
-<p>表示される IP アドレスの差異は予期される動作です。</p>
+<p>次の図は、RDP クライアントが OpenShift Virtualization で実行されている Windows VM に到達する仕組みを示しています。2 つのサービス公開オプションがサポートされています。</p>
 </div>
-<div class="ulist">
-<ul>
-<li>
-<p><strong>10.0.2.2</strong>: Windows OS 内の VM の内部ネットワークインターフェース IP</p>
-</li>
-<li>
-<p><strong>10.128.1.132</strong>: OpenShift クラスター内の内部 Pod IP</p>
-</li>
-<li>
-<p><strong>いずれも外部から直接ルーティング不可</strong> - サービスによる公開が必要</p>
-</li>
-</ul>
+<div class="listingblock">
+<div class="content">
+<pre>┌─────────────────────────────────────────────────────────────────┐
+│ RDP Client (Windows Workstation)                                │
+│   Remote Desktop Connection on port 3389                        │
+└────────────────────────┬────────────────────────────────────────┘
+                         │
+             ┌───────────┴───────────┐
+             │                       │
+             ▼                       ▼
+┌─────────────────────┐   ┌──────────────────────────────────────┐
+│ Option A:           │   │ Option B:                            │
+│ MetalLB LoadBalancer│   │ NodePort Service                     │
+│ Dedicated VIP       │   │ Worker Node IP + port (30000-32767)  │
+│ port 3389           │   │ mapped to port 3389                  │
+└──────────┬──────────┘   └───────────────┬──────────────────────┘
+           │                              │
+           └──────────────┬───────────────┘
+                          │
+                          ▼
+┌─────────────────────────────────────────────────────────────────┐
+│ Kubernetes Service (port 3389)                                  │
+│   selector: vm.kubevirt.io/name: &lt;your-vm-name&gt;                 │
+└────────────────────────┬────────────────────────────────────────┘
+                         │
+                         ▼
+┌─────────────────────────────────────────────────────────────────┐
+│ virt-launcher Pod (OpenShift Virtualization runtime)            │
+└────────────────────────┬────────────────────────────────────────┘
+                         │
+                         ▼
+┌─────────────────────────────────────────────────────────────────┐
+│ Windows 11 VM                                                   │
+│   RDP Server on port 3389                                       │
+│   Internal IPs: 10.0.2.2 (guest NIC) / 10.128.x.x (pod)         │
+└─────────────────────────────────────────────────────────────────┘</pre>
 </div>
+</div>
+<div class="admonitionblock note">
+<table>
+<tr>
+<td class="icon">
+<i class="fa icon-note" title="Note"></i>
+</td>
+<td class="content">
+VM の内部 IP (10.0.2.2 および 10.128.x.x) は外部からルーティングできません。Kubernetes Service が外部エンドポイントから VM へのマッピングを処理します。
+</td>
+</tr>
+</table>
 </div>
 </div>
 </div>
@@ -588,9 +708,9 @@ LoadBalancer が利用できない場合は、<code>NodePort</code> を使用し
 <div class="olist arabic">
 <ol class="arabic">
 <li>
-<p><strong>Service 定義を作成</strong></p>
+<p><strong>Service 定義をダウンロード</strong></p>
 <div class="paragraph">
-<p><code>rdp-service.yaml</code> を作成します。</p>
+<p><a href="_attachments/remote-access-windows-vms/rdp-service.yaml" class="xref attachment">rdp-service.yaml をダウンロード</a></p>
 </div>
 <div class="listingblock">
 <div class="content">
@@ -729,6 +849,92 @@ spec:
 <div class="sect1">
 <h2 id="_セキュリティ上の考慮事項"><a class="anchor" href="#_セキュリティ上の考慮事項"></a>セキュリティ上の考慮事項</h2>
 <div class="sectionbody">
+<div class="paragraph">
+<p>RDP をインターネットに直接公開すると、重大なセキュリティリスクが生じます。
+これらのアクセス制御は、誰がどのように RDP サービスに到達できるかを制御することで、RDP サービスの公開範囲を制限します。</p>
+</div>
+<div class="paragraph">
+<p><strong>アクセス制御のために次のいずれかを選択してください:</strong></p>
+</div>
+<div class="ulist">
+<ul>
+<li>
+<p><strong>NetworkPolicy</strong> — 外部サービスが公開されている場合に適用されます。ポート 3389 に到達できる送信元 IP を制限します。</p>
+</li>
+<li>
+<p><strong>SSH トンネル経由の RDP</strong> — 外部への公開を完全に回避したい場合に適用されます。</p>
+</li>
+</ul>
+</div>
+<div class="paragraph">
+<p><strong>さらに、接続自体を保護するために以下を適用してください:</strong></p>
+</div>
+<div class="ulist">
+<ul>
+<li>
+<p><strong>信頼された RDP リスナー証明書</strong> — クライアントが VM の ID を検証するために使用できる証明書を設定することで、接続自体を保護します。</p>
+</li>
+<li>
+<p><strong>ネットワークレベル認証</strong> — セッションが確立される前に認証を要求することで RDP サービスを強化する、Windows 側の設定です。</p>
+</li>
+</ul>
+</div>
+<div class="sect2">
+<h3 id="_networkpolicy_を使用したアクセスの制限"><a class="anchor" href="#_networkpolicy_を使用したアクセスの制限"></a>NetworkPolicy を使用したアクセスの制限</h3>
+<div class="paragraph">
+<p>RDP の Ingress を特定の送信元 IP 範囲からに制限する NetworkPolicy を作成します:</p>
+</div>
+<div class="paragraph">
+<p><a href="_attachments/remote-access-windows-vms/restrict-rdp-networkpolicy.yaml" class="xref attachment">restrict-rdp-networkpolicy.yaml のダウンロード</a></p>
+</div>
+<div class="listingblock">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-yaml hljs" data-lang="yaml">apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: restrict-rdp-access
+  namespace: &lt;your-namespace&gt;
+spec:
+  podSelector:
+    matchLabels:
+      vm.kubevirt.io/name: &lt;your-vm-name&gt;
+  policyTypes:
+  - Ingress
+  ingress:
+  - from:
+    - ipBlock:
+        cidr: 203.0.113.0/24
+    ports:
+    - protocol: TCP
+      port: 3389</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p><code>203.0.113.0/24</code> を、組織で許可されている IP 範囲に置き換えます。</p>
+</div>
+<div class="admonitionblock warning">
+<table>
+<tr>
+<td class="icon">
+<i class="fa icon-warning" title="Warning"></i>
+</td>
+<td class="content">
+このポリシーを使用して RDP クライアント IP を許可リストに登録する場合は、RDP Service に
+<code>spec.externalTrafficPolicy: Local</code> を設定します。これにより、サポートされている <code>NodePort</code> および <code>LoadBalancer</code> 構成でクライアントの送信元 IP が保持されます。
+詳細は、
+<a href="https://kubernetes.io/docs/tutorials/services/source-ip/" target="_blank" rel="noopener">Using Source IP</a> を参照してください。
+</td>
+</tr>
+</table>
+</div>
+<div class="paragraph">
+<p>次のコマンドを使用して、RDP Service にこのフィールドを設定します。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc patch service &lt;your-rdp-service-name&gt; --type merge -p '{"spec":{"externalTrafficPolicy":"Local"}}'</code></pre>
+</div>
+</div>
 <div class="admonitionblock note">
 <table>
 <tr>
@@ -736,10 +942,58 @@ spec:
 <i class="fa icon-note" title="Note"></i>
 </td>
 <td class="content">
-RDP をインターネットに公開するとセキュリティ上のリスクが生じます。本番環境では VPN や踏み台ホストの使用を検討してください。可能であれば、Windows でネットワークレベル認証 (NLA) を有効にしてください。強力なパスワードを使用し、証明書ベースの認証も検討してください。アクセスログを定期的に監視してください。
+このポリシーは、指定された送信元範囲からの TCP ポート 3389 を許可し、選択された VM Pod へのその他の Ingress をブロックします。VM が追加のポートでトラフィックを受信する必要がある場合は、それらのポートをこのポリシーに追加します。NetworkPolicy は加算的です。同じ VM Pod を選択する別のポリシーがより広い Ingress を許可している場合、そのトラフィックは引き続き許可されます。この許可リストに依存する前に、重複するポリシーがないか確認してください。詳細は、
+<a href="https://kubernetes.io/docs/concepts/services-networking/network-policies/" target="_blank" rel="noopener">Kubernetes NetworkPolicies</a> を参照してください。
 </td>
 </tr>
 </table>
+</div>
+</div>
+<div class="sect2">
+<h3 id="_ssh_トンネル経由の_rdp"><a class="anchor" href="#_ssh_トンネル経由の_rdp"></a>SSH トンネル経由の RDP</h3>
+<div class="paragraph">
+<p>ポート 3389 を直接公開する代わりに、SSH 接続経由で RDP トラフィックをトンネリングします。SSH トンネルはセッションを暗号化し、外部からアクセス可能なサービスの作成を回避します。正確な手順は、ネットワークトポロジーおよびクラスターへのアクセス方法によって異なります。ポートフォワーディングの手順については、SSH クライアントのドキュメントを参照してください。</p>
+</div>
+</div>
+<div class="sect2">
+<h3 id="_信頼された_rdp_リスナー証明書の設定"><a class="anchor" href="#_信頼された_rdp_リスナー証明書の設定"></a>信頼された RDP リスナー証明書の設定</h3>
+<div class="paragraph">
+<p>デフォルトでは、Windows は RDP リスナー用に自己署名証明書を生成するため、クライアントに信頼されない証明書の警告が表示されます。本番環境では、RDP クライアントが信頼する CA によって署名された証明書に置き換えてください。リスナー証明書はサーバーの ID を検証するものであり、ユーザーを認証するものではありません。中間者攻撃を防ぐため、クライアントは発行元の CA を信頼し、接続に使用されるサーバー ID を検証する必要があります。</p>
+</div>
+<div class="paragraph">
+<p>詳細な手順については、<a href="https://learn.microsoft.com/en-us/troubleshoot/windows-server/remote/remote-desktop-listener-certificate-configurations" target="_blank" rel="noopener">Remote Desktop リスナー証明書の構成に関する Microsoft ドキュメント</a> を参照してください。</p>
+</div>
+</div>
+<div class="sect2">
+<h3 id="_ネットワークレベル認証の有効化"><a class="anchor" href="#_ネットワークレベル認証の有効化"></a>ネットワークレベル認証の有効化</h3>
+<div class="paragraph">
+<p>ネットワークレベル認証 (NLA) では、完全な RDP セッションが確立される前にユーザーに認証を要求します。これにより、デスクトップがレンダリングされる前に未認証の接続試行を拒否することで、攻撃対象領域を縮小できます。</p>
+</div>
+<div class="paragraph">
+<p>Windows 11 VM で:</p>
+</div>
+<div class="olist arabic">
+<ol class="arabic">
+<li>
+<p><strong>System Settings</strong> を開き、<strong>Remote Desktop</strong> に移動します。</p>
+</li>
+<li>
+<p><strong>Require devices to use Network Level Authentication to connect</strong> を有効にします。</p>
+</li>
+</ol>
+</div>
+<div class="admonitionblock note">
+<table>
+<tr>
+<td class="icon">
+<i class="fa icon-note" title="Note"></i>
+</td>
+<td class="content">
+どの制御を適用する場合でも、強力なパスワードを使用し、RDP アクセスログを定期的に監視してください。
+</td>
+</tr>
+</table>
+</div>
 </div>
 </div>
 </div>
@@ -839,7 +1093,7 @@ RDP をインターネットに公開するとセキュリティ上のリスク�
 <div class="ulist">
 <ul>
 <li>
-<p><a href="https://docs.openshift.com/container-platform/latest/virt/about-virt.html" target="_blank" rel="noopener">OpenShift Virtualization Documentation</a></p>
+<p><a href="https://docs.openshift.com/container-platform/4.22/virt/about-virt.html" target="_blank" rel="noopener">OpenShift Virtualization Documentation</a></p>
 </li>
 <li>
 <p><a href="https://kubevirt.io/user-guide/" target="_blank" rel="noopener">KubeVirt User Guide</a></p>
@@ -852,7 +1106,7 @@ RDP をインターネットに公開するとセキュリティ上のリスク�
 </div>
 </div>
 <nav class="pagination">
-  <span class="prev"><a href="remote-access-linux-troubleshooting.html">Linux VM リモートアクセスのトラブルシューティング</a></span>
+  <span class="prev"><a href="remote-access-linux-vms.html">Linux 仮想マシンへのリモートアクセス</a></span>
   <span class="next"><a href="ssh-access-windows-vms.html">SSH 経由での Windows VM へのリモートアクセス</a></span>
 </nav>
 </article>

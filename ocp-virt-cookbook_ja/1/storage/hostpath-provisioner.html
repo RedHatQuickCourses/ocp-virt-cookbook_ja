@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <title>HostPath Provisioner を使用したローカルストレージ :: OpenShift Virtualization cookbook</title>
     <link rel="prev" href="odf-ceph-storage.html">
-    <link rel="next" href="creating-managing-storage-class.html">
+    <link rel="next" href="lvm-troubleshooting.html">
     <meta name="generator" content="Antora 3.2.0-alpha.12">
     <link rel="stylesheet" href="../../../_/css/site.css">
     <link rel="stylesheet" href="../../../_/css/vendor/tabs.css">
@@ -68,9 +68,6 @@
     <a class="nav-link" href="../getting-started/install-openshift-virtualization.html">OpenShift Virtualization のインストール</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../getting-started/installing-qemu-guest-agent.html">QEMU guest agent のインストール</a>
-  </li>
-  <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../getting-started/default-storage-class.html">ストレージ設定</a>
   </li>
   <li class="nav-item" data-depth="2">
@@ -88,6 +85,15 @@
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../getting-started/cloud-init-fundamentals.html">cloud-init の基礎</a>
   </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../getting-started/cloud-init-deep-dive.html">Cloud-init 詳細解説</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../getting-started/installing-qemu-guest-agent.html">QEMU Guest Agent のインストール</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../getting-started/hosted-control-planes.html">Hosted Control Plane</a>
+  </li>
 </ul>
   </li>
 </ul>
@@ -99,10 +105,16 @@
     <a class="nav-link" href="index.html">ストレージ設定</a>
 <ul class="nav-list">
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="lvm-operator.html">LVM Operator のインストール</a>
+    <a class="nav-link" href="choosing-storage-class.html">Storage Class の選択</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="lvm-troubleshooting.html">LVM のトラブルシューティング</a>
+    <a class="nav-link" href="creating-managing-storage-class.html">Storage Class の作成と管理</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="storage-profiles.html">Storage Profile</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="lvm-operator.html">LVM Operator のインストール</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="odf-ceph-storage.html">ODF/Ceph Storage</a>
@@ -111,7 +123,7 @@
     <a class="nav-link" href="hostpath-provisioner.html">HostPath Provisioner</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="creating-managing-storage-class.html">StorageClass の作成と管理</a>
+    <a class="nav-link" href="lvm-troubleshooting.html">LVM のトラブルシューティング</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="multi-disk-configuration.html">マルチディスク VM</a>
@@ -124,6 +136,15 @@
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="disk-io-tuning.html">ディスク I/O チューニング</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="storage-profiles.html">Storage Profile</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="nfs-storage.html">VM 向け NFS ストレージ</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="live-migration-storage.html">ライブマイグレーションストレージ</a>
   </li>
 </ul>
   </li>
@@ -139,10 +160,19 @@
     <a class="nav-link" href="../networking/static-ip-configuration.html">静的 IP の設定</a>
   </li>
   <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/dual-stack-vms.html">デュアルスタック IPv4/IPv6 VM</a>
+  </li>
+  <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../networking/cloud-init-troubleshooting.html">cloud-init トラブルシューティング</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../networking/udn-primary-networks.html">UDN プライマリネットワーク</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/udn-deep-dive.html">UDN の詳細</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/layer2-secondary.html">Layer 2 セカンダリーネットワーク</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../networking/localnet-secondary.html">CUDN を使用した Localnet セカンダリーネットワーク</a>
@@ -154,22 +184,16 @@
     <a class="nav-link" href="../networking/cudn-localnet-vlan.html">CUDN を使用した VLAN 対応の localnet セカンダリーネットワーク</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../networking/layer2-secondary.html">Layer 2 セカンダリーネットワーク</a>
-  </li>
-  <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../networking/linux-bridges.html">Linux bridge</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../networking/sriov-secondary.html">SR-IOV セカンダリーネットワーク</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../networking/network-policies-vms.html">VM のネットワークポリシー</a>
+    <a class="nav-link" href="../networking/network-policies-vms.html">VM の Network Policy</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../networking/metallb-loadbalancer.html">VM 向け MetalLB ロードバランサー</a>
-  </li>
-  <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../networking/dual-stack-vms.html">デュアルスタック IPv4/IPv6 VM</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../networking/vm-ingress-routes.html">VM Ingress および Routes</a>
@@ -188,19 +212,28 @@
     <a class="nav-link" href="../vm-configuration/index.html">仮想マシンの設定</a>
 <ul class="nav-list">
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../vm-configuration/internal-dns-for-vms.html">VM の内部 DNS</a>
-  </li>
-  <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../vm-configuration/remote-access-linux-vms.html">Linux 仮想マシンへのリモートアクセス</a>
-  </li>
-  <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../vm-configuration/remote-access-linux-troubleshooting.html">Linux VM リモートアクセスのトラブルシューティング</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../vm-configuration/remote-access-windows-vms.html">RDP を使用した Windows VM へのリモートアクセス</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../vm-configuration/ssh-access-windows-vms.html">SSH 経由での Windows VM へのリモートアクセス</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/vm-file-transfer.html">VM ファイル転送</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/internal-dns-for-vms.html">VM の内部 DNS</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/remote-access-linux-troubleshooting.html">Linux VM リモートアクセスのトラブルシューティング</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/vm-templates.html">仮想マシンテンプレート</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/instancetype-preference.html">Instancetype と Preference</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../vm-configuration/windows-vm-virtio-drivers.html">VirtIO ドライバーを使用した Windows VM のデプロイ</a>
@@ -215,13 +248,13 @@
     <a class="nav-link" href="../vm-configuration/node-placement-affinity.html">ノードの配置と Affinity</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../vm-configuration/hotplug-volumes-interfaces.html">ボリュームとインターフェースのホットプラグ</a>
+    <a class="nav-link" href="../vm-configuration/scheduling-tolerations-taints.html">Toleration と Taint を使用したスケジューリング</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../vm-configuration/vm-templates.html">仮想マシンテンプレート</a>
+    <a class="nav-link" href="../vm-configuration/hyperconverged-configuration.html">HyperConverged の設定</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../vm-configuration/instancetype-preference.html">Instancetype と Preference</a>
+    <a class="nav-link" href="../vm-configuration/hotplug-volumes-interfaces.html">ボリュームとインターフェースのホットプラグ詳細解説</a>
   </li>
 </ul>
   </li>
@@ -248,6 +281,12 @@
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../performance/vm-monitoring-metrics.html">VM のモニタリングとメトリクス</a>
   </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../performance/nested-virtualization.html">Nested Virtualization</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../performance/windows-vm-optimization.html">Windows VM の最適化</a>
+  </li>
 </ul>
   </li>
 </ul>
@@ -256,10 +295,10 @@
 <ul class="nav-list">
   <li class="nav-item" data-depth="1">
     <button class="nav-item-toggle"></button>
-    <a class="nav-link" href="../vm-lifecycle/index.html">VM ライフサイクル管理</a>
+    <a class="nav-link" href="../vm-lifecycle/index.html">VM のライフサイクル管理</a>
 <ul class="nav-list">
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../vm-lifecycle/import-qcow2-boot-volume.html">qcow2 ブートボリュームのインポート</a>
+    <a class="nav-link" href="../vm-lifecycle/boot-order-boot-sources.html">VM のブート順序とブートソース</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../vm-lifecycle/custom-golden-images.html">カスタムゴールデンイメージ</a>
@@ -268,7 +307,10 @@
     <a class="nav-link" href="../vm-lifecycle/windows-golden-images.html">Windows ゴールデンイメージ</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../vm-lifecycle/golden-images-troubleshooting.html">ゴールデンイメージトラブルシューティング</a>
+    <a class="nav-link" href="../vm-lifecycle/automated-golden-image-pipeline.html">自動化されたゴールデンイメージパイプライン</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-lifecycle/import-qcow2-boot-volume.html">qcow2 ブートボリュームのインポート</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../vm-lifecycle/cloning-vms.html">VM のクローン作成</a>
@@ -277,7 +319,16 @@
     <a class="nav-link" href="../vm-lifecycle/vm-snapshots.html">VM スナップショット</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../vm-lifecycle/boot-order-boot-sources.html">VM のブート順序とブートソース</a>
+    <a class="nav-link" href="../vm-lifecycle/vm-export-import.html">VM のエクスポートとインポート</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-lifecycle/live-migration.html">ライブマイグレーション</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-lifecycle/migrate-from-vmware-mtv.html">VMware からの移行 (MTV)</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-lifecycle/golden-images-troubleshooting.html">ゴールデンイメージトラブルシューティング</a>
   </li>
 </ul>
   </li>
@@ -325,10 +376,10 @@
     <a class="nav-link" href="../agentic-vm-management/ai-vm-snapshot-management.html">VM スナップショット管理</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../agentic-vm-management/ai-skill-chaining.html">Day-2 スキルチェイニング</a>
+    <a class="nav-link" href="../agentic-vm-management/ai-vm-rebalance.html">VM のリバランスとライブマイグレーション</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../agentic-vm-management/ai-vm-rebalance.html">VM のリバランスとライブマイグレーション</a>
+    <a class="nav-link" href="../agentic-vm-management/ai-skill-chaining.html">Day-2 スキルチェイニング</a>
   </li>
 </ul>
   </li>
@@ -387,6 +438,11 @@
 <div class="paragraph">
 <p>HostPath Provisioner (HPP) は、OpenShift Virtualization ワークロードに対してローカルノードストレージを使用するシンプルな方法を提供します。HPP は OpenShift Virtualization Operator の一部として含まれており、ホストファイルシステムのディレクトリをバックエンドとする永続ボリューム (Persistent Volume) を作成します。</p>
 </div>
+<div class="imageblock text-center">
+<div class="content">
+<img src="_images/hpp-architecture.drawio.svg" alt="HPP CSI アーキテクチャ - ホストファイルシステムから VM ディスクへのデータフロー">
+</div>
+</div>
 <div class="sect2">
 <h3 id="_hostpath_provisioner_の使用場面"><a class="anchor" href="#_hostpath_provisioner_の使用場面"></a>HostPath Provisioner の使用場面</h3>
 <div class="paragraph">
@@ -404,7 +460,32 @@
 <p><strong>プロトタイピング</strong>: 本番環境向けのストレージを導入する前の迅速な反復作業</p>
 </li>
 <li>
+<p><strong>概念実証 (PoC) およびデモ環境</strong>: 聴衆がデモに集中できる、よりシンプルなソリューション</p>
+</li>
+<li>
+<p><strong>CI/CD およびエフェメラル環境</strong>: ストレージが頻繁にプロビジョニングおよび破棄される環境</p>
+</li>
+<li>
+<p><strong>トレーニングおよびワークショップ環境</strong>: 追加のインフラを必要としない、短期間の共有ストレージ利用</p>
+</li>
+<li>
 <p><strong>エッジデプロイメント</strong>: インフラ要件が最小限である環境</p>
+</li>
+</ul>
+</div>
+<div class="paragraph">
+<p>HPP は以下のような用途には適していません。</p>
+</div>
+<div class="ulist">
+<ul>
+<li>
+<p><strong>本番環境のワークロード</strong>: ネイティブのレプリケーション、高可用性、バックアップ/スナップショット機能がない</p>
+</li>
+<li>
+<p><strong>リソース分離を必要とするシナリオ</strong>: シンプロビジョニングや使用量クォータのサポートがない</p>
+</li>
+<li>
+<p><strong>ワークロードのモビリティを必要とするシナリオ</strong>: データが単一ノードに紐づけられており、移動できない</p>
 </li>
 </ul>
 </div>
@@ -479,15 +560,6 @@
 </li>
 </ul>
 </div>
-<div class="paragraph">
-<p>検証済みバージョン:</p>
-</div>
-<div class="listingblock">
-<div class="content">
-<pre>OpenShift 4.21+
-OpenShift Virtualization 4.21+</pre>
-</div>
-</div>
 </div>
 </div>
 </div>
@@ -497,7 +569,7 @@ OpenShift Virtualization 4.21+</pre>
 <div class="ulist">
 <ul>
 <li>
-<p><strong>OpenShift 4.21+</strong> (OpenShift Virtualization がインストール済みであること)</p>
+<p><strong>OpenShift 4.18+</strong> (OpenShift Virtualization がインストール済みであること)</p>
 </li>
 <li>
 <p><strong>クラスター管理者アクセス</strong>: HostPathProvisioner および StorageClass リソースを作成するために必要</p>
@@ -585,6 +657,20 @@ EOF</code></pre>
 <i class="fa icon-note" title="Note"></i>
 </td>
 <td class="content">
+シングルノードクラスターでは、ノードが複数のノードロールを担うため、ノードが別の MachineConfigPool に配置される場合があります。
+<code>oc get mcp</code> で MachineConfigPool のノード数を確認することで、ノードがどの MachineConfigPool のメンバーであるかを確認できます。
+上記の例の <code>machineconfiguration.openshift.io/role: worker</code> ラベルを、それに合わせて調整してください。
+</td>
+</tr>
+</table>
+</div>
+<div class="admonitionblock note">
+<table>
+<tr>
+<td class="icon">
+<i class="fa icon-note" title="Note"></i>
+</td>
+<td class="content">
 MachineConfig を適用すると、Worker Node のローリング再起動がトリガーされます。すべてのノードが更新されるまで待機してから進んでください。
 </td>
 </tr>
@@ -662,9 +748,9 @@ worker   rendered-worker-abc123                             True      False     
 </div>
 <div class="listingblock">
 <div class="content">
-<pre class="highlightjs highlight"><code class="language-text hljs" data-lang="text">total 0
+<pre>total 0
 drwxr-xr-x. 2 root root system_u:object_r:container_file_t:s0 6 Mar 19 10:00 .
-drwxr-xr-x. 22 root root system_u:object_r:var_t:s0          4096 Mar 19 10:00 ..</code></pre>
+drwxr-xr-x. 22 root root system_u:object_r:var_t:s0          4096 Mar 19 10:00 ..</pre>
 </div>
 </div>
 <div class="paragraph">
@@ -741,8 +827,8 @@ EOF</code></pre>
 </div>
 <div class="listingblock">
 <div class="content">
-<pre class="highlightjs highlight"><code class="language-text hljs" data-lang="text">NAME                   AGE
-hostpath-provisioner   30s</code></pre>
+<pre>NAME                   AGE
+hostpath-provisioner   30s</pre>
 </div>
 </div>
 <div class="paragraph">
@@ -758,10 +844,10 @@ hostpath-provisioner   30s</code></pre>
 </div>
 <div class="listingblock">
 <div class="content">
-<pre class="highlightjs highlight"><code class="language-text hljs" data-lang="text">NAME                                           READY   STATUS    RESTARTS   AGE
+<pre>NAME                                           READY   STATUS    RESTARTS   AGE
 hostpath-provisioner-csi-xxxxx                 4/4     Running   0          2m
 hostpath-provisioner-csi-yyyyy                 4/4     Running   0          2m
-hostpath-provisioner-csi-zzzzz                 4/4     Running   0          2m</code></pre>
+hostpath-provisioner-csi-zzzzz                 4/4     Running   0          2m</pre>
 </div>
 </div>
 </div>
@@ -822,15 +908,15 @@ EOF</code></pre>
 </div>
 <div class="listingblock">
 <div class="content">
-<pre class="highlightjs highlight"><code class="language-text hljs" data-lang="text">NAME           PROVISIONER                        RECLAIMPOLICY   VOLUMEBINDINGMODE      ALLOWVOLUMEEXPANSION   AGE
-hostpath-csi   kubevirt.io.hostpath-provisioner   Delete          WaitForFirstConsumer   false                  10s</code></pre>
+<pre>NAME           PROVISIONER                        RECLAIMPOLICY   VOLUMEBINDINGMODE      ALLOWVOLUMEEXPANSION   AGE
+hostpath-csi   kubevirt.io.hostpath-provisioner   Delete          WaitForFirstConsumer   false                  10s</pre>
 </div>
 </div>
 </div>
 <div class="sect2">
-<h3 id="_オプション_デフォルト_storageclass_への設定"><a class="anchor" href="#_オプション_デフォルト_storageclass_への設定"></a>オプション: デフォルト StorageClass への設定</h3>
+<h3 id="_オプション_default_storageclass_への設定"><a class="anchor" href="#_オプション_default_storageclass_への設定"></a>オプション: Default StorageClass への設定</h3>
 <div class="paragraph">
-<p>HPP を デフォルト StorageClass に設定します (他のストレージがない開発/テストクラスターで有用です)。</p>
+<p>HPP を Default Storage Class に設定します (他のストレージがない開発/テストクラスターで有用です)。</p>
 </div>
 <div class="listingblock execute">
 <div class="content">
@@ -844,14 +930,14 @@ hostpath-csi   kubevirt.io.hostpath-provisioner   Delete          WaitForFirstCo
 <i class="fa icon-note" title="Note"></i>
 </td>
 <td class="content">
-クラスター内にはデフォルト StorageClass は 1 つだけであるべきです。他にデフォルトが存在する場合は、先にそのアノテーションを削除してください。
+クラスター内には Default StorageClass は 1 つだけであるべきです。他にデフォルトが存在する場合は、先にそのアノテーションを削除してください。
 </td>
 </tr>
 </table>
 </div>
 <div class="listingblock execute">
 <div class="content">
-<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash"># 既存の StorageClass からデフォルト設定を削除
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash"># 既存の Storage Class からデフォルト設定を削除
 oc patch storageclass &lt;existing-default&gt; -p '{"metadata": {"annotations":{"storageclass.kubernetes.io/is-default-class":"false"}}}'</code></pre>
 </div>
 </div>
@@ -903,7 +989,7 @@ hpp-test-pvc   Pending                                      hostpath-csi   &lt;u
 </div>
 </div>
 <div class="paragraph">
-<p>ボリュームのバインディングをトリガーするためにテスト Pod を作成します。</p>
+<p>Volume Binding をトリガーするためにテスト Pod を作成します。</p>
 </div>
 <div class="listingblock execute">
 <div class="content">
@@ -941,8 +1027,8 @@ EOF</code></pre>
 </div>
 <div class="listingblock">
 <div class="content">
-<pre class="highlightjs highlight"><code class="language-text hljs" data-lang="text">NAME           STATUS   VOLUME                                     CAPACITY   ACCESS MODES   STORAGECLASS   VOLUMEATTRIBUTESCLASS   AGE
-hpp-test-pvc   Bound    pvc-abc12345-6789-def0-1234-567890abcdef   5Gi        RWO            hostpath-csi   &lt;unset&gt;                 30s</code></pre>
+<pre>NAME           STATUS   VOLUME                                     CAPACITY   ACCESS MODES   STORAGECLASS   VOLUMEATTRIBUTESCLASS   AGE
+hpp-test-pvc   Bound    pvc-abc12345-6789-def0-1234-567890abcdef   5Gi        RWO            hostpath-csi   &lt;unset&gt;                 30s</pre>
 </div>
 </div>
 <div class="admonitionblock note">
@@ -970,7 +1056,7 @@ HPP は、要求されたサイズではなく、ホストパス上の全利用�
 </div>
 <div class="listingblock">
 <div class="content">
-<pre class="highlightjs highlight"><code class="language-text hljs" data-lang="text">HPP Storage Test</code></pre>
+<pre>HPP Storage Test</pre>
 </div>
 </div>
 <div class="paragraph">
@@ -1014,6 +1100,10 @@ metadata:
   name: hpp-test-vm
   namespace: default
 spec:
+  instancetype:
+    name: u1.small
+  preference:
+    name: fedora
   runStrategy: Always
   template:
     metadata:
@@ -1021,22 +1111,15 @@ spec:
         kubevirt.io/vm: hpp-test-vm
     spec:
       domain:
-        cpu:
-          cores: 1
         devices:
           disks:
-          - name: rootdisk
-            disk:
-              bus: virtio
-          - name: cloudinitdisk
-            disk:
-              bus: virtio
+          - disk: {}
+            name: rootdisk
+          - disk: {}
+            name: cloudinitdisk
           interfaces:
-          - name: default
-            masquerade: {}
-        resources:
-          requests:
-            memory: 1Gi
+          - masquerade: {}
+            name: default
       networks:
       - name: default
         pod: {}
@@ -1053,7 +1136,9 @@ spec:
             chpasswd:
               expire: false
   dataVolumeTemplates:
-  - metadata:
+  - apiVersion: cdi.kubevirt.io/v1beta1
+    kind: DataVolume
+    metadata:
       name: hpp-test-vm-rootdisk
     spec:
       storage:
@@ -1083,11 +1168,11 @@ oc get dv -n default hpp-test-vm-rootdisk -w</code></pre>
 </div>
 <div class="listingblock">
 <div class="content">
-<pre class="highlightjs highlight"><code class="language-text hljs" data-lang="text">NAME                    PHASE              PROGRESS   RESTARTS   AGE
+<pre>NAME                    PHASE              PROGRESS   RESTARTS   AGE
 hpp-test-vm-rootdisk    ImportScheduled    N/A                   5s
 hpp-test-vm-rootdisk    ImportInProgress   0.00%                 10s
 hpp-test-vm-rootdisk    ImportInProgress   45.50%                30s
-hpp-test-vm-rootdisk    Succeeded          100.0%                1m</code></pre>
+hpp-test-vm-rootdisk    Succeeded          100.0%                1m</pre>
 </div>
 </div>
 <div class="paragraph">
@@ -1104,11 +1189,11 @@ oc get vmi hpp-test-vm</code></pre>
 </div>
 <div class="listingblock">
 <div class="content">
-<pre class="highlightjs highlight"><code class="language-text hljs" data-lang="text">NAME          AGE   STATUS    READY
+<pre>NAME          AGE   STATUS    READY
 hpp-test-vm   2m    Running   True
 
 NAME          AGE   PHASE     IP             NODENAME   READY
-hpp-test-vm   2m    Running   10.x.x.x       workerXX   True</code></pre>
+hpp-test-vm   2m    Running   10.x.x.x       workerXX   True</pre>
 </div>
 </div>
 <div class="paragraph">
@@ -1142,7 +1227,7 @@ hpp-test-vm   2m    Running   10.x.x.x       workerXX   True</code></pre>
 <pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash"># PVC イベントを確認
 oc describe pvc &lt;pvc-name&gt;
 
-# HPP Podのログを確認
+# HPP Pod のログを確認
 oc logs -n openshift-cnv -l k8s-app=hostpath-provisioner -c hostpath-provisioner</code></pre>
 </div>
 </div>
@@ -1187,7 +1272,7 @@ oc debug node/&lt;worker-node-name&gt; -- chroot /host chcon -Rt container_file_
 <div class="content">
 <pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc describe hostpathprovisioner hostpath-provisioner
 
-# openshift-cnv namespaceの問題を確認
+# openshift-cnv namespace の問題を確認
 oc get events -n openshift-cnv --sort-by='.lastTimestamp' | tail -20</code></pre>
 </div>
 </div>
@@ -1199,7 +1284,7 @@ oc get events -n openshift-cnv --sort-by='.lastTimestamp' | tail -20</code></pre
 </div>
 <div class="listingblock">
 <div class="content">
-<pre class="highlightjs highlight"><code class="language-yaml hljs" data-lang="yaml"># Podスペックに nodeSelector を追加
+<pre class="highlightjs highlight"><code class="language-yaml hljs" data-lang="yaml"># Pod spec に nodeSelector を追加
 spec:
   nodeSelector:
     kubernetes.io/hostname: &lt;worker-node-name&gt;</code></pre>
@@ -1282,7 +1367,7 @@ HostPathProvisioner を削除しても、既存の PV は削除されません�
 <p><a href="lvm-troubleshooting.html" class="xref page">LVM Storage のトラブルシューティング</a> - ストレージの問題診断</p>
 </li>
 <li>
-<p><a href="https://docs.redhat.com/en/documentation/openshift_container_platform/4.21/html/virtualization/storage#virt-configuring-local-storage-with-hpp" target="_blank" rel="noopener">OpenShift Virtualization: Configuring Local Storage with HPP</a></p>
+<p><a href="https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/virtualization/storage#virt-configuring-local-storage-with-hpp" target="_blank" rel="noopener">OpenShift Virtualization: Configuring Local Storage with HPP</a></p>
 </li>
 </ul>
 </div>
@@ -1290,7 +1375,7 @@ HostPathProvisioner を削除しても、既存の PV は削除されません�
 </div>
 <nav class="pagination">
   <span class="prev"><a href="odf-ceph-storage.html">ODF/Ceph Storage</a></span>
-  <span class="next"><a href="creating-managing-storage-class.html">StorageClass の作成と管理</a></span>
+  <span class="next"><a href="lvm-troubleshooting.html">LVM のトラブルシューティング</a></span>
 </nav>
 </article>
   </div>

@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <title>VM への静的 IP の設定 :: OpenShift Virtualization cookbook</title>
     <link rel="prev" href="index.html">
-    <link rel="next" href="cloud-init-troubleshooting.html">
+    <link rel="next" href="dual-stack-vms.html">
     <meta name="generator" content="Antora 3.2.0-alpha.12">
     <link rel="stylesheet" href="../../../_/css/site.css">
     <link rel="stylesheet" href="../../../_/css/vendor/tabs.css">
@@ -68,9 +68,6 @@
     <a class="nav-link" href="../getting-started/install-openshift-virtualization.html">OpenShift Virtualization のインストール</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../getting-started/installing-qemu-guest-agent.html">QEMU guest agent のインストール</a>
-  </li>
-  <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../getting-started/default-storage-class.html">ストレージ設定</a>
   </li>
   <li class="nav-item" data-depth="2">
@@ -88,6 +85,15 @@
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../getting-started/cloud-init-fundamentals.html">cloud-init の基礎</a>
   </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../getting-started/cloud-init-deep-dive.html">Cloud-init 詳細解説</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../getting-started/installing-qemu-guest-agent.html">QEMU Guest Agent のインストール</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../getting-started/hosted-control-planes.html">Hosted Control Plane</a>
+  </li>
 </ul>
   </li>
 </ul>
@@ -99,10 +105,16 @@
     <a class="nav-link" href="../storage/index.html">ストレージ設定</a>
 <ul class="nav-list">
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../storage/lvm-operator.html">LVM Operator のインストール</a>
+    <a class="nav-link" href="../storage/choosing-storage-class.html">Storage Class の選択</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../storage/lvm-troubleshooting.html">LVM のトラブルシューティング</a>
+    <a class="nav-link" href="../storage/creating-managing-storage-class.html">Storage Class の作成と管理</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/storage-profiles.html">Storage Profile</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/lvm-operator.html">LVM Operator のインストール</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../storage/odf-ceph-storage.html">ODF/Ceph Storage</a>
@@ -111,7 +123,7 @@
     <a class="nav-link" href="../storage/hostpath-provisioner.html">HostPath Provisioner</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../storage/creating-managing-storage-class.html">StorageClass の作成と管理</a>
+    <a class="nav-link" href="../storage/lvm-troubleshooting.html">LVM のトラブルシューティング</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../storage/multi-disk-configuration.html">マルチディスク VM</a>
@@ -124,6 +136,15 @@
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../storage/disk-io-tuning.html">ディスク I/O チューニング</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/storage-profiles.html">Storage Profile</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/nfs-storage.html">VM 向け NFS ストレージ</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/live-migration-storage.html">ライブマイグレーションストレージ</a>
   </li>
 </ul>
   </li>
@@ -139,10 +160,19 @@
     <a class="nav-link" href="static-ip-configuration.html">静的 IP の設定</a>
   </li>
   <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="dual-stack-vms.html">デュアルスタック IPv4/IPv6 VM</a>
+  </li>
+  <li class="nav-item" data-depth="2">
     <a class="nav-link" href="cloud-init-troubleshooting.html">cloud-init トラブルシューティング</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="udn-primary-networks.html">UDN プライマリネットワーク</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="udn-deep-dive.html">UDN の詳細</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="layer2-secondary.html">Layer 2 セカンダリーネットワーク</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="localnet-secondary.html">CUDN を使用した Localnet セカンダリーネットワーク</a>
@@ -154,22 +184,16 @@
     <a class="nav-link" href="cudn-localnet-vlan.html">CUDN を使用した VLAN 対応の localnet セカンダリーネットワーク</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="layer2-secondary.html">Layer 2 セカンダリーネットワーク</a>
-  </li>
-  <li class="nav-item" data-depth="2">
     <a class="nav-link" href="linux-bridges.html">Linux bridge</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="sriov-secondary.html">SR-IOV セカンダリーネットワーク</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="network-policies-vms.html">VM のネットワークポリシー</a>
+    <a class="nav-link" href="network-policies-vms.html">VM の Network Policy</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="metallb-loadbalancer.html">VM 向け MetalLB ロードバランサー</a>
-  </li>
-  <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="dual-stack-vms.html">デュアルスタック IPv4/IPv6 VM</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="vm-ingress-routes.html">VM Ingress および Routes</a>
@@ -188,19 +212,28 @@
     <a class="nav-link" href="../vm-configuration/index.html">仮想マシンの設定</a>
 <ul class="nav-list">
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../vm-configuration/internal-dns-for-vms.html">VM の内部 DNS</a>
-  </li>
-  <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../vm-configuration/remote-access-linux-vms.html">Linux 仮想マシンへのリモートアクセス</a>
-  </li>
-  <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../vm-configuration/remote-access-linux-troubleshooting.html">Linux VM リモートアクセスのトラブルシューティング</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../vm-configuration/remote-access-windows-vms.html">RDP を使用した Windows VM へのリモートアクセス</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../vm-configuration/ssh-access-windows-vms.html">SSH 経由での Windows VM へのリモートアクセス</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/vm-file-transfer.html">VM ファイル転送</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/internal-dns-for-vms.html">VM の内部 DNS</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/remote-access-linux-troubleshooting.html">Linux VM リモートアクセスのトラブルシューティング</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/vm-templates.html">仮想マシンテンプレート</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/instancetype-preference.html">Instancetype と Preference</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../vm-configuration/windows-vm-virtio-drivers.html">VirtIO ドライバーを使用した Windows VM のデプロイ</a>
@@ -215,13 +248,13 @@
     <a class="nav-link" href="../vm-configuration/node-placement-affinity.html">ノードの配置と Affinity</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../vm-configuration/hotplug-volumes-interfaces.html">ボリュームとインターフェースのホットプラグ</a>
+    <a class="nav-link" href="../vm-configuration/scheduling-tolerations-taints.html">Toleration と Taint を使用したスケジューリング</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../vm-configuration/vm-templates.html">仮想マシンテンプレート</a>
+    <a class="nav-link" href="../vm-configuration/hyperconverged-configuration.html">HyperConverged の設定</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../vm-configuration/instancetype-preference.html">Instancetype と Preference</a>
+    <a class="nav-link" href="../vm-configuration/hotplug-volumes-interfaces.html">ボリュームとインターフェースのホットプラグ詳細解説</a>
   </li>
 </ul>
   </li>
@@ -248,6 +281,12 @@
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../performance/vm-monitoring-metrics.html">VM のモニタリングとメトリクス</a>
   </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../performance/nested-virtualization.html">Nested Virtualization</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../performance/windows-vm-optimization.html">Windows VM の最適化</a>
+  </li>
 </ul>
   </li>
 </ul>
@@ -256,10 +295,10 @@
 <ul class="nav-list">
   <li class="nav-item" data-depth="1">
     <button class="nav-item-toggle"></button>
-    <a class="nav-link" href="../vm-lifecycle/index.html">VM ライフサイクル管理</a>
+    <a class="nav-link" href="../vm-lifecycle/index.html">VM のライフサイクル管理</a>
 <ul class="nav-list">
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../vm-lifecycle/import-qcow2-boot-volume.html">qcow2 ブートボリュームのインポート</a>
+    <a class="nav-link" href="../vm-lifecycle/boot-order-boot-sources.html">VM のブート順序とブートソース</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../vm-lifecycle/custom-golden-images.html">カスタムゴールデンイメージ</a>
@@ -268,7 +307,10 @@
     <a class="nav-link" href="../vm-lifecycle/windows-golden-images.html">Windows ゴールデンイメージ</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../vm-lifecycle/golden-images-troubleshooting.html">ゴールデンイメージトラブルシューティング</a>
+    <a class="nav-link" href="../vm-lifecycle/automated-golden-image-pipeline.html">自動化されたゴールデンイメージパイプライン</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-lifecycle/import-qcow2-boot-volume.html">qcow2 ブートボリュームのインポート</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../vm-lifecycle/cloning-vms.html">VM のクローン作成</a>
@@ -277,7 +319,16 @@
     <a class="nav-link" href="../vm-lifecycle/vm-snapshots.html">VM スナップショット</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../vm-lifecycle/boot-order-boot-sources.html">VM のブート順序とブートソース</a>
+    <a class="nav-link" href="../vm-lifecycle/vm-export-import.html">VM のエクスポートとインポート</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-lifecycle/live-migration.html">ライブマイグレーション</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-lifecycle/migrate-from-vmware-mtv.html">VMware からの移行 (MTV)</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-lifecycle/golden-images-troubleshooting.html">ゴールデンイメージトラブルシューティング</a>
   </li>
 </ul>
   </li>
@@ -325,10 +376,10 @@
     <a class="nav-link" href="../agentic-vm-management/ai-vm-snapshot-management.html">VM スナップショット管理</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../agentic-vm-management/ai-skill-chaining.html">Day-2 スキルチェイニング</a>
+    <a class="nav-link" href="../agentic-vm-management/ai-vm-rebalance.html">VM のリバランスとライブマイグレーション</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../agentic-vm-management/ai-vm-rebalance.html">VM のリバランスとライブマイグレーション</a>
+    <a class="nav-link" href="../agentic-vm-management/ai-skill-chaining.html">Day-2 スキルチェイニング</a>
   </li>
 </ul>
   </li>
@@ -402,7 +453,7 @@
 <p><strong>DHCP 予約</strong>&#8201;&#8212;&#8201;外部 DHCP サーバーで MAC アドレスに固定 IP を紐付け</p>
 </li>
 <li>
-<p><strong><code>nmcli</code> を使用した QEMU guest agent</strong>&#8201;&#8212;&#8201;guest agent 経由で起動後に静的 IP を適用</p>
+<p><strong><code>nmcli</code> を使用した QEMU Guest Agent</strong>&#8201;&#8212;&#8201;Guest Agent 経由で起動後に静的 IP を適用</p>
 </li>
 <li>
 <p><strong>Sysprep (Windows VM)</strong>&#8201;&#8212;&#8201;<code>unattend.xml</code> を通じてネットワークを設定</p>
@@ -426,13 +477,13 @@
 <p>cloud-init <code>networkData</code> を使用して初回起動時に静的 IP を設定する方法</p>
 </li>
 <li>
-<p>固定 IP を持つ UDN プライマリネットワークを使用してクラスター管理のアドレス指定を行う方法</p>
+<p>固定 IP を持つ UDN プライマリネットワークを使用してクラスターが管理するアドレスの割り当てを行う方法</p>
 </li>
 <li>
 <p>固定 MAC アドレスを使用して DHCP 予約を行う方法</p>
 </li>
 <li>
-<p>QEMU guest agent と <code>nmcli</code> を使用して起動後に静的 IP を適用する方法</p>
+<p>QEMU Guest Agent と <code>nmcli</code> を使用して起動後に静的 IP を適用する方法</p>
 </li>
 <li>
 <p>Sysprep を使用して Windows VM の静的 IP を設定する方法</p>
@@ -524,7 +575,7 @@
 <p>DHCP 予約を使用する場合: 外部 DHCP サーバーへの管理者アクセス権</p>
 </li>
 <li>
-<p>ネットワークに関する基本的な知識 (IP アドレッシング、サブネット、ゲートウェイ、DNS)</p>
+<p>ネットワークに関する基本的な知識 (IP アドレスの割り当て、サブネット、ゲートウェイ、DNS)</p>
 </li>
 </ul>
 </div>
@@ -717,6 +768,10 @@ metadata:
   name: fedora-multi-vm
   namespace: static-ip-demo
 spec:
+  instancetype:
+    name: u1.small
+  preference:
+    name: fedora
   dataVolumeTemplates:
     - apiVersion: cdi.kubevirt.io/v1beta1
       kind: DataVolume
@@ -738,26 +793,17 @@ spec:
         kubevirt.io/domain: fedora-multi-vm
     spec:
       domain:
-        cpu:
-          cores: 2
         devices:
           disks:
-            - disk:
-                bus: virtio
+            - disk: {}
               name: rootdisk
-            - disk:
-                bus: virtio
+            - disk: {}
               name: cloudinitdisk
           interfaces:
             - masquerade: {}
               name: default
             - bridge: {}
               name: vlan-network
-          rng: {}
-        machine:
-          type: pc-q35-rhel9.4.0
-        memory:
-          guest: 4Gi
       networks:
         - name: default
           pod: {}
@@ -773,7 +819,8 @@ spec:
               #cloud-config
               user: fedora
               password: fedora123
-              chpasswd: { expire: False }
+              chpasswd:
+                expire: false
               ssh_pwauth: True
             networkData: |-
               version: 2
@@ -816,7 +863,7 @@ spec:
 </div>
 </div>
 <div class="listingblock">
-<div class="title">想定される出力</div>
+<div class="title">出力例</div>
 <div class="content">
 <pre>1: lo: &lt;LOOPBACK,UP,LOWER_UP&gt; mtu 65536 qdisc noqueue state UNKNOWN group default qlen 1000
     link/loopback 00:00:00:00:00:00 brd 00:00:00:00:00:00
@@ -844,7 +891,7 @@ spec:
 </div>
 </div>
 <div class="listingblock">
-<div class="title">想定される出力</div>
+<div class="title">出力例</div>
 <div class="content">
 <pre>default via 10.0.2.1 dev enp1s0 proto dhcp src 10.0.2.2 metric 100
 10.0.2.0/24 dev enp1s0 proto kernel scope link src 10.0.2.2 metric 100
@@ -867,7 +914,7 @@ spec:
 <div class="sect2">
 <h3 id="_cloud_init_の検証"><a class="anchor" href="#_cloud_init_の検証"></a>cloud-init の検証</h3>
 <div class="paragraph">
-<p>cloud-init を使用して VM をデプロイした後、VirtualMachineInstance ステータスを使用して VM 外から IP 設定を検証できます。QEMU guest agent はインターフェースの詳細をクラスターに報告します。</p>
+<p>cloud-init を使用して VM をデプロイした後、VirtualMachineInstance ステータスを使用して VM 外から IP 設定を検証できます。QEMU Guest Agent はインターフェースの詳細をクラスターに報告します。</p>
 </div>
 <div class="listingblock execute">
 <div class="content">
@@ -875,7 +922,7 @@ spec:
 </div>
 </div>
 <div class="listingblock">
-<div class="title">想定される出力</div>
+<div class="title">出力例</div>
 <div class="content">
 <pre class="highlightjs highlight"><code class="language-json hljs" data-lang="json">[
     {
@@ -903,7 +950,7 @@ spec:
 </div>
 </div>
 <div class="paragraph">
-<p>この出力は、<code>networkData</code> で設定した通り、<code>enp2s0</code> が静的 IP <code>192.168.100.50</code> を持っていることを確認します。出力が空の場合、guest agent がまだ起動していない可能性があります。</p>
+<p>この出力は、<code>networkData</code> で設定した通り、<code>enp2s0</code> が静的 IP <code>192.168.100.50</code> を持っていることを確認します。出力が空の場合、Guest Agent がまだ起動していない可能性があります。</p>
 </div>
 <div class="paragraph">
 <p>VM 内部から検証するには、コンソールに接続します。</p>
@@ -922,7 +969,7 @@ spec:
 </div>
 </div>
 <div class="listingblock">
-<div class="title">想定される出力</div>
+<div class="title">出力例</div>
 <div class="content">
 <pre>status: done</pre>
 </div>
@@ -933,7 +980,7 @@ spec:
 </div>
 </div>
 <div class="listingblock">
-<div class="title">想定される出力</div>
+<div class="title">出力例</div>
 <div class="content">
 <pre>NAME               UUID                                  TYPE      DEVICE
 cloud-init enp1s0  a41601f3-3acc-5f60-ac5f-9d9011ab7c25  ethernet  enp1s0
@@ -962,7 +1009,7 @@ lo                 29567487-41a5-4ac6-a312-f00ed799a660  loopback  lo</pre>
 <h2 id="_手法_2_固定_ip_を持つ_udn_プライマリネットワーク"><a class="anchor" href="#_手法_2_固定_ip_を持つ_udn_プライマリネットワーク"></a>手法 2: 固定 IP を持つ UDN プライマリネットワーク</h2>
 <div class="sectionbody">
 <div class="paragraph">
-<p>Layer2 トポロジーを持つユーザー定義ネットワーク (UDN) は、安定した IP アドレス割り当てのためのクラスターで管理された手段を提供します。UDN が <code>ipam.lifecycle: Persistent</code> を持つ namespace のプライマリネットワークとして設定されている場合、OVN-Kubernetes は定義されたサブネットから IP を割り当て、<code>IPAMClaim</code> カスタムリソースを使用して VM の再起動、停止/開始サイクル、ライブマイグレーションを通じて IP を維持します。</p>
+<p>Layer2 トポロジーを持つユーザー定義ネットワーク (UDN) は、安定した IP アドレスの割り当てのためのクラスターで管理された手段を提供します。UDN が <code>ipam.lifecycle: Persistent</code> を持つ namespace のプライマリネットワークとして設定されている場合、OVN-Kubernetes は定義されたサブネットから IP を割り当て、<code>IPAMClaim</code> カスタムリソースを使用して VM の再起動、停止/開始サイクル、ライブマイグレーションを通じて IP を維持します。</p>
 </div>
 <div class="paragraph">
 <p>このアプローチにより、手動の静的 IP 設定や外部 DHCP サーバーが不要になります。クラスターが IP 割り当てを処理し、各 VM が割り当てられたアドレスを保持することを保証します。</p>
@@ -1061,6 +1108,10 @@ metadata:
   name: fedora-dhcp-reserved-vm
   namespace: static-ip-demo
 spec:
+  instancetype:
+    name: u1.small
+  preference:
+    name: fedora
   dataVolumeTemplates:
     - apiVersion: cdi.kubevirt.io/v1beta1
       kind: DataVolume
@@ -1082,15 +1133,11 @@ spec:
         kubevirt.io/domain: fedora-dhcp-reserved-vm
     spec:
       domain:
-        cpu:
-          cores: 2
         devices:
           disks:
-            - disk:
-                bus: virtio
+            - disk: {}
               name: rootdisk
-            - disk:
-                bus: virtio
+            - disk: {}
               name: cloudinitdisk
           interfaces:
             - masquerade: {}
@@ -1098,11 +1145,6 @@ spec:
             - bridge: {}
               name: vlan-network
               macAddress: "02:00:00:01:00:01"
-          rng: {}
-        machine:
-          type: pc-q35-rhel9.4.0
-        memory:
-          guest: 4Gi
       networks:
         - name: default
           pod: {}
@@ -1118,7 +1160,8 @@ spec:
               #cloud-config
               user: fedora
               password: fedora123
-              chpasswd: { expire: False }
+              chpasswd:
+                expire: false
               ssh_pwauth: True
           name: cloudinitdisk</code></pre>
 </div>
@@ -1182,7 +1225,7 @@ spec:
 <p>DHCP 予約が適用されている場合、出力は固定 MAC 上の予約済み IP を表示します。</p>
 </div>
 <div class="listingblock">
-<div class="title">想定される出力</div>
+<div class="title">出力例</div>
 <div class="content">
 <pre>3: enp2s0: &lt;BROADCAST,MULTICAST,UP,LOWER_UP&gt; mtu 1400 qdisc fq_codel state UP group default qlen 1000
     link/ether 02:00:00:01:00:01 brd ff:ff:ff:ff:ff:ff
@@ -1214,10 +1257,10 @@ spec:
 <div class="ulist">
 <ul>
 <li>
-<p><strong>ブリッジベースのセカンダリーネットワーク (localnet、Linux Bridge)</strong>: VM はマイグレーション中も MAC アドレスと IP を保持します。ネットワークファブリックが MAC モビリティをサポートしている必要があります (例: スイッチが MAC アドレステーブルを更新する必要がある)。cloud-init、DHCP 予約、または <code>nmcli</code> を通じて割り当てられた静的 IP は、マイグレーション後も保持されます。</p>
+<p><strong>ブリッジベースのセカンダリーネットワーク (localnet、Linux bridge)</strong>: VM はマイグレーション中も MAC アドレスと IP を保持します。ネットワークファブリックが MAC モビリティをサポートしている必要があります (例: スイッチが MAC アドレステーブルを更新する必要がある)。cloud-init、DHCP 予約、または <code>nmcli</code> を通じて割り当てられた静的 IP は、マイグレーション後も保持されます。</p>
 </li>
 <li>
-<p><strong>SR-IOV ネットワーク</strong>: SR-IOV でのライブマイグレーションには追加の設定が必要であり、同じネットワークパスが保持されない場合があります。詳細については <a href="https://docs.openshift.com/container-platform/latest/virt/live_migration/virt-about-live-migration.html" target="_blank" rel="noopener">OpenShift Virtualization ライブマイグレーションのドキュメント</a> を参照してください。</p>
+<p><strong>SR-IOV ネットワーク</strong>: SR-IOV でのライブマイグレーションには追加の設定が必要であり、同じネットワークパスが保持されない場合があります。詳細については <a href="https://docs.openshift.com/container-platform/4.22/virt/live_migration/virt-about-live-migration.html" target="_blank" rel="noopener">OpenShift Virtualization ライブマイグレーションのドキュメント</a> を参照してください。</p>
 </li>
 </ul>
 </div>
@@ -1228,10 +1271,10 @@ spec:
 </div>
 </div>
 <div class="sect1">
-<h2 id="_手法_4_nmcli_を使用した_qemu_guest_agent"><a class="anchor" href="#_手法_4_nmcli_を使用した_qemu_guest_agent"></a>手法 4: nmcli を使用した QEMU guest agent</h2>
+<h2 id="_手法_4_nmcli_を使用した_qemu_guest_agent"><a class="anchor" href="#_手法_4_nmcli_を使用した_qemu_guest_agent"></a>手法 4: nmcli を使用した QEMU Guest Agent</h2>
 <div class="sectionbody">
 <div class="paragraph">
-<p>QEMU guest agent を使用すると、ホスト (KubeVirt) は実行中の VM と通信できます。このチャネルを使用して、ゲスト内部の標準ツールである <code>nmcli</code> を使用し、VM 起動後にネットワークを設定できます。</p>
+<p>QEMU Guest Agent を使用すると、ホスト (KubeVirt) は実行中の VM と通信できます。このチャネルを使用して、ゲスト内部の標準ツールである <code>nmcli</code> を使用し、VM 起動後にネットワークを設定できます。</p>
 </div>
 <div class="paragraph">
 <p>本手法は、既に実行中の VM でネットワーク設定を変更する必要がある場合や、cloud-init が使用できない、または実用的でない場合に便利です。</p>
@@ -1244,7 +1287,7 @@ spec:
 <p>VM が対象インターフェース上で DHCP を使用するか、IP なしで起動します。</p>
 </li>
 <li>
-<p>VM 内で QEMU guest agent が開始されます。</p>
+<p>VM 内で QEMU Guest Agent が開始されます。</p>
 </li>
 <li>
 <p>VM コンソール (または SSH) に接続し、<code>nmcli</code> を使用して静的 IP を適用します。</p>
@@ -1263,7 +1306,7 @@ spec:
 <p>VM イメージに <code>qemu-guest-agent</code> パッケージが含まれている必要があります (ほとんどの Red Hat および Fedora イメージにはデフォルトで含まれています)。</p>
 </li>
 <li>
-<p>guest agent が VM 内で実行されている必要があります。</p>
+<p>Guest Agent が VM 内で実行されている必要があります。</p>
 </li>
 </ul>
 </div>
@@ -1282,7 +1325,7 @@ spec:
 </div>
 </div>
 <div class="paragraph">
-<p>guest agent が実行されていることを確認します。</p>
+<p>Guest Agent が実行されていることを確認します。</p>
 </div>
 <div class="listingblock">
 <div class="content">
@@ -1290,7 +1333,7 @@ spec:
 </div>
 </div>
 <div class="paragraph">
-<p>guest agent が実行されていない場合は、起動して有効にします。</p>
+<p>Guest Agent が実行されていない場合は、起動して有効にします。</p>
 </div>
 <div class="listingblock">
 <div class="content">
@@ -1460,7 +1503,7 @@ VM がもともと cloud-init の <code>networkData</code> で設定されてい
 <div class="sect2">
 <h3 id="_応答ファイルの注入"><a class="anchor" href="#_応答ファイルの注入"></a>応答ファイルの注入</h3>
 <div class="paragraph">
-<p><code>unattend.xml</code> を ConfigMap に保存し、VM spec で <code>sysprep</code> ボリュームとして参照します。Sysprep を使用した Windows VM デプロイの完全なウォークスルーについては、<a href="https://docs.redhat.com/en/documentation/openshift_container_platform/4.18/html/virtualization/creating-a-virtual-machine" target="_blank" rel="noopener">Sysprep を使用した Windows VM 作成に関する OpenShift ドキュメント</a> を参照してください。</p>
+<p><code>unattend.xml</code> を ConfigMap に保存し、VM spec で <code>sysprep</code> ボリュームとして参照します。Sysprep を使用した Windows VM デプロイの完全なウォークスルーについては、<a href="https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/virtualization/managing-vms" target="_blank" rel="noopener">Sysprep を使用した Windows VM 作成に関する OpenShift ドキュメント</a> を参照してください。</p>
 </div>
 <div class="paragraph">
 <p>応答ファイルを含む ConfigMap を作成します。</p>
@@ -1546,7 +1589,7 @@ Sysprep は Windows の初期セットアップ中にのみ実行されます。
 <th class="tableblock halign-left valign-top">cloud-init networkData</th>
 <th class="tableblock halign-left valign-top">UDN 固定 IP</th>
 <th class="tableblock halign-left valign-top">DHCP 予約</th>
-<th class="tableblock halign-left valign-top">guest agent / nmcli</th>
+<th class="tableblock halign-left valign-top">Guest Agent / nmcli</th>
 <th class="tableblock halign-left valign-top">Sysprep</th>
 </tr>
 </thead>
@@ -1740,13 +1783,13 @@ Sysprep は Windows の初期セットアップ中にのみ実行されます。
 <p>Linux VM 向けに cloud-init <code>networkData</code> で静的 IP を設定する方法</p>
 </li>
 <li>
-<p>クラスター管理された IP アドレス割り当てのために固定 IP を持つ UDN プライマリネットワークを使用する方法</p>
+<p>クラスターが管理する IP アドレスの割り当てのために固定 IP を持つ UDN プライマリネットワークを使用する方法</p>
 </li>
 <li>
-<p>予測可能な IP アドレス割り当てのために固定 MAC アドレスを使用して DHCP 予約を行う方法</p>
+<p>予測可能な IP アドレスの割り当てのために固定 MAC アドレスを使用して DHCP 予約を行う方法</p>
 </li>
 <li>
-<p>QEMU guest agent と <code>nmcli</code> を使用して起動後に静的 IP を適用する方法</p>
+<p>QEMU Guest Agent と <code>nmcli</code> を使用して起動後に静的 IP を適用する方法</p>
 </li>
 <li>
 <p>Sysprep と <code>unattend.xml</code> を使用して Windows VM の静的 IP を設定する方法</p>
@@ -1782,13 +1825,13 @@ Sysprep は Windows の初期セットアップ中にのみ実行されます。
 <p><a href="https://kubevirt.io/user-guide/network/interfaces_and_networks/" target="_blank" rel="noopener">KubeVirt ネットワークインターフェースとネットワーク</a></p>
 </li>
 <li>
-<p><a href="https://docs.openshift.com/container-platform/latest/virt/vm_networking/virt-connecting-vm-to-default-pod-network.html" target="_blank" rel="noopener">VM をデフォルト Pod ネットワークに接続する</a></p>
+<p><a href="https://docs.openshift.com/container-platform/4.22/virt/vm_networking/virt-connecting-vm-to-default-pod-network.html" target="_blank" rel="noopener">VM をデフォルト Pod ネットワークに接続する</a></p>
 </li>
 <li>
-<p><a href="https://docs.openshift.com/container-platform/latest/virt/about_virt/about-virt.html" target="_blank" rel="noopener">OpenShift Virtualization ドキュメント</a></p>
+<p><a href="https://docs.openshift.com/container-platform/4.22/virt/about_virt/about-virt.html" target="_blank" rel="noopener">OpenShift Virtualization ドキュメント</a></p>
 </li>
 <li>
-<p><a href="https://docs.openshift.com/container-platform/latest/virt/live_migration/virt-about-live-migration.html" target="_blank" rel="noopener">OpenShift Virtualization ライブマイグレーション</a></p>
+<p><a href="https://docs.openshift.com/container-platform/4.22/virt/live_migration/virt-about-live-migration.html" target="_blank" rel="noopener">OpenShift Virtualization ライブマイグレーション</a></p>
 </li>
 <li>
 <p><a href="https://learn.microsoft.com/en-us/windows-hardware/manufacture/desktop/automate-windows-setup" target="_blank" rel="noopener">Microsoft Sysprep および Unattend リファレンス</a></p>
@@ -1811,7 +1854,7 @@ Sysprep は Windows の初期セットアップ中にのみ実行されます。
 </div>
 <nav class="pagination">
   <span class="prev"><a href="index.html">ネットワーク構成</a></span>
-  <span class="next"><a href="cloud-init-troubleshooting.html">cloud-init トラブルシューティング</a></span>
+  <span class="next"><a href="dual-stack-vms.html">デュアルスタック IPv4/IPv6 VM</a></span>
 </nav>
 </article>
   </div>

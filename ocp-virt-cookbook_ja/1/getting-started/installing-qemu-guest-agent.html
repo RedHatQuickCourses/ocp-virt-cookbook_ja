@@ -3,9 +3,9 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
-    <title>QEMU guest agent のインストール :: OpenShift Virtualization cookbook</title>
-    <link rel="prev" href="install-openshift-virtualization.html">
-    <link rel="next" href="default-storage-class.html">
+    <title>QEMU Guest Agent のインストール :: OpenShift Virtualization cookbook</title>
+    <link rel="prev" href="cloud-init-deep-dive.html">
+    <link rel="next" href="hosted-control-planes.html">
     <meta name="generator" content="Antora 3.2.0-alpha.12">
     <link rel="stylesheet" href="../../../_/css/site.css">
     <link rel="stylesheet" href="../../../_/css/vendor/tabs.css">
@@ -67,9 +67,6 @@
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="install-openshift-virtualization.html">OpenShift Virtualization のインストール</a>
   </li>
-  <li class="nav-item is-current-page" data-depth="2">
-    <a class="nav-link" href="installing-qemu-guest-agent.html">QEMU guest agent のインストール</a>
-  </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="default-storage-class.html">ストレージ設定</a>
   </li>
@@ -88,6 +85,15 @@
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="cloud-init-fundamentals.html">cloud-init の基礎</a>
   </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="cloud-init-deep-dive.html">Cloud-init 詳細解説</a>
+  </li>
+  <li class="nav-item is-current-page" data-depth="2">
+    <a class="nav-link" href="installing-qemu-guest-agent.html">QEMU Guest Agent のインストール</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="hosted-control-planes.html">Hosted Control Plane</a>
+  </li>
 </ul>
   </li>
 </ul>
@@ -99,10 +105,16 @@
     <a class="nav-link" href="../storage/index.html">ストレージ設定</a>
 <ul class="nav-list">
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../storage/lvm-operator.html">LVM Operator のインストール</a>
+    <a class="nav-link" href="../storage/choosing-storage-class.html">Storage Class の選択</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../storage/lvm-troubleshooting.html">LVM のトラブルシューティング</a>
+    <a class="nav-link" href="../storage/creating-managing-storage-class.html">Storage Class の作成と管理</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/storage-profiles.html">Storage Profile</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/lvm-operator.html">LVM Operator のインストール</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../storage/odf-ceph-storage.html">ODF/Ceph Storage</a>
@@ -111,7 +123,7 @@
     <a class="nav-link" href="../storage/hostpath-provisioner.html">HostPath Provisioner</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../storage/creating-managing-storage-class.html">StorageClass の作成と管理</a>
+    <a class="nav-link" href="../storage/lvm-troubleshooting.html">LVM のトラブルシューティング</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../storage/multi-disk-configuration.html">マルチディスク VM</a>
@@ -124,6 +136,15 @@
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../storage/disk-io-tuning.html">ディスク I/O チューニング</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/storage-profiles.html">Storage Profile</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/nfs-storage.html">VM 向け NFS ストレージ</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/live-migration-storage.html">ライブマイグレーションストレージ</a>
   </li>
 </ul>
   </li>
@@ -139,10 +160,19 @@
     <a class="nav-link" href="../networking/static-ip-configuration.html">静的 IP の設定</a>
   </li>
   <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/dual-stack-vms.html">デュアルスタック IPv4/IPv6 VM</a>
+  </li>
+  <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../networking/cloud-init-troubleshooting.html">cloud-init トラブルシューティング</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../networking/udn-primary-networks.html">UDN プライマリネットワーク</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/udn-deep-dive.html">UDN の詳細</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/layer2-secondary.html">Layer 2 セカンダリーネットワーク</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../networking/localnet-secondary.html">CUDN を使用した Localnet セカンダリーネットワーク</a>
@@ -154,22 +184,16 @@
     <a class="nav-link" href="../networking/cudn-localnet-vlan.html">CUDN を使用した VLAN 対応の localnet セカンダリーネットワーク</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../networking/layer2-secondary.html">Layer 2 セカンダリーネットワーク</a>
-  </li>
-  <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../networking/linux-bridges.html">Linux bridge</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../networking/sriov-secondary.html">SR-IOV セカンダリーネットワーク</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../networking/network-policies-vms.html">VM のネットワークポリシー</a>
+    <a class="nav-link" href="../networking/network-policies-vms.html">VM の Network Policy</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../networking/metallb-loadbalancer.html">VM 向け MetalLB ロードバランサー</a>
-  </li>
-  <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../networking/dual-stack-vms.html">デュアルスタック IPv4/IPv6 VM</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../networking/vm-ingress-routes.html">VM Ingress および Routes</a>
@@ -188,19 +212,28 @@
     <a class="nav-link" href="../vm-configuration/index.html">仮想マシンの設定</a>
 <ul class="nav-list">
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../vm-configuration/internal-dns-for-vms.html">VM の内部 DNS</a>
-  </li>
-  <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../vm-configuration/remote-access-linux-vms.html">Linux 仮想マシンへのリモートアクセス</a>
-  </li>
-  <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../vm-configuration/remote-access-linux-troubleshooting.html">Linux VM リモートアクセスのトラブルシューティング</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../vm-configuration/remote-access-windows-vms.html">RDP を使用した Windows VM へのリモートアクセス</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../vm-configuration/ssh-access-windows-vms.html">SSH 経由での Windows VM へのリモートアクセス</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/vm-file-transfer.html">VM ファイル転送</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/internal-dns-for-vms.html">VM の内部 DNS</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/remote-access-linux-troubleshooting.html">Linux VM リモートアクセスのトラブルシューティング</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/vm-templates.html">仮想マシンテンプレート</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/instancetype-preference.html">Instancetype と Preference</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../vm-configuration/windows-vm-virtio-drivers.html">VirtIO ドライバーを使用した Windows VM のデプロイ</a>
@@ -215,13 +248,13 @@
     <a class="nav-link" href="../vm-configuration/node-placement-affinity.html">ノードの配置と Affinity</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../vm-configuration/hotplug-volumes-interfaces.html">ボリュームとインターフェースのホットプラグ</a>
+    <a class="nav-link" href="../vm-configuration/scheduling-tolerations-taints.html">Toleration と Taint を使用したスケジューリング</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../vm-configuration/vm-templates.html">仮想マシンテンプレート</a>
+    <a class="nav-link" href="../vm-configuration/hyperconverged-configuration.html">HyperConverged の設定</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../vm-configuration/instancetype-preference.html">Instancetype と Preference</a>
+    <a class="nav-link" href="../vm-configuration/hotplug-volumes-interfaces.html">ボリュームとインターフェースのホットプラグ詳細解説</a>
   </li>
 </ul>
   </li>
@@ -248,6 +281,12 @@
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../performance/vm-monitoring-metrics.html">VM のモニタリングとメトリクス</a>
   </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../performance/nested-virtualization.html">Nested Virtualization</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../performance/windows-vm-optimization.html">Windows VM の最適化</a>
+  </li>
 </ul>
   </li>
 </ul>
@@ -256,10 +295,10 @@
 <ul class="nav-list">
   <li class="nav-item" data-depth="1">
     <button class="nav-item-toggle"></button>
-    <a class="nav-link" href="../vm-lifecycle/index.html">VM ライフサイクル管理</a>
+    <a class="nav-link" href="../vm-lifecycle/index.html">VM のライフサイクル管理</a>
 <ul class="nav-list">
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../vm-lifecycle/import-qcow2-boot-volume.html">qcow2 ブートボリュームのインポート</a>
+    <a class="nav-link" href="../vm-lifecycle/boot-order-boot-sources.html">VM のブート順序とブートソース</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../vm-lifecycle/custom-golden-images.html">カスタムゴールデンイメージ</a>
@@ -268,7 +307,10 @@
     <a class="nav-link" href="../vm-lifecycle/windows-golden-images.html">Windows ゴールデンイメージ</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../vm-lifecycle/golden-images-troubleshooting.html">ゴールデンイメージトラブルシューティング</a>
+    <a class="nav-link" href="../vm-lifecycle/automated-golden-image-pipeline.html">自動化されたゴールデンイメージパイプライン</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-lifecycle/import-qcow2-boot-volume.html">qcow2 ブートボリュームのインポート</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../vm-lifecycle/cloning-vms.html">VM のクローン作成</a>
@@ -277,7 +319,16 @@
     <a class="nav-link" href="../vm-lifecycle/vm-snapshots.html">VM スナップショット</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../vm-lifecycle/boot-order-boot-sources.html">VM のブート順序とブートソース</a>
+    <a class="nav-link" href="../vm-lifecycle/vm-export-import.html">VM のエクスポートとインポート</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-lifecycle/live-migration.html">ライブマイグレーション</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-lifecycle/migrate-from-vmware-mtv.html">VMware からの移行 (MTV)</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-lifecycle/golden-images-troubleshooting.html">ゴールデンイメージトラブルシューティング</a>
   </li>
 </ul>
   </li>
@@ -325,10 +376,10 @@
     <a class="nav-link" href="../agentic-vm-management/ai-vm-snapshot-management.html">VM スナップショット管理</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../agentic-vm-management/ai-skill-chaining.html">Day-2 スキルチェイニング</a>
+    <a class="nav-link" href="../agentic-vm-management/ai-vm-rebalance.html">VM のリバランスとライブマイグレーション</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../agentic-vm-management/ai-vm-rebalance.html">VM のリバランスとライブマイグレーション</a>
+    <a class="nav-link" href="../agentic-vm-management/ai-skill-chaining.html">Day-2 スキルチェイニング</a>
   </li>
 </ul>
   </li>
@@ -371,7 +422,7 @@
   <ul>
     <li><a href="../index.html">OpenShift Virtualization cookbook</a></li>
     <li><a href="index.html">スタートガイド</a></li>
-    <li><a href="installing-qemu-guest-agent.html">QEMU guest agent のインストール</a></li>
+    <li><a href="installing-qemu-guest-agent.html">QEMU Guest Agent のインストール</a></li>
   </ul>
 </nav>
 </div>
@@ -380,12 +431,12 @@
   <div class="toc-menu"></div>
 </aside>
 <article class="doc">
-<h1 class="page">QEMU guest agent のインストール</h1>
+<h1 class="page">QEMU Guest Agent のインストール</h1>
 <div class="sect1">
 <h2 id="_概要"><a class="anchor" href="#_概要"></a>概要</h2>
 <div class="sectionbody">
 <div class="paragraph">
-<p>このチュートリアルでは、さまざまな Linux ディストリビューションに qemu-guest-agent をインストールする方法を説明します。QEMU guest agent は、ゲスト OS 内で実行されるデーモンです。これにより、アプリケーション整合性のあるスナップショット、ゲスト OS、ファイルシステムのレポート、動的な SSH 鍵およびパスワードのインジェクション、IP アドレスのレポート、exec/ping ヘルスプローブなどが可能になります。</p>
+<p>このチュートリアルでは、さまざまな Linux ディストリビューションに qemu-guest-agent をインストールする方法を説明します。QEMU Guest Agent は、ゲスト OS 内で実行されるデーモンです。これにより、アプリケーション整合性のあるスナップショット、ゲスト OS、ファイルシステムのレポート、動的な SSH 鍵およびパスワードのインジェクション、IP アドレスのレポート、exec/ping ヘルス Probe などが可能になります。</p>
 </div>
 <div class="sect2">
 <h3 id="_学習内容"><a class="anchor" href="#_学習内容"></a>学習内容</h3>
@@ -484,52 +535,52 @@ containerdisk の代わりに datavolume を使用しています。これによ
 apiVersion: kubevirt.io/v1
 kind: VirtualMachine
 metadata:
- name: fedora-virtctl
- namespace: qemu-ga-demo
+  name: fedora-virtctl
+  namespace: qemu-ga-demo
 spec:
- runStrategy: Always
- dataVolumeTemplates:
-  - metadata:
-    name: fedora-virtctl-rootdisk
-   spec:
-    storage:
-     resources:
-      requests:
-       storage: 10Gi
-     accessModes:
-      - ReadWriteOnce
-    source:
-     registry:
-      url: docker://quay.io/ocpv_cookbook/fedora-no-qga:latest
- template:
-  metadata:
-   labels:
-    app: fedora-virtctl
-  spec:
-   domain:
-    cpu:
-     cores: 2
-    memory:
-     guest: 4Gi
-    devices:
-     disks:
-      - name: rootdisk
-       disk:
-        bus: virtio
-      - name: cloudinitdisk
-       disk:
-        bus: virtio
-   volumes:
-    - name: rootdisk
-     dataVolume:
-      name: fedora-virtctl-rootdisk
-    - name: cloudinitdisk
-     cloudInitNoCloud:
-      userData: |-
-       #cloud-config
-       user: fedora
-       password: fedora
-       chpasswd: { expire: false }
+  runStrategy: Always
+  dataVolumeTemplates:
+    - metadata:
+        name: fedora-virtctl-rootdisk
+      spec:
+        storage:
+          resources:
+            requests:
+              storage: 10Gi
+          accessModes:
+            - ReadWriteOnce
+        source:
+          registry:
+            url: docker://quay.io/ocpv_cookbook/fedora-no-qga:latest
+  template:
+    metadata:
+      labels:
+        app: fedora-virtctl
+    spec:
+      domain:
+        cpu:
+          cores: 2
+        memory:
+          guest: 4Gi
+        devices:
+          disks:
+            - name: rootdisk
+              disk:
+                bus: virtio
+            - name: cloudinitdisk
+              disk:
+                bus: virtio
+      volumes:
+        - name: rootdisk
+          dataVolume:
+            name: fedora-virtctl-rootdisk
+        - name: cloudinitdisk
+          cloudInitNoCloud:
+            userData: |-
+              #cloud-config
+              user: fedora
+              password: fedora
+              chpasswd: { expire: false }
 EOF</code></pre>
 </div>
 </div>
@@ -556,8 +607,8 @@ EOF</code></pre>
 <div class="listingblock">
 <div class="content">
 <pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash"># 出力例
-NAME        AGE  STATUS  READY
-fedora-virtctl      6h8m  Running  True</code></pre>
+NAME                AGE    STATUS    READY
+fedora-virtctl           6h8m   Running   True</code></pre>
 </div>
 </div>
 <div class="paragraph">
@@ -665,18 +716,18 @@ Unit qemu-guest-agent.service could not be found.</code></pre>
 <pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash"># 出力例
 [fedora@fedora-virtctl ~]$ systemctl status qemu-guest-agent
 ● qemu-guest-agent.service - QEMU Guest Agent
-   Loaded: loaded (/usr/lib/systemd/system/qemu-guest-agent.service; enabled; preset: enabled)
-  Drop-In: /usr/lib/systemd/system/service.d
-       └─10-timeout-abort.conf
-   Active: active (running) since Tue 2026-06-02 21:49:02 UTC; 8s ago # &lt;-- Active (running) に注目
+     Loaded: loaded (/usr/lib/systemd/system/qemu-guest-agent.service; enabled; preset: enabled)
+    Drop-In: /usr/lib/systemd/system/service.d
+             └─10-timeout-abort.conf
+     Active: active (running) since Tue 2026-06-02 21:49:02 UTC; 8s ago # &lt;-- Active (running) に注目
  Invocation: e1d60262b0cc499b967d42561a6e59ff
-  Process: 1436 ExecStartPre=&lt;&lt;truncated&gt;&gt;
-  Main PID: 1438 (qemu-ga)
-   Tasks: 2 (limit: 4618)
-   Memory: 996K (peak: 1.4M)
-    CPU: 21ms
-   CGroup: /system.slice/qemu-guest-agent.service
-       └─1438 /usr/bin/qemu-ga --method=virtio-serial --path=/dev/virtio-ports/org.qemu.guest_agent.0 &lt;&lt;truncated&gt;&gt;</code></pre>
+    Process: 1436 ExecStartPre=&lt;&lt;truncated&gt;&gt;
+   Main PID: 1438 (qemu-ga)
+      Tasks: 2 (limit: 4618)
+     Memory: 996K (peak: 1.4M)
+        CPU: 21ms
+     CGroup: /system.slice/qemu-guest-agent.service
+             └─1438 /usr/bin/qemu-ga --method=virtio-serial --path=/dev/virtio-ports/org.qemu.guest_agent.0 &lt;&lt;truncated&gt;&gt;</code></pre>
 </div>
 </div>
 <div class="paragraph">
@@ -711,52 +762,52 @@ Unit qemu-guest-agent.service could not be found.</code></pre>
 apiVersion: kubevirt.io/v1
 kind: VirtualMachine
 metadata:
- name: debian-virtctl
- namespace: qemu-ga-demo
+  name: debian-virtctl
+  namespace: qemu-ga-demo
 spec:
- runStrategy: Always
- dataVolumeTemplates:
-  - metadata:
-    name: debian-virtctl-rootdisk
-   spec:
-    storage:
-     resources:
-      requests:
-       storage: 10Gi
-     accessModes:
-      - ReadWriteOnce
-    source:
-     registry:
-      url: docker://quay.io/ocpv_cookbook/debian-no-qga:latest
- template:
-  metadata:
-   labels:
-    app: debian-virtctl
-  spec:
-   domain:
-    cpu:
-     cores: 2
-    memory:
-     guest: 4Gi
-    devices:
-     disks:
-      - name: rootdisk
-       disk:
-        bus: virtio
-      - name: cloudinitdisk
-       disk:
-        bus: virtio
-   volumes:
-    - name: rootdisk
-     dataVolume:
-      name: debian-virtctl-rootdisk
-    - name: cloudinitdisk
-     cloudInitNoCloud:
-      userData: |-
-       #cloud-config
-       user: debian
-       password: debian
-       chpasswd: { expire: false }
+  runStrategy: Always
+  dataVolumeTemplates:
+    - metadata:
+        name: debian-virtctl-rootdisk
+      spec:
+        storage:
+          resources:
+            requests:
+              storage: 10Gi
+          accessModes:
+            - ReadWriteOnce
+        source:
+          registry:
+            url: docker://quay.io/ocpv_cookbook/debian-no-qga:latest
+  template:
+    metadata:
+      labels:
+        app: debian-virtctl
+    spec:
+      domain:
+        cpu:
+          cores: 2
+        memory:
+          guest: 4Gi
+        devices:
+          disks:
+            - name: rootdisk
+              disk:
+                bus: virtio
+            - name: cloudinitdisk
+              disk:
+                bus: virtio
+      volumes:
+        - name: rootdisk
+          dataVolume:
+            name: debian-virtctl-rootdisk
+        - name: cloudinitdisk
+          cloudInitNoCloud:
+            userData: |-
+              #cloud-config
+              user: debian
+              password: debian
+              chpasswd: { expire: false }
 EOF</code></pre>
 </div>
 </div>
@@ -783,8 +834,8 @@ EOF</code></pre>
 <div class="listingblock">
 <div class="content">
 <pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash"># 出力例
-NAME        AGE   STATUS  READY
-debian-virtctl     5m31s  Running  True</code></pre>
+NAME               AGE     STATUS    READY
+debian-virtctl          5m31s   Running   True</code></pre>
 </div>
 </div>
 <div class="paragraph">
@@ -899,14 +950,14 @@ Unit qemu-guest-agent.service could not be found.</code></pre>
 <div class="content">
 <pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash"># 出力例
 ● qemu-guest-agent.service - QEMU Guest Agent
-   Loaded: loaded (/lib/systemd/system/qemu-guest-agent.service; static)
-   Active: active (running) since Mon 2026-06-08 19:37:00 UTC; 2s ago
-  Main PID: 1013 (qemu-ga)
-   Tasks: 2 (limit: 4657)
-   Memory: 724.0K
-    CPU: 7ms
-   CGroup: /system.slice/qemu-guest-agent.service
-       └─1013 /usr/sbin/qemu-ga</code></pre>
+     Loaded: loaded (/lib/systemd/system/qemu-guest-agent.service; static)
+     Active: active (running) since Mon 2026-06-08 19:37:00 UTC; 2s ago
+   Main PID: 1013 (qemu-ga)
+      Tasks: 2 (limit: 4657)
+     Memory: 724.0K
+        CPU: 7ms
+     CGroup: /system.slice/qemu-guest-agent.service
+             └─1013 /usr/sbin/qemu-ga</code></pre>
 </div>
 </div>
 <div class="paragraph">
@@ -944,52 +995,52 @@ Unit qemu-guest-agent.service could not be found.</code></pre>
 apiVersion: kubevirt.io/v1
 kind: VirtualMachine
 metadata:
- name: suse-virtctl
- namespace: qemu-ga-demo
+  name: suse-virtctl
+  namespace: qemu-ga-demo
 spec:
- runStrategy: Always
- dataVolumeTemplates:
-  - metadata:
-    name: suse-virtctl-rootdisk
-   spec:
-    storage:
-     resources:
-      requests:
-       storage: 10Gi
-     accessModes:
-      - ReadWriteOnce
-    source:
-     registry:
-      url: docker://quay.io/ocpv_cookbook/opensuse-leap-15-no-qga:latest
- template:
-  metadata:
-   labels:
-    app: suse-virtctl
-  spec:
-   domain:
-    cpu:
-     cores: 2
-    memory:
-     guest: 4Gi
-    devices:
-     disks:
-      - name: rootdisk
-       disk:
-        bus: virtio
-      - name: cloudinitdisk
-       disk:
-        bus: virtio
-   volumes:
-    - name: rootdisk
-     dataVolume:
-      name: suse-virtctl-rootdisk
-    - name: cloudinitdisk
-     cloudInitNoCloud:
-      userData: |-
-       #cloud-config
-       user: opensuse
-       password: opensuse
-       chpasswd: { expire: false }
+  runStrategy: Always
+  dataVolumeTemplates:
+    - metadata:
+        name: suse-virtctl-rootdisk
+      spec:
+        storage:
+          resources:
+            requests:
+              storage: 10Gi
+          accessModes:
+            - ReadWriteOnce
+        source:
+          registry:
+            url: docker://quay.io/ocpv_cookbook/opensuse-leap-15-no-qga:latest
+  template:
+    metadata:
+      labels:
+        app: suse-virtctl
+    spec:
+      domain:
+        cpu:
+          cores: 2
+        memory:
+          guest: 4Gi
+        devices:
+          disks:
+            - name: rootdisk
+              disk:
+                bus: virtio
+            - name: cloudinitdisk
+              disk:
+                bus: virtio
+      volumes:
+        - name: rootdisk
+          dataVolume:
+            name: suse-virtctl-rootdisk
+        - name: cloudinitdisk
+          cloudInitNoCloud:
+            userData: |-
+              #cloud-config
+              user: opensuse
+              password: opensuse
+              chpasswd: { expire: false }
 EOF</code></pre>
 </div>
 </div>
@@ -1016,8 +1067,8 @@ EOF</code></pre>
 <div class="listingblock">
 <div class="content">
 <pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash"># 出力例
-NAME           AGE   STATUS  READY
-suse-virtctl  5m31s  Running  True</code></pre>
+NAME                      AGE     STATUS    READY
+suse-virtctl   5m31s   Running   True</code></pre>
 </div>
 </div>
 <div class="paragraph">
@@ -1128,8 +1179,8 @@ suse-virtctl  5m31s  Running  True</code></pre>
 <div class="listingblock">
 <div class="content">
 <pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash"># 出力例
-qemu-ga@virtio\x2dports-org.qemu.guest_agent.0.service  loaded active running  QEMU Guest Agent
-system-qemu\x2dga.slice                  loaded active active  system-qemu\x2dga.slice</code></pre>
+qemu-ga@virtio\x2dports-org.qemu.guest_agent.0.service    loaded active running   QEMU Guest Agent
+system-qemu\x2dga.slice                                   loaded active active    system-qemu\x2dga.slice</code></pre>
 </div>
 </div>
 <div class="paragraph">
@@ -1154,13 +1205,13 @@ system-qemu\x2dga.slice                  loaded active active  system-qemu\x2dga
 <pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash"># 出力例
 &gt; "qemu-ga@virtio\x2dports-org.qemu.guest_agent.0.service"
 ● qemu-ga@virtio\x2dports-org.qemu.guest_agent.0.service - QEMU Guest Agent
-  Loaded: loaded (/usr/lib/systemd/system/qemu-ga@.service; disabled; vendor p&gt;
-  Active: active (running) since Wed 2026-07-08 18:37:41 UTC; 20h ago <i class="conum" data-value="1"></i><b>(1)</b>
-   Docs: http://wiki.qemu.org/Features/GuestAgent
+   Loaded: loaded (/usr/lib/systemd/system/qemu-ga@.service; disabled; vendor p&gt;
+   Active: active (running) since Wed 2026-07-08 18:37:41 UTC; 20h ago <i class="conum" data-value="1"></i><b>(1)</b>
+     Docs: http://wiki.qemu.org/Features/GuestAgent
  Main PID: 2042 (qemu-ga)
-  Tasks: 1
-  CGroup: /system.slice/system-qemu\x2dga.slice/qemu-ga@virtio\x2dports-org.qe&gt;
-      └─2042 /usr/bin/qemu-ga -p /dev/virtio-ports/org.qemu.guest_agent.0
+    Tasks: 1
+   CGroup: /system.slice/system-qemu\x2dga.slice/qemu-ga@virtio\x2dports-org.qe&gt;
+           └─2042 /usr/bin/qemu-ga -p /dev/virtio-ports/org.qemu.guest_agent.0
 
 Jul 08 18:37:41 suse-virtctl systemd[1]: Started QEMU Guest Agent.</code></pre>
 </div>
@@ -1223,56 +1274,56 @@ Jul 08 18:37:41 suse-virtctl systemd[1]: Started QEMU Guest Agent.</code></pre>
 apiVersion: kubevirt.io/v1
 kind: VirtualMachine
 metadata:
- name: fedora-cloudinit
- namespace: qemu-ga-demo
+  name: fedora-cloudinit
+  namespace: qemu-ga-demo
 spec:
- runStrategy: Always
- dataVolumeTemplates:
-  - metadata:
-    name: fedora-cloudinit-rootdisk
-   spec:
-    storage:
-     resources:
-      requests:
-       storage: 10Gi
-     accessModes:
-      - ReadWriteOnce
-    source:
-     registry:
-      url: docker://quay.io/ocpv_cookbook/fedora-no-qga:latest
- template:
-  metadata:
-   labels:
-    app: fedora-cloudinit
-  spec:
-   domain:
-    cpu:
-     cores: 2
-    memory:
-     guest: 4Gi
-    devices:
-     disks:
-      - name: rootdisk
-       disk:
-        bus: virtio
-      - name: cloudinitdisk
-       disk:
-        bus: virtio
-   volumes:
-    - name: rootdisk
-     dataVolume:
-      name: fedora-cloudinit-rootdisk
-    - name: cloudinitdisk
-     cloudInitNoCloud:
-      userData: |-
-       #cloud-config
-       user: fedora
-       password: fedora
-       chpasswd: { expire: false }
-       packages: <i class="conum" data-value="1"></i><b>(1)</b>
-        - qemu-guest-agent
-       runcmd: <i class="conum" data-value="2"></i><b>(2)</b>
-        - systemctl enable --now qemu-guest-agent <i class="conum" data-value="3"></i><b>(3)</b>
+  runStrategy: Always
+  dataVolumeTemplates:
+    - metadata:
+        name: fedora-cloudinit-rootdisk
+      spec:
+        storage:
+          resources:
+            requests:
+              storage: 10Gi
+          accessModes:
+            - ReadWriteOnce
+        source:
+          registry:
+            url: docker://quay.io/ocpv_cookbook/fedora-no-qga:latest
+  template:
+    metadata:
+      labels:
+        app: fedora-cloudinit
+    spec:
+      domain:
+        cpu:
+          cores: 2
+        memory:
+          guest: 4Gi
+        devices:
+          disks:
+            - name: rootdisk
+              disk:
+                bus: virtio
+            - name: cloudinitdisk
+              disk:
+                bus: virtio
+      volumes:
+        - name: rootdisk
+          dataVolume:
+            name: fedora-cloudinit-rootdisk
+        - name: cloudinitdisk
+          cloudInitNoCloud:
+            userData: |-
+              #cloud-config
+              user: fedora
+              password: fedora
+              chpasswd: { expire: false }
+              packages: <i class="conum" data-value="1"></i><b>(1)</b>
+                - qemu-guest-agent
+              runcmd: <i class="conum" data-value="2"></i><b>(2)</b>
+                - systemctl enable --now qemu-guest-agent <i class="conum" data-value="3"></i><b>(3)</b>
 EOF</code></pre>
 </div>
 </div>
@@ -1315,8 +1366,8 @@ EOF</code></pre>
 <div class="listingblock">
 <div class="content">
 <pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash"># 出力例
-NAME           AGE   STATUS  READY
-fedora-cloudinit  8m23s  Running  True</code></pre>
+NAME                     AGE     STATUS    READY
+fedora-cloudinit   8m23s   Running   True</code></pre>
 </div>
 </div>
 <div class="paragraph">
@@ -1348,56 +1399,56 @@ fedora-cloudinit  8m23s  Running  True</code></pre>
 apiVersion: kubevirt.io/v1
 kind: VirtualMachine
 metadata:
- name: debian-cloudinit
- namespace: qemu-ga-demo
+  name: debian-cloudinit
+  namespace: qemu-ga-demo
 spec:
- runStrategy: Always
- dataVolumeTemplates:
-  - metadata:
-    name: debian-cloudinit-rootdisk
-   spec:
-    storage:
-     resources:
-      requests:
-       storage: 10Gi
-     accessModes:
-      - ReadWriteOnce
-    source:
-     registry:
-      url: docker://quay.io/ocpv_cookbook/debian-no-qga:latest
- template:
-  metadata:
-   labels:
-    app: debian-cloudinit
-  spec:
-   domain:
-    cpu:
-     cores: 2
-    memory:
-     guest: 4Gi
-    devices:
-     disks:
-      - name: rootdisk
-       disk:
-        bus: virtio
-      - name: cloudinitdisk
-       disk:
-        bus: virtio
-   volumes:
-    - name: rootdisk
-     dataVolume:
-      name: debian-cloudinit-rootdisk
-    - name: cloudinitdisk
-     cloudInitNoCloud:
-      userData: |-
-       #cloud-config
-       user: debian
-       password: debian
-       chpasswd: { expire: false }
-       packages:
-        - qemu-guest-agent
-       runcmd:
-        - systemctl enable --now qemu-guest-agent
+  runStrategy: Always
+  dataVolumeTemplates:
+    - metadata:
+        name: debian-cloudinit-rootdisk
+      spec:
+        storage:
+          resources:
+            requests:
+              storage: 10Gi
+          accessModes:
+            - ReadWriteOnce
+        source:
+          registry:
+            url: docker://quay.io/ocpv_cookbook/debian-no-qga:latest
+  template:
+    metadata:
+      labels:
+        app: debian-cloudinit
+    spec:
+      domain:
+        cpu:
+          cores: 2
+        memory:
+          guest: 4Gi
+        devices:
+          disks:
+            - name: rootdisk
+              disk:
+                bus: virtio
+            - name: cloudinitdisk
+              disk:
+                bus: virtio
+      volumes:
+        - name: rootdisk
+          dataVolume:
+            name: debian-cloudinit-rootdisk
+        - name: cloudinitdisk
+          cloudInitNoCloud:
+            userData: |-
+              #cloud-config
+              user: debian
+              password: debian
+              chpasswd: { expire: false }
+              packages:
+                - qemu-guest-agent
+              runcmd:
+                - systemctl enable --now qemu-guest-agent
 EOF</code></pre>
 </div>
 </div>
@@ -1424,8 +1475,8 @@ EOF</code></pre>
 <div class="listingblock">
 <div class="content">
 <pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash"># 出力例
-NAME       AGE   STATUS  READY
-debian-cloudinit 5m31s  Running  True</code></pre>
+NAME              AGE     STATUS    READY
+debian-cloudinit  5m31s   Running   True</code></pre>
 </div>
 </div>
 <div class="paragraph">
@@ -1443,7 +1494,7 @@ debian-cloudinit 5m31s  Running  True</code></pre>
 <div class="sect2">
 <h3 id="_opensuse_leap_2"><a class="anchor" href="#_opensuse_leap_2"></a>openSUSE Leap</h3>
 <div class="paragraph">
-<p>cloud-init の <code>packages</code> 設定は、上記の Fedora および Debian の例と同じです。サービスは自動的に実行されるため、<code>runcmd</code> は省略されています。また、コンテナイメージ、ユーザー、および VM 名も異なります。</p>
+<p>cloud-init の <code>packages</code> 設定は、上記の Fedora および Debian の例と同じです。サービスは自動的に実行されるため、<code>runcmd</code> は省略されています。また、コンテナイメージ、ユーザー、VM 名も異なります。</p>
 </div>
 <div class="paragraph">
 <p>仮想マシンを作成します。</p>
@@ -1457,54 +1508,54 @@ debian-cloudinit 5m31s  Running  True</code></pre>
 apiVersion: kubevirt.io/v1
 kind: VirtualMachine
 metadata:
- name: suse-cloudinit
- namespace: qemu-ga-demo
+  name: suse-cloudinit
+  namespace: qemu-ga-demo
 spec:
- runStrategy: Always
- dataVolumeTemplates:
-  - metadata:
-    name: suse-cloudinit-rootdisk
-   spec:
-    storage:
-     resources:
-      requests:
-       storage: 10Gi
-     accessModes:
-      - ReadWriteOnce
-    source:
-     registry:
-      url: docker://quay.io/ocpv_cookbook/opensuse-leap-15-no-qga:latest
- template:
-  metadata:
-   labels:
-    app: suse-cloudinit
-  spec:
-   domain:
-    cpu:
-     cores: 2
-    memory:
-     guest: 4Gi
-    devices:
-     disks:
-      - name: rootdisk
-       disk:
-        bus: virtio
-      - name: cloudinitdisk
-       disk:
-        bus: virtio
-   volumes:
-    - name: rootdisk
-     dataVolume:
-      name: suse-cloudinit-rootdisk
-    - name: cloudinitdisk
-     cloudInitNoCloud:
-      userData: |-
-       #cloud-config
-       user: opensuse
-       password: opensuse
-       chpasswd: { expire: false }
-       packages:
-        - qemu-guest-agent
+  runStrategy: Always
+  dataVolumeTemplates:
+    - metadata:
+        name: suse-cloudinit-rootdisk
+      spec:
+        storage:
+          resources:
+            requests:
+              storage: 10Gi
+          accessModes:
+            - ReadWriteOnce
+        source:
+          registry:
+            url: docker://quay.io/ocpv_cookbook/opensuse-leap-15-no-qga:latest
+  template:
+    metadata:
+      labels:
+        app: suse-cloudinit
+    spec:
+      domain:
+        cpu:
+          cores: 2
+        memory:
+          guest: 4Gi
+        devices:
+          disks:
+            - name: rootdisk
+              disk:
+                bus: virtio
+            - name: cloudinitdisk
+              disk:
+                bus: virtio
+      volumes:
+        - name: rootdisk
+          dataVolume:
+            name: suse-cloudinit-rootdisk
+        - name: cloudinitdisk
+          cloudInitNoCloud:
+            userData: |-
+              #cloud-config
+              user: opensuse
+              password: opensuse
+              chpasswd: { expire: false }
+              packages:
+                - qemu-guest-agent
 EOF</code></pre>
 </div>
 </div>
@@ -1531,8 +1582,8 @@ EOF</code></pre>
 <div class="listingblock">
 <div class="content">
 <pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash"># 出力例
-NAME              AGE  STATUS  READY
-suse-cloudinit  39m  Running  True</code></pre>
+NAME                           AGE   STATUS    READY
+suse-cloudinit   39m   Running   True</code></pre>
 </div>
 </div>
 <div class="paragraph">
@@ -1592,7 +1643,7 @@ infoSource: domain, guest-agent <i class="conum" data-value="1"></i><b>(1)</b>
 interfaceName: enp1s0
 ipAddress: 10.130.0.22
 ipAddresses:
- - 10.130.0.22
+  - 10.130.0.22
 linkState: up
 mac: 0a:58:0a:82:00:16
 name: default
@@ -1701,8 +1752,8 @@ queueCount: 1</code></pre>
 </div>
 </div>
 <nav class="pagination">
-  <span class="prev"><a href="install-openshift-virtualization.html">OpenShift Virtualization のインストール</a></span>
-  <span class="next"><a href="default-storage-class.html">ストレージ設定</a></span>
+  <span class="prev"><a href="cloud-init-deep-dive.html">Cloud-init 詳細解説</a></span>
+  <span class="next"><a href="hosted-control-planes.html">Hosted Control Plane</a></span>
 </nav>
 </article>
   </div>

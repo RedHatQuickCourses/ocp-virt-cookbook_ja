@@ -3,9 +3,9 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
-    <title>VM ライフサイクル管理 :: OpenShift Virtualization cookbook</title>
-    <link rel="prev" href="../performance/vm-monitoring-metrics.html">
-    <link rel="next" href="import-qcow2-boot-volume.html">
+    <title>VM のライフサイクル管理 :: OpenShift Virtualization cookbook</title>
+    <link rel="prev" href="../performance/windows-vm-optimization.html">
+    <link rel="next" href="boot-order-boot-sources.html">
     <meta name="generator" content="Antora 3.2.0-alpha.12">
     <link rel="stylesheet" href="../../../_/css/site.css">
     <link rel="stylesheet" href="../../../_/css/vendor/tabs.css">
@@ -68,9 +68,6 @@
     <a class="nav-link" href="../getting-started/install-openshift-virtualization.html">OpenShift Virtualization のインストール</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../getting-started/installing-qemu-guest-agent.html">QEMU guest agent のインストール</a>
-  </li>
-  <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../getting-started/default-storage-class.html">ストレージ設定</a>
   </li>
   <li class="nav-item" data-depth="2">
@@ -88,6 +85,15 @@
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../getting-started/cloud-init-fundamentals.html">cloud-init の基礎</a>
   </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../getting-started/cloud-init-deep-dive.html">Cloud-init 詳細解説</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../getting-started/installing-qemu-guest-agent.html">QEMU Guest Agent のインストール</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../getting-started/hosted-control-planes.html">Hosted Control Plane</a>
+  </li>
 </ul>
   </li>
 </ul>
@@ -99,10 +105,16 @@
     <a class="nav-link" href="../storage/index.html">ストレージ設定</a>
 <ul class="nav-list">
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../storage/lvm-operator.html">LVM Operator のインストール</a>
+    <a class="nav-link" href="../storage/choosing-storage-class.html">Storage Class の選択</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../storage/lvm-troubleshooting.html">LVM のトラブルシューティング</a>
+    <a class="nav-link" href="../storage/creating-managing-storage-class.html">Storage Class の作成と管理</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/storage-profiles.html">Storage Profile</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/lvm-operator.html">LVM Operator のインストール</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../storage/odf-ceph-storage.html">ODF/Ceph Storage</a>
@@ -111,7 +123,7 @@
     <a class="nav-link" href="../storage/hostpath-provisioner.html">HostPath Provisioner</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../storage/creating-managing-storage-class.html">StorageClass の作成と管理</a>
+    <a class="nav-link" href="../storage/lvm-troubleshooting.html">LVM のトラブルシューティング</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../storage/multi-disk-configuration.html">マルチディスク VM</a>
@@ -124,6 +136,15 @@
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../storage/disk-io-tuning.html">ディスク I/O チューニング</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/storage-profiles.html">Storage Profile</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/nfs-storage.html">VM 向け NFS ストレージ</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/live-migration-storage.html">ライブマイグレーションストレージ</a>
   </li>
 </ul>
   </li>
@@ -139,10 +160,19 @@
     <a class="nav-link" href="../networking/static-ip-configuration.html">静的 IP の設定</a>
   </li>
   <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/dual-stack-vms.html">デュアルスタック IPv4/IPv6 VM</a>
+  </li>
+  <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../networking/cloud-init-troubleshooting.html">cloud-init トラブルシューティング</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../networking/udn-primary-networks.html">UDN プライマリネットワーク</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/udn-deep-dive.html">UDN の詳細</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/layer2-secondary.html">Layer 2 セカンダリーネットワーク</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../networking/localnet-secondary.html">CUDN を使用した Localnet セカンダリーネットワーク</a>
@@ -154,22 +184,16 @@
     <a class="nav-link" href="../networking/cudn-localnet-vlan.html">CUDN を使用した VLAN 対応の localnet セカンダリーネットワーク</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../networking/layer2-secondary.html">Layer 2 セカンダリーネットワーク</a>
-  </li>
-  <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../networking/linux-bridges.html">Linux bridge</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../networking/sriov-secondary.html">SR-IOV セカンダリーネットワーク</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../networking/network-policies-vms.html">VM のネットワークポリシー</a>
+    <a class="nav-link" href="../networking/network-policies-vms.html">VM の Network Policy</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../networking/metallb-loadbalancer.html">VM 向け MetalLB ロードバランサー</a>
-  </li>
-  <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../networking/dual-stack-vms.html">デュアルスタック IPv4/IPv6 VM</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../networking/vm-ingress-routes.html">VM Ingress および Routes</a>
@@ -188,19 +212,28 @@
     <a class="nav-link" href="../vm-configuration/index.html">仮想マシンの設定</a>
 <ul class="nav-list">
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../vm-configuration/internal-dns-for-vms.html">VM の内部 DNS</a>
-  </li>
-  <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../vm-configuration/remote-access-linux-vms.html">Linux 仮想マシンへのリモートアクセス</a>
-  </li>
-  <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../vm-configuration/remote-access-linux-troubleshooting.html">Linux VM リモートアクセスのトラブルシューティング</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../vm-configuration/remote-access-windows-vms.html">RDP を使用した Windows VM へのリモートアクセス</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../vm-configuration/ssh-access-windows-vms.html">SSH 経由での Windows VM へのリモートアクセス</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/vm-file-transfer.html">VM ファイル転送</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/internal-dns-for-vms.html">VM の内部 DNS</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/remote-access-linux-troubleshooting.html">Linux VM リモートアクセスのトラブルシューティング</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/vm-templates.html">仮想マシンテンプレート</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/instancetype-preference.html">Instancetype と Preference</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../vm-configuration/windows-vm-virtio-drivers.html">VirtIO ドライバーを使用した Windows VM のデプロイ</a>
@@ -215,13 +248,13 @@
     <a class="nav-link" href="../vm-configuration/node-placement-affinity.html">ノードの配置と Affinity</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../vm-configuration/hotplug-volumes-interfaces.html">ボリュームとインターフェースのホットプラグ</a>
+    <a class="nav-link" href="../vm-configuration/scheduling-tolerations-taints.html">Toleration と Taint を使用したスケジューリング</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../vm-configuration/vm-templates.html">仮想マシンテンプレート</a>
+    <a class="nav-link" href="../vm-configuration/hyperconverged-configuration.html">HyperConverged の設定</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../vm-configuration/instancetype-preference.html">Instancetype と Preference</a>
+    <a class="nav-link" href="../vm-configuration/hotplug-volumes-interfaces.html">ボリュームとインターフェースのホットプラグ詳細解説</a>
   </li>
 </ul>
   </li>
@@ -248,6 +281,12 @@
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="../performance/vm-monitoring-metrics.html">VM のモニタリングとメトリクス</a>
   </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../performance/nested-virtualization.html">Nested Virtualization</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../performance/windows-vm-optimization.html">Windows VM の最適化</a>
+  </li>
 </ul>
   </li>
 </ul>
@@ -256,10 +295,10 @@
 <ul class="nav-list">
   <li class="nav-item is-current-page" data-depth="1">
     <button class="nav-item-toggle"></button>
-    <a class="nav-link" href="index.html">VM ライフサイクル管理</a>
+    <a class="nav-link" href="index.html">VM のライフサイクル管理</a>
 <ul class="nav-list">
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="import-qcow2-boot-volume.html">qcow2 ブートボリュームのインポート</a>
+    <a class="nav-link" href="boot-order-boot-sources.html">VM のブート順序とブートソース</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="custom-golden-images.html">カスタムゴールデンイメージ</a>
@@ -268,7 +307,10 @@
     <a class="nav-link" href="windows-golden-images.html">Windows ゴールデンイメージ</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="golden-images-troubleshooting.html">ゴールデンイメージトラブルシューティング</a>
+    <a class="nav-link" href="automated-golden-image-pipeline.html">自動化されたゴールデンイメージパイプライン</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="import-qcow2-boot-volume.html">qcow2 ブートボリュームのインポート</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="cloning-vms.html">VM のクローン作成</a>
@@ -277,7 +319,16 @@
     <a class="nav-link" href="vm-snapshots.html">VM スナップショット</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="boot-order-boot-sources.html">VM のブート順序とブートソース</a>
+    <a class="nav-link" href="vm-export-import.html">VM のエクスポートとインポート</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="live-migration.html">ライブマイグレーション</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="migrate-from-vmware-mtv.html">VMware からの移行 (MTV)</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="golden-images-troubleshooting.html">ゴールデンイメージトラブルシューティング</a>
   </li>
 </ul>
   </li>
@@ -325,10 +376,10 @@
     <a class="nav-link" href="../agentic-vm-management/ai-vm-snapshot-management.html">VM スナップショット管理</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../agentic-vm-management/ai-skill-chaining.html">Day-2 スキルチェイニング</a>
+    <a class="nav-link" href="../agentic-vm-management/ai-vm-rebalance.html">VM のリバランスとライブマイグレーション</a>
   </li>
   <li class="nav-item" data-depth="2">
-    <a class="nav-link" href="../agentic-vm-management/ai-vm-rebalance.html">VM のリバランスとライブマイグレーション</a>
+    <a class="nav-link" href="../agentic-vm-management/ai-skill-chaining.html">Day-2 スキルチェイニング</a>
   </li>
 </ul>
   </li>
@@ -370,7 +421,7 @@
 <nav class="breadcrumbs" aria-label="breadcrumbs">
   <ul>
     <li><a href="../index.html">OpenShift Virtualization cookbook</a></li>
-    <li><a href="index.html">VM ライフサイクル管理</a></li>
+    <li><a href="index.html">VM のライフサイクル管理</a></li>
   </ul>
 </nav>
 </div>
@@ -379,7 +430,7 @@
   <div class="toc-menu"></div>
 </aside>
 <article class="doc">
-<h1 class="page">VM ライフサイクル管理</h1>
+<h1 class="page">VM のライフサイクル管理</h1>
 <div class="sect1">
 <h2 id="_概要"><a class="anchor" href="#_概要"></a>概要</h2>
 <div class="sectionbody">
@@ -403,10 +454,13 @@
 <p>namespace 内および namespace 間で VM をクローンする方法</p>
 </li>
 <li>
-<p>VM スナップショットを作成、管理、復元する方法</p>
+<p>VM スナップショットを作成、管理、リストアする方法</p>
 </li>
 <li>
-<p>起動順序、起動ソース、UEFI/Secure Boot モードを設定する方法</p>
+<p>クラスター間での VM の移動、オフラインバックアップ、共有のために VM をエクスポートする方法</p>
+</li>
+<li>
+<p>起動順序、ブートソース、UEFI/Secure Boot モードを設定する方法</p>
 </li>
 </ul>
 </div>
@@ -424,7 +478,7 @@
 <p>OpenShift 4.18 以降と OpenShift Virtualization Operator がインストールされていること</p>
 </li>
 <li>
-<p>ReadWriteMany アクセスモードをサポートする StorageClass が設定されていること</p>
+<p>ワークフローに必要な Access Mode を備えた StorageClass が設定されていること (ライブマイグレーションには共有ストレージが必要)</p>
 </li>
 <li>
 <p>CLI ツールがインストールされていること: <code>oc</code>, <code>virtctl</code>, <code>kubectl</code></p>
@@ -437,33 +491,71 @@
 </div>
 </div>
 <div class="sect1">
-<h2 id="_トピック"><a class="anchor" href="#_トピック"></a>トピック</h2>
+<h2 id="_ブートソースの準備"><a class="anchor" href="#_ブートソースの準備"></a>ブートソースの準備</h2>
 <div class="sectionbody">
 <div class="dlist">
 <dl>
-<dt class="hdlist1"><a href="import-qcow2-boot-volume.html" class="xref page">ローカルの qcow2 イメージからブートボリュームを作成する</a></dt>
+<dt class="hdlist1"><a href="boot-order-boot-sources.html" class="xref page">VM のブート順序とブートソースの構成</a></dt>
 <dd>
-<p>既存の KVM プラットフォームから qcow2 ディスクイメージをインポートし、OpenShift Virtualization でブートボリュームを作成して、スムーズな VM 移行を実現します。</p>
+<p>起動順序、ブートソース (PVC、ContainerDisk、HTTP)、UEFI と BIOS のモードや Secure Boot などの起動オプションを設定します。</p>
 </dd>
 <dt class="hdlist1"><a href="custom-golden-images.html" class="xref page">カスタム OS イメージとゴールデンイメージの作成</a></dt>
 <dd>
-<p>事前にソフトウェアと設定が構成された再利用可能なゴールデンイメージを作成し、環境全体で一貫した VM デプロイを行います。</p>
+<p>事前設定されたソフトウェアと設定を使用して、環境間で一貫した VM デプロイメントを行うための再利用可能なゴールデンイメージを作成します。</p>
 </dd>
-<dt class="hdlist1"><a href="golden-images-troubleshooting.html" class="xref page">ゴールデンイメージトラブルシューティングガイド</a></dt>
+<dt class="hdlist1"><a href="windows-golden-images.html" class="xref page">Windows ゴールデンイメージの作成</a></dt>
 <dd>
-<p>カスタムゴールデンイメージの作成および使用に関するトラブルシューティングガイド。検証コマンドや一般的な問題の解決策が含まれます。</p>
+<p>再現可能なイメージビルドパイプラインを使用して Windows ゴールデンイメージを構築します。</p>
 </dd>
+<dt class="hdlist1"><a href="automated-golden-image-pipeline.html" class="xref page">ゴールデンイメージパイプラインの自動化</a></dt>
+<dd>
+<p>自動化されたパイプラインを通じて、再利用可能なゴールデンイメージの構築、テスト、公開を行います。</p>
+</dd>
+<dt class="hdlist1"><a href="import-qcow2-boot-volume.html" class="xref page">ローカルの qcow2 イメージからブートボリュームを作成する</a></dt>
+<dd>
+<p>ローカル KVM プラットフォームから既存の qcow2 ディスクイメージをインポートして、OpenShift Virtualization でブートボリュームを作成します。</p>
+</dd>
+</dl>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="_vm_の運用移動復旧"><a class="anchor" href="#_vm_の運用移動復旧"></a>VM の運用、移動、復旧</h2>
+<div class="sectionbody">
+<div class="dlist">
+<dl>
 <dt class="hdlist1"><a href="cloning-vms.html" class="xref page">仮想マシンのクローン作成による迅速なデプロイ</a></dt>
 <dd>
-<p>既存の VM をクローンして同一またはカスタマイズされたインスタンスを迅速にデプロイします。namespace をまたいだクローンや、cloud-init を使用したクローン後のカスタマイズも含まれます。</p>
+<p>既存の VM をクローンし、同じ構成またはカスタマイズしたインスタンスを迅速にデプロイします。これには、namespace 間でのクローン作成や cloud-init を使用したクローン後のカスタマイズも含まれます。</p>
 </dd>
 <dt class="hdlist1"><a href="vm-snapshots.html" class="xref page">VM スナップショットの作成と管理</a></dt>
 <dd>
-<p>VM スナップショットを作成、管理、復元し、迅速なロールバック、安全な変更テスト、メンテナンス前のバックアップポイントとして活用します。</p>
+<p>VM スナップショットを作成、管理、リストアし、迅速なロールバック、変更の安全なテスト、メンテナンス前のバックアップポイントの確保を行います。</p>
 </dd>
-<dt class="hdlist1"><a href="boot-order-boot-sources.html" class="xref page">VM のブート順序とブートソースの構成</a></dt>
+<dt class="hdlist1"><a href="vm-export-import.html" class="xref page">クラスター間での VM の移動のためのエクスポートとインポート</a></dt>
 <dd>
-<p>VM の起動順序、起動ソース (PVC、ContainerDisk、HTTP) 、および UEFI と BIOS モードや Secure Boot を含む起動オプションを設定し、さまざまなデプロイシナリオに対応します。</p>
+<p>クラスターから VM をエクスポートし、コンテナレジストリ、オブジェクトストレージ、またはクラスター間の直接転送を介して別のクラスターにインポートすることで、クラスター間での VM の移動、オフラインバックアップ、VM の共有を実現します。</p>
+</dd>
+<dt class="hdlist1"><a href="live-migration.html" class="xref page">ノード間での仮想マシンのライブマイグレーション</a></dt>
+<dd>
+<p>ストレージおよびネットワーク設定がライブマイグレーションをサポートしている場合、実行中の VM をノード間で移動します。</p>
+</dd>
+<dt class="hdlist1"><a href="migrate-from-vmware-mtv.html" class="xref page">MTV を使用した VMware vSphere からの VM の移行</a></dt>
+<dd>
+<p>Migration Toolkit for Virtualization を使用して、VMware vSphere からの VM 移行を計画および実行します。</p>
+</dd>
+</dl>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="_ブートソースのトラブルシューティング"><a class="anchor" href="#_ブートソースのトラブルシューティング"></a>ブートソースのトラブルシューティング</h2>
+<div class="sectionbody">
+<div class="dlist">
+<dl>
+<dt class="hdlist1"><a href="golden-images-troubleshooting.html" class="xref page">ゴールデンイメージトラブルシューティングガイド</a></dt>
+<dd>
+<p>検証コマンドと一般的な問題の解決策を使用して、カスタムゴールデンイメージの作成と使用に関するトラブルシューティングを行います。</p>
 </dd>
 </dl>
 </div>
@@ -483,6 +575,9 @@
 <li>
 <p><a href="../performance/index.html" class="xref page">VM パフォーマンスチューニング</a> - リソース制限、CPU ピニング、NUMA</p>
 </li>
+<li>
+<p><a href="../getting-started/vm-lifecycle-states.html" class="xref page">VM ライフサイクル状態</a> - ディスクを管理しながら VM を起動、停止、削除します</p>
+</li>
 </ul>
 </div>
 </div>
@@ -493,7 +588,7 @@
 <div class="ulist">
 <ul>
 <li>
-<p><a href="https://docs.redhat.com/en/documentation/openshift_container_platform/4.20/html/virtualization/about#about-virt" target="_blank" rel="noopener">OpenShift Virtualization Documentation</a></p>
+<p><a href="https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/virtualization/about#about-virt" target="_blank" rel="noopener">OpenShift Virtualization Documentation</a></p>
 </li>
 <li>
 <p><a href="https://kubevirt.io/user-guide/" target="_blank" rel="noopener">KubeVirt User Guide</a></p>
@@ -503,8 +598,8 @@
 </div>
 </div>
 <nav class="pagination">
-  <span class="prev"><a href="../performance/vm-monitoring-metrics.html">VM のモニタリングとメトリクス</a></span>
-  <span class="next"><a href="import-qcow2-boot-volume.html">qcow2 ブートボリュームのインポート</a></span>
+  <span class="prev"><a href="../performance/windows-vm-optimization.html">Windows VM の最適化</a></span>
+  <span class="next"><a href="boot-order-boot-sources.html">VM のブート順序とブートソース</a></span>
 </nav>
 </article>
   </div>
