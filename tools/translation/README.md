@@ -30,7 +30,7 @@ GEMINI_API_KEY="$(security find-generic-password -s GEMINI_API_KEY -w)" \
 
 upstream との差分を検出し、AI API で自動翻訳して日本語ファイルに適用する。通常はこのツールだけで全ての同期作業が完了する。
 
-内部的に `sync-check.py` と `sync-mark.py` を自動呼び出しするため、個別に実行する必要はない。書式整形ツール (`convert-fullwidth-parens.py` → `add-jp-lat-spaces.py` の順) と事後補正 (アドモニションキーワード復元、見出し用語集適用) も自動実行される。
+内部的に `sync-check.py` と `sync-mark.py` を自動呼び出しするため、個別に実行する必要はない。書式整形ツール (`convert-fullwidth-parens.py` → `add-jp-lat-spaces.py` → `add-link-macro.py` の順) と事後補正 (アドモニションキーワード復元、見出し用語集適用) も自動実行される。
 
 **処理内容:**
 - 現在のブランチから翻訳用ブランチ (`translate/<YYYY-MM-DD>`) を作成 (ワーキングツリーに未コミットの変更があると中止)
@@ -39,7 +39,9 @@ upstream との差分を検出し、AI API で自動翻訳して日本語ファ�
 - 削除されたファイル・モジュールの削除
 - 変更・追加・削除されたブロックの翻訳・挿入・削除
 - コードブロック内コメントの英語復元
+- 用語の自動修正 (`TERMFIX`) と、手で直す必要があるものの報告 (`TERMCHECK`)。規則は `sync-translate.py` の `_TERM_FIXES` と `_TERM_CHECKS`
 - 構造不一致 (欠損・余剰ブロック) の自動修正
+- 「出力例:」のような短い行の直後のコードブロックに `[source,text]` を補う (`SETEXT`)。ないと、その行が見出しとして読まれる (SYNC-SPEC 9.36)
 - nav.adoc / antora.yml の同期
 - attachments / images の同期
 - マニフェスト・スナップショットの更新
@@ -122,15 +124,45 @@ python3 tools/translation/find-duplicates.py            # main との差分と�
 python3 tools/translation/find-duplicates.py --base <ref>
 ```
 
+### check-terms.py — 用語集に反する表記の検出
+
+日本語の本文から、用語集に反する表記 (「ワーカーノード」「名前空間」「ストレージクラス」など) を探す。規則は `sync-translate.py` の `_TERM_FIXES` (機械的に直せるもの) と `_TERM_CHECKS` (原文を見て手で直すもの)。コードブロック、バッククォートの中、URL などは対象外。翻訳の実行時にも自動で使われる。
+
+```bash
+python3 tools/translation/check-terms.py                  # modules/ 全体
+python3 tools/translation/check-terms.py modules/storage  # 一部だけ
+python3 tools/translation/check-terms.py --fix            # 直せるものを直す (見出しの中は除く)
+python3 tools/translation/check-terms.py --changed main   # main から変えたページだけ (未追跡の新規ページを含む)
+```
+
+`--fix` で直した結果、コードブロックの直前の行が setext 形式の見出しになるもの (`想定される出力:` が `出力例:` に縮む場合など) には、翻訳の実行時と同じく `[source,text]` を補う。報告するものが残れば終了コード 1。
+
+### check-code.py — 英語原文からずれたコードブロックの検出
+
+`sync-translate.py` は、英語原文が変わっていないコードブロックを日本語のまま残す (英語の行に戻さない)。以前の翻訳で崩れたコード (空白が詰まった表、訳されたコマンド、古い版のコード) は残り続けるため、このコマンドで見つける。比べる英語は `originals/` のスナップショット。タイトルとコメントの訳、出力例や図で意図して訳した本文、短い段落の行の直後に日本語版にだけある `[source,text]` (見出しになるのを防ぐもの) はずれとみなさない。翻訳の実行後と、`sync-init.py` で manifest を作り直した後に使う。
+
+```bash
+python3 tools/translation/check-code.py                  # modules/ 全体
+python3 tools/translation/check-code.py --changed main   # main から変えたページだけ
+python3 tools/translation/check-code.py --diff           # 差分も表示する
+python3 tools/translation/check-code.py --fix-whitespace # 空白だけ違うものを英語の行に戻す
+python3 tools/translation/check-code.py --fix            # 直せるものをすべて英語の行に戻す (タイトルとコメントの訳は残す)
+```
+
+「内容が違う」と出たものは、英語原文が更新されたのに訳が古いままのこともある。`--fix` の前に、前後の本文も原文と比べる。「直前の行が見出しとして読まれる」と出たもの (「出力例:」のような短い行の直後に属性行のない `----` があるもの) は `--fix` で `[source,text]` を補う。「自動では直せない」と出たもの (英語とほとんど対応しない、直すとコメントの訳が消える、など) は手で直す。報告するものが残れば終了コード 1。
+
+整形の 3 つのスクリプト (下の add-jp-lat-spaces.py、convert-fullwidth-parens.py、add-link-macro.py) は、コードブロック (開始と同じ長さのデリミタで閉じるまで) とバッククォートの中 (二重バッククォートを含む) を変えない。改行コード (CRLF) は行ごとに保つ。
+
 ### add-jp-lat-spaces.py — 日本語↔アルファベット間スペース挿入
 
-日本語文字 (ひらがな・カタカナ・漢字) とアルファベット/数字の間に半角スペースを挿入する。`sync-translate.py` で自動実行される。
+日本語文字 (ひらがな・カタカナ・漢字) とアルファベット/数字の間に半角スペースを挿入する。句点 (。) と読点 (、) の前の空白は取り除く。ただし `[...]` のない URL の直後の空白は残す (取ると、Asciidoctor が 。 以降も URL に含めてしまう)。`sync-translate.py` で自動実行される。
 
 | 変換前 | 変換後 |
 |---|---|
 | `OpenShiftの設定` | `OpenShift の設定` |
 | `設定はVMに適用` | `設定は VM に適用` |
 | `仮想マシン(VM)を管理` | `仮想マシン (VM) を管理` |
+| `押してください (例) 。` | `押してください (例)。` |
 
 ```bash
 # 単体実行 (全ファイル)
@@ -153,6 +185,20 @@ python3 tools/translation/convert-fullwidth-parens.py
 
 # dry-run
 python3 tools/translation/convert-fullwidth-parens.py --dry-run
+```
+
+### add-link-macro.py — 読点などの直後の URL に link: を付ける
+
+Asciidoctor は、行頭・空白・`< > ( ) [ ] ; " '` の直後にある URL だけを自動でリンクにする。英語の原文の「see https://...[...]」を訳すと「詳細は、https://...[...]」のように読点の直後に URL が来て、リンクにならず `[説明,window=_blank]` がそのまま表示される。そこで、非 ASCII 文字 (読点・括弧・ひらがななど) の直後の URL に `link:` を付ける。`[...]` のない URL には `[]` も付ける。ASCII の記号 (`:` `=` `|` `*` など) の直後は、属性・テーブル・書式の記法と区別できないので変更しない。`[...]` のない URL に、句読点・括弧以外の日本語が続くもの (`https://ja.wikipedia.org/wiki/仮想化`) は、どこまでが URL か分からないので変更しない。`sync-translate.py` で自動実行される (和欧間スペースの後)。
+
+| 変換前 | 変換後 |
+|---|---|
+| `詳細は、https://example.com[説明] を参照` | `詳細は、link:https://example.com[説明] を参照` |
+| `「https://example.com」を開く` | `「link:https://example.com[]」を開く` |
+
+```bash
+# dry-run
+python3 tools/translation/add-link-macro.py --dry-run
 ```
 
 ## Gemini API の設定

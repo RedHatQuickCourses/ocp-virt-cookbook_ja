@@ -14,11 +14,12 @@ import sys
 
 def process_file(filepath: str, *, dry_run: bool = False) -> list[tuple[int, str, str]]:
     """ファイルを処理し、変更箇所のリストを返す。"""
-    with open(filepath, "r", encoding="utf-8") as f:
+    # newline="" で読み書きし、CRLF の行の改行コードを保つ
+    with open(filepath, "r", encoding="utf-8", newline="") as f:
         lines = f.readlines()
 
     in_block = False
-    block_char = None
+    block_delim = None
     new_lines: list[str] = []
     diffs: list[tuple[int, str, str]] = []
 
@@ -28,15 +29,14 @@ def process_file(filepath: str, *, dry_run: bool = False) -> list[tuple[int, str
         if not in_block:
             if re.match(r"^(-{4,}|\.{4,})$", raw):
                 in_block = True
-                block_char = raw[0]
+                block_delim = raw
                 new_lines.append(line)
                 continue
         else:
-            if re.match(rf"^[{re.escape(block_char)}]{{4,}}$", raw):
+            # 開始と同じ長さのデリミタでだけ閉じる (----- の中の ---- はコード)
+            if raw == block_delim:
                 in_block = False
-                block_char = None
-                new_lines.append(line)
-                continue
+                block_delim = None
             new_lines.append(line)
             continue
 
@@ -49,7 +49,7 @@ def process_file(filepath: str, *, dry_run: bool = False) -> list[tuple[int, str
             new_lines.append(line)
 
     if diffs and not dry_run:
-        with open(filepath, "w", encoding="utf-8") as f:
+        with open(filepath, "w", encoding="utf-8", newline="") as f:
             f.writelines(new_lines)
 
     return diffs

@@ -2314,87 +2314,6 @@ class TestValidateStructure(unittest.TestCase):
 
 
 # =========================================================================
-# sync-translate.py: _verify_code_block_content tests (9.20.1)
-# =========================================================================
-
-class TestVerifyCodeBlockContent(unittest.TestCase):
-    """Tests for _verify_code_block_content (spec 9.20.1)."""
-
-    @classmethod
-    def setUpClass(cls):
-        spec = __import__("importlib").util.spec_from_file_location(
-            "sync_translate",
-            os.path.join(_TOOL_ROOT, "sync-translate.py"),
-        )
-        mod = __import__("importlib").util.module_from_spec(spec)
-        spec.loader.exec_module(mod)
-        cls.mod = mod
-
-    def test_identical_content_unchanged(self):
-        """Identical JA and EN returns JA unchanged."""
-        lines = ["----", "oc get pods", "----"]
-        result = self.mod._verify_code_block_content(lines, lines)
-        self.assertEqual(result, lines)
-
-    def test_translated_code_restored(self):
-        """Translated code body (<=30%) is restored to EN."""
-        en = ["----", "echo hello", "echo world", "echo test", "echo ok", "----"]
-        ja = ["----", "echo こんにちは", "echo world", "echo test", "echo ok", "----"]
-        result = self.mod._verify_code_block_content(ja, en)
-        self.assertEqual(result, en)
-
-    def test_over_30_percent_not_restored(self):
-        """If >30% of code lines differ, no restoration."""
-        en = ["----", "line1", "line2", "line3", "----"]
-        ja = ["----", "翻訳1", "翻訳2", "line3", "----"]
-        result = self.mod._verify_code_block_content(ja, en)
-        self.assertEqual(result, ja)
-
-    def test_comments_are_ignored(self):
-        """Comment lines (# prefix) are excluded from comparison."""
-        en = ["----", "# English comment", "oc get pods", "----"]
-        ja = ["----", "# 日本語コメント", "oc get pods", "----"]
-        result = self.mod._verify_code_block_content(ja, en)
-        self.assertEqual(result, ja)
-
-    def test_delimiters_are_ignored(self):
-        """Delimiter lines (----) are excluded from comparison."""
-        en = ["----", "code", "----"]
-        ja = ["----", "code", "----"]
-        result = self.mod._verify_code_block_content(ja, en)
-        self.assertEqual(result, ja)
-
-    def test_line_count_mismatch_returns_ja(self):
-        """Different line counts returns JA unchanged."""
-        en = ["----", "line1", "line2", "----"]
-        ja = ["----", "line1", "----"]
-        result = self.mod._verify_code_block_content(ja, en)
-        self.assertEqual(result, ja)
-
-    def test_callout_marker_restored(self):
-        """Callout markers (# <N>) that were removed are restored."""
-        en = ["----", "oc get pods # <1>", "oc get nodes # <2>", "----"]
-        ja = ["----", "oc get pods", "oc get nodes", "----"]
-        result = self.mod._verify_code_block_content(ja, en)
-        self.assertEqual(result[1], "oc get pods # <1>")
-        self.assertEqual(result[2], "oc get nodes # <2>")
-
-    def test_inline_comment_difference_ignored(self):
-        """Lines where only inline comment portion differs are skipped."""
-        en = ["----", "oc get pods  # Get all pods", "----"]
-        ja = ["----", "oc get pods  # 全ての Pod を取得", "----"]
-        result = self.mod._verify_code_block_content(ja, en)
-        self.assertEqual(result, ja)
-
-    def test_block_attribute_lines_ignored(self):
-        """Lines starting with [ are excluded from comparison."""
-        en = ["[source,bash]", "----", "echo hello", "----"]
-        ja = ["[source,bash]", "----", "echo hello", "----"]
-        result = self.mod._verify_code_block_content(ja, en)
-        self.assertEqual(result, ja)
-
-
-# =========================================================================
 # _collect_files tests
 # =========================================================================
 
@@ -2824,15 +2743,53 @@ class TestFormatters(unittest.TestCase):
 
     def _format(self, text):
         from _lib.formatting import format_file
-        with tempfile.NamedTemporaryFile("w", suffix=".adoc", delete=False, encoding="utf-8") as f:
+        with tempfile.NamedTemporaryFile("w", suffix=".adoc", delete=False, encoding="utf-8",
+                                         newline="") as f:
             f.write(text)
             path = f.name
         try:
             format_file(path)
-            with open(path, encoding="utf-8") as f:
+            with open(path, encoding="utf-8", newline="") as f:
                 return f.read()
         finally:
             os.unlink(path)
+
+    def test_crlf_line_endings_are_kept(self):
+        # CRLF のページで、変えた行も変えていない行も改行コードを保つ
+        self.assertEqual(
+            self._format("消費（消去）でIPを使う\r\n\r\n----\r\ncode\r\n----\r\n"),
+            "消費 (消去) で IP を使う\r\n\r\n----\r\ncode\r\n----\r\n",
+        )
+
+    def test_shorter_dash_line_inside_code_block_is_code(self):
+        # ----- で始めたブロックは ----- でだけ閉じる。中の ---- は本文ではない
+        text = "-----\n----\n例、https://example.com/a （コード） 、x\n-----\n"
+        self.assertEqual(self._format(text), text)
+
+    def test_double_backtick_code_is_untouched(self):
+        for text in ("値は ``a 、b`` です。\n", "表示: ``例、https://example.com/x`` です。\n",
+                     "値は ``IPアドレス`` です。\n"):
+            with self.subTest(text=text):
+                self.assertEqual(self._format(text), text)
+        # 二重バッククォートの外は従来どおり整形する
+        self.assertEqual(self._format("値は``a``とIP 。\n"), "値は ``a`` と IP。\n")
+
+    def test_space_before_ja_punctuation_after_bare_url_is_kept(self):
+        # URL の直後の空白を取ると、Asciidoctor は 。 以降もリンクの対象に含める
+        for text in ("詳細は https://example.com/docs 。\n",
+                     "https://example.com/a 、および B\n"):
+            with self.subTest(text=text):
+                self.assertEqual(self._format(text), text)
+
+    def test_url_with_non_ascii_path_is_not_cut(self):
+        # 日本語が続く URL は、どこまでが URL か分からないので link: を付けない
+        # (付けると /wiki/ までのリンクになる)。[説明] があれば対象は [ の前まで
+        text = "詳細は、https://ja.wikipedia.org/wiki/仮想化。\n"
+        self.assertEqual(self._format(text), text)
+        self.assertEqual(
+            self._format("詳細は、https://ja.wikipedia.org/wiki/仮想化[説明] を参照。\n"),
+            "詳細は、link:https://ja.wikipedia.org/wiki/仮想化[説明] を参照。\n",
+        )
 
     def test_fullwidth_parens_get_spaces(self):
         # 全角括弧の半角化 → スペース挿入の順でないと、括弧の前後が詰まったまま残る
@@ -2853,6 +2810,63 @@ class TestFormatters(unittest.TestCase):
     def test_idempotent(self):
         once = self._format("消費（消去）でIPを使う、(例)\n")
         self.assertEqual(self._format(once), once)
+
+    def test_no_space_before_ja_punctuation(self):
+        for text, expected in (
+            ("押してください (ENTER キー) 。\n", "押してください (ENTER キー)。\n"),
+            ("`FailImmediate` (デフォルト) 、`Wait`\n", "`FailImmediate` (デフォルト)、`Wait`\n"),
+            ("スナップショットを取得し 、VM 名を確認します\n", "スナップショットを取得し、VM 名を確認します\n"),
+            ("値は `true` 。\n", "値は `true`。\n"),
+            ("link:https://example.com[説明] 、または\n", "link:https://example.com[説明]、または\n"),
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(self._format(text), expected)
+        # コードの中、行頭のインデント、空白のない句読点は変えない
+        for text in ("値は `a 、b` です。\n", "----\nfoo 。\n----\n", "  。\n", "A、B。\n"):
+            with self.subTest(text=text):
+                self.assertEqual(self._format(text), text)
+
+    def test_link_macro_after_ja_punctuation(self):
+        # 読点の直後の URL は Asciidoctor が自動でリンクにしない
+        self.assertEqual(
+            self._format("詳細は、https://docs.example.com/a#b[公式ドキュメント,window=_blank] を参照。\n"),
+            "詳細は、link:https://docs.example.com/a#b[公式ドキュメント,window=_blank] を参照。\n",
+        )
+        self.assertEqual(
+            self._format("「https://example.com/a[説明]」\n"), "「link:https://example.com/a[説明]」\n"
+        )
+
+    def test_link_macro_bare_url_gets_brackets(self):
+        # [...] のない URL は link: だけではリンクにならないので [] も付ける
+        self.assertEqual(
+            self._format("詳細は、https://example.com/a/b.html。\n"),
+            "詳細は、link:https://example.com/a/b.html[]。\n",
+        )
+        self.assertEqual(
+            self._format("「https://example.com/a」を開く\n"), "「link:https://example.com/a[]」を開く\n"
+        )
+
+    def test_link_macro_left_alone(self):
+        for text in (
+            "詳細は https://example.com/a[説明] を参照。\n",       # 空白の後は自動でリンクになる
+            "詳細は、link:https://example.com/a[説明] を参照。\n",  # すでに link: がある
+            "(https://example.com/a[説明])\n",                    # ( の後は自動でリンクになる
+            "|https://example.com/a[セル]\n",                     # テーブルのセルの先頭
+            "image::a.png[link=https://example.com/a]\n",         # ASCII の記号の後は変えない
+            "設定は、`https://example.com/a[x]` に書く\n",        # バッククォート内
+            "// 詳細は、https://example.com/a[説明]\n",           # コメント行
+            "----\n詳細は、https://example.com/a[説明]\n----\n",  # コードブロック
+            "++++\n<p>詳細は、https://example.com/a</p>\n++++\n",  # パススルー
+        ):
+            with self.subTest(text=text):
+                self.assertEqual(self._format(text), text)
+
+    def test_link_macro_after_jp_lat_spacing(self):
+        # ひらがなの直後は和欧間スペースが入って自動でリンクになるので link: は付けない
+        self.assertEqual(
+            self._format("詳細はhttps://example.com/a[説明] を参照。\n"),
+            "詳細は https://example.com/a[説明] を参照。\n",
+        )
 
 if __name__ == "__main__":
     unittest.main()
