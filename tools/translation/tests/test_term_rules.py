@@ -517,6 +517,29 @@ class TestTermChecks(unittest.TestCase):
                      "Volume Group、Thin Provisioning Pool、Thin Pool を確認します"):
             self.assertEqual(_fix(text), text)
 
+    def test_linux_and_ovs_bridge(self):
+        for text, expected in (
+            ("UDN、Linux ブリッジ、localnet", "UDN、Linux bridge、localnet"),
+            ("|Linux ブリッジセカンダリー", "|Linux bridge セカンダリー"),
+            ("xref:networking:linux-bridges.adoc[Linux Bridges] を参照してください",
+             "xref:networking:linux-bridges.adoc[Linux bridge] を参照してください"),
+            ("**Linux Bridge**: VM 向けの従来のブリッジネットワーク",
+             "**Linux bridge**: VM 向けの従来のブリッジネットワーク"),
+            ("カスタム OVS ブリッジを作成します", "カスタム OVS bridge を作成します"),
+            ("Worker Node 上に OVS ブリッジマッピングが必要です",
+             "Worker Node 上に OVS bridge mapping が必要です"),
+            ("複数の OVS bridges を確認します", "複数の OVS bridge を確認します"),
+            ("OVS Bridge の検証", "OVS bridge の検証"),
+        ):
+            self.assertEqual(_fix(text), expected, text)
+        # 種類やファイル名、インラインコード、すでに正しい表記は直さない
+        for text in ("`type: linux-bridge` を指定します",
+                     "type が ovs-bridge のインターフェース",
+                     "xref:networking:ovs-bridge-troubleshooting.adoc[検証] を参照",
+                     "`linux bridge 0` の短縮形",
+                     "OVS bridge と Linux bridge の違い"):
+            self.assertEqual(_fix(text), text)
+
     def test_persistent_volume_claim(self):
         for text, expected in (
             ("LVM ストレージのプロビジョニング、persistent volume claims の問題",
