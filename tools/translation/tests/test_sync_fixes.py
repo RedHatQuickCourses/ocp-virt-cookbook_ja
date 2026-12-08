@@ -417,6 +417,12 @@ class TestEmbeddedCode(unittest.TestCase):
             st._restore_embedded_code(["* text"], ["* 訳文"]), ["* 訳文"]
         )
 
+    def test_code_only_in_ja_returns_none(self):
+        # EN で消えたコード、または AI が足したコードは、対応しないものとして
+        # 警告させる (EN にコードがないからといって JA をそのまま通さない)
+        ja = ["* 訳文", "+", "[source,bash]", "----", "oc get vm", "----"]
+        self.assertIsNone(st._restore_embedded_code(["* text"], ja))
+
     def test_inline_comment_only_block_keeps_translation(self):
         en = [". Update networkData:", "+", "[source,yaml]", "----",
               "ethernets:", "  enp1s0:  # Not eth0", "    dhcp4: true", "----"]

@@ -2017,16 +2017,17 @@ def _restore_embedded_code(
     EN の行を使い、タイトルとコメントの訳だけを JA から取り込む。
 
     Returns:
-        コードを戻した行。EN にコードブロックがなければ ``ja_lines`` の
-        コピー。EN と JA でコードブロックの数が異なり、対応づけられない
-        場合は None。
+        コードを戻した行。EN にも JA にもコードブロックがなければ
+        ``ja_lines`` のコピー。EN と JA でコードブロックの数が異なり、
+        対応づけられない場合は None (EN にはなく JA にだけあるもの、つまり
+        EN で消えたコードや AI が足したコードも含む)。
     """
     en_ranges = _embedded_code_ranges(en_lines)
-    if not en_ranges:
-        return list(ja_lines)
     ja_ranges = _embedded_code_ranges(ja_lines)
     if len(en_ranges) != len(ja_ranges):
         return None
+    if not en_ranges:
+        return list(ja_lines)
     out: list[str] = []
     pos = 0
     for (es, ee), (js, je) in zip(en_ranges, ja_ranges):
