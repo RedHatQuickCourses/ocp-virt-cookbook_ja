@@ -234,10 +234,14 @@ _TERM_GLOSSARY: tuple[tuple[str, str], ...] = (
     ("affinity (単独。VM の配置の規則。node selectors, affinity など)",
      "Affinity (頭文字を大文字にする。「アフィニティー」にしない。IRQ affinity mask "
      "などカーネルの affinity mask は別の語)"),
-    ("toleration / tolerations (taint に対応する VM の配置の規則。"
+    ("toleration / tolerations (Taint に対応する VM の配置の規則。"
      "フィールド名 tolerations は除く)",
      "Toleration (頭文字を大文字にした単数形。「容認」「トレレーション」にしない。"
      "動詞 tolerate の「許容する」はそのまま)"),
+    ("taint / taints (ノードに付ける配置の規則。フィールド名 taints とコマンドの "
+     "oc adm taint は除く)",
+     "Taint (頭文字を大文字にした単数形。Toleration と対にして「Taint と Toleration」。"
+     "「テイント」にしない。tainted node は「Taint が設定されたノード」)"),
     ("single-worker cluster / single worker cluster",
      "単一の Worker Node を持つクラスター (「シングルワーカークラスター」にしない)"),
     ("multi-worker cluster / multi worker cluster",
@@ -350,6 +354,10 @@ _TERM_FIXES: tuple[tuple[str, str], ...] = (
     # 「容認」は一般語でもあるので、_TERM_CHECKS で報告だけする
     (rf"(?<!\.){_EN}[Tt]olerations?(?!\.\w){_EN_END}", "Toleration"),
     (r"トレ[レラ]ーション", "Toleration"),
+    # Taint。Toleration と同じく Title Case の単数形にする。spec.taints の
+    # ようなフィールドのパスと、コマンドの oc adm taint / kubectl taint は直さない
+    (rf"(?<!\.)(?<!adm )(?<!kubectl ){_EN}[Tt]aints?(?!\.\w){_EN_END}", "Taint"),
+    (r"テイント", "Taint"),
     (r"レイヤー ?([1-7])(?![0-9])", r"Layer \1"),
     # namespace selector は namespace と同じく小文字にする (Node Selector など
     # とは違う)。フィールド名の namespaceSelector は直さない

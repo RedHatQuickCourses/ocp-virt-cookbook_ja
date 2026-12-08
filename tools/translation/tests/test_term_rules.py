@@ -475,7 +475,7 @@ class TestTermChecks(unittest.TestCase):
         for text, expected in (
             ("VM に toleration を追加します", "VM に Toleration を追加します"),
             ("* Exists: toleration は同じキーを持つ任意の taint に一致します。",
-             "* Exists: Toleration は同じキーを持つ任意の taint に一致します。"),
+             "* Exists: Toleration は同じキーを持つ任意の Taint に一致します。"),
             ("tolerations を追加します", "Toleration を追加します"),
             ("Tolerations を確認します", "Toleration を確認します"),
             ("トレレーションを追加します", "Toleration を追加します"),
@@ -486,11 +486,33 @@ class TestTermChecks(unittest.TestCase):
                      "spec.template.spec.tolerations に追加します",
                      "tolerations.key を確認します",
                      "xref:vm-configuration:scheduling-tolerations-taints.adoc[スケジューリング] を参照",
-                     "taint を許容しない Pod", "Toleration を使います"):
+                     "Taint を許容しない Pod", "Toleration を使います"):
             self.assertEqual(_fix(text), text)
         # 「容認」は直さずに報告する
         self.assertEqual([(i.found, i.kind) for i in _issues("一致する容認を設定します。")],
                          [("容認", "check")])
+
+    def test_taint(self):
+        for text, expected in (
+            ("ノードに taint を追加します", "ノードに Taint を追加します"),
+            ("taint と Toleration の一般的なユースケース", "Taint と Toleration の一般的なユースケース"),
+            ("Node Selector と Taints/Toleration を組み合わせます", "Node Selector と Taint/Toleration を組み合わせます"),
+            ("VM が許容しない NoExecute taint が設定されている場合", "VM が許容しない NoExecute Taint が設定されている場合"),
+            ("taint が設定されたノード", "Taint が設定されたノード"),
+            ("テイントを確認します", "Taint を確認します"),
+            ("# ノードの taint を確認", "# ノードの Taint を確認"),
+        ):
+            self.assertEqual(_fix(text), expected, text)
+        # フィールド名とパス、コマンド、xref の対象、tainted、すでに正しい表記は直さない
+        for text in ("`taints` フィールドを確認します",
+                     "spec.taints を確認します",
+                     "taints.key を確認します",
+                     "oc adm taint nodes で追加します",
+                     "kubectl taint nodes で追加します",
+                     "xref:vm-configuration:scheduling-tolerations-taints.adoc[スケジューリング] を参照",
+                     "tainted なノード",
+                     "Taint と Toleration を使います"):
+            self.assertEqual(_fix(text), text)
 
     def test_default_storage_class(self):
         for text, expected in (
