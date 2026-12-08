@@ -306,6 +306,21 @@ class TestCli(unittest.TestCase):
         self.assertIn("内容が違う", r.stdout)
         self.assertEqual(after, _page(BASH_JA, other_en.replace("oc get pods", "oc get pods -A")))
 
+    def test_lines_after_fix_point_to_the_fixed_page(self):
+        # 上のブロックを直して行数が変わったら、残りの報告の行番号もずらす
+        other_en = "[source,bash]\n----\noc get nodes\noc get pods\n----"
+        other_ja = "[source,bash]\n----\nkind: Service\nmetadata: {}\n----"
+        fenced = BASH_JA.replace("----\n# VM", "----\n```bash\n# VM").replace(
+            "oc get vm\n----", "oc get vm\n```\n----")
+        with tempfile.TemporaryDirectory() as tmp:
+            self._tree(tmp, _page(BASH_EN, other_en), _page(fenced, other_ja))
+            r = self._run(tmp, "--fix")
+            with open(os.path.join(tmp, PAGE), encoding="utf-8") as fh:
+                after = fh.read().split("\n")
+        self.assertIn("CODEFIX", r.stdout)
+        start = after.index("kind: Service") - 2     # [source,bash] の行 (1 始まり)
+        self.assertIn(f"{PAGE}:{start + 1}: 自動では直せない", r.stdout)
+
     def test_fix_keeps_crlf_line_endings(self):
         ja = _page(BASH_JA.replace("oc get vm", "oc get  vm")).replace("\n", "\r\n")
         with tempfile.TemporaryDirectory() as tmp:

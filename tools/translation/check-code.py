@@ -323,6 +323,15 @@ def apply_fixes(
     return "\n".join(ln + ("\r" if cr else "") for ln, cr in zip(lines, crs))
 
 
+def _line_after_fixes(d: Drift, fixed: list[Drift]) -> int:
+    """``fixed`` を直した後のページでの、``d`` のブロックの開始行。
+
+    上にあるブロックを直して行数が変わった分 (``[source,text]`` を補った、
+    Markdown のフェンスを外した、など) をずらす。
+    """
+    return d.line + sum(len(f.fixed) - len(f.ja) for f in fixed if f.line < d.line)
+
+
 def _split_line_endings(raw: str) -> tuple[str, list[bool]]:
     """``raw`` を LF の本文と、各行が CRLF だったかのリストに分ける。"""
     parts = raw.split("\n")
@@ -432,7 +441,7 @@ def main(argv: list[str] | None = None) -> int:
                 continue
             left += 1
             ja_line, en_line = _first_difference(d.shown, d.fixed)
-            print(f"{path}:{d.line}: {_KIND_NOTE[d.kind]}")
+            print(f"{path}:{_line_after_fixes(d, to_fix)}: {_KIND_NOTE[d.kind]}")
             if args.diff:
                 for line in difflib.unified_diff(
                     d.shown, d.fixed, "JA", "EN に戻したもの", lineterm="", n=1
