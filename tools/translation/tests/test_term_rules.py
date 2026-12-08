@@ -688,8 +688,32 @@ class TestTermChecks(unittest.TestCase):
                      "Default StorageClass と Default Storage Class を使います"):
             self.assertEqual(_fix(text), text)
         # カタカナはスペースの有無が分からないので報告だけする
+        # (Default Storage のルールで「Default Storage クラス」にしない)
+        self.assertEqual([(i.found, i.kind) for i in _issues("デフォルトストレージクラスを使います。")],
+                         [("ストレージクラス", "check")])
         self.assertEqual([(i.found, i.kind) for i in _issues("デフォルトのストレージクラスを使います。")],
                          [("ストレージクラス", "check")])
+
+    def test_default_storage(self):
+        for text, expected in (
+            ("xref:default-storage-class.adoc[デフォルトストレージの構成]",
+             "xref:default-storage-class.adoc[Default Storage の構成]"),
+            ("仮想マシンのデプロイ用にデフォルトのストレージを設定します",
+             "仮想マシンのデプロイ用に Default Storage を設定します"),
+            ("デフォルト ストレージを使用します", "Default Storage を使用します"),
+            ("default storage を設定します", "Default Storage を設定します"),
+            ("[デフォルトのストレージガイダンス] で確認します", "[Default Storage ガイダンス] で確認します"),
+            # プロファイルが続くものは Default Storage Profile のルールで直す
+            ("デフォルトのストレージプロファイルを使います", "Default Storage Profile を使います"),
+        ):
+            self.assertEqual(_fix(text), expected, text)
+        # デフォルトで、インラインコード、日本語を含まない行、すでに正しい表記は直さない
+        for text in ("デフォルトでストレージが選ばれます",
+                     "`default storage` と表示されます",
+                     "Configure default storage",
+                     "Default Storage Class と Default StorageClass と Default Storage Profile と "
+                     "Default Storage を使います"):
+            self.assertEqual(_fix(text), text)
 
     def test_storage_profile(self):
         for text, expected in (

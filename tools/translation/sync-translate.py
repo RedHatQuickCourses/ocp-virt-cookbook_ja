@@ -203,6 +203,9 @@ _TERM_GLOSSARY: tuple[tuple[str, str], ...] = (
     ("default StorageProfile / default storage profile / default storage profiles",
      "原文がスペースなしなら Default StorageProfile、スペースありなら Default Storage Profile "
      "(頭文字を大文字にした単数形。「デフォルトのストレージプロファイル」「デフォルトの StorageProfile」にしない)"),
+    ("default storage (storage class / storage profile が続かないもの)",
+     "Default Storage (頭文字を大文字にする。「デフォルトストレージ」「デフォルトのストレージ」にしない。"
+     "default storage class / default storage profile は上の項目に従う)"),
     ("ServiceAccount / ServiceAccounts / service account / service accounts",
      "原文がスペースなしなら ServiceAccount、スペースありなら Service Account "
      "(単数形にする。「サービスアカウント」にしない。フィールド名の serviceAccount / "
@@ -440,6 +443,12 @@ _TERM_FIXES: tuple[tuple[str, str], ...] = (
     (rf"(?:デフォルト ?の? ?|{_EN}[Dd]efault )[Ss]torage [Cc]lass(?:es)?{_EN_END}",
      "Default Storage Class"),
     (rf"(?:デフォルト ?の? ?|{_EN}[Dd]efault )StorageClass(?:es)?{_EN_END}", "Default StorageClass"),
+    # Default Storage。クラスやプロファイルが続くものは直さない (上の
+    # Default Storage Class と下の Default Storage Profile のルールで直し、カタカナの
+    # 「デフォルトストレージクラス」は _TERM_CHECKS の「ストレージクラス」で報告する)
+    (r"デフォルト[・ ]?の? ?ストレージ(?![・ ]?(?:クラス|プロファイル|[Cc]lass|[Pp]rofile))",
+     "Default Storage"),
+    (rf"{_EN}[Dd]efault [Ss]torage(?! ?(?:[Cc]lass|[Pp]rofile)){_EN_END}", "Default Storage"),
     # Service Account。リソース種別の ServiceAccount は英語のまま残るので、
     # 「サービスアカウント」は原文の service account から来る
     (r"サービス[・ ]?アカウント", "Service Account"),
