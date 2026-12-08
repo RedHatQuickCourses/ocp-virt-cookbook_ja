@@ -56,6 +56,14 @@ class TestGuardGitRemote(unittest.TestCase):
         "git push \\\n  upstream main",
         "gh pr new --title t --body b",
         "git status 2>/dev/null && git push upstream main",
+        # ヒアストリングと算術式のシフトを、ヒアドキュメントと読まない
+        # (読むと後ろのコマンドが本文として消える)
+        'value="$(cat <<<hello)"\ngit push upstream main',
+        "n=$((1 << 2))\ngit push upstream main",
+        'echo "$((1<<2))"\ngit push upstream main',
+        "(( n <<= 1 ))\ngit push upstream main",
+        # 終端のないヒアドキュメントの後ろの行もコマンドとして調べる
+        "cat <<EOF\nno terminator\ngit push upstream main",
     ]
     ALLOW = [
         "git push -u origin fix/translation-sync-bugs",
@@ -138,6 +146,12 @@ class TestEnglishMessages(unittest.TestCase):
         f"gh pr review 7 {REPO} -ab '修正'",
         # コードブロックの後の日本語
         f"gh pr comment 7 {REPO} --body-file - <<'EOF'\n```\nok\n```\n説明\nEOF",
+        # 行末の | の後の改行でもパイプはつながる
+        "echo '修正' |\n  git commit -F -",
+        # 標準入力のリダイレクトは最後のものが効く
+        "git commit -F - <<<English <<<'日本語'",
+        # printf の書式を展開した出力
+        "printf '%s\\n' '修正' | git commit -F -",
     ]
     ALLOW = [
         "git commit -m 'fix: keep `bond` instead of `ボンド`'",
@@ -172,6 +186,13 @@ class TestEnglishMessages(unittest.TestCase):
         "git commit -m 'fix: x'  # 日本語のコメント",
         # 行の継続 (英語)
         f"gh pr create {REPO} \\\n  --title 'fix: x' \\\n  --body b",
+        "git commit -F - <<<'日本語' <<<English",
+        # 展開すると日本語がバッククォートの中に入る printf
+        "printf 'Use `%s`' '用語' | git commit -F -",
+        # -H (head ブランチ) の値の t をタイトルと読まない
+        f"gh pr create {REPO} -Htopic/用語 -t 'fix: x' -b b",
+        # gh issue close の -r は理由 (値をとる)
+        f"gh issue close 3 {REPO} -rcompleted -c 'Done'",
     ]
 
     def _decide(self, command: str, cwd: str = _REPO_ROOT) -> str | None:
@@ -240,6 +261,43 @@ class TestEnglishMessages(unittest.TestCase):
                 "echo 'More' >> body.md && " + gh, tmp))
             # 内容が分からない書き込み (スクリプトの出力) は調べない
             self.assertIsNone(self._decide("python3 gen.py > body.md && " + gh, tmp))
+
+    def test_substitution_reads_the_file(self):
+        # -m "$(cat file)" はファイルの内容で調べる (コマンドの文字列ではない)
+        with tempfile.TemporaryDirectory() as tmp:
+            for name, text in (("ja.txt", "修正\n"), ("用語.txt", "fix: terms\n")):
+                with open(os.path.join(tmp, name), "w", encoding="utf-8") as fh:
+                    fh.write(text)
+            self.assertIsNotNone(self._decide('git commit -m "$(cat ja.txt)"', tmp))
+            self.assertIsNotNone(self._decide('git commit -m "$(< ja.txt)"', tmp))
+            self.assertIsNone(self._decide('git commit -m "$(cat 用語.txt)"', tmp))
+            # 出力の分からないコマンドは調べない
+            self.assertIsNone(self._decide('git commit -m "$(date)"', tmp))
+
+    def test_gh_short_option_with_equals(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            with open(os.path.join(tmp, "body.md"), "w", encoding="utf-8") as fh:
+                fh.write("## 概要\n")
+            self.assertIsNotNone(self._decide(
+                f"gh pr comment 7 {self.REPO} -F=body.md", tmp))
+            self.assertIsNotNone(self._decide(
+                f"gh pr comment 7 {self.REPO} -F=- < body.md", tmp))
+
+    def test_conditional_write_keeps_the_old_content(self):
+        # || の後の書き込みは行われないこともある (古い内容も調べる)
+        with tempfile.TemporaryDirectory() as tmp:
+            with open(os.path.join(tmp, "body.md"), "w", encoding="utf-8") as fh:
+                fh.write("修正\n")
+            self.assertIsNotNone(self._decide(
+                "test -s body.md || echo Summary > body.md; git commit -F body.md", tmp))
+            self.assertIsNone(self._decide(
+                "echo Summary > body.md; git commit -F body.md", tmp))
+
+    def test_large_files_are_not_read(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            with open(os.path.join(tmp, "big.txt"), "w", encoding="utf-8") as fh:
+                fh.write("修正\n" * 300_000)
+            self.assertIsNone(self._decide("git commit -F big.txt", tmp))
 
     def test_unreadable_message_files_are_skipped(self):
         # FIFO は開かない (フックが止まる、メッセージを先に読んでしまう)。
