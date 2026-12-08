@@ -35,7 +35,7 @@ GEMINI_API_KEY="$(security find-generic-password -s GEMINI_API_KEY -w)" \
 
 ## 完了の条件 (順に確認し、結果をユーザーに報告する)
 
-1. **ログ**: 最後に `MARKED` が出ていて、SKIP が残っていないこと。`WARNING` (`unresolved reference`、`still lacks`、`translated code did not match EN`、`code inside the block did not match EN`、`was replaced with EN`、`non-xref lines differ in number`、`may be read as a heading` を含む)、`CODEFIX`、`TERMCHECK`、`SETEXT`、`DEDUP`、`MERGED`、`SPLIT`、`MISSING`、`STALE`、`REFSKIP`、`RETRANSLATE` の各行は、対象のファイルを一覧にして報告する。
+1. **ログ**: 最後に `MARKED` が出ていて、SKIP が残っていないこと。`WARNING` (`unresolved reference`、`still lacks`、`translated code did not match EN`、`code inside the block did not match EN`、`was replaced with EN`、`had no matching JA line`、`may be read as a heading` を含む)、`CODEFIX`、`TERMCHECK`、`SETEXT`、`DEDUP`、`MERGED`、`SPLIT`、`MISSING`、`STALE`、`REFSKIP`、`RETRANSLATE` の各行は、対象のファイルを一覧にして報告する。
 2. **カバレッジ**: `python3 tools/translation/sync-check.py --dry-run` を実行し、今回翻訳したファイルに `MISSING`、`STALE`、`PENDING` が残っていないこと。
 3. **構造**: `python3 tools/translation/validate-structure.py` でエラーが出ないこと。
 4. **重複**: `python3 tools/translation/find-duplicates.py` で、翻訳で追加された行が同じファイル内で重複していないか調べる。重複は、照合の取り違え (手がかりのない箇条書きなど) で起きることが多く、近くで別の項目が欠落している。英語の原文と比べて直す。英語自体が重複している場合 (nav.adoc など) はそのままにする。
