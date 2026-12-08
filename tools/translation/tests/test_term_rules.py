@@ -783,6 +783,9 @@ class TestTermChecks(unittest.TestCase):
              "VM が停止していること、名前を確認すること、最終確認が必要です"),
             ("起動順序、ブートソース (PVC、ContainerDisk、HTTP)、および UEFI のモード",
              "起動順序、ブートソース (PVC、ContainerDisk、HTTP)、UEFI のモード"),
+            # 文頭の句の後の列挙は、句の後の項目から数える
+            ("インストール後、A、B、および C を確認します。",
+             "インストール後、A、B、C を確認します。"),
         ):
             self.assertEqual(_fix(text), expected, text)
         # 2 つをつなぐもの、文の区切りの読点のあとのもの、括弧の中の読点は直さない
@@ -791,7 +794,13 @@ class TestTermChecks(unittest.TestCase):
                      "このチュートリアルでは、A、および B を使います",
                      "VM を停止し、ディスク、およびメモリを確認します",
                      "A (x、y)、および B を使います",
-                     "ソースノードおよびターゲットノード"):
+                     "ソースノードおよびターゲットノード",
+                     # 「、および」の直前がひらがな (文をつなぐ「〜し、および」)
+                     "A、B を作成し、および C を削除します。",
+                     # 文頭の句 (「〜後、」「〜場合、」) は列挙の項目ではない
+                     "インストール後、VM、および Pod を確認します。",
+                     "この場合、VM、および Pod を確認します。",
+                     "通常、ディスク、および NIC を確認します。"):
             self.assertEqual(_fix(text), text)
 
     def test_hosted_control_plane_and_cluster(self):
