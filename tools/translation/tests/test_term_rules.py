@@ -540,6 +540,27 @@ class TestTermChecks(unittest.TestCase):
                      "OVS bridge と Linux bridge の違い"):
             self.assertEqual(_fix(text), text)
 
+    def test_primary_udn(self):
+        for text, expected in (
+            ("Layer 2 プライマリ UDN の結果は次のようになります。",
+             "Layer 2 Primary UDN の結果は次のようになります。"),
+            ("プライマリー UDN を作成します", "Primary UDN を作成します"),
+            ("プライマリUDN ラベルを使用して", "Primary UDN ラベルを使用して"),
+            ("デフォルトのクラスターネットワークまたは primary UDN) 上のトラフィック",
+             "デフォルトのクラスターネットワークまたは Primary UDN) 上のトラフィック"),
+            ("複数の primary UDNs を確認します", "複数の Primary UDN を確認します"),
+        ):
+            self.assertEqual(_fix(text), expected, text)
+        # ラベル名、role の値、UDN が続かない語、インラインコード、日本語を含まない行、
+        # すでに正しい表記は直さない
+        for text in ("k8s.ovn.org/primary-user-defined-network ラベルを付けます",
+                     "role: Primary の UDN を作成します",
+                     "プライマリネットワークとして UDN を使用します",
+                     "`primary UDN` と表示されます",
+                     "Configure a primary UDN",
+                     "Primary UDN を使用したワークロードのデプロイ"):
+            self.assertEqual(_fix(text), text)
+
     def test_persistent_volume_claim(self):
         for text, expected in (
             ("LVM ストレージのプロビジョニング、persistent volume claims の問題",
