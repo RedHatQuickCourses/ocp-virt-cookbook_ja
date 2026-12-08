@@ -42,8 +42,9 @@ GEMINI_API_KEY="$(security find-generic-password -s GEMINI_API_KEY -w)" \
 5. **整形**: `convert-fullwidth-parens.py --dry-run`、`add-jp-lat-spaces.py --dry-run`、`add-link-macro.py --dry-run` の結果が 0 件であること。
 6. **用語**: 訳語の正本は `sync-translate.py` の `_TERM_GLOSSARY` と `_KATAKANA_STYLE`。変更したページを対象に `python3 tools/translation/check-terms.py --changed main` を実行し、0 件であること (未追跡の新規ページも含む)。翻訳の実行時に機械的に直せるものは直してあるため、残るのは見出しの中のもの (`見出しの中なので手で直す`) と、原文を見て直すもの (`原文を見て手で直す`。例: 「ストレージクラス」は原文のスペースの有無で `StorageClass` か `Storage Class` に)。見出しを直すときは、その見出しへのページ内参照 (`<<_...>>`) がないか確かめる。規則にできない誤訳 (reconcile を「調整」と訳すなど) はレビューで確認する。
 7. **コード**: `python3 tools/translation/check-code.py --changed main` を実行する。英語原文が変わっていないコードブロックは日本語のまま残るため、以前の翻訳で崩れたコードはここで見つける。`空白だけ違う` ものは `--fix-whitespace` で直す。`直前の行が見出しとして読まれる` ものは `--fix` で直す (`[source,text]` を補う)。`内容が違う` ものは、前後の本文も原文と比べてから、そのページを指定して `--fix` で直す (原文が更新されたのに訳が古いままのことがある。`--fix` はページの中の直せるものをすべて直す)。`自動では直せない` ものと、コードブロックの数が違うページは、原文と比べて手で直す。`sync-init.py` で manifest を作り直した後は、`--changed` を付けずに全体を調べる。
-8. **ビルド**: `npm run build` が成功すること。
-9. **レビュー**: 変更したファイルをモジュールごとに分け、`ja-translation-reviewer` サブエージェントを並列で起動してレビューする。次の点は必ず確認する。
+8. **罫線図**: `python3 tools/translation/check-diagrams.py <今回翻訳したファイル>` で、直す必要のある枠がないこと (終了コード 0)。`upstream にもあり` の行は upstream の問題なので日本語版では直さない。図の中は英語のままにする。引数なしで実行すると modules/ 全体を調べる (翻訳と関係のない既存のずれも出る)。
+9. **ビルド**: `npm run build` が成功すること。
+10. **レビュー**: 変更したファイルをモジュールごとに分け、`ja-translation-reviewer` サブエージェントを並列で起動してレビューする。次の点は必ず確認する。
    - `modules/getting-started/pages/install-openshift-virtualization.adoc` の目次に、重複した項目がないか
    - `MERGED` と判定されたブロックの周辺で、内容が重複または欠落していないか
    - `SPLIT` で分割したブロックと `RETRANSLATE` で訳し直したブロックが、英語と対応しているか

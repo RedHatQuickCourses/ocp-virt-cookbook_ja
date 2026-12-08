@@ -124,6 +124,22 @@ python3 tools/translation/find-duplicates.py            # main との差分と�
 python3 tools/translation/find-duplicates.py --base <ref>
 ```
 
+### check-diagrams.py — 罫線図のずれの検出
+
+コードブロック内の罫線図 (┌───┐ / │ ... │ / └───┘) で、枠の罫線の桁が揃っていない箇所を報告する。ずれはブラウザでしか気づきにくいが、サイトの CSS (`supplemental-ui/css/vendor/diagram-font.css`) で罫線を英数字と同じ幅で表示しているため、桁数を数えれば検出できる。
+
+- 枠は左上の角 (┌) から上端と左端をたどって見つける。左端が途切れたら (前の枠の幅が変わって枠ごとずれたもの)、上端と同じ幅の下端を近くの桁で探す (ほかの枠の下端は使わない)。下端が閉じていない形 (ループ状の矢印など) は枠とみなさない。
+- 各行の罫線を、その行にかかるすべての枠 (横に並んだ枠、入れ子の枠) の左右の桁と表の仕切り (上端の ┬ の桁) と順番に突き合わせ、下端の角の桁も調べる。枠の右に続く矢印やラベル (`│ VM │──► Running`) は問わない。全角文字は 2 桁、結合文字は 0 桁、タブは 4 の倍数の桁まで (サイトの CSS の `tab-size: 4`) として数える。
+- 枠の右端より左に全角文字 (日本語) がある枠は、桁数が揃っていても報告する。全角文字の幅は英数字 2 文字分と一致しないため、ブラウザでは崩れる。図の中は英語のままにする。
+- upstream の英語の同じ枠 (上端の罫線が同じ枠のうち、ファイルの中で同じ順番のもの。その数が英語と日本語で違うときは比べない) に同じずれがある行は `upstream にもあり` と表示する。全角文字も行ごとに比べ、行番号を表示する。その行は日本語版では直さず、upstream で直してもらう。upstream と同じずれだけの枠は終了コードに含めない (直す必要のある枠がなければ終了コード 0)。存在しないパスや `--upstream-ref` は、終了コード 2 のエラーにする。
+
+```bash
+python3 tools/translation/check-diagrams.py              # modules/ 配下
+python3 tools/translation/check-diagrams.py modules/networking
+python3 tools/translation/check-diagrams.py modules/a/pages/x.adoc modules/b/pages/y.adoc   # ファイルを指定
+python3 tools/translation/check-diagrams.py --upstream-ref upstream/main   # 比較する upstream (デフォルト)
+```
+
 ### check-terms.py — 用語集に反する表記の検出
 
 日本語の本文から、用語集に反する表記 (「ワーカーノード」「名前空間」「ストレージクラス」など) を探す。規則は `sync-translate.py` の `_TERM_FIXES` (機械的に直せるもの) と `_TERM_CHECKS` (原文を見て手で直すもの)。コードブロック、バッククォートの中、URL などは対象外。翻訳の実行時にも自動で使われる。
