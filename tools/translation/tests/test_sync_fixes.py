@@ -338,6 +338,109 @@ class TestMergeCodeBlock(unittest.TestCase):
 # ---------------------------------------------------------------------------
 
 
+class TestEmbeddedCode(unittest.TestCase):
+    """リスト項目の中のコードブロックを EN に戻す。"""
+
+    EN = [
+        ". Check the `DataVolume` status:",
+        "+",
+        "[source,text]",
+        ".Example output",
+        "----",
+        "┌──────┬───────┐",
+        "│ Name │ Value │",
+        "└──────┴───────┘",
+        "----",
+        "+",
+        "[source,bash]",
+        "----",
+        "# Show the status",
+        "oc get dv -n vms",
+        "----",
+    ]
+
+    def test_ranges_include_attribute_and_title_lines(self):
+        self.assertEqual(st._embedded_code_ranges(self.EN), [(2, 9), (10, 15)])
+        self.assertEqual(st._embedded_code_ranges(["* text", "more text"]), [])
+
+    def test_restores_code_and_keeps_translations(self):
+        ja = [
+            ". `DataVolume` の状態を確認します:",
+            "+",
+            "[source,text]",
+            ".出力例",
+            "----",
+            "┌──┬──┐",
+            "│ 名前 │ 値 │",
+            "└──┴──┘",
+            "----",
+            "+",
+            "[source,bash]",
+            "----",
+            "# 状態を表示します",
+            "oc get dv   -n vms",
+            "----",
+        ]
+        self.assertEqual(
+            st._restore_embedded_code(self.EN, ja),
+            [". `DataVolume` の状態を確認します:", "+",
+             "[source,text]", ".出力例", "----", *self.EN[5:8], "----",
+             "+", "[source,bash]", "----", "# 状態を表示します",
+             "oc get dv -n vms", "----"],
+        )
+
+    def test_block_count_mismatch_returns_none(self):
+        ja = [". `DataVolume` の状態を確認します:", "+", "```", "x", "```"]
+        self.assertIsNone(st._restore_embedded_code(self.EN, ja))
+
+    def test_block_without_code_is_unchanged(self):
+        self.assertEqual(
+            st._restore_embedded_code(["* text"], ["* 訳文"]), ["* 訳文"]
+        )
+
+    def test_inline_comment_only_block_keeps_translation(self):
+        en = [". Update networkData:", "+", "[source,yaml]", "----",
+              "ethernets:", "  enp1s0:  # Not eth0", "    dhcp4: true", "----"]
+        ja = [". networkData を更新します:", "+", "[source,yaml]", "----",
+              "ethernets:", "  enp1s0:  # eth0 ではなく", "  dhcp4: true", "----"]
+        self.assertEqual(
+            st._restore_embedded_code(en, ja),
+            [". networkData を更新します:", "+", "[source,yaml]", "----",
+             "ethernets:", "  enp1s0:  # eth0 ではなく", "    dhcp4: true",
+             "----"],
+        )
+
+    def test_comments_translatable_counts_inline_comments(self):
+        inline = ["[source,yaml]", "----", "a: 1  # Note", "----"]
+        callout = ["[source,yaml]", "----", "a: 1 # <1>", "----"]
+        output = ["[source,text]", "----", "a: 1  # Note", "----"]
+        self.assertTrue(st._comments_translatable(inline))
+        self.assertFalse(st._comments_translatable(callout))
+        self.assertFalse(st._comments_translatable(output))
+
+    def test_finalize_translation_restores_code(self):
+        block = _blocks("\n".join(self.EN) + "\n")[0]
+        translated = "\n".join([
+            "`DataVolume` の状態を確認します:", "+", "[source,text]", ".出力例",
+            "----", "│ Name │ Value │", "----", "+", "[source,bash]", "----",
+            "# 状態を表示します", "oc get dv -n vms", "----",
+        ])
+        result = st._finalize_translation(block, translated, ". ")
+        self.assertEqual(result[0], ". `DataVolume` の状態を確認します:")
+        self.assertEqual(result[5:8], self.EN[5:8])
+        self.assertIn("# 状態を表示します", result)
+
+    def test_finalize_translation_collects_warning(self):
+        block = _blocks("\n".join(self.EN) + "\n")[0]
+        warnings: list[str] = []
+        result = st._finalize_translation(
+            block, "`DataVolume` の状態を確認します。", ". ", warnings=warnings
+        )
+        self.assertEqual(result, [". `DataVolume` の状態を確認します。"])
+        self.assertEqual(len(warnings), 1)
+        self.assertIn("code inside the block did not match EN", warnings[0])
+
+
 class TestBlockGaps(unittest.TestCase):
     def test_reconstruct_reproduces_en_layout(self):
         en = (
@@ -578,6 +681,62 @@ class TestSyncTranslateFixes(unittest.TestCase):
             result,
         )
         self.assertNotIn("```", result)
+
+    def test_list_item_code_restored_after_translation(self):
+        """AI がリスト項目の中の表の空白を詰めても、コードは EN に戻す。"""
+        item = (
+            "\n. Check the `DataVolume` status{0}:\n+\n[source,text]\n----\n"
+            "┌──────┬───────┐\n│ Name │ Value │\n└──────┴───────┘\n----\n"
+        )
+        en_old = EN + item.format("")
+        en_new = EN + item.format(" again")
+        ja = JA + (
+            "\n. `DataVolume` の状態を確認します:\n+\n[source,text]\n----\n"
+            "┌──────┬───────┐\n│ Name │ Value │\n└──────┴───────┘\n----\n"
+        )
+        fake = _FakeAI()
+        broken = (
+            "`DataVolume` の状態を再確認します:\n+\n[source,text]\n----\n"
+            "┌──┬──┐\n│ Name │ Value │\n└──┴──┘\n----"
+        )
+        fake.translate = lambda text: broken
+        with tempfile.TemporaryDirectory() as tmp:
+            r = _Repos(tmp)
+            _init(r, en_old, ja)
+            r.commit(r.up, {PAGE: en_new})
+            out = _run_main(r, "--branch", "translate/test", fake=fake)
+            result = r.read(PAGE)
+
+        self.assertIn(
+            ". `DataVolume` の状態を再確認します:\n+\n[source,text]\n----\n"
+            "┌──────┬───────┐\n│ Name │ Value │\n└──────┴───────┘\n----\n",
+            result,
+        )
+        self.assertNotIn("WARNING", out)
+
+    def test_broken_code_in_synced_list_item_is_restored(self):
+        """以前の翻訳で崩れたリスト項目の中のコードも、処理のときに直す。"""
+        item = (
+            "\n. Check the `DataVolume` status:\n+\n[source,text]\n----\n"
+            "┌──────┬───────┐\n│ Name │ Value │\n└──────┴───────┘\n----\n"
+        )
+        ja = JA + (
+            "\n. `DataVolume` の状態を確認します:\n+\n[source,text]\n----\n"
+            "┌──┬──┐\n│ Name │ Value │\n└──┴──┘\n----\n"
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            r = _Repos(tmp)
+            _init(r, EN + item, ja)
+            r.commit(r.up, {PAGE: CHANGED_EN + item})
+            out = _run_main(r, "--branch", "translate/test", fake=_FakeAI())
+            result = r.read(PAGE)
+
+        self.assertIn("CODEFIX", out)
+        self.assertIn(
+            ". `DataVolume` の状態を確認します:\n+\n[source,text]\n----\n"
+            "┌──────┬───────┐\n│ Name │ Value │\n└──────┴───────┘\n----\n",
+            result,
+        )
 
     def test_ja_only_anchor_is_kept(self):
         ja = JA.replace("== はじめに", "[[intro]]\n== はじめに").replace(
