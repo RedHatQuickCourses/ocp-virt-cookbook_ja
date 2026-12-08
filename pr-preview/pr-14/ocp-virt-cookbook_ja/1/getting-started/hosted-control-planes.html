@@ -1,0 +1,1953 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>詳細解説: Hosted Control Plane を使用した OpenShift Virtualization :: OpenShift Virtualization cookbook</title>
+    <link rel="prev" href="installing-qemu-guest-agent.html">
+    <link rel="next" href="../storage/index.html">
+    <meta name="generator" content="Antora 3.2.0-alpha.12">
+    <link rel="stylesheet" href="../../../_/css/site.css">
+    <link rel="stylesheet" href="../../../_/css/vendor/tabs.css">
+    <link rel="stylesheet" href="../../../_/css/vendor/collapsible.css">
+    <link rel="stylesheet" href="../../../_/css/vendor/reading-time.css">
+    <link rel="stylesheet" href="../../../_/css/vendor/audio-transcript.css">
+    <script>var uiRootPath = '../../../_'</script>
+  </head>
+  <body class="article">
+<header class="header">
+  <nav class="navbar">
+    <div class="navbar-brand">
+      <a class="navbar-item" href="https://www.redhat.com" target="_blank"><img src="../../../_/img/redhat-logo.png" height="40px" alt="Red Hat"></a>
+      <a class="navbar-item" style="font-size: 24px; color: white" href="../../..">OpenShift Virtualization cookbook</a>
+      <button class="navbar-burger" data-target="topbar-nav">
+        <span></span>
+        <span></span>
+        <span></span>
+      </button>
+    </div>
+    <div id="topbar-nav" class="navbar-menu">
+      <div class="navbar-end">
+        <a class="navbar-item" href="https://github.com/RedHatQuickCourses/REPLACEREPONAME/issues" target="_blank">Report Issues</a>
+      </div>
+    </div>
+  </nav>
+</header>
+<div class="body">
+<div class="nav-container" data-component="ocp-virt-cookbook_ja" data-version="1">
+  <aside class="nav">
+    <div class="panels">
+<div class="nav-panel-menu is-active" data-panel="menu">
+  <nav class="nav-menu">
+    <h3 class="title"><a href="../index.html">OpenShift Virtualization cookbook</a></h3>
+<ul class="nav-list">
+  <li class="nav-item" data-depth="0">
+<ul class="nav-list">
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="../index.html">はじめに</a>
+  </li>
+</ul>
+  </li>
+  <li class="nav-item" data-depth="0">
+<ul class="nav-list">
+  <li class="nav-item" data-depth="1">
+    <button class="nav-item-toggle"></button>
+    <a class="nav-link" href="index.html">スタートガイド</a>
+<ul class="nav-list">
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="vm-quick-start.html">クイックスタート</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="prerequisites.html">前提条件</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="architecture-overview.html">アーキテクチャの概要</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="install-openshift-virtualization.html">OpenShift Virtualization のインストール</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="default-storage-class.html">ストレージ設定</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="create-vm-web-console.html">Web コンソールを使用した VM の作成</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="create-vm-cli-yaml.html">CLI からの VM の作成</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="vm-lifecycle-states.html">VM ライフサイクルの状態</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="virtctl-basics.html">Virtctl の基礎</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="cloud-init-fundamentals.html">cloud-init の基礎</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="cloud-init-deep-dive.html">Cloud-init 詳細解説</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="installing-qemu-guest-agent.html">QEMU Guest Agent のインストール</a>
+  </li>
+  <li class="nav-item is-current-page" data-depth="2">
+    <a class="nav-link" href="hosted-control-planes.html">Hosted Control Plane</a>
+  </li>
+</ul>
+  </li>
+</ul>
+  </li>
+  <li class="nav-item" data-depth="0">
+<ul class="nav-list">
+  <li class="nav-item" data-depth="1">
+    <button class="nav-item-toggle"></button>
+    <a class="nav-link" href="../storage/index.html">ストレージ設定</a>
+<ul class="nav-list">
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/choosing-storage-class.html">Storage Class の選択</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/creating-managing-storage-class.html">Storage Class の作成と管理</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/storage-profiles.html">Storage Profile</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/lvm-operator.html">LVM Operator のインストール</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/odf-ceph-storage.html">ODF/Ceph Storage</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/hostpath-provisioner.html">HostPath Provisioner</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/lvm-troubleshooting.html">LVM のトラブルシューティング</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/multi-disk-configuration.html">マルチディスク VM</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/expanding-vm-disk-size.html">VM ディスクサイズの拡張</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/cdi-operations.html">CDI Operations</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/disk-io-tuning.html">ディスク I/O チューニング</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/storage-profiles.html">Storage Profile</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/nfs-storage.html">VM 向け NFS ストレージ</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/live-migration-storage.html">ライブマイグレーションストレージ</a>
+  </li>
+</ul>
+  </li>
+</ul>
+  </li>
+  <li class="nav-item" data-depth="0">
+<ul class="nav-list">
+  <li class="nav-item" data-depth="1">
+    <button class="nav-item-toggle"></button>
+    <a class="nav-link" href="../networking/index.html">ネットワーク構成</a>
+<ul class="nav-list">
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/static-ip-configuration.html">静的 IP の設定</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/dual-stack-vms.html">デュアルスタック IPv4/IPv6 VM</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/cloud-init-troubleshooting.html">cloud-init トラブルシューティング</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/udn-primary-networks.html">UDN プライマリネットワーク</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/udn-deep-dive.html">UDN の詳細</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/layer2-secondary.html">Layer 2 セカンダリーネットワーク</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/localnet-secondary.html">CUDN を使用した Localnet セカンダリーネットワーク</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/localnet-vlan.html">NAD を使用した VLAN 対応の localnet セカンダリーネットワーク</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/cudn-localnet-vlan.html">CUDN を使用した VLAN 対応の localnet セカンダリーネットワーク</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/linux-bridges.html">Linux bridge</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/sriov-secondary.html">SR-IOV セカンダリーネットワーク</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/network-policies-vms.html">VM の Network Policy</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/metallb-loadbalancer.html">VM 向け MetalLB ロードバランサー</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/vm-ingress-routes.html">VM Ingress および Routes</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/ovs-bridge-troubleshooting.html">Localnet ネットワークのトラブルシューティング</a>
+  </li>
+</ul>
+  </li>
+</ul>
+  </li>
+  <li class="nav-item" data-depth="0">
+<ul class="nav-list">
+  <li class="nav-item" data-depth="1">
+    <button class="nav-item-toggle"></button>
+    <a class="nav-link" href="../vm-configuration/index.html">仮想マシンの設定</a>
+<ul class="nav-list">
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/remote-access-linux-vms.html">Linux 仮想マシンへのリモートアクセス</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/remote-access-windows-vms.html">RDP を使用した Windows VM へのリモートアクセス</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/ssh-access-windows-vms.html">SSH 経由での Windows VM へのリモートアクセス</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/vm-file-transfer.html">VM ファイル転送</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/internal-dns-for-vms.html">VM の内部 DNS</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/remote-access-linux-troubleshooting.html">Linux VM リモートアクセスのトラブルシューティング</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/vm-templates.html">仮想マシンテンプレート</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/instancetype-preference.html">Instancetype と Preference</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/windows-vm-virtio-drivers.html">VirtIO ドライバーを使用した Windows VM のデプロイ</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/legacy-windows-versions.html">レガシー Windows バージョン</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/infrastructure-node-placement.html">Infrastructure 配置戦略</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/node-placement-affinity.html">ノードの配置と Affinity</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/scheduling-tolerations-taints.html">Toleration と Taint を使用したスケジューリング</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/hyperconverged-configuration.html">HyperConverged の設定</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/hotplug-volumes-interfaces.html">ボリュームとインターフェースのホットプラグ詳細解説</a>
+  </li>
+</ul>
+  </li>
+</ul>
+  </li>
+  <li class="nav-item" data-depth="0">
+<ul class="nav-list">
+  <li class="nav-item" data-depth="1">
+    <button class="nav-item-toggle"></button>
+    <a class="nav-link" href="../performance/index.html">VM パフォーマンスチューニング</a>
+<ul class="nav-list">
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../performance/resource-limits-qos.html">Resource limits と QoS</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../performance/cpu-pinning.html">専用 CPU 配置</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../performance/numa-hugepages.html">NUMA と Hugepages</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../performance/realtime-vms.html">リアルタイム VM</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../performance/vm-monitoring-metrics.html">VM のモニタリングとメトリクス</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../performance/nested-virtualization.html">Nested Virtualization</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../performance/windows-vm-optimization.html">Windows VM の最適化</a>
+  </li>
+</ul>
+  </li>
+</ul>
+  </li>
+  <li class="nav-item" data-depth="0">
+<ul class="nav-list">
+  <li class="nav-item" data-depth="1">
+    <button class="nav-item-toggle"></button>
+    <a class="nav-link" href="../vm-lifecycle/index.html">VM のライフサイクル管理</a>
+<ul class="nav-list">
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-lifecycle/boot-order-boot-sources.html">VM のブート順序とブートソース</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-lifecycle/custom-golden-images.html">カスタムゴールデンイメージ</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-lifecycle/windows-golden-images.html">Windows ゴールデンイメージ</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-lifecycle/automated-golden-image-pipeline.html">自動化されたゴールデンイメージパイプライン</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-lifecycle/import-qcow2-boot-volume.html">qcow2 ブートボリュームのインポート</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-lifecycle/cloning-vms.html">VM のクローン作成</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-lifecycle/vm-snapshots.html">VM スナップショット</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-lifecycle/vm-export-import.html">VM のエクスポートとインポート</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-lifecycle/live-migration.html">ライブマイグレーション</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-lifecycle/migrate-from-vmware-mtv.html">VMware からの移行 (MTV)</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-lifecycle/golden-images-troubleshooting.html">ゴールデンイメージトラブルシューティング</a>
+  </li>
+</ul>
+  </li>
+</ul>
+  </li>
+  <li class="nav-item" data-depth="0">
+<ul class="nav-list">
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="../manifests/index.html">マニフェスト</a>
+  </li>
+</ul>
+  </li>
+  <li class="nav-item" data-depth="0">
+<ul class="nav-list">
+  <li class="nav-item" data-depth="1">
+    <button class="nav-item-toggle"></button>
+    <a class="nav-link" href="../api/index.html">API ガイド</a>
+<ul class="nav-list">
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../api/api-component-overview.html">API コンポーネントの概要</a>
+  </li>
+</ul>
+  </li>
+</ul>
+  </li>
+  <li class="nav-item" data-depth="0">
+<ul class="nav-list">
+  <li class="nav-item" data-depth="1">
+    <button class="nav-item-toggle"></button>
+    <a class="nav-link" href="../agentic-vm-management/index.html">AI エージェントによる VM 管理</a>
+<ul class="nav-list">
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../agentic-vm-management/getting-started.html">rh-virt の開始</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../agentic-vm-management/natural-language-vm-create.html">自然言語による VM 作成</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../agentic-vm-management/ai-vm-lifecycle.html">AI VM ライフサイクル操作</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../agentic-vm-management/vm-clone.html">VM のクローン作成</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../agentic-vm-management/ai-vm-snapshot-management.html">VM スナップショット管理</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../agentic-vm-management/ai-vm-rebalance.html">VM のリバランスとライブマイグレーション</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../agentic-vm-management/ai-skill-chaining.html">Day-2 スキルチェイニング</a>
+  </li>
+</ul>
+  </li>
+</ul>
+  </li>
+  <li class="nav-item" data-depth="0">
+<ul class="nav-list">
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="../appendix/glossary.html">Glossary</a>
+  </li>
+</ul>
+  </li>
+</ul>
+  </nav>
+</div>
+<div class="nav-panel-explore" data-panel="explore">
+  <div class="context">
+    <span class="title">OpenShift Virtualization cookbook</span>
+    <span class="version">1</span>
+  </div>
+  <ul class="components">
+    <li class="component is-current">
+      <a class="title" href="../index.html">OpenShift Virtualization cookbook</a>
+      <ul class="versions">
+        <li class="version is-current is-latest">
+          <a href="../index.html">1</a>
+        </li>
+      </ul>
+    </li>
+  </ul>
+</div>
+    </div>
+  </aside>
+</div>
+<main class="article">
+<div class="toolbar" role="navigation">
+<button class="nav-toggle"></button>
+  <a href="../index.html" class="home-link"></a>
+<nav class="breadcrumbs" aria-label="breadcrumbs">
+  <ul>
+    <li><a href="../index.html">OpenShift Virtualization cookbook</a></li>
+    <li><a href="index.html">スタートガイド</a></li>
+    <li><a href="hosted-control-planes.html">Hosted Control Plane</a></li>
+  </ul>
+</nav>
+</div>
+  <div class="content">
+<aside class="toc sidebar" data-title="Contents" data-levels="2">
+  <div class="toc-menu"></div>
+</aside>
+<article class="doc">
+<h1 class="page">詳細解説: Hosted Control Plane を使用した OpenShift Virtualization</h1>
+<div class="sect1">
+<h2 id="_概要"><a class="anchor" href="#_概要"></a>概要</h2>
+<div class="sectionbody">
+<div class="paragraph">
+<p>Hosted Control Plane (HCP) は、OpenShift クラスターの Control Plane を専用の Control Plane Node から別の OpenShift クラスター上で実行される Pod に移動します。これらの Pod をホストするクラスターは管理クラスター (management cluster) です。これらを使用するクラスターは Hosted Cluster (Hosted Cluster) です。Hosted Cluster には Worker Node があり、独自の Control Plane Node はありません。</p>
+</div>
+<div class="paragraph">
+<p>これにより、仮想マシンを実行する際のコスト効率が変わります。スタンドアロンのベアメタルクラスターでは、1 つの VM が実行される前に、3 台の物理マシンが Control Plane に費やされます。Hosted Control Plane を使用すると、これら 3 台のマシンがワーカープールに戻され、1 つの管理クラスターが多数の仮想化クラスターの Control Plane を担います。</p>
+</div>
+<div class="paragraph">
+<p>このガイドでは、アーキテクチャについて説明し、Hosted Cluster で動作する OpenShift Virtualization 機能と動作しない機能を示し、VM を実行する準備が整った Worker Node を持つ Hosted Cluster のデプロイ手順を解説します。</p>
+</div>
+<div class="paragraph">
+<p>適用対象:</p>
+</div>
+<div class="listingblock">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-text hljs" data-lang="text">OpenShift Container Platform {ocp-min-version}+
+OpenShift Virtualization {ocp-min-version}+
+multicluster engine for Kubernetes operator 2.8+</code></pre>
+</div>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="_学習内容"><a class="anchor" href="#_学習内容"></a>学習内容</h2>
+<div class="sectionbody">
+<div class="ulist">
+<ul>
+<li>
+<p>管理クラスターと Hosted Cluster 間で Hosted Control Plane がどのように配置されるか</p>
+</li>
+<li>
+<p>HCP と OpenShift Virtualization を組み合わせる 2 つの方法と、本番環境の VM でサポートされている方法</p>
+</li>
+<li>
+<p>Hosted Cluster でサポートされている仮想化機能、条件付きでサポートされている機能、または利用できない機能</p>
+</li>
+<li>
+<p>仮想化用に設定されたベアメタル Worker Node を使用して Hosted Cluster をデプロイする方法</p>
+</li>
+<li>
+<p>その Hosted Cluster に OpenShift Virtualization をインストールして検証する方法</p>
+</li>
+<li>
+<p>ノードチューニング、ネットワーキング、アップグレード、障害ドメインがスタンドアロンクラスターとどのように異なるか</p>
+</li>
+</ul>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="_前提条件"><a class="anchor" href="#_前提条件"></a>前提条件</h2>
+<div class="sectionbody">
+<div class="ulist">
+<ul>
+<li>
+<p>クラスター管理者アクセス権を持つ OpenShift 4.18+ を実行している管理クラスター</p>
+</li>
+<li>
+<p>管理クラスターにインストールされ、Hosted Control Plane が有効になっている multicluster engine for Kubernetes Operator</p>
+</li>
+<li>
+<p>ベアメタルプロビジョニング用の <code>AgentServiceConfig</code> リソースを通じて有効化された Infrastructure Operator (assisted service)</p>
+</li>
+<li>
+<p>Hosted Control Plane の etcd ボリュームに使用できる、管理クラスター上の Default Storage Class</p>
+</li>
+<li>
+<p>Hosted Cluster API および Ingress を公開するための、管理クラスター上の MetalLB または同等のロードバランサー</p>
+</li>
+<li>
+<p>BIOS でハードウェア仮想化拡張機能 (Intel の場合は <code>vmx</code>、AMD の場合は <code>svm</code>) が利用可能な、少なくとも 3 台のベアメタルホスト</p>
+</li>
+<li>
+<p><code>api.&lt;cluster-name&gt;.&lt;base-domain&gt;</code> および <code>*.apps.&lt;cluster-name&gt;.&lt;base-domain&gt;</code> の DNS レコード</p>
+</li>
+<li>
+<p>ローカルにインストールされた <code>oc</code>、<code>hcp</code>、<code>virtctl</code> CLI</p>
+</li>
+<li>
+<p>プルシークレットおよび SSH 公開鍵</p>
+</li>
+<li>
+<p><a href="architecture-overview.html" class="xref page">OpenShift Virtualization アーキテクチャ</a>に関する知識</p>
+</li>
+</ul>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="_hosted_control_plane_のアーキテクチャ"><a class="anchor" href="#_hosted_control_plane_のアーキテクチャ"></a>Hosted Control Plane のアーキテクチャ</h2>
+<div class="sectionbody">
+<div class="sect2">
+<h3 id="_各コンポーネントの実行場所"><a class="anchor" href="#_各コンポーネントの実行場所"></a>各コンポーネントの実行場所</h3>
+<div class="paragraph">
+<p>スタンドアロンクラスターでは、<code>etcd</code>、<code>kube-apiserver</code>、コントローラーマネージャー、スケジューラー、OpenShift API サーバーは、それらがサービスを提供する同じクラスター内の Control Plane Node 上で静的 Pod として実行されます。Hosted Cluster では、これらのコンポーネントは管理クラスター上の namespace 内で通常の Deployments として実行されます。</p>
+</div>
+<div class="literalblock">
+<div class="content">
+<pre> MANAGEMENT CLUSTER  (standalone OpenShift, 3 control plane nodes)
+ ┌────────────────────────────────────────────────────────────────────┐
+ │  multicluster engine  +  HyperShift operator                       │
+ │                                                                    │
+ │  namespace: clusters          namespace: clusters-virt01           │
+ │  ┌──────────────────────┐     ┌─────────────────────────────────┐  │
+ │  │ HostedCluster virt01 │     │ etcd          kube-apiserver    │  │
+ │  │ NodePool  virt01-wk  │────►│ kube-controller-manager         │  │
+ │  │ Secrets (pull, ssh)  │     │ openshift-apiserver   OAuth     │  │
+ │  └──────────────────────┘     │ ignition-server  MCO  cluster   │  │
+ │                               │ version operator  konnectivity  │  │
+ │                               └───────────────┬─────────────────┘  │
+ └───────────────────────────────────────────────┼────────────────────┘
+                                                 │ kubelet, ignition,
+                                                 │ konnectivity tunnel
+ HOSTED CLUSTER  virt01                          │
+ ┌───────────────────────────────────────────────┴────────────────────┐
+ │  worker-01 (bare metal)   worker-02        worker-03               │
+ │                                                                    │
+ │  virt-handler DaemonSet       CNV operator pods (hco, virt-api,    │
+ │  virt-launcher pods (VMs)     virt-controller, cdi, ssp)           │
+ │                                                                    │
+ │  No control plane nodes. oc get nodes returns workers only.        │
+ └────────────────────────────────────────────────────────────────────┘</pre>
+</div>
+</div>
+<div class="paragraph">
+<p>2 つのカスタムリソースが全体を制御します。</p>
+</div>
+<div class="ulist">
+<ul>
+<li>
+<p><code>HostedCluster</code> は、リリースイメージ、ネットワーキング、サービス公開戦略、可用性ポリシーなどの Control Plane を定義します。</p>
+</li>
+<li>
+<p><code>NodePool</code> は、レプリカ数、プラットフォーム、リリースイメージ、ノード設定、アップグレード動作などの Worker Node のグループを定義します。</p>
+</li>
+</ul>
+</div>
+<div class="paragraph">
+<p>どちらも管理クラスター上の <code>clusters</code> などの namespace に存在します。Control Plane の Pod は、<code>clusters-&lt;hosted-cluster-name&gt;</code> という名前の派生 namespace に作成されます。</p>
+</div>
+</div>
+<div class="sect2">
+<h3 id="_hcp_と仮想化を組み合わせる_2_つの方法"><a class="anchor" href="#_hcp_と仮想化を組み合わせる_2_つの方法"></a>HCP と仮想化を組み合わせる 2 つの方法</h3>
+<div class="paragraph">
+<p>「OpenShift Virtualization と Hosted Control Plane」というフレーズは、2 つの異なるトポロジーを指します。これらは混同されやすく、サポートに関する見解も正反対です。</p>
+</div>
+<div class="literalblock">
+<div class="content">
+<pre> TOPOLOGY A — VMs run on the hosted cluster (production path)
+
+   Management cluster  ──►  hosted control plane pods
+   Hosted cluster      ──►  bare-metal workers (Agent platform)
+                            OpenShift Virtualization installed here
+                            VMs run directly on bare-metal KVM
+
+ TOPOLOGY B — The hosted cluster is made of VMs (KubeVirt platform)
+
+   Management cluster  ──►  hosted control plane pods
+                       ──►  OpenShift Virtualization installed here
+                            worker nodes are VMs on the management cluster
+   Hosted cluster      ──►  workers are VMs; running VMs inside them
+                            means nested virtualization</pre>
+</div>
+</div>
+<div class="paragraph">
+<p>トポロジー A は、このガイドでデプロイするものです。Hosted Cluster は Agent プラットフォームを使用し、そのワーカーは物理マシンであり、OpenShift Virtualization は <code>/dev/kvm</code> に直接アクセスしてそれらのマシン上で実行されます。</p>
+</div>
+<div class="paragraph">
+<p>トポロジー B は、Hosted Control Plane 用の KubeVirt プラットフォームです。これは、既存の仮想化クラスター上に Hosted Cluster を迅速に構築するためのサポートされた方法であり、アプリケーションワークロードに適しています。このような Hosted Cluster 内に OpenShift Virtualization をインストールするには Nested Virtualization が必要になりますが、これは本番環境ではサポートされていません。トポロジー B はデモや CI に使用し、本番環境の VM には決して使用しないでください。</p>
+</div>
+<div class="admonitionblock warning">
+<table>
+<tr>
+<td class="icon">
+<i class="fa icon-warning" title="Warning"></i>
+</td>
+<td class="content">
+Worker Node 自体が仮想マシンである Hosted Cluster 上で、本番環境の仮想マシンを実行しないでください。Nested Virtualization はサポートされておらず、パフォーマンスに大きなペナルティが伴います。制約については、<a href="../performance/nested-virtualization.html" class="xref page">開発およびテスト用の Nested Virtualization の有効化</a> を参照してください。
+</td>
+</tr>
+</table>
+</div>
+</div>
+<div class="sect2">
+<h3 id="_仮想化における変更点"><a class="anchor" href="#_仮想化における変更点"></a>仮想化における変更点</h3>
+<div class="paragraph">
+<p>仮想化スタック自体は変わりません。同じ Operator、同じ <code>HyperConverged</code> リソース、同じ <code>VirtualMachine</code> API です。変わるのは、その周囲にあるすべてです。</p>
+</div>
+<table class="tableblock frame-all grid-all stretch">
+<colgroup>
+<col style="width: 20%;">
+<col style="width: 40%;">
+<col style="width: 40%;">
+</colgroup>
+<thead>
+<tr>
+<th class="tableblock halign-left valign-top">領域</th>
+<th class="tableblock halign-left valign-top">スタンドアロンクラスター</th>
+<th class="tableblock halign-left valign-top">Hosted Cluster</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Control Plane の配置</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">クラスター内の 3 つの Control Plane Node</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">管理クラスターの namespace 内の Pod</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">CNV Operator の Pod</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Worker Node またはインフラストラクチャノードにスケジュールされる</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Worker Node にのみスケジュールされる (他のノードは存在しない)</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">ノード設定</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>MachineConfig</code> と <code>MachineConfigPool</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>NodePool.spec.config</code> によって参照される ConfigMap</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">ノードチューニング</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">プールに適用される <code>PerformanceProfile</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>NodePool.spec.tuningConfig</code> によって参照される ConfigMap</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Machine API</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">クラスター内の <code>Machine</code> および <code>MachineSet</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Hosted Cluster には存在しない。<code>Agent</code> と <code>BareMetalHost</code> は管理クラスター上に存在する</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">アップグレード</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">1 つの <code>ClusterVersion</code> 更新</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">最初に <code>HostedCluster</code> リリース、次に各 <code>NodePool</code></p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">API の可用性</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">クラスターとともに停止する</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">管理クラスターに依存する</p></td>
+</tr>
+</tbody>
+</table>
+<div class="paragraph">
+<p>最後の行には注意が必要です。<code>virt-launcher</code> Pod とその QEMU プロセスは稼働し続けるために API サーバーを必要としないため、Hosted Control Plane が利用できない場合でも、実行中の VM は稼働し続けます。ライフサイクル操作はそうではありません。起動、停止、ライブマイグレーション、ホットプラグ、コンソールアクセスはすべて、管理クラスター内のホストされた <code>kube-apiserver</code> を経由します。</p>
+</div>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="_リソースの節約"><a class="anchor" href="#_リソースの節約"></a>リソースの節約</h2>
+<div class="sectionbody">
+<div class="paragraph">
+<p>この節約は段階的なものではなく、構造的なものです。すべてのスタンドアロン OpenShift クラスターでは、高可用性のために 3 つの Control Plane Node が必要です。Hosted Cluster ではゼロです。</p>
+</div>
+<table class="tableblock frame-all grid-all stretch">
+<colgroup>
+<col style="width: 50%;">
+<col style="width: 25%;">
+<col style="width: 25%;">
+</colgroup>
+<thead>
+<tr>
+<th class="tableblock halign-left valign-top">10 個の仮想化クラスターからなるフリート</th>
+<th class="tableblock halign-left valign-top">スタンドアロン</th>
+<th class="tableblock halign-left valign-top">Hosted Control Plane</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Control Plane マシン</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">30</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">0</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">管理クラスターマシン</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">0</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">3 (10 クラスターすべてで共有)</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">VM に使用可能なマシン</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">ワーカーのみ</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">ワーカーと再利用された 30 台のマシン</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Control Plane にパッチを適用する場所</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">10</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">1</p></td>
+</tr>
+</tbody>
+</table>
+<div class="paragraph">
+<p>マシン数以外にも、日常の運用では次の 3 つの特性が重要になります。</p>
+</div>
+<div class="ulist">
+<ul>
+<li>
+<p>ハードウェアのインストールが不要なため、Control Plane は数分でプロビジョニングされます。Hosted Cluster は、Worker Node が参加するとすぐに使用可能になります。</p>
+</li>
+<li>
+<p>Control Plane のキャパシティはプールされます。負荷の低いクラスターと負荷の高いクラスターは、それぞれが 3 台のアイドルマシンを保持するのではなく、同じ管理ノードを共有します。</p>
+</li>
+<li>
+<p>Control Plane は一元管理されます。すべての Hosted Control Plane のアップグレード、etcd バックアップ、監視は、1 つのクラスターで行われます。</p>
+</li>
+</ul>
+</div>
+<div class="paragraph">
+<p>トレードオフはリスクの集中です。管理クラスターは、それがホストするすべての Hosted Cluster の API の依存関係になります。高可用性を考慮してサイズを設定し、etcd を高速なストレージに配置し、本番環境の Hosted Cluster では <code>controllerAvailabilityPolicy</code> を <code>HighlyAvailable</code> に設定してください。</p>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="_機能サポートマトリックス"><a class="anchor" href="#_機能サポートマトリックス"></a>機能サポートマトリックス</h2>
+<div class="sectionbody">
+<div class="paragraph">
+<p>以下のマトリックスは、トポロジー A (Agent ノードプールのベアメタル Worker Node を持つ Hosted Cluster にインストールされた OpenShift Virtualization 4.18+) を対象としています。</p>
+</div>
+<table class="tableblock frame-all grid-all stretch">
+<colgroup>
+<col style="width: 33.3333%;">
+<col style="width: 16.6666%;">
+<col style="width: 50.0001%;">
+</colgroup>
+<thead>
+<tr>
+<th class="tableblock halign-left valign-top">機能</th>
+<th class="tableblock halign-left valign-top">ステータス</th>
+<th class="tableblock halign-left valign-top">備考</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">VM の作成、起動、停止、再起動</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">サポート対象</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">スタンドアロン・クラスターと同一の API および動作です。</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">テンプレート、ブートソース、インスタンスタイプ</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">サポート対象</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">SSP Operator とブートソースのインポートは変更なしで動作します。</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Containerized Data Importer (インポート、アップロード、クローン)</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">サポート対象</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Hosted Cluster に Storage Class が必要です。</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">ライブマイグレーション</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">サポート対象</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">スタンドアロンと同様に、Hosted Cluster に <code>ReadWriteMany</code> ストレージが必要です。</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">スナップショット、クローン、リストア</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">サポート対象</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Hosted Cluster にスナップショットをサポートする CSI ドライバーが必要です。</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">セカンダリーネットワーク (Linux bridge、localnet、Layer 2)</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">サポート対象</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>NodeNetworkConfigurationPolicy</code> は、NMState Operator によって Hosted Cluster 内に適用されます。</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">OVN-Kubernetes 上のユーザー定義ネットワーク</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">サポート対象</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Hosted Cluster は、デフォルトの OVN-Kubernetes ネットワークタイプを使用する必要があります。</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">VM 用の MetalLB サービス</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">サポート対象</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">管理クラスターのインスタンスとは別に、Hosted Cluster に MetalLB をインストールします。</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Hugepages、CPU ピニング、NUMA、リアルタイム</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">注意事項付きでサポート</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>MachineConfigPool</code> に適用される <code>PerformanceProfile</code> ではなく、<code>NodePool.spec.tuningConfig</code> を通じて設定されます。</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">カーネル引数とカーネルモジュール</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">注意事項付きでサポート</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>NodePool.spec.config</code> によって参照される ConfigMap 内の <code>MachineConfig</code> として配信されます。Hosted Cluster に直接作成された <code>MachineConfig</code> は整合性がとられません。</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">SR-IOV および PCI パススルー</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">注意事項付きでサポート</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Operator は Hosted Cluster で実行されますが、IOMMU カーネル引数はノードプールから提供されます。設計を決定する前にハードウェアで検証してください。</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">ノードの修復と VM の高可用性</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">注意事項付きでサポート</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Self Node Remediation は動作します。Machine API が存在しないため、<code>Machine</code> オブジェクトを削除する修復戦略は機能しません。<code>BareMetalHost</code> を介したフェンシングは管理クラスターから駆動されます。</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">OADP を使用した VM のバックアップとリストア</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">サポート対象</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Hosted Cluster に OADP をインストールします。Hosted Control Plane 自体のバックアップは、管理クラスターでの別の手順となります。</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">VM の監視とメトリクス</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">サポート対象</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Hosted Cluster は、Worker Node 上で独自の監視スタックを実行します。Control Plane のメトリクスは管理クラスターでスクレイプされます。</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">本番環境 VM 用の Nested Virtualization</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">サポート対象外</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Hosted Cluster のワーカーが VM であるトポロジー B に適用されます。</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">ローカルストレージのみのシングルノード・ Hosted Cluster</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">ライブマイグレーションではサポート対象外</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">単一の Worker Node には移行先がなく、<code>ReadWriteOnce</code> ローカルストレージはマイグレーションをブロックします。</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Hosted Cluster からの Control Plane コンポーネントの編集</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">利用不可</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>etcd</code>、<code>kube-apiserver</code>、それらのチューニングは管理クラスター上に存在します。</p></td>
+</tr>
+</tbody>
+</table>
+<div class="admonitionblock note">
+<table>
+<tr>
+<td class="icon">
+<i class="fa icon-note" title="Note"></i>
+</td>
+<td class="content">
+サポートに関する記述はリリース間で変更されます。「注意事項付きでサポート」とマークされている項目については、デプロイする正確なバージョンの <a href="https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/hosted_control_planes/index" target="_blank" rel="noopener">Hosted Control Plane ドキュメント</a> で確認してください。
+</td>
+</tr>
+</table>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="_シナリオ別のベアメタルスタンドアロンと_hcp_の比較"><a class="anchor" href="#_シナリオ別のベアメタルスタンドアロンと_hcp_の比較"></a>シナリオ別のベアメタルスタンドアロンと HCP の比較</h2>
+<div class="sectionbody">
+<table class="tableblock frame-all grid-all stretch">
+<colgroup>
+<col style="width: 33.3333%;">
+<col style="width: 33.3333%;">
+<col style="width: 33.3334%;">
+</colgroup>
+<thead>
+<tr>
+<th class="tableblock halign-left valign-top">シナリオ</th>
+<th class="tableblock halign-left valign-top">ベアメタルスタンドアロン</th>
+<th class="tableblock halign-left valign-top">Hosted Control Plane</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">単一の本番仮想化クラスター</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">より適しています。構築や維持が必要な管理クラスターがありません。</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">コストを分散せずに依存関係を追加することになります。</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">多数の小規模な仮想化クラスター (チームごと、サイトごと、テナントごと)</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">クラスターあたり 3 台の Control Plane マシンが主なコストになります。</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">より適しています。Control Plane は共有インフラストラクチャに統合されます。</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">個別の API による強力なテナント分離</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">完全な分離、完全なコスト。</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">より適しています。各テナントは共有ハードウェア上で独自の API サーバー、etcd、RBAC を取得します。</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">2〜3 台のマシンがあるエッジサイト</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Control Plane がサイト全体を消費します。</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">より適しています。すべてのローカルマシンで VM が実行され、Control Plane は一元的に配置されます。</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">データセンターへのリンクが不安定なエッジサイト</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">より適しています。クラスターは自己完結型です。</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">リンクがダウンするとライフサイクル操作は停止しますが、実行中の VM は継続します。</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">テストや CI 用の短命なクラスター</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">クラスターごとにハードウェアのインストールが必要です。</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">より適しています。Control Plane は数分で作成および破棄されます。</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">詳細なノードカスタマイズ (カーネル、ドライバー、リアルタイム)</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">直接的な <code>MachineConfig</code> および <code>PerformanceProfile</code> のワークフロー。</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">同じ機能がノードプールの ConfigMap を通じて適用されます。間接的な手順が増えます。</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">物理的な Control Plane の分離が必要な規制環境</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">より適しています。Control Plane のハードウェアはクラスターごとに専用となります。</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">複数のテナントの Control Plane がノードを共有します。</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">20 個のクラスターのフリートアップグレード</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">20 回の独立したアップグレード。</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">より適しています。Control Plane は一元的にアップグレードされ、ノードプールは独自のスケジュールでアップグレードされます。</p></td>
+</tr>
+</tbody>
+</table>
+</div>
+</div>
+<div class="sect1">
+<h2 id="_ステップ_1_管理クラスターの確認"><a class="anchor" href="#_ステップ_1_管理クラスターの確認"></a>ステップ 1: 管理クラスターの確認</h2>
+<div class="sectionbody">
+<div class="paragraph">
+<p>Multicluster Engine Operator がインストールされており、Hosted Control Plane が利用可能であることを確認します。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc get multiclusterengine multiclusterengine -o jsonpath='{range .spec.overrides.components[?(@.name=="hypershift")]}{.name}{"="}{.enabled}{"\n"}{end}'</code></pre>
+</div>
+</div>
+<div class="listingblock">
+<div class="title">出力例</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-text hljs" data-lang="text">hypershift=true</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>HyperShift Operator が実行されていることを確認します。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc get pods -n hypershift</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>Hosted Control Plane の etcd ボリューム用の Default Storage Class が存在することを確認します:</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc get storageclass</code></pre>
+</div>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="_ステップ_2_ベアメタルホストをエージェントとして登録する"><a class="anchor" href="#_ステップ_2_ベアメタルホストをエージェントとして登録する"></a>ステップ 2: ベアメタルホストをエージェントとして登録する</h2>
+<div class="sectionbody">
+<div class="paragraph">
+<p>Agent プラットフォーム上の Hosted Cluster は、登録済みホストのプールから Worker Node を取得します。各ホストはディスカバリーイメージを起動し、Assisted Service に登録され、<code>Agent</code> リソースとして表示されます。</p>
+</div>
+<div class="paragraph">
+<p>ホスト用の namespace とインフラストラクチャ環境を作成します:</p>
+</div>
+<div class="paragraph">
+<p><a href="_attachments/hosted-control-planes/namespace-hardware-inventory.yaml" class="xref attachment">namespace-hardware-inventory.yaml のダウンロード</a></p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc create namespace hardware-inventory</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>プルシークレットを namespace にコピーします:</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc create secret generic pull-secret \
+  --namespace hardware-inventory \
+  --from-file=.dockerconfigjson=$HOME/pull-secret.json \
+  --type=kubernetes.io/dockerconfigjson</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>ディスカバリー ISO を生成する <code>InfraEnv</code> リソースを作成します:</p>
+</div>
+<div class="paragraph">
+<p><a href="_attachments/hosted-control-planes/infraenv-hardware-inventory.yaml" class="xref attachment">infraenv-hardware-inventory.yaml のダウンロード</a></p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc apply -f - &lt;&lt;EOF
+apiVersion: agent-install.openshift.io/v1beta1
+kind: InfraEnv
+metadata:
+  name: hardware-inventory
+  namespace: hardware-inventory
+spec:
+  pullSecretRef:
+    name: pull-secret
+  sshAuthorizedKey: "$(cat $HOME/.ssh/id_rsa.pub)"
+EOF</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>ディスカバリー ISO の URL を取得し、各ベアメタルホストをその ISO から起動します:</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc get infraenv hardware-inventory -n hardware-inventory -o jsonpath='{.status.isoDownloadURL}'</code></pre>
+</div>
+</div>
+<div class="admonitionblock tip">
+<table>
+<tr>
+<td class="icon">
+<i class="fa icon-tip" title="Tip"></i>
+</td>
+<td class="content">
+ホストが Redfish で管理されている場合は、ISO を手動で起動する代わりに、各マシンの <code>BareMetalHost</code> リソースを作成します。これにより、Infrastructure Operator が ISO をアタッチし、ホストの電源をオンにします。
+</td>
+</tr>
+</table>
+</div>
+<div class="paragraph">
+<p>ホストが起動すると、それらはエージェントとして表示されます。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc get agents -n hardware-inventory</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>各エージェントを承認し、仮想化用に予約されたエージェントにラベルを付けます。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc patch agent &lt;agent-name&gt; -n hardware-inventory --type merge \
+  -p '{"spec":{"approved":true}}'</code></pre>
+</div>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc label agent &lt;agent-name&gt; -n hardware-inventory virtualization=true</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>ホストを仮想化ノードプールにコミットする前に、ハードウェアインベントリが仮想化 CPU フラグを報告していることを確認します。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc get agent &lt;agent-name&gt; -n hardware-inventory \
+  -o jsonpath='{.status.inventory.cpu.flags}' | tr ' ' '\n' | grep -E '^(vmx|svm)$'</code></pre>
+</div>
+</div>
+<div class="listingblock">
+<div class="title">Intel ホストでの出力例</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-text hljs" data-lang="text">vmx</code></pre>
+</div>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="_ステップ_3_hosted_cluster_の作成"><a class="anchor" href="#_ステップ_3_hosted_cluster_の作成"></a>ステップ 3: Hosted Cluster の作成</h2>
+<div class="sectionbody">
+<div class="paragraph">
+<p>Hosted Control Plane が管理クラスターのバージョンと一致するように、管理クラスターからリリースイメージを取得します。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">export RELEASE_IMAGE=$(oc get clusterversion version -o jsonpath='{.status.desired.image}')</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>ワーカーレプリカなしで Hosted Cluster を作成します。次はノードプールで、仮想化用に設定します:</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">hcp create cluster agent \
+  --name virt01 \
+  --namespace clusters \
+  --base-domain example.com \
+  --api-server-address api.virt01.example.com \
+  --agent-namespace hardware-inventory \
+  --pull-secret $HOME/pull-secret.json \
+  --ssh-key $HOME/.ssh/id_rsa.pub \
+  --release-image $RELEASE_IMAGE \
+  --control-plane-availability-policy HighlyAvailable \
+  --etcd-storage-class ocs-storagecluster-ceph-rbd \
+  --node-pool-replicas 0</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>独自の namespace で Control Plane が起動するのを監視します:</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc get pods -n clusters-virt01</code></pre>
+</div>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc get hostedcluster virt01 -n clusters</code></pre>
+</div>
+</div>
+<div class="listingblock">
+<div class="title">出力例</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-text hljs" data-lang="text">NAME     VERSION   KUBECONFIG                PROGRESS    AVAILABLE   REASON
+virt01   {ocp-min-version}.x    virt01-admin-kubeconfig   Completed   True        HostedClusterAsExpected</code></pre>
+</div>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="_ステップ_4_仮想化用のノードプールの設定"><a class="anchor" href="#_ステップ_4_仮想化用のノードプールの設定"></a>ステップ 4: 仮想化用のノードプールの設定</h2>
+<div class="sectionbody">
+<div class="paragraph">
+<p>Hosted Cluster のノード設定は、管理クラスター上で作成します。<code>MachineConfig</code> を ConfigMap 内の <code>config</code> キー配下にラップし、チューニングオブジェクトを <code>tuning</code> キー配下にラップして、<code>NodePool</code> から両方を参照します。</p>
+</div>
+<div class="paragraph">
+<p>デバイスパススルーおよび SR-IOV で使用されるカーネル引数の設定を作成します:</p>
+</div>
+<div class="paragraph">
+<p><a href="_attachments/hosted-control-planes/configmap-virt-kernel-args.yaml" class="xref attachment">configmap-virt-kernel-args.yaml のダウンロード</a></p>
+</div>
+<div class="listingblock">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-yaml hljs" data-lang="yaml">apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: virt-kernel-args
+  namespace: clusters
+data:
+  config: |
+    apiVersion: machineconfiguration.openshift.io/v1
+    kind: MachineConfig
+    metadata:
+      name: 99-virt-kernel-args
+      labels:
+        machineconfiguration.openshift.io/role: worker
+    spec:
+      kernelArguments:
+      - intel_iommu=on
+      - iommu=pt</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>これを適用します。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc apply -f - &lt;&lt;EOF
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: virt-kernel-args
+  namespace: clusters
+data:
+  config: |
+    apiVersion: machineconfiguration.openshift.io/v1
+    kind: MachineConfig
+    metadata:
+      name: 99-virt-kernel-args
+      labels:
+        machineconfiguration.openshift.io/role: worker
+    spec:
+      kernelArguments:
+      - intel_iommu=on
+      - iommu=pt
+EOF</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>Hugepages と CPU 分離に使用するパフォーマンスプロファイルを作成します。ハードウェアに合わせて CPU 範囲を調整してください。</p>
+</div>
+<div class="paragraph">
+<p><a href="_attachments/hosted-control-planes/configmap-virt-performance-profile.yaml" class="xref attachment">configmap-virt-performance-profile.yaml のダウンロード</a></p>
+</div>
+<div class="listingblock">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-yaml hljs" data-lang="yaml">apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: virt-performance-profile
+  namespace: clusters
+data:
+  tuning: |
+    apiVersion: performance.openshift.io/v2
+    kind: PerformanceProfile
+    metadata:
+      name: virt-workers
+    spec:
+      cpu:
+        isolated: "4-31"
+        reserved: "0-3"
+      hugepages:
+        defaultHugepagesSize: "1G"
+        pages:
+        - size: "1G"
+          count: 16
+      numa:
+        topologyPolicy: restricted
+      nodeSelector:
+        node-role.kubernetes.io/worker: ""</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>これを適用します。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc apply -f - &lt;&lt;EOF
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: virt-performance-profile
+  namespace: clusters
+data:
+  tuning: |
+    apiVersion: performance.openshift.io/v2
+    kind: PerformanceProfile
+    metadata:
+      name: virt-workers
+    spec:
+      cpu:
+        isolated: "4-31"
+        reserved: "0-3"
+      hugepages:
+        defaultHugepagesSize: "1G"
+        pages:
+        - size: "1G"
+          count: 16
+      numa:
+        topologyPolicy: restricted
+      nodeSelector:
+        node-role.kubernetes.io/worker: ""
+EOF</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>両方の ConfigMap を使用し、ラベル付けされたエージェントを選択するノードプールを作成します。</p>
+</div>
+<div class="paragraph">
+<p><a href="_attachments/hosted-control-planes/nodepool-virt01-workers.yaml" class="xref attachment">nodepool-virt01-workers.yaml のダウンロード</a></p>
+</div>
+<div class="listingblock">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-yaml hljs" data-lang="yaml">apiVersion: hypershift.openshift.io/v1beta1
+kind: NodePool
+metadata:
+  name: virt01-workers
+  namespace: clusters
+spec:
+  clusterName: virt01
+  replicas: 3
+  management:
+    autoRepair: false
+    upgradeType: InPlace <i class="conum" data-value="1"></i><b>(1)</b>
+  platform:
+    type: Agent
+    agent:
+      agentLabelSelector:
+        matchLabels:
+          virtualization: "true" <i class="conum" data-value="2"></i><b>(2)</b>
+  config:
+  - name: virt-kernel-args <i class="conum" data-value="3"></i><b>(3)</b>
+  tuningConfig:
+  - name: virt-performance-profile <i class="conum" data-value="4"></i><b>(4)</b>
+  release:
+    image: quay.io/openshift-release-dev/ocp-release:{ocp-min-version}.20-x86_64 <i class="conum" data-value="5"></i><b>(5)</b></code></pre>
+</div>
+</div>
+<div class="colist arabic">
+<table>
+<tr>
+<td><i class="conum" data-value="1"></i><b>1</b></td>
+<td><code>InPlace</code> は既存のマシンを更新します。<code>Replace</code> はマシンを再プロビジョニングするため、予備のエージェントが必要になり、すべての VM がノードから強制的に退避させられます。仮想化ノードプールには <code>InPlace</code> を優先して使用してください。</td>
+</tr>
+<tr>
+<td><i class="conum" data-value="2"></i><b>2</b></td>
+<td><code>virtualization=true</code> のラベルが付いたエージェントのみがこのプールで使用されます。</td>
+</tr>
+<tr>
+<td><i class="conum" data-value="3"></i><b>3</b></td>
+<td><code>MachineConfig</code> として配信されるカーネル引数。</td>
+</tr>
+<tr>
+<td><i class="conum" data-value="4"></i><b>4</b></td>
+<td><code>PerformanceProfile</code> として配信されるノードチューニング。</td>
+</tr>
+<tr>
+<td><i class="conum" data-value="5"></i><b>5</b></td>
+<td>Hosted Control Plane と同じリリースを使用します。完全なバージョンタグを <code>oc get clusterversion</code> で報告されるバージョンに置き換えてください。</td>
+</tr>
+</table>
+</div>
+<div class="paragraph">
+<p>ノードプールを適用し、エージェントがインストールされるのを確認します。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc apply -f - &lt;&lt;EOF
+apiVersion: hypershift.openshift.io/v1beta1
+kind: NodePool
+metadata:
+  name: virt01-workers
+  namespace: clusters
+spec:
+  clusterName: virt01
+  replicas: 3
+  management:
+    autoRepair: false
+    upgradeType: InPlace
+  platform:
+    type: Agent
+    agent:
+      agentLabelSelector:
+        matchLabels:
+          virtualization: "true"
+  config:
+  - name: virt-kernel-args
+  tuningConfig:
+  - name: virt-performance-profile
+  release:
+    image: quay.io/openshift-release-dev/ocp-release:{ocp-min-version}.20-x86_64
+EOF</code></pre>
+</div>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc get nodepool virt01-workers -n clusters -w</code></pre>
+</div>
+</div>
+<div class="listingblock">
+<div class="title">ノードの参加後の出力例</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-text hljs" data-lang="text">NAME             CLUSTER   DESIRED NODES   CURRENT NODES   AUTOSCALING   AUTOREPAIR   VERSION   UPDATINGVERSION   UPDATINGCONFIG   MESSAGE
+virt01-workers   virt01    3               3               False         False        {ocp-min-version}.x    False             False</code></pre>
+</div>
+</div>
+<div class="admonitionblock important">
+<table>
+<tr>
+<td class="icon">
+<i class="fa icon-important" title="Important"></i>
+</td>
+<td class="content">
+Hosted Cluster 内に <code>MachineConfig</code> または <code>PerformanceProfile</code> オブジェクトを直接作成しないでください。これらは Hosted Cluster では整合性がとられません。ノードレベルの設定はすべてノードプールから行われます。
+</td>
+</tr>
+</table>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="_ステップ_5_hosted_cluster_へのアクセス"><a class="anchor" href="#_ステップ_5_hosted_cluster_へのアクセス"></a>ステップ 5: Hosted Cluster へのアクセス</h2>
+<div class="sectionbody">
+<div class="paragraph">
+<p>kubeconfig を展開し、シェルが Hosted Cluster を参照するように設定します:</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">hcp create kubeconfig --name virt01 --namespace clusters &gt; virt01-kubeconfig</code></pre>
+</div>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">export KUBECONFIG=$PWD/virt01-kubeconfig</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>ノードを一覧表示します:</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc get nodes</code></pre>
+</div>
+</div>
+<div class="listingblock">
+<div class="title">出力例</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-text hljs" data-lang="text">NAME        STATUS   ROLES    AGE   VERSION
+worker-01   Ready    worker   12m   v1.31.x
+worker-02   Ready    worker   12m   v1.31.x
+worker-03   Ready    worker   12m   v1.31.x</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p><code>master</code> ロールを持つノードはありません。Virtualization Operator を含む、このクラスター内のすべての Pod は、これら 3 台のマシン上で実行されます。</p>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="_ステップ_6_ワーカーでのハードウェア仮想化の確認"><a class="anchor" href="#_ステップ_6_ワーカーでのハードウェア仮想化の確認"></a>ステップ 6: ワーカーでのハードウェア仮想化の確認</h2>
+<div class="sectionbody">
+<div class="paragraph">
+<p>Worker Node でデバッグシェルを開きます。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc debug node/worker-01</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>デバッグシェル内で、CPU フラグと KVM デバイスを確認します。</p>
+</div>
+<div class="listingblock">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">chroot /host grep -o -m1 -E 'vmx|svm' /proc/cpuinfo</code></pre>
+</div>
+</div>
+<div class="listingblock">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">chroot /host ls -l /dev/kvm</code></pre>
+</div>
+</div>
+<div class="listingblock">
+<div class="title">出力例</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-text hljs" data-lang="text">crw-rw----. 1 root kvm 10, 232 Jan 14 10:02 /dev/kvm</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>デバッグシェルを終了します。</p>
+</div>
+<div class="listingblock">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">exit</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p><code>/dev/kvm</code> が存在しない場合、ホストが仮想マシンであるか、BIOS で仮想化が無効になっています。Operator をインストールする前にこれを修正してください。</p>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="_ステップ_7_hosted_cluster_でのストレージの提供"><a class="anchor" href="#_ステップ_7_hosted_cluster_でのストレージの提供"></a>ステップ 7: Hosted Cluster でのストレージの提供</h2>
+<div class="sectionbody">
+<div class="paragraph">
+<p>Hosted Cluster は Storage Class がない状態で開始されます。Hosted Control Plane は etcd に管理クラスターのストレージを使用しますが、VM ディスクには Hosted Cluster 内に CSI ドライバーが必要です。</p>
+</div>
+<div class="paragraph">
+<p>ライブマイグレーションには、<code>ReadWriteMany</code> ブロックボリュームまたはファイルシステムボリュームが必要です。状況に応じて選択してください。</p>
+</div>
+<div class="ulist">
+<ul>
+<li>
+<p>OpenShift Data Foundation または外部の Ceph は、RWX とスナップショットを提供します。ライブマイグレーションが重要な場合は、こちらを使用してください。</p>
+</li>
+<li>
+<p>LVM Storage は、高速なローカルの <code>ReadWriteOnce</code> ボリュームのみを提供します。VM は実行できますが、ライブマイグレーションはできません。</p>
+</li>
+<li>
+<p>外部 NFS またはベンダーの CSI ドライバーは、RWX とスナップショット API をサポートしている場合に機能します。</p>
+</li>
+</ul>
+</div>
+<div class="paragraph">
+<p>ストレージプロバイダーをインストールした後、Default Class がサポートする Access Mode を確認します。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc get storageclass</code></pre>
+</div>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc get storageprofile -o custom-columns=NAME:.metadata.name,ACCESSMODES:.status.claimPropertySets[*].accessModes</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>ストレージ設定の完全な手順については、<a href="default-storage-class.html" class="xref page">Default Storage Class の設定</a> を参照してください。</p>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="_ステップ_8_hosted_cluster_への_openshift_virtualization_のインストール"><a class="anchor" href="#_ステップ_8_hosted_cluster_への_openshift_virtualization_のインストール"></a>ステップ 8: Hosted Cluster への OpenShift Virtualization のインストール</h2>
+<div class="sectionbody">
+<div class="paragraph">
+<p>インストール手順はスタンドアロンクラスターの場合と同じです。<code>KUBECONFIG</code> が引き続き Hosted Cluster を指していることを確認してから、namespace、OperatorGroup、Subscription を作成します。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc apply -f - &lt;&lt;EOF
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: openshift-cnv
+---
+apiVersion: operators.coreos.com/v1
+kind: OperatorGroup
+metadata:
+  name: kubevirt-hyperconverged-group
+  namespace: openshift-cnv
+spec:
+  targetNamespaces:
+  - openshift-cnv
+---
+apiVersion: operators.coreos.com/v1alpha1
+kind: Subscription
+metadata:
+  name: hco-operatorhub
+  namespace: openshift-cnv
+spec:
+  source: redhat-operators
+  sourceNamespace: openshift-marketplace
+  name: kubevirt-hyperconverged
+  channel: stable
+  installPlanApproval: Automatic
+EOF</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>Operator がインストールされるのを待ちます。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc wait --for=jsonpath='{.status.phase}'=Succeeded csv \
+  -l operators.coreos.com/kubevirt-hyperconverged.openshift-cnv \
+  -n openshift-cnv --timeout=600s</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p><code>HyperConverged</code> リソースを作成します。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc apply -f - &lt;&lt;EOF
+apiVersion: hco.kubevirt.io/v1beta1
+kind: HyperConverged
+metadata:
+  name: kubevirt-hyperconverged
+  namespace: openshift-cnv
+spec:
+EOF</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>デプロイメントが利用可能になるまで待ちます。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc wait hyperconverged kubevirt-hyperconverged -n openshift-cnv \
+  --for=condition=Available --timeout=900s</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>ノードが VM 用にスケジュール可能であることを確認します。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc get nodes -l kubevirt.io/schedulable=true</code></pre>
+</div>
+</div>
+<div class="listingblock">
+<div class="title">出力例</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-text hljs" data-lang="text">NAME        STATUS   ROLES    AGE   VERSION
+worker-01   Ready    worker   34m   v1.31.x
+worker-02   Ready    worker   34m   v1.31.x
+worker-03   Ready    worker   34m   v1.31.x</code></pre>
+</div>
+</div>
+<div class="admonitionblock note">
+<table>
+<tr>
+<td class="icon">
+<i class="fa icon-note" title="Note"></i>
+</td>
+<td class="content">
+Hosted Cluster には他のノードがないため、Operator Pod は Worker Node に配置されます。プールのサイズを設定する際にこれらの容量を確保するか、インフラストラクチャワークロード用のラベルが付けられた 2 つ目のノードプールを追加してください。
+</td>
+</tr>
+</table>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="_ステップ_9_仮想マシンの実行"><a class="anchor" href="#_ステップ_9_仮想マシンの実行"></a>ステップ 9: 仮想マシンの実行</h2>
+<div class="sectionbody">
+<div class="paragraph">
+<p>namespace と VM を作成します:</p>
+</div>
+<div class="paragraph">
+<p><a href="_attachments/hosted-control-planes/namespace-hcp-virt-demo.yaml" class="xref attachment">namespace-hcp-virt-demo.yaml をダウンロード</a></p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc create namespace hcp-virt-demo</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p><a href="_attachments/hosted-control-planes/vm-hcp-demo.yaml" class="xref attachment">vm-hcp-demo.yaml をダウンロード</a></p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc apply -f - &lt;&lt;EOF
+apiVersion: kubevirt.io/v1
+kind: VirtualMachine
+metadata:
+  name: hcp-demo
+  namespace: hcp-virt-demo
+spec:
+  runStrategy: Always
+  template:
+    metadata:
+      labels:
+        kubevirt.io/domain: hcp-demo
+    spec:
+      domain:
+        cpu:
+          cores: 1
+        memory:
+          guest: 2Gi
+        resources:
+          requests:
+            memory: 2Gi
+        devices:
+          disks:
+          - name: rootdisk
+            disk:
+              bus: virtio
+          - name: cloudinitdisk
+            disk:
+              bus: virtio
+          interfaces:
+          - name: default
+            masquerade: {}
+      networks:
+      - name: default
+        pod: {}
+      volumes:
+      - name: rootdisk
+        containerDisk:
+          image: quay.io/containerdisks/fedora:latest
+      - name: cloudinitdisk
+        cloudInitNoCloud:
+          userData: |
+            #cloud-config
+            user: fedora
+            password: hcpdemo
+            chpasswd:
+              expire: false
+EOF</code></pre>
+</div>
+</div>
+<div class="admonitionblock warning">
+<table>
+<tr>
+<td class="icon">
+<i class="fa icon-warning" title="Warning"></i>
+</td>
+<td class="content">
+上記のパスワードは使い捨てのデモ VM 用です。それ以外の場合は SSH 鍵を使用してください。
+</td>
+</tr>
+</table>
+</div>
+<div class="paragraph">
+<p>VM が起動するのを待ち、どこに配置されたかを確認します:</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc get vmi -n hcp-virt-demo -o wide</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>シリアルコンソールからログインして、ゲストが起動したことを確認します。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">virtctl console hcp-demo -n hcp-virt-demo</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>ゲスト内で、CPU がエミュレートではなく KVM アクセラレーションされていることを確認します。</p>
+</div>
+<div class="listingblock">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">lscpu | grep -i hypervisor</code></pre>
+</div>
+</div>
+<div class="listingblock">
+<div class="title">出力例</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-text hljs" data-lang="text">Hypervisor vendor:                    KVM</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p><code>Ctrl+]</code> でコンソールから切断します。</p>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="_ステップ_10_ライブマイグレーションの準備状況の確認"><a class="anchor" href="#_ステップ_10_ライブマイグレーションの準備状況の確認"></a>ステップ 10: ライブマイグレーションの準備状況の確認</h2>
+<div class="sectionbody">
+<div class="paragraph">
+<p>Hosted Cluster でのライブマイグレーションには、スタンドアロンクラスターと同じ要件があります。つまり、複数のスケジュール可能なノードと、すべての VM ディスク用の共有ストレージが必要です。</p>
+</div>
+<div class="paragraph">
+<p><code>LiveMigratable</code> 条件を確認します:</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc get vmi hcp-demo -n hcp-virt-demo \
+  -o jsonpath='{range .status.conditions[?(@.type=="LiveMigratable")]}{.status}{" "}{.reason}{"\n"}{end}'</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>条件が <code>True</code> の場合は、VM をマイグレーションします:</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">virtctl migrate hcp-demo -n hcp-virt-demo</code></pre>
+</div>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc get virtualmachineinstancemigration -n hcp-virt-demo</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>条件が <code>False</code> で理由が <code>DisksNotLiveMigratable</code> の場合、VM には共有ストレージ上にないディスクがあります。ディスクを RWX Storage Class に移動して再試行してください。</p>
+</div>
+<div class="paragraph">
+<p>マイグレーション自体は、2 つの Worker Node 上の <code>virt-handler</code> によって完全に処理されます。管理クラスターが関与するのはマイグレーションを開始および追跡する API 呼び出しのパスのみであるため、管理クラスターへのリンクが遅い、または飽和している場合は、データ転送の遅延ではなくマイグレーションの開始の遅延として現れます。</p>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="_制限事項と考慮事項"><a class="anchor" href="#_制限事項と考慮事項"></a>制限事項と考慮事項</h2>
+<div class="sectionbody">
+<div class="sect2">
+<h3 id="_ネットワーク"><a class="anchor" href="#_ネットワーク"></a>ネットワーク</h3>
+<div class="paragraph">
+<p>Hosted Cluster の API エンドポイントは、通常 MetalLB の <code>LoadBalancer</code> サービスまたは NodePort を介して管理クラスターによって公開されます。Worker Node はネットワーク経由でそれに到達し、すべての <code>oc</code>、<code>virtctl</code>、コンソールリクエストはそのパスを通過します。ワーカーサイトと管理クラスター間のレイテンシーは、VM 操作の応答性に直接影響します。</p>
+</div>
+<div class="paragraph">
+<p>セカンダリーネットワークは、スタンドアロンクラスターの場合と同様に動作します。NMState Operator は Hosted Cluster で実行され、ベアメタルワーカーに <code>NodeNetworkConfigurationPolicy</code> リソースを適用するため、Bridge、Bond、VLAN は同じように機能します。<a href="../networking/linux-bridges.html" class="xref page">仮想マシン用 Linux bridge セカンダリーネットワークの作成</a> および <a href="../networking/localnet-vlan.html" class="xref page">OpenShift Virtualization における NetworkAttachmentDefinition を使用した VLAN 対応の localnet セカンダリーネットワークの構成</a> を参照してください。</p>
+</div>
+<div class="paragraph">
+<p>Hosted Cluster に固有の 2 つのネットワークの詳細は次のとおりです。</p>
+</div>
+<div class="ulist">
+<ul>
+<li>
+<p>Hosted Cluster の Ingress には、Hosted Cluster 内に独自のロードバランサーが必要です。管理クラスターのロードバランサーは、Control Plane のエンドポイントのみを公開します。</p>
+</li>
+<li>
+<p>Hosted Cluster の Pod、サービス、マシン CIDR は、管理クラスターの範囲と競合してはなりません。これは、両者が konnectivity トンネルによって接続されているためです。</p>
+</li>
+</ul>
+</div>
+</div>
+<div class="sect2">
+<h3 id="_アップグレード"><a class="anchor" href="#_アップグレード"></a>アップグレード</h3>
+<div class="paragraph">
+<p>アップグレードは 1 つの操作ではなく、次の 2 つの操作で行います。</p>
+</div>
+<div class="olist arabic">
+<ol class="arabic">
+<li>
+<p><code>HostedCluster.spec.release.image</code> を新しいバージョンに更新します。Control Plane の Pod が管理クラスター内でローリング更新されます。</p>
+</li>
+<li>
+<p>各プールの <code>NodePool.spec.release.image</code> を更新します。Worker Node は <code>upgradeType</code> に従って更新されます。</p>
+</li>
+</ol>
+</div>
+<div class="paragraph">
+<p>遵守すべきルール:</p>
+</div>
+<div class="ulist">
+<ul>
+<li>
+<p>最初に Control Plane をアップグレードします。ノードプールは、その Control Plane よりも新しいバージョンを実行してはなりません。</p>
+</li>
+<li>
+<p>スキューを小さく保ちます。ノードプールは Control Plane より古いバージョンでもかまいませんが、バージョンが離れる前に、お使いのリリースのバージョンスキューポリシーに照らして検証してください。</p>
+</li>
+<li>
+<p>仮想化プールには <code>InPlace</code> を使用します。<code>Replace</code> はマシンを最初から再プロビジョニングするため、ローカルストレージが破棄され、予備のエージェントが必要になります。</p>
+</li>
+<li>
+<p>ドレインの動作は引き続き適用されます。<code>InPlace</code> 更新中、各ノードは cordon およびドレインされるため、VM はそのノードからライブマイグレーションされます。RWX ストレージがない場合は、代わりにシャットダウンされます。それに応じてメンテナンスウィンドウを計画してください。</p>
+</li>
+<li>
+<p>管理クラスターがサポートするリリースよりも新しいリリースに Hosted Cluster を移行する前に、管理クラスターをアップグレードする必要があります。</p>
+</li>
+</ul>
+</div>
+</div>
+<div class="sect2">
+<h3 id="_機能パリティのギャップ"><a class="anchor" href="#_機能パリティのギャップ"></a>機能パリティのギャップ</h3>
+<div class="ulist">
+<ul>
+<li>
+<p>Hosted Cluster には Machine API がありません。一部のノード修復 Operator やキャパシティーダッシュボードなど、<code>Machine</code> または <code>MachineSet</code> オブジェクトを読み取るツールは何も検出しません。</p>
+</li>
+<li>
+<p>Control Plane Node へのアクセスがありません。Control Plane Node のデバッグ、Hosted Cluster からの etcd のチューニング、Control Plane マシンへのワークロードの配置はできません。</p>
+</li>
+<li>
+<p>ノード設定の間接化。すべてのカーネル引数、kubelet 設定、チューニングプロファイルは管理クラスターで作成されます。クラスター自体をターゲットとする GitOps パイプラインは、2 つのクラスターに分割する必要があります。</p>
+</li>
+<li>
+<p>Control Plane Node が存在することを前提とした Operator は、正しくスケジュールされない可能性があります。サードパーティの Operator をインストールする前に、<code>node-role.kubernetes.io/master</code> の Node Selector を確認してください。</p>
+</li>
+<li>
+<p>インフラストラクチャロールとワーカーロールが重複します。モニタリング、ロギング、Ingress、Virtualization Operator はすべて、VM と同じワーカーリソースを奪い合います。</p>
+</li>
+</ul>
+</div>
+</div>
+<div class="sect2">
+<h3 id="_障害ドメイン"><a class="anchor" href="#_障害ドメイン"></a>障害ドメイン</h3>
+<div class="paragraph">
+<p>管理クラスターに障害が発生した場合、Hosted Cluster の VM は実行を継続しますが、API は失われます。新しい VM は起動せず、マイグレーションは行われず、コンソールも使用できなくなります。Worker Node に障害が発生した場合、管理クラスターに到達可能である限り、Hosted Control Plane はスタンドアロンの Control Plane とまったく同様にワークロードを再スケジュールします。</p>
+</div>
+<div class="paragraph">
+<p>管理クラスター上の Hosted Control Plane の <code>etcd</code> と、OADP を使用した Hosted Cluster 内の VM データの両方のレイヤーをバックアップします。</p>
+</div>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="_クリーンアップ"><a class="anchor" href="#_クリーンアップ"></a>クリーンアップ</h2>
+<div class="sectionbody">
+<div class="paragraph">
+<p>Hosted Cluster 内の demo namespace を削除します。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc delete namespace hcp-virt-demo</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>Hosted Cluster 全体を削除するには、管理クラスターの kubeconfig に切り替えて、クラスターを破棄します。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">unset KUBECONFIG</code></pre>
+</div>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">hcp destroy cluster agent --name virt01 --namespace clusters</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>参照されなくなった場合は、ノードプールの ConfigMap を削除します。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc delete configmap virt-kernel-args virt-performance-profile -n clusters</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>エージェントはプールに戻り、リセットされた後に別の Hosted Cluster で再利用できます。</p>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="_まとめ"><a class="anchor" href="#_まとめ"></a>まとめ</h2>
+<div class="sectionbody">
+<div class="ulist">
+<ul>
+<li>
+<p>Hosted Control Plane は、クラスターの Control Plane を管理クラスター上の Pod として実行し、Hosted Cluster には Worker Node のみを残します。</p>
+</li>
+<li>
+<p>本番環境の VM は、Agent ノードプールのベアメタルワーカーを備えた Hosted Cluster に配置する必要があります。ワーカーが VM である Hosted Cluster には Nested Virtualization が必要であり、テスト用途に限定されます。</p>
+</li>
+<li>
+<p>virtualization API と機能セットは変更されません。ストレージ、チューニング、ノード設定、アップグレードワークフローが異なります。</p>
+</li>
+<li>
+<p>ノード設定は、<code>MachineConfigPool</code> ではなく、<code>NodePool.spec.config</code> および <code>NodePool.spec.tuningConfig</code> によって参照される ConfigMap を介してワーカーに適用されます。</p>
+</li>
+<li>
+<p>クラスターあたり 3 台の Control Plane マシンを削減できるため、フリート、テナント、エッジサイトでは最も大きなメリットがあり、単一の大規模クラスターではメリットが最も小さくなります。</p>
+</li>
+<li>
+<p>実行中の VM は管理クラスターの停止後も稼働し続けますが、VM のライフサイクル操作はできなくなります。</p>
+</li>
+<li>
+<p>アップグレードは 2 つのステップで行われます。最初に Control Plane、次に各ノードプールをアップグレードします。<code>upgradeType: InPlace</code> を使用することが推奨されます。</p>
+</li>
+</ul>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="_参照"><a class="anchor" href="#_参照"></a>参照</h2>
+<div class="sectionbody">
+<div class="ulist">
+<ul>
+<li>
+<p><a href="architecture-overview.html" class="xref page">OpenShift Virtualization アーキテクチャの概要</a></p>
+</li>
+<li>
+<p><a href="install-openshift-virtualization.html" class="xref page">OpenShift Virtualization Operator のインストールと設定</a></p>
+</li>
+<li>
+<p><a href="default-storage-class.html" class="xref page">Default Storage Class の設定</a></p>
+</li>
+<li>
+<p><a href="../performance/nested-virtualization.html" class="xref page">開発およびテスト用の Nested Virtualization の有効化</a></p>
+</li>
+<li>
+<p><a href="../vm-lifecycle/live-migration.html" class="xref page">ノード間での仮想マシンのライブマイグレーション</a></p>
+</li>
+<li>
+<p><a href="https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/hosted_control_planes/index" target="_blank" rel="noopener">Hosted Control Plane ドキュメント</a></p>
+</li>
+<li>
+<p><a href="https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/virtualization/index" target="_blank" rel="noopener">OpenShift Virtualization ドキュメント</a></p>
+</li>
+</ul>
+</div>
+</div>
+</div>
+<nav class="pagination">
+  <span class="prev"><a href="installing-qemu-guest-agent.html">QEMU Guest Agent のインストール</a></span>
+  <span class="next"><a href="../storage/index.html">ストレージ設定</a></span>
+</nav>
+</article>
+  </div>
+</main>
+</div>
+<footer class="footer">
+  <img src="../../../_/img/rhl-logo-red.png" height="40px" alt="Red Hat"  href="https://redhat.com" >
+</footer><script id="site-script" src="../../../_/js/site.js" data-ui-root-path="../../../_"></script>
+<script async src="../../../_/js/vendor/highlight.js"></script>
+<script defer src="../../../_/js/vendor/tabs.js"></script>
+<script defer src="../../../_/js/vendor/reading-time.js"></script>
+<script src="../../../_/js/vendor/lunr.js"></script>
+<script src="../../../_/js/search-ui.js" id="search-ui-script" data-site-root-path="../../.." data-snippet-length="100" data-stylesheet="../../../_/css/search.css"></script>
+<script async src="../../../search-index.js"></script>
+  </body>
+</html>

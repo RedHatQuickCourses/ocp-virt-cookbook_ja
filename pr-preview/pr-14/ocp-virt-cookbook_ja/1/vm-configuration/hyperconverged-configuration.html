@@ -1,0 +1,1916 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>HyperConverged Operator 設定のカスタマイズ :: OpenShift Virtualization cookbook</title>
+    <link rel="prev" href="scheduling-tolerations-taints.html">
+    <link rel="next" href="hotplug-volumes-interfaces.html">
+    <meta name="generator" content="Antora 3.2.0-alpha.12">
+    <link rel="stylesheet" href="../../../_/css/site.css">
+    <link rel="stylesheet" href="../../../_/css/vendor/tabs.css">
+    <link rel="stylesheet" href="../../../_/css/vendor/collapsible.css">
+    <link rel="stylesheet" href="../../../_/css/vendor/reading-time.css">
+    <link rel="stylesheet" href="../../../_/css/vendor/audio-transcript.css">
+    <script>var uiRootPath = '../../../_'</script>
+  </head>
+  <body class="article">
+<header class="header">
+  <nav class="navbar">
+    <div class="navbar-brand">
+      <a class="navbar-item" href="https://www.redhat.com" target="_blank"><img src="../../../_/img/redhat-logo.png" height="40px" alt="Red Hat"></a>
+      <a class="navbar-item" style="font-size: 24px; color: white" href="../../..">OpenShift Virtualization cookbook</a>
+      <button class="navbar-burger" data-target="topbar-nav">
+        <span></span>
+        <span></span>
+        <span></span>
+      </button>
+    </div>
+    <div id="topbar-nav" class="navbar-menu">
+      <div class="navbar-end">
+        <a class="navbar-item" href="https://github.com/RedHatQuickCourses/REPLACEREPONAME/issues" target="_blank">Report Issues</a>
+      </div>
+    </div>
+  </nav>
+</header>
+<div class="body">
+<div class="nav-container" data-component="ocp-virt-cookbook_ja" data-version="1">
+  <aside class="nav">
+    <div class="panels">
+<div class="nav-panel-menu is-active" data-panel="menu">
+  <nav class="nav-menu">
+    <h3 class="title"><a href="../index.html">OpenShift Virtualization cookbook</a></h3>
+<ul class="nav-list">
+  <li class="nav-item" data-depth="0">
+<ul class="nav-list">
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="../index.html">はじめに</a>
+  </li>
+</ul>
+  </li>
+  <li class="nav-item" data-depth="0">
+<ul class="nav-list">
+  <li class="nav-item" data-depth="1">
+    <button class="nav-item-toggle"></button>
+    <a class="nav-link" href="../getting-started/index.html">スタートガイド</a>
+<ul class="nav-list">
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../getting-started/vm-quick-start.html">クイックスタート</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../getting-started/prerequisites.html">前提条件</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../getting-started/architecture-overview.html">アーキテクチャの概要</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../getting-started/install-openshift-virtualization.html">OpenShift Virtualization のインストール</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../getting-started/default-storage-class.html">ストレージ設定</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../getting-started/create-vm-web-console.html">Web コンソールを使用した VM の作成</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../getting-started/create-vm-cli-yaml.html">CLI からの VM の作成</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../getting-started/vm-lifecycle-states.html">VM ライフサイクルの状態</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../getting-started/virtctl-basics.html">Virtctl の基礎</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../getting-started/cloud-init-fundamentals.html">cloud-init の基礎</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../getting-started/cloud-init-deep-dive.html">Cloud-init 詳細解説</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../getting-started/installing-qemu-guest-agent.html">QEMU Guest Agent のインストール</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../getting-started/hosted-control-planes.html">Hosted Control Plane</a>
+  </li>
+</ul>
+  </li>
+</ul>
+  </li>
+  <li class="nav-item" data-depth="0">
+<ul class="nav-list">
+  <li class="nav-item" data-depth="1">
+    <button class="nav-item-toggle"></button>
+    <a class="nav-link" href="../storage/index.html">ストレージ設定</a>
+<ul class="nav-list">
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/choosing-storage-class.html">Storage Class の選択</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/creating-managing-storage-class.html">Storage Class の作成と管理</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/storage-profiles.html">Storage Profile</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/lvm-operator.html">LVM Operator のインストール</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/odf-ceph-storage.html">ODF/Ceph Storage</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/hostpath-provisioner.html">HostPath Provisioner</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/lvm-troubleshooting.html">LVM のトラブルシューティング</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/multi-disk-configuration.html">マルチディスク VM</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/expanding-vm-disk-size.html">VM ディスクサイズの拡張</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/cdi-operations.html">CDI Operations</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/disk-io-tuning.html">ディスク I/O チューニング</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/storage-profiles.html">Storage Profile</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/nfs-storage.html">VM 向け NFS ストレージ</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/live-migration-storage.html">ライブマイグレーションストレージ</a>
+  </li>
+</ul>
+  </li>
+</ul>
+  </li>
+  <li class="nav-item" data-depth="0">
+<ul class="nav-list">
+  <li class="nav-item" data-depth="1">
+    <button class="nav-item-toggle"></button>
+    <a class="nav-link" href="../networking/index.html">ネットワーク構成</a>
+<ul class="nav-list">
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/static-ip-configuration.html">静的 IP の設定</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/dual-stack-vms.html">デュアルスタック IPv4/IPv6 VM</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/cloud-init-troubleshooting.html">cloud-init トラブルシューティング</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/udn-primary-networks.html">UDN プライマリネットワーク</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/udn-deep-dive.html">UDN の詳細</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/layer2-secondary.html">Layer 2 セカンダリーネットワーク</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/localnet-secondary.html">CUDN を使用した Localnet セカンダリーネットワーク</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/localnet-vlan.html">NAD を使用した VLAN 対応の localnet セカンダリーネットワーク</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/cudn-localnet-vlan.html">CUDN を使用した VLAN 対応の localnet セカンダリーネットワーク</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/linux-bridges.html">Linux bridge</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/sriov-secondary.html">SR-IOV セカンダリーネットワーク</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/network-policies-vms.html">VM の Network Policy</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/metallb-loadbalancer.html">VM 向け MetalLB ロードバランサー</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/vm-ingress-routes.html">VM Ingress および Routes</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/ovs-bridge-troubleshooting.html">Localnet ネットワークのトラブルシューティング</a>
+  </li>
+</ul>
+  </li>
+</ul>
+  </li>
+  <li class="nav-item" data-depth="0">
+<ul class="nav-list">
+  <li class="nav-item" data-depth="1">
+    <button class="nav-item-toggle"></button>
+    <a class="nav-link" href="index.html">仮想マシンの設定</a>
+<ul class="nav-list">
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="remote-access-linux-vms.html">Linux 仮想マシンへのリモートアクセス</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="remote-access-windows-vms.html">RDP を使用した Windows VM へのリモートアクセス</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="ssh-access-windows-vms.html">SSH 経由での Windows VM へのリモートアクセス</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="vm-file-transfer.html">VM ファイル転送</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="internal-dns-for-vms.html">VM の内部 DNS</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="remote-access-linux-troubleshooting.html">Linux VM リモートアクセスのトラブルシューティング</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="vm-templates.html">仮想マシンテンプレート</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="instancetype-preference.html">Instancetype と Preference</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="windows-vm-virtio-drivers.html">VirtIO ドライバーを使用した Windows VM のデプロイ</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="legacy-windows-versions.html">レガシー Windows バージョン</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="infrastructure-node-placement.html">Infrastructure 配置戦略</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="node-placement-affinity.html">ノードの配置と Affinity</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="scheduling-tolerations-taints.html">Toleration と Taint を使用したスケジューリング</a>
+  </li>
+  <li class="nav-item is-current-page" data-depth="2">
+    <a class="nav-link" href="hyperconverged-configuration.html">HyperConverged の設定</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="hotplug-volumes-interfaces.html">ボリュームとインターフェースのホットプラグ詳細解説</a>
+  </li>
+</ul>
+  </li>
+</ul>
+  </li>
+  <li class="nav-item" data-depth="0">
+<ul class="nav-list">
+  <li class="nav-item" data-depth="1">
+    <button class="nav-item-toggle"></button>
+    <a class="nav-link" href="../performance/index.html">VM パフォーマンスチューニング</a>
+<ul class="nav-list">
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../performance/resource-limits-qos.html">Resource limits と QoS</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../performance/cpu-pinning.html">専用 CPU 配置</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../performance/numa-hugepages.html">NUMA と Hugepages</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../performance/realtime-vms.html">リアルタイム VM</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../performance/vm-monitoring-metrics.html">VM のモニタリングとメトリクス</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../performance/nested-virtualization.html">Nested Virtualization</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../performance/windows-vm-optimization.html">Windows VM の最適化</a>
+  </li>
+</ul>
+  </li>
+</ul>
+  </li>
+  <li class="nav-item" data-depth="0">
+<ul class="nav-list">
+  <li class="nav-item" data-depth="1">
+    <button class="nav-item-toggle"></button>
+    <a class="nav-link" href="../vm-lifecycle/index.html">VM のライフサイクル管理</a>
+<ul class="nav-list">
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-lifecycle/boot-order-boot-sources.html">VM のブート順序とブートソース</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-lifecycle/custom-golden-images.html">カスタムゴールデンイメージ</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-lifecycle/windows-golden-images.html">Windows ゴールデンイメージ</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-lifecycle/automated-golden-image-pipeline.html">自動化されたゴールデンイメージパイプライン</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-lifecycle/import-qcow2-boot-volume.html">qcow2 ブートボリュームのインポート</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-lifecycle/cloning-vms.html">VM のクローン作成</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-lifecycle/vm-snapshots.html">VM スナップショット</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-lifecycle/vm-export-import.html">VM のエクスポートとインポート</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-lifecycle/live-migration.html">ライブマイグレーション</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-lifecycle/migrate-from-vmware-mtv.html">VMware からの移行 (MTV)</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-lifecycle/golden-images-troubleshooting.html">ゴールデンイメージトラブルシューティング</a>
+  </li>
+</ul>
+  </li>
+</ul>
+  </li>
+  <li class="nav-item" data-depth="0">
+<ul class="nav-list">
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="../manifests/index.html">マニフェスト</a>
+  </li>
+</ul>
+  </li>
+  <li class="nav-item" data-depth="0">
+<ul class="nav-list">
+  <li class="nav-item" data-depth="1">
+    <button class="nav-item-toggle"></button>
+    <a class="nav-link" href="../api/index.html">API ガイド</a>
+<ul class="nav-list">
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../api/api-component-overview.html">API コンポーネントの概要</a>
+  </li>
+</ul>
+  </li>
+</ul>
+  </li>
+  <li class="nav-item" data-depth="0">
+<ul class="nav-list">
+  <li class="nav-item" data-depth="1">
+    <button class="nav-item-toggle"></button>
+    <a class="nav-link" href="../agentic-vm-management/index.html">AI エージェントによる VM 管理</a>
+<ul class="nav-list">
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../agentic-vm-management/getting-started.html">rh-virt の開始</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../agentic-vm-management/natural-language-vm-create.html">自然言語による VM 作成</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../agentic-vm-management/ai-vm-lifecycle.html">AI VM ライフサイクル操作</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../agentic-vm-management/vm-clone.html">VM のクローン作成</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../agentic-vm-management/ai-vm-snapshot-management.html">VM スナップショット管理</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../agentic-vm-management/ai-vm-rebalance.html">VM のリバランスとライブマイグレーション</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../agentic-vm-management/ai-skill-chaining.html">Day-2 スキルチェイニング</a>
+  </li>
+</ul>
+  </li>
+</ul>
+  </li>
+  <li class="nav-item" data-depth="0">
+<ul class="nav-list">
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="../appendix/glossary.html">Glossary</a>
+  </li>
+</ul>
+  </li>
+</ul>
+  </nav>
+</div>
+<div class="nav-panel-explore" data-panel="explore">
+  <div class="context">
+    <span class="title">OpenShift Virtualization cookbook</span>
+    <span class="version">1</span>
+  </div>
+  <ul class="components">
+    <li class="component is-current">
+      <a class="title" href="../index.html">OpenShift Virtualization cookbook</a>
+      <ul class="versions">
+        <li class="version is-current is-latest">
+          <a href="../index.html">1</a>
+        </li>
+      </ul>
+    </li>
+  </ul>
+</div>
+    </div>
+  </aside>
+</div>
+<main class="article">
+<div class="toolbar" role="navigation">
+<button class="nav-toggle"></button>
+  <a href="../index.html" class="home-link"></a>
+<nav class="breadcrumbs" aria-label="breadcrumbs">
+  <ul>
+    <li><a href="../index.html">OpenShift Virtualization cookbook</a></li>
+    <li><a href="index.html">仮想マシンの設定</a></li>
+    <li><a href="hyperconverged-configuration.html">HyperConverged の設定</a></li>
+  </ul>
+</nav>
+</div>
+  <div class="content">
+<aside class="toc sidebar" data-title="Contents" data-levels="2">
+  <div class="toc-menu"></div>
+</aside>
+<article class="doc">
+<h1 class="page">HyperConverged Operator 設定のカスタマイズ</h1>
+<div class="sect1">
+<h2 id="_概要"><a class="anchor" href="#_概要"></a>概要</h2>
+<div class="sectionbody">
+<div class="paragraph">
+<p><code>HyperConverged</code> カスタムリソース (CR) は、OpenShift Virtualization の単一の設定エントリポイントです。これは KubeVirt、CDI、SSP、network addons operator といった一連のサブ Operator を所有し、その整合性をとるため、個々の CR を直接編集する必要はありません。</p>
+</div>
+<div class="paragraph">
+<p>OpenShift Virtualization をインストールすると、Operator は <code>openshift-cnv</code> namespace に <code>kubevirt-hyperconverged</code> という名前の <code>HyperConverged</code> CR を 1 つ作成します。すべての設定変更はこの 1 つのオブジェクトを介して行われます。その中のフィールドにパッチを適用すると、Operator は数秒以内に適切なサブ CR に変更を伝播します。</p>
+</div>
+<div class="paragraph">
+<p>このチュートリアルでは、最も一般的に調整される設定領域 (フィーチャーゲート、ライブマイグレーション設定、CDI ストレージオプション、SSP ブートイメージ管理、vGPU ワークロード用の仲介デバイス、証明書のローテーション) について説明します。</p>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="_学習内容"><a class="anchor" href="#_学習内容"></a>学習内容</h2>
+<div class="sectionbody">
+<div class="ulist">
+<ul>
+<li>
+<p><code>HyperConverged</code> CR の構造と検査方法</p>
+</li>
+<li>
+<p>フィーチャーゲートの有効化および無効化方法</p>
+</li>
+<li>
+<p>ライブマイグレーションの帯域幅、同時実行数、タイムアウト設定の調整方法</p>
+</li>
+<li>
+<p>CDI ストレージオプション (スクラッチ領域、VM 状態ストレージ、ファイルシステムオーバーヘッド、セキュアでないレジストリ) の設定方法</p>
+</li>
+<li>
+<p>CDI ワークロードのリソース制限の設定方法</p>
+</li>
+<li>
+<p>共通のブートイメージのインポートを管理し、特定のイメージを無効化または変更し、カスタムイメージを追加して、VM テンプレートの namespace 配置を設定する方法</p>
+</li>
+<li>
+<p>仲介デバイス (vGPU) の作成、PCI デバイスパススルー、ノードごとのオーバーライドを設定する方法</p>
+</li>
+<li>
+<p>クラスター全体のデフォルトと検証制約の理解を含め、証明書のローテーション間隔と TLS セキュリティプロファイルを調整する方法</p>
+</li>
+<li>
+<p>Operator のステータスとサブ CR を確認して、変更が有効になったことを検証する方法</p>
+</li>
+<li>
+<p>マージパッチでフィールドを削除して変更を元に戻す方法</p>
+</li>
+</ul>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="_前提条件"><a class="anchor" href="#_前提条件"></a>前提条件</h2>
+<div class="sectionbody">
+<div class="ulist">
+<ul>
+<li>
+<p>OpenShift Virtualization Operator がインストールされた OpenShift 4.18+ クラスター</p>
+</li>
+<li>
+<p><code>cluster-admin</code> クラスターロール</p>
+</li>
+<li>
+<p>インストールおよび設定済みの <code>oc</code> CLI</p>
+</li>
+</ul>
+</div>
+<div class="paragraph">
+<p>変更を加える前に、HyperConverged Operator の準備ができていることを確認してください:</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc get hco -n openshift-cnv</code></pre>
+</div>
+</div>
+<div class="listingblock">
+<div class="title">出力例</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-text hljs" data-lang="text">NAME                        AGE   PHASE
+kubevirt-hyperconverged     5d    Running</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>続行する前に、<code>PHASE</code> が <code>Running</code> である必要があります。</p>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="_コアコンセプト"><a class="anchor" href="#_コアコンセプト"></a>コアコンセプト</h2>
+<div class="sectionbody">
+<div class="sect2">
+<h3 id="_hyperconverged_が整合性をとる仕組み"><a class="anchor" href="#_hyperconverged_が整合性をとる仕組み"></a>HyperConverged が整合性をとる仕組み</h3>
+<div class="paragraph">
+<p>HyperConverged Operator は、OpenShift Virtualization のサブ Operator を所有リソースとして管理します。<code>HyperConverged</code> CR のフィールドを変更すると、Operator はその変更を KubeVirt、CDI、または SSP CR に自動的に反映し、整合性をとります。</p>
+</div>
+<div class="paragraph">
+<p>KubeVirt、CDI、または SSP CR を直接編集しないでください。HyperConverged Operator は、これらのリソースに対する手動の変更を上書きします。<code>HyperConverged</code> API でまだ公開されていないフィールドを設定する必要がある場合は、「参照」セクションで説明されている JSON パッチアノテーションメカニズムを使用してください。</p>
+</div>
+</div>
+<div class="sect2">
+<h3 id="_パッチ適用と編集の比較"><a class="anchor" href="#_パッチ適用と編集の比較"></a>パッチ適用と編集の比較</h3>
+<div class="paragraph">
+<p><code>HyperConverged</code> CR を変更するには、次の 2 つの方法があります。</p>
+</div>
+<div class="ulist">
+<ul>
+<li>
+<p><code>oc patch --type=merge</code> — JSON マージパッチを適用します。含めたフィールドのみが変更され、他のすべてのフィールドはそのまま残ります。特定の対象に対するスクリプト化可能な変更に使用します。</p>
+</li>
+<li>
+<p><code>oc edit hco kubevirt-hyperconverged -n openshift-cnv</code> — エディターで CR 全体を開きます。変更内容と併せて現在の状態を確認したい場合に使用します。</p>
+</li>
+</ul>
+</div>
+<div class="paragraph">
+<p>このチュートリアルでは、すべての例で <code>oc patch</code> を使用します。</p>
+</div>
+</div>
+<div class="sect2">
+<h3 id="_taintedconfiguration_ステータス条件"><a class="anchor" href="#_taintedconfiguration_ステータス条件"></a>TaintedConfiguration ステータス条件</h3>
+<div class="paragraph">
+<p>JSON パッチアノテーションを使用して <code>HyperConverged</code> spec API をバイパスすると、Operator は <code>TaintedConfiguration</code> ステータス条件を <code>True</code> に設定します。これは、一部の設定が CR spec ではなくアノテーションから取得されていることを示します。変更を加えた後、この条件を確認してください。</p>
+</div>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="_ステップ_1_現在の_hyperconverged_cr_の検査"><a class="anchor" href="#_ステップ_1_現在の_hyperconverged_cr_の検査"></a>ステップ 1: 現在の HyperConverged CR の検査</h2>
+<div class="sectionbody">
+<div class="paragraph">
+<p>現在の状態を把握するために、完全な <code>HyperConverged</code> CR を表示します。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc get hco kubevirt-hyperconverged -n openshift-cnv -o yaml</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>未設定のフィールドは Operator の組み込みデフォルトを使用するため、デフォルトのインストールではほとんどのフィールドが存在しません。</p>
+</div>
+<div class="paragraph">
+<p>Operator のステータス条件を確認します。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc get hco kubevirt-hyperconverged -n openshift-cnv \
+  -o jsonpath='{.status.conditions}' | python3 -m json.tool</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>変更を行う前に、以下の条件の状態を確認してください。</p>
+</div>
+<div class="ulist">
+<ul>
+<li>
+<p><code>Available: True</code> — すべてのサブコンポーネントが実行中です</p>
+</li>
+<li>
+<p><code>Progressing: False</code> — 整合性をとる処理は進行していません</p>
+</li>
+<li>
+<p><code>Degraded: False</code> — エラーを報告しているコンポーネントはありません</p>
+</li>
+<li>
+<p><code>Upgradeable: True</code> — Operator はアップグレード可能です</p>
+</li>
+</ul>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="_ステップ_2_フィーチャーゲートの設定"><a class="anchor" href="#_ステップ_2_フィーチャーゲートの設定"></a>ステップ 2: フィーチャーゲートの設定</h2>
+<div class="sectionbody">
+<div class="paragraph">
+<p>フィーチャーゲートは、OpenShift Virtualization のオプション機能を有効または無効にします。これらは <code>spec.featureGates</code> の下にブール値フィールドとして設定されます。</p>
+</div>
+<div class="paragraph">
+<p>OpenShift Virtualization 4.22 では、以下のフィーチャーゲートを使用できます。</p>
+</div>
+<table class="tableblock frame-all grid-all stretch">
+<colgroup>
+<col style="width: 28.5714%;">
+<col style="width: 14.2857%;">
+<col style="width: 14.2857%;">
+<col style="width: 42.8572%;">
+</colgroup>
+<thead>
+<tr>
+<th class="tableblock halign-left valign-top">フィーチャーゲート</th>
+<th class="tableblock halign-left valign-top">フェーズ</th>
+<th class="tableblock halign-left valign-top">デフォルト</th>
+<th class="tableblock halign-left valign-top">説明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>decentralizedLiveMigration</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Beta</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">有効</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">異なるクラスター間での VirtualMachineInstance の分散ライブマイグレーション (クロスクラスターマイグレーション) を有効にします</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>videoConfig</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Beta</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">有効</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">ユーザーが仮想マシンのビデオデバイスタイプを設定できるようにします</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>alignCPUs</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Alpha</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">無効</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">エミュレータースレッド分離を使用する際に、合計 CPU 数を偶数パリティにするために最大 2 つの追加の専用 CPU を要求します</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>containerPathVolumes</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Alpha</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">無効</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">VM が virtiofs 経由で virt-launcher Pod のファイルシステムからファイルおよびディレクトリにアクセスできるようにします</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>declarativeHotplugVolumes</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Alpha</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">無効</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">VirtualMachineVolumeRequest API の代わりに VM spec を通じたボリュームのホットプラグを有効にします</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>deployKubeSecondaryDNS</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Alpha</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">無効</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">セカンダリー VM ネットワークでの DNS 解決のために KubeSecondaryDNS をデプロイします</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>disableMDevConfiguration</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Alpha</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">無効</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">KubeVirt での仲介デバイスの処理を無効にします</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>downwardMetrics</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Alpha</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">無効</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">virtio シリアルデバイス経由で、制限されたホスト CPU およびメモリメトリクスのセットを VM 内に公開します</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>enableMultiArchBootImageImport</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Alpha</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">無効</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Operator が異なる CPU アーキテクチャを持つ異種クラスター上で実行し、各アーキテクチャのゴールデンイメージを作成できるようにします</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>incrementalBackup</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Alpha</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">無効</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">QEMU 機能を使用して、増分 VM バックアップワークフローの変更ブロック追跡 (CBT) を有効にします</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>objectGraph</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Alpha</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">無効</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">関連する Kubernetes オブジェクトの構造化リストを返すための ObjectGraph VM および VMI サブリソースを有効にします</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>persistentReservation</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Alpha</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">無効</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">SCSI Persistent Reserve コマンドによる LUN の永続的な予約を有効にします</p></td>
+</tr>
+</tbody>
+</table>
+<div class="admonitionblock note">
+<table>
+<tr>
+<td class="icon">
+<i class="fa icon-note" title="Note"></i>
+</td>
+<td class="content">
+<code>withHostPassthroughCPU</code>、<code>enableCommonBootImageImport</code>、<code>deployVmConsoleProxy</code>、<code>deployTektonTaskResources</code>、<code>nonRoot</code>、その他の非推奨のフィーチャーゲートは無視されます。これらの機能は常時有効になったか、専用の spec フィールドに移動されました。Beta フェーズのフィーチャーゲートはデフォルトで有効になっていますが、無効にすることもできます。Alpha フェーズのフィーチャーゲートはデフォルトで無効になっていますが、有効にすることもできます。
+</td>
+</tr>
+</table>
+</div>
+<div class="paragraph">
+<p><code>downwardMetrics</code> アルファ フィーチャーゲート を有効にします:</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc patch hco kubevirt-hyperconverged -n openshift-cnv --type=merge \
+  -p '{"spec":{"featureGates":[{"name":"downwardMetrics","state":"Enabled"}]}}'</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>1 つのパッチで複数の フィーチャーゲート を有効にします:</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc patch hco kubevirt-hyperconverged -n openshift-cnv --type=merge \
+  -p '{"spec":{"featureGates":[{"name":"downwardMetrics"},{"name":"alignCPUs"}]}}'</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>フィーチャーゲート が設定されていることを確認します:</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc get hco kubevirt-hyperconverged -n openshift-cnv -o yaml | grep -A 10 "featureGates:"</code></pre>
+</div>
+</div>
+<div class="listingblock">
+<div class="title">出力例</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-yaml hljs" data-lang="yaml">  featureGates:
+  - name: downwardMetrics
+  - name: alignCPUs
+  security:</code></pre>
+</div>
+</div>
+<div class="admonitionblock note">
+<table>
+<tr>
+<td class="icon">
+<i class="fa icon-note" title="Note"></i>
+</td>
+<td class="content">
+フィーチャーゲート が有効な場合、<code>state</code> フィールドは出力から省略されます。<code>state: Disabled</code> が設定されている フィーチャーゲート のみに、<code>state</code> フィールドが明示的に表示されます。フィーチャーゲート が設定されていない場合、<code>featureGates</code> フィールドは spec に表示されません。
+</td>
+</tr>
+</table>
+</div>
+<div class="paragraph">
+<p>フィーチャーゲート が KubeVirt CR に伝播されたことを確認します:</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc get kubevirt kubevirt-kubevirt-hyperconverged -n openshift-cnv \
+  -o jsonpath='{.spec.configuration.developerConfiguration.featureGates}' | python3 -m json.tool | grep -E "(DownwardMetrics|AlignCPUs)"</code></pre>
+</div>
+</div>
+<div class="listingblock">
+<div class="title">出力例</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-text hljs" data-lang="text">    "DownwardMetrics",
+    "AlignCPUs",</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>ベータ版の フィーチャーゲート を無効にすると、<code>state</code> フィールドが明示的に表示されます。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc patch hco kubevirt-hyperconverged -n openshift-cnv --type=merge \
+  -p '{"spec":{"featureGates":[{"name":"decentralizedLiveMigration","state":"Disabled"}]}}'</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>無効化された フィーチャーゲート の状態が表示されていることを確認します。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc get hco kubevirt-hyperconverged -n openshift-cnv -o yaml | grep -A 5 "featureGates:"</code></pre>
+</div>
+</div>
+<div class="listingblock">
+<div class="title">出力例</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-yaml hljs" data-lang="yaml">  featureGates:
+  - name: decentralizedLiveMigration
+    state: Disabled
+  security:</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>spec から フィーチャーゲート エントリを削除すると、デフォルトの動作に戻ります。</p>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="_ステップ_3_ライブマイグレーション設定の構成"><a class="anchor" href="#_ステップ_3_ライブマイグレーション設定の構成"></a>ステップ 3: ライブマイグレーション設定の構成</h2>
+<div class="sectionbody">
+<div class="paragraph">
+<p>ライブマイグレーション設定は、実行中の VM をノード間で移動する方法を制御します。これらの設定はクラスター全体に適用されます。</p>
+</div>
+<table class="tableblock frame-all grid-all stretch">
+<colgroup>
+<col style="width: 33.3333%;">
+<col style="width: 16.6666%;">
+<col style="width: 50.0001%;">
+</colgroup>
+<thead>
+<tr>
+<th class="tableblock halign-left valign-top">フィールド</th>
+<th class="tableblock halign-left valign-top">デフォルト</th>
+<th class="tableblock halign-left valign-top">説明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>parallelMigrationsPerCluster</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>5</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">クラスター内で並行して実行されるマイグレーションの数</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>parallelOutboundMigrationsPerNode</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>2</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">ノードあたりの送信マイグレーションの最大数</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>bandwidthPerMigration</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">未設定</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">各マイグレーションの帯域幅制限 (MiB/秒単位、例: <code>"2048Mi"</code> = 2048 MiB/秒)。未設定の場合、マイグレーションは上限なしで利用可能な帯域幅を使用します。</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>completionTimeoutPerGiB</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>800</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">メモリ 1 GiB あたりの秒数で指定されたこの時間内に完了しない場合、マイグレーションはキャンセルされます。ブロックマイグレーションを使用する VM の場合、移行するディスクサイズも計算に含まれます。</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>progressTimeout</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>150</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">この時間 (秒単位) 内にメモリコピーが進行しない場合、マイグレーションはキャンセルされます</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>network</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">未設定</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">マイグレーション中のネットワーク飽和によるテナントワークロードへの中断を最小限に抑えるための専用ネットワーク用の Multus NetworkAttachmentDefinition の名前</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>allowAutoConverge</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>false</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">ライブマイグレーションを確実に成功させるために、プラットフォームが VM のパフォーマンスや可用性を妥協することを許可します</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>allowPostCopy</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>false</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">プリコピーが完了タイムアウトに達した場合にポストコピーライブマイグレーションを試行します。ポストコピーによりビジー状態の VM もマイグレーションできますが、マイグレーション中にソースノードまたは宛先ノードで障害が発生すると VM が失われるリスクがあります。</p></td>
+</tr>
+</tbody>
+</table>
+<div class="admonitionblock warning">
+<table>
+<tr>
+<td class="icon">
+<i class="fa icon-warning" title="Warning"></i>
+</td>
+<td class="content">
+<code>allowPostCopy</code> を有効にすると、プリコピーがタイムアウト内に完了できない場合にポストコピーマイグレーションが許可されます。ポストコピーマイグレーションにより、最もビジーな VM でも正常にマイグレーションできるようになります。ただし、ポストコピーマイグレーション中にネットワーク障害、またはソースノードや宛先ノードの障害が発生すると、VM がクラッシュしたり、不整合な状態になったりする可能性があります。このオプションは、VM を稼働させ続けることよりもノードの退避が重要な場合にのみ有効にしてください。
+</td>
+</tr>
+</table>
+</div>
+<div class="paragraph">
+<p>調整されたライブマイグレーション設定を適用します。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc patch hco kubevirt-hyperconverged -n openshift-cnv --type=merge -p '{
+  "spec": {
+    "virtualization": {
+      "liveMigrationConfig": {
+        "parallelMigrationsPerCluster": 5,
+        "parallelOutboundMigrationsPerNode": 2,
+        "completionTimeoutPerGiB": 800,
+        "progressTimeout": 150,
+        "allowAutoConverge": false,
+        "allowPostCopy": false
+      }
+    }
+  }
+}'</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>設定が適用されたことを確認します。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc get hco kubevirt-hyperconverged -n openshift-cnv \
+  -o jsonpath='{.spec.virtualization.liveMigrationConfig}' | python3 -m json.tool</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>テナントワークロードへの中断を最小限に抑えるために、Multus <code>NetworkAttachmentDefinition</code> を使用して専用のマイグレーションネットワークを設定します。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc patch hco kubevirt-hyperconverged -n openshift-cnv --type=merge \
+  -p '{"spec":{"virtualization":{"liveMigrationConfig":{"network":"migration-net"}}}}'</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p><code>network</code> フィールドは、クラスター内の既存の <code>NetworkAttachmentDefinition</code> 名を参照する必要があります。このネットワークはすべての VM ライブマイグレーションに使用され、ネットワークの飽和が通常のワークロードに影響を与えるのを防ぎます。</p>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="_ステップ_4_cdi_ストレージ設定の構成"><a class="anchor" href="#_ステップ_4_cdi_ストレージ設定の構成"></a>ステップ 4: CDI ストレージ設定の構成</h2>
+<div class="sectionbody">
+<div class="paragraph">
+<p>CDI (Containerized Data Importer) は、ディスクイメージのインポート、アップロード、クローン作成を処理します。いくつかの <code>HyperConverged</code> spec フィールドが CDI の動作を制御します。</p>
+</div>
+<div class="sect2">
+<h3 id="_スクラッチ領域の_storage_class"><a class="anchor" href="#_スクラッチ領域の_storage_class"></a>スクラッチ領域の Storage Class</h3>
+<div class="paragraph">
+<p>CDI はイメージ処理中に一時的なスクラッチ PVC を作成します。スクラッチ領域の Storage Class は次の順序で決定されます。</p>
+</div>
+<div class="olist arabic">
+<ol class="arabic">
+<li>
+<p><code>scratchSpaceStorageClass</code> の値 (設定されている場合)</p>
+</li>
+<li>
+<p>Default Storage Class (存在する場合)</p>
+</li>
+<li>
+<p>DataVolume の Storage Class</p>
+</li>
+<li>
+<p>スクラッチ領域用の Storage Class なし</p>
+</li>
+</ol>
+</div>
+<div class="paragraph">
+<p>プライマリ Storage Class が一時的なワークロードに適していない場合は、専用のスクラッチ Storage Class を設定します。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc patch hco kubevirt-hyperconverged -n openshift-cnv --type=merge \
+  -p '{"spec":{"storage":{"scratchSpaceStorageClass":"ocs-storagecluster-ceph-rbd"}}}'</code></pre>
+</div>
+</div>
+</div>
+<div class="sect2">
+<h3 id="_vm_状態_storage_class"><a class="anchor" href="#_vm_状態_storage_class"></a>VM 状態 Storage Class</h3>
+<div class="paragraph">
+<p><code>vmStateStorageClass</code> フィールドは、TPM (Trusted Platform Module) データなどの VM 状態を保持するために作成される PVC に使用する Storage Class を指定します。VM が再起動をまたいで永続的な状態保持を必要とする場合、この Storage Class がそれらの PVC に使用されます。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc patch hco kubevirt-hyperconverged -n openshift-cnv --type=merge \
+  -p '{"spec":{"storage":{"vmStateStorageClass":"ocs-storagecluster-ceph-rbd"}}}'</code></pre>
+</div>
+</div>
+</div>
+<div class="sect2">
+<h3 id="_ファイルシステムのオーバーヘッド"><a class="anchor" href="#_ファイルシステムのオーバーヘッド"></a>ファイルシステムのオーバーヘッド</h3>
+<div class="paragraph">
+<p>ファイルシステムを基盤とする PVC にディスクイメージをインポートする際、CDI は予約ブロックを考慮し、フル容量時のパフォーマンス低下を防ぐために、ファイルシステムのオーバーヘッド用のスペースを確保します。デフォルトのグローバルオーバーヘッドは 5.5% (<code>"0.055"</code>) です。これはグローバルに設定することも、Storage Class ごとに上書きすることもできます。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc patch hco kubevirt-hyperconverged -n openshift-cnv --type=merge -p '{
+  "spec": {
+    "storage": {
+      "filesystemOverhead": {
+        "global": "0.055",
+        "storageClass": {
+          "ocs-storagecluster-ceph-rbd": "0.1",
+          "local-storage": "0"
+        }
+      }
+    }
+  }
+}'</code></pre>
+</div>
+</div>
+<div class="admonitionblock note">
+<table>
+<tr>
+<td class="icon">
+<i class="fa icon-note" title="Note"></i>
+</td>
+<td class="content">
+ブロックモードの PVC にはファイルシステムのオーバーヘッドは不要です。ブロックモードの PVC のみをプロビジョニングする Storage Class の場合は、クラスごとの値を <code>"0"</code> に設定します。
+</td>
+</tr>
+</table>
+</div>
+</div>
+<div class="sect2">
+<h3 id="_安全でないレジストリ"><a class="anchor" href="#_安全でないレジストリ"></a>安全でないレジストリ</h3>
+<div class="paragraph">
+<p>デフォルトでは、CDI はコンテナイメージのインポートに TLS 検証を要求します。有効な証明書を持たないレジストリからのインポートを許可するには、次のように設定します。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc patch hco kubevirt-hyperconverged -n openshift-cnv --type=merge -p '{
+  "spec": {
+    "storage": {
+      "storageImport": {
+        "insecureRegistries": [
+          "internal-registry.example.com:5000",
+          "mirror-registry.example.com:8080"
+        ]
+      }
+    }
+  }
+}'</code></pre>
+</div>
+</div>
+<div class="admonitionblock warning">
+<table>
+<tr>
+<td class="icon">
+<i class="fa icon-warning" title="Warning"></i>
+</td>
+<td class="content">
+管理下にあるレジストリのみをこのリストに追加してください。パブリックレジストリを追加すると、それらのホストに対してグローバルに証明書検証がバイパスされます。
+</td>
+</tr>
+</table>
+</div>
+</div>
+<div class="sect2">
+<h3 id="_cdi_ワークロードのリソース制限"><a class="anchor" href="#_cdi_ワークロードのリソース制限"></a>CDI ワークロードのリソース制限</h3>
+<div class="paragraph">
+<p>CDI はデータ操作のために importer、cloner、uploader Pod を生成します。これらの Pod が VM ワークロードと競合するのを防ぐため、リソースの要求と制限を設定します。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc patch hco kubevirt-hyperconverged -n openshift-cnv --type=merge -p '{
+  "spec": {
+    "storage": {
+      "workloadResourceRequirements": {
+        "requests": {
+          "memory": "64Mi"
+        },
+        "limits": {
+          "memory": "128Mi"
+        }
+      }
+    }
+  }
+}'</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>CDI CR に変更が反映されていることを確認します。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc get cdi cdi-kubevirt-hyperconverged -n openshift-cnv -o jsonpath='{.spec}' | python3 -m json.tool</code></pre>
+</div>
+</div>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="_ステップ_5_ssp_と共通ブートイメージの設定"><a class="anchor" href="#_ステップ_5_ssp_と共通ブートイメージの設定"></a>ステップ 5: SSP と共通ブートイメージの設定</h2>
+<div class="sectionbody">
+<div class="paragraph">
+<p>SSP (Scheduling, Scale, and Performance) Operator は、共通の VM テンプレートを管理し、ゴールデンブートイメージを自動的にインポートおよび更新します。これらの動作は、<code>HyperConverged</code> spec フィールドを使用して制御します。</p>
+</div>
+<div class="sect2">
+<h3 id="_共通ブートイメージのインポートの有効化および無効化"><a class="anchor" href="#_共通ブートイメージのインポートの有効化および無効化"></a>共通ブートイメージのインポートの有効化および無効化</h3>
+<div class="paragraph">
+<p>OpenShift Virtualization には、<code>openshift-virtualization-os-images</code> namespace 内のゴールデン OS イメージ (Fedora、RHEL、CentOS Stream、Windows) を最新の状態に保つ <code>DataImportCron</code> ジョブが付属しています。</p>
+</div>
+<div class="paragraph">
+<p>クラスター全体でブートイメージの自動インポートを無効にするには:</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc patch hco kubevirt-hyperconverged -n openshift-cnv --type=merge \
+  -p '{"spec":{"workloadSources":{"enableCommonBootImageImport":false}}}'</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>再度有効にするには:</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc patch hco kubevirt-hyperconverged -n openshift-cnv --type=merge \
+  -p '{"spec":{"workloadSources":{"enableCommonBootImageImport":true}}}'</code></pre>
+</div>
+</div>
+</div>
+<div class="sect2">
+<h3 id="_共通テンプレート_namespace"><a class="anchor" href="#_共通テンプレート_namespace"></a>共通テンプレート namespace</h3>
+<div class="paragraph">
+<p>デフォルトでは、OpenShift Virtualization は共通 VM テンプレートを <code>openshift</code> namespace にデプロイします。別の namespace に移動するには、次の手順を実行します。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc patch hco kubevirt-hyperconverged -n openshift-cnv --type=merge \
+  -p '{"spec":{"workloadSources":{"commonTemplatesNamespace":"my-vm-templates"}}}'</code></pre>
+</div>
+</div>
+</div>
+<div class="sect2">
+<h3 id="_利用可能な_dataimportcron_テンプレートの表示"><a class="anchor" href="#_利用可能な_dataimportcron_テンプレートの表示"></a>利用可能な DataImportCron テンプレートの表示</h3>
+<div class="paragraph">
+<p>共通ゴールデンイメージは Operator によって管理されており、<code>HyperConverged</code> CR のステータスに表示されます。利用可能なテンプレートのリストを確認するには、次の手順を実行します。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc get hco kubevirt-hyperconverged -n openshift-cnv \
+  -o jsonpath='{.status.dataImportCronTemplates[*].metadata.name}' | tr ' ' '\n'</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>このリストには、変更または無効化できるデフォルトの共通イメージ (Fedora、RHEL、CentOS Stream、Windows) が表示されます。</p>
+</div>
+</div>
+<div class="sect2">
+<h3 id="_特定の共通ブートイメージの無効化"><a class="anchor" href="#_特定の共通ブートイメージの無効化"></a>特定の共通ブートイメージの無効化</h3>
+<div class="paragraph">
+<p>すべてのインポートを無効にせずに特定の共通ゴールデンイメージを無効にするには、無効化アノテーションを付けて <code>dataImportCronTemplates</code> に追加します。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc patch hco kubevirt-hyperconverged -n openshift-cnv --type=merge -p '{
+  "spec": {
+    "workloadSources": {
+      "dataImportCronTemplates": [
+      {
+        "metadata": {
+          "name": "fedora-image-cron",
+          "annotations": {
+            "dataimportcrontemplate.kubevirt.io/enable": "false"
+          }
+        }
+      }
+      ]
+    }
+  }
+}'</code></pre>
+</div>
+</div>
+</div>
+<div class="sect2">
+<h3 id="_共通ブートイメージの変更"><a class="anchor" href="#_共通ブートイメージの変更"></a>共通ブートイメージの変更</h3>
+<div class="paragraph">
+<p>共通イメージを変更して、異なる Storage Class を使用したり、容量を変更したり、カスタムレジストリを指定したりできます。変更可能なのは <code>storage</code> フィールドと <code>source</code> フィールドのみです。共通イメージを変更する場合は、<code>schedule</code> フィールドを含める必要があります。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc patch hco kubevirt-hyperconverged -n openshift-cnv --type=merge -p '{
+  "spec": {
+    "workloadSources": {
+      "dataImportCronTemplates": [
+      {
+        "metadata": {
+          "name": "centos-stream8-image"
+        },
+        "spec": {
+          "schedule": "0 */12 * * *",
+          "managedDataSource": "centos-stream8",
+          "garbageCollect": "Outdated",
+          "template": {
+            "spec": {
+              "source": {
+                "registry": {
+                  "url": "docker://my-private-registry/centos-stream8:latest"
+                }
+              },
+              "storage": {
+                "resources": {
+                  "requests": {
+                    "storage": "40Gi"
+                  }
+                },
+                "storageClassName": "fast-storage"
+              }
+            }
+          }
+        }
+      }
+      ]
+    }
+  }
+}'</code></pre>
+</div>
+</div>
+<div class="admonitionblock note">
+<table>
+<tr>
+<td class="icon">
+<i class="fa icon-note" title="Note"></i>
+</td>
+<td class="content">
+<code>storage</code>、<code>source</code>、<code>schedule</code> 以外のフィールドを編集しても、Operator によって無視されます。
+</td>
+</tr>
+</table>
+</div>
+</div>
+<div class="sect2">
+<h3 id="_カスタム_dataimportcron_テンプレートの追加"><a class="anchor" href="#_カスタム_dataimportcron_テンプレートの追加"></a>カスタム DataImportCron テンプレートの追加</h3>
+<div class="paragraph">
+<p>定義済みのセット以外に、カスタムの <code>DataImportCron</code> エントリを追加してゴールデンイメージを維持できます。次の例では、保持ポリシーを設定してカスタム RHEL 9 イメージを 12 時間ごとに自動インポートするようにスケジュールします。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc patch hco kubevirt-hyperconverged -n openshift-cnv --type=merge -p '{
+  "spec": {
+    "workloadSources": {
+      "dataImportCronTemplates": [
+      {
+        "metadata": {
+          "name": "custom-rhel9-latest"
+        },
+        "spec": {
+          "schedule": "0 */12 * * *",
+          "managedDataSource": "rhel9-custom",
+          "garbageCollect": "Outdated",
+          "retentionPolicy": "All",
+          "template": {
+            "spec": {
+              "source": {
+                "registry": {
+                  "url": "docker://registry.example.com/rhel9-minimal:latest"
+                }
+              },
+              "storage": {
+                "resources": {
+                  "requests": {
+                    "storage": "30Gi"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+      ]
+    }
+  }
+}'</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p><code>retentionPolicy</code> フィールドは、クリーンアップの動作を制御します。</p>
+</div>
+<div class="ulist">
+<ul>
+<li>
+<p><code>"All"</code> — DataImportCron が削除されても DataVolume と DataSource は保持されます (デフォルト)</p>
+</li>
+<li>
+<p><code>"None"</code> — DataImportCron が削除されると DataVolume と DataSource も削除されます</p>
+</li>
+</ul>
+</div>
+<div class="paragraph">
+<p><code>garbageCollect</code> フィールドを <code>"Outdated"</code> に設定すると、ストレージ領域を節約するためにインポートされたイメージの古いバージョンが削除されます。</p>
+</div>
+<div class="paragraph">
+<p><code>DataImportCron</code> が作成されたことを確認します。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc get dataimportcron -n openshift-virtualization-os-images</code></pre>
+</div>
+</div>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="_ステップ_6_仲介デバイスの設定"><a class="anchor" href="#_ステップ_6_仲介デバイスの設定"></a>ステップ 6: 仲介デバイスの設定</h2>
+<div class="sectionbody">
+<div class="paragraph">
+<p>仲介デバイス (mediated device、mdev) は、物理 GPU やその他のハードウェアアクセラレーターのソフトウェアパーティションであり、VM に vGPU インスタンスを提供するために使用されます。OpenShift Virtualization は、仲介デバイスに対して 2 つの個別の設定を提供します。</p>
+</div>
+<div class="olist arabic">
+<ol class="arabic">
+<li>
+<p><strong>mediatedDevicesConfiguration</strong> — 互換性のあるノード上に仲介デバイスを自動的に作成します</p>
+</li>
+<li>
+<p><strong>permittedHostDevices</strong> — クラスター内の VM がこれらのデバイスを使用できるようにします</p>
+</li>
+</ol>
+</div>
+<div class="paragraph">
+<p>VM が仲介デバイスを正常に使用するには、両方の設定が必要です。</p>
+</div>
+<div class="admonitionblock note">
+<table>
+<tr>
+<td class="icon">
+<i class="fa icon-note" title="Note"></i>
+</td>
+<td class="content">
+現在、物理カードごとに 1 つの仲介デバイスタイプを設定できます。Operator は、設定された各タイプに対して使用可能なすべてのインスタンスを設定します。
+</td>
+</tr>
+</table>
+</div>
+<div class="sect2">
+<h3 id="_クラスター全体の仲介デバイスタイプ"><a class="anchor" href="#_クラスター全体の仲介デバイスタイプ"></a>クラスター全体の仲介デバイスタイプ</h3>
+<div class="paragraph">
+<p>対象となるすべてのノードで 1 つの mdev タイプを設定するには、<code>mediatedDeviceTypes</code> を設定します。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc patch hco kubevirt-hyperconverged -n openshift-cnv --type=merge -p '{
+  "spec": {
+    "virtualization": {
+      "mediatedDevicesConfiguration": {
+        "mediatedDeviceTypes": [
+          "nvidia-222"
+        ]
+      }
+    }
+  }
+}'</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p><code>nvidia-222</code> を、使用している GPU ドライバーの mdev タイプ名に置き換えます。ノード上で使用可能な mdev タイプを一覧表示するには:</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc debug node/&lt;node-name&gt; -- ls /sys/class/mdev_bus/</code></pre>
+</div>
+</div>
+</div>
+<div class="sect2">
+<h3 id="_ノードごとの仲介デバイスオーバーライド"><a class="anchor" href="#_ノードごとの仲介デバイスオーバーライド"></a>ノードごとの仲介デバイスオーバーライド</h3>
+<div class="paragraph">
+<p>異なるノードに異なる GPU モデルが搭載されている場合は、<code>nodeMediatedDeviceTypes</code> を使用してノードごとのオーバーライドを設定します。クラスター全体の <code>mediatedDeviceTypes</code> リストは、<code>nodeMediatedDeviceTypes</code> エントリに一致するノードを除くすべての GPU ノードに適用されます。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc patch hco kubevirt-hyperconverged -n openshift-cnv --type=merge -p '{
+  "spec": {
+    "virtualization": {
+      "mediatedDevicesConfiguration": {
+        "mediatedDeviceTypes": [
+          "nvidia-222"
+        ],
+        "nodeMediatedDeviceTypes": [
+          {
+            "nodeSelector": {
+              "kubernetes.io/hostname": "worker-gpu-02"
+            },
+            "mediatedDeviceTypes": [
+              "nvidia-233"
+            ]
+          }
+        ]
+      }
+    }
+  }
+}'</code></pre>
+</div>
+</div>
+</div>
+<div class="sect2">
+<h3 id="_許可されたホストデバイス"><a class="anchor" href="#_許可されたホストデバイス"></a>許可されたホストデバイス</h3>
+<div class="paragraph">
+<p>仲介デバイスの作成を設定した後、クラスター内で許可されたデバイスとして登録する必要があります。<code>permittedHostDevices</code> 設定は KubeVirt CR に直接反映され、VM が使用できるホストデバイスを制御します。</p>
+</div>
+<div class="admonitionblock important">
+<table>
+<tr>
+<td class="icon">
+<i class="fa icon-important" title="Important"></i>
+</td>
+<td class="content">
+HyperConverged Operator は、<code>permittedHostDevices</code> 配列を更新するときに既存のエントリとマージするのではなく、配列全体を置き換えます。このフィールドにパッチを適用するときは、必ずすべての許可されたデバイスを含めてください。
+</td>
+</tr>
+</table>
+</div>
+<div class="sect3">
+<h4 id="_仲介デバイスの許可"><a class="anchor" href="#_仲介デバイスの許可"></a>仲介デバイスの許可</h4>
+<div class="paragraph">
+<p>VM がそれらを Kubernetes リソースとして要求できるように、仲介デバイスタイプを登録します。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc patch hco kubevirt-hyperconverged -n openshift-cnv --type=merge -p '{
+  "spec": {
+    "virtualization": {
+      "permittedHostDevices": {
+        "mediatedDevices": [
+          {
+            "mdevNameSelector": "GRID V100-4Q",
+            "resourceName": "nvidia.com/GRID_V100-4Q"
+          }
+        ]
+      }
+    }
+  }
+}'</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p><code>mdevNameSelector</code> は <code>/sys/class/mdev_bus/&lt;uuid&gt;/mdev_type/name</code> の mdev タイプ名と照合されます。<code>resourceName</code> は、デバイスを要求するときに VM spec が参照する Kubernetes 拡張リソース名です。</p>
+</div>
+<div class="paragraph">
+<p>KubeVirt の組み込み処理の代わりに、割り当ておよび監視に外部デバイスプラグインを使用するには、<code>externalResourceProvider</code> を <code>true</code> に設定します。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc patch hco kubevirt-hyperconverged -n openshift-cnv --type=merge -p '{
+  "spec": {
+    "virtualization": {
+      "permittedHostDevices": {
+        "mediatedDevices": [
+          {
+            "mdevNameSelector": "GRID T4-1Q",
+            "resourceName": "nvidia.com/GRID_T4-1Q",
+            "externalResourceProvider": true
+          }
+        ]
+      }
+    }
+  }
+}'</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p><code>externalResourceProvider</code> が <code>true</code> の場合、KubeVirt はデバイスの使用を許可しますが、割り当ておよび監視は外部プラグインに任せます。</p>
+</div>
+</div>
+<div class="sect3">
+<h4 id="_pci_ホストデバイスの許可"><a class="anchor" href="#_pci_ホストデバイスの許可"></a>PCI ホストデバイスの許可</h4>
+<div class="paragraph">
+<p>VM へのパススルー用に PCI ホストデバイスを許可することもできます。ベンダー ID とプロダクト ID を <code>vendor_id:product_id</code> 形式で指定します。これらの識別子は <code>lspci -nnv</code> を使用して確認します。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc debug node/&lt;node-name&gt; -- chroot /host lspci -nnv | grep -i nvidia</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>PCI ホストデバイスのパススルーを設定します。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc patch hco kubevirt-hyperconverged -n openshift-cnv --type=merge -p '{
+  "spec": {
+    "virtualization": {
+      "permittedHostDevices": {
+        "pciHostDevices": [
+          {
+            "pciDeviceSelector": "10DE:1EB8",
+            "resourceName": "nvidia.com/TU104GL_Tesla_T4"
+          }
+        ]
+      }
+    }
+  }
+}'</code></pre>
+</div>
+</div>
+</div>
+<div class="sect3">
+<h4 id="_仲介デバイスと_pci_デバイスの組み合わせ"><a class="anchor" href="#_仲介デバイスと_pci_デバイスの組み合わせ"></a>仲介デバイスと PCI デバイスの組み合わせ</h4>
+<div class="paragraph">
+<p>仲介デバイスと PCI パススルーデバイスの両方を許可するには、単一の設定に両方の配列を含めます。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc patch hco kubevirt-hyperconverged -n openshift-cnv --type=merge -p '{
+  "spec": {
+    "virtualization": {
+      "permittedHostDevices": {
+        "pciHostDevices": [
+          {
+            "pciDeviceSelector": "10DE:1DB6",
+            "resourceName": "nvidia.com/GV100GL_Tesla_V100"
+          },
+          {
+            "pciDeviceSelector": "10DE:1EB8",
+            "resourceName": "nvidia.com/TU104GL_Tesla_T4"
+          }
+        ],
+        "mediatedDevices": [
+          {
+            "mdevNameSelector": "GRID T4-1Q",
+            "resourceName": "nvidia.com/GRID_T4-1Q"
+          }
+        ]
+      }
+    }
+  }
+}'</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>ノードの割り当て可能容量にデバイスリソースが表示されることを確認します。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc get node &lt;node-name&gt; -o jsonpath='{.status.allocatable}' \
+  | python3 -m json.tool | grep nvidia</code></pre>
+</div>
+</div>
+</div>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="_ステップ_7_証明書ローテーションの設定"><a class="anchor" href="#_ステップ_7_証明書ローテーションの設定"></a>ステップ 7: 証明書ローテーションの設定</h2>
+<div class="sectionbody">
+<div class="paragraph">
+<p>OpenShift Virtualization は、コンポーネント間の通信に内部 TLS 証明書を使用します。<code>certConfig</code> spec フィールドは、証明書の有効期間と更新をどの程度前に行うかを制御します。</p>
+</div>
+<table class="tableblock frame-all grid-all stretch">
+<colgroup>
+<col style="width: 33.3333%;">
+<col style="width: 16.6666%;">
+<col style="width: 50.0001%;">
+</colgroup>
+<thead>
+<tr>
+<th class="tableblock halign-left valign-top">フィールド</th>
+<th class="tableblock halign-left valign-top">デフォルト</th>
+<th class="tableblock halign-left valign-top">説明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>ca.duration</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>48h0m0s</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">内部 CA 証明書の有効期間</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>ca.renewBefore</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>24h0m0s</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">有効期限のどのくらい前に CA 証明書をローテーションするか</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>server.duration</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>24h0m0s</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">内部 CA によって署名されたサーバー証明書の有効期間</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>server.renewBefore</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>12h0m0s</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">有効期限のどのくらい前にサーバー証明書をローテーションするか</p></td>
+</tr>
+</tbody>
+</table>
+<div class="admonitionblock important">
+<table>
+<tr>
+<td class="icon">
+<i class="fa icon-important" title="Important"></i>
+</td>
+<td class="content">
+<code>server.duration</code> は <code>ca.duration</code> より短くする必要があり、<code>renewBefore</code> は <code>server.duration</code> より短くする必要があります。すべての期間値は少なくとも 10 分以上である必要があります。これらの制約に違反すると、検証エラーが発生します。
+</td>
+</tr>
+</table>
+</div>
+<div class="paragraph">
+<p>頻繁なローテーションが中断を引き起こすクラスターで証明書の有効期間を延長するには、次のようにします。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc patch hco kubevirt-hyperconverged -n openshift-cnv --type=merge -p '{
+  "spec": {
+    "security": {
+      "certConfig": {
+        "ca": {
+          "duration": "168h0m0s",
+          "renewBefore": "96h0m0s"
+        },
+        "server": {
+          "duration": "72h0m0s",
+          "renewBefore": "48h0m0s"
+        }
+      }
+    }
+  }
+}'</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>証明書設定が受け入れられたことを確認します。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc get hco kubevirt-hyperconverged -n openshift-cnv \
+  -o jsonpath='{.spec.security.certConfig}' | python3 -m json.tool</code></pre>
+</div>
+</div>
+<div class="sect2">
+<h3 id="_tls_セキュリティプロファイル"><a class="anchor" href="#_tls_セキュリティプロファイル"></a>TLS セキュリティプロファイル</h3>
+<div class="paragraph">
+<p>TLS セキュリティプロファイルは、OpenShift Virtualization コンポーネントが受け入れる暗号スイートと最小 TLS バージョンを制御します。デフォルトでは、OpenShift Virtualization は APIServer 設定からクラスター全体の暗号ポリシーを継承します。HyperConverged CR で <code>tlsSecurityProfile</code> を設定することで、このクラスター全体の設定を上書きできます。</p>
+</div>
+<div class="admonitionblock note">
+<table>
+<tr>
+<td class="icon">
+<i class="fa icon-note" title="Note"></i>
+</td>
+<td class="content">
+現在、TLS セキュリティプロファイルは Cluster Network Addons Operator にのみ伝播されます。
+</td>
+</tr>
+</table>
+</div>
+<div class="paragraph">
+<p>TLS 1.3 のみを適用するには、次のようにします。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc patch hco kubevirt-hyperconverged -n openshift-cnv --type=merge \
+  -p '{"spec":{"security":{"tlsSecurityProfile":{"type":"Modern"}}}}'</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>使用可能なプロファイルタイプ:</p>
+</div>
+<div class="ulist">
+<ul>
+<li>
+<p><code>Old</code> — TLS 1.0 以降、広範な互換性</p>
+</li>
+<li>
+<p><code>Intermediate</code> — TLS 1.2 以降 (OpenShift のデフォルト)</p>
+</li>
+<li>
+<p><code>Modern</code> — TLS 1.3 のみ、下位互換性なし</p>
+</li>
+<li>
+<p><code>Custom</code> — 暗号スイートと最小バージョンを完全に設定可能</p>
+</li>
+</ul>
+</div>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="_ステップ_8_vm_の_eviction_strategy_の設定"><a class="anchor" href="#_ステップ_8_vm_の_eviction_strategy_の設定"></a>ステップ 8: VM の Eviction Strategy の設定</h2>
+<div class="sectionbody">
+<div class="paragraph">
+<p>クラスター全体の Eviction Strategy は、メンテナンスやアップグレードのためにノードがドレインされたときに VM がどうなるかを決定します。Operator はクラスタートポロジーに基づいてデフォルト値を設定します。複数の Worker Node を持つクラスターでは <code>LiveMigrate</code>、単一の Worker Node を持つクラスターでは <code>None</code> となります。</p>
+</div>
+<div class="paragraph">
+<p>Eviction Strategy を設定します:</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc patch hco kubevirt-hyperconverged -n openshift-cnv --type=merge \
+  -p '{"spec":{"virtualization":{"evictionStrategy":"LiveMigrate"}}}'</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>使用可能な値:</p>
+</div>
+<div class="ulist">
+<ul>
+<li>
+<p><code>LiveMigrate</code> — VM を別のノードに移行します。移行できない場合は失敗します。</p>
+</li>
+<li>
+<p><code>LiveMigrateIfPossible</code> — 可能であればマイグレーションし、そうでなければ VM を停止します</p>
+</li>
+<li>
+<p><code>External</code> — 外部コントローラーが退避を処理します</p>
+</li>
+<li>
+<p><code>None</code> — VM は自動的に移動されません</p>
+</li>
+</ul>
+</div>
+<div class="admonitionblock note">
+<table>
+<tr>
+<td class="icon">
+<i class="fa icon-note" title="Note"></i>
+</td>
+<td class="content">
+この設定はクラスター全体のデフォルトです。個々の VM は、<code>VirtualMachine</code> spec の <code>spec.template.spec.evictionStrategy</code> でこれをオーバーライドできます。
+</td>
+</tr>
+</table>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="_ステップ_9_完全な設定の検証"><a class="anchor" href="#_ステップ_9_完全な設定の検証"></a>ステップ 9: 完全な設定の検証</h2>
+<div class="sectionbody">
+<div class="paragraph">
+<p>変更を加えた後、Operator が正常に整合性をとったことを確認します:</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc get hco kubevirt-hyperconverged -n openshift-cnv \
+  -o jsonpath='{.status.conditions}' | python3 -m json.tool</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p><code>Available: True</code>、<code>Progressing: False</code>、<code>Degraded: False</code> を確認します。</p>
+</div>
+<div class="paragraph">
+<p>設定が KubeVirt のサブ CR に反映されたことを確認します:</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc get kubevirt kubevirt-kubevirt-hyperconverged -n openshift-cnv \
+  -o jsonpath='{.spec.configuration}' | python3 -m json.tool</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>CDI 設定が反映されたことを確認します:</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc get cdi cdi -n openshift-cnv -o jsonpath='{.spec}' | python3 -m json.tool</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>期待どおりに動作しない場合は、HyperConverged Operator Pod のログを確認します:</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc logs -n openshift-cnv -l name=hyperconverged-cluster-operator --tail=50</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>ログ出力で整合性をとる処理のエラーまたは検証の失敗を探します。</p>
+</div>
+<div class="sect2">
+<h3 id="_一般的なトラブルシューティングチェック"><a class="anchor" href="#_一般的なトラブルシューティングチェック"></a>一般的なトラブルシューティングチェック</h3>
+<div class="paragraph">
+<p><code>HyperConverged</code> CR に <code>Degraded: True</code> が表示されている場合は、どのサブコンポーネントが問題を報告しているかを特定します。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc get hco kubevirt-hyperconverged -n openshift-cnv \
+  -o jsonpath='{.status.relatedObjects}' | python3 -m json.tool</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>アノテーションベースの上書きが有効であることを示す <code>TaintedConfiguration</code> 条件が設定されているかどうかを確認します。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc get hco kubevirt-hyperconverged -n openshift-cnv \
+  -o jsonpath='{.status.conditions[?(@.type=="TaintedConfiguration")].status}'</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>実行中の VM が必要とするフィーチャーゲートを適用した場合、新しい設定を反映するために VM の再起動が必要になることがあります。<code>HyperConverged</code> spec が変更されても、実行中の VM は自動的に再起動しません。</p>
+</div>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="_クリーンアップ"><a class="anchor" href="#_クリーンアップ"></a>クリーンアップ</h2>
+<div class="sectionbody">
+<div class="paragraph">
+<p>このチュートリアルでの変更は、個別のリソースを作成するのではなく、クラスターレベルの設定を変更するものです。フィールドを Operator のデフォルトに戻すには、JSON マージパッチで <code>null</code> を使用して spec から削除します。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc patch hco kubevirt-hyperconverged -n openshift-cnv --type=merge -p '{
+  "spec": {
+    "featureGates": null,
+    "virtualization": {
+      "liveMigrationConfig": null,
+      "evictionStrategy": null,
+      "mediatedDevicesConfiguration": null,
+      "permittedHostDevices": null
+    },
+    "storage": {
+      "scratchSpaceStorageClass": null,
+      "vmStateStorageClass": null,
+      "filesystemOverhead": null,
+      "storageImport": null,
+      "workloadResourceRequirements": null
+    },
+    "security": {
+      "certConfig": null,
+      "tlsSecurityProfile": null
+    },
+    "workloadSources": {
+      "enableCommonBootImageImport": null,
+      "commonTemplatesNamespace": null,
+      "dataImportCronTemplates": null
+    }
+  }
+}'</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>マージパッチでフィールドを <code>null</code> に設定すると、そのフィールドが spec から削除されます。その後、Operator はそのフィールドの組み込みのデフォルト値に戻します。</p>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="_まとめ"><a class="anchor" href="#_まとめ"></a>まとめ</h2>
+<div class="sectionbody">
+<div class="paragraph">
+<p>このチュートリアルでは、次のことを学びました。</p>
+</div>
+<div class="ulist">
+<ul>
+<li>
+<p><code>HyperConverged</code> CR は、OpenShift Virtualization の単一の設定エントリポイントです。KubeVirt、CDI、または SSP CR を直接編集しないでください。手動での変更は Operator によって上書きされます。</p>
+</li>
+<li>
+<p>特定の対象に対して繰り返し可能な設定変更を行うには、<code>oc patch --type=merge</code> を使用します。</p>
+</li>
+<li>
+<p>フィーチャーゲートは、<code>downwardMetrics</code>、<code>alignCPUs</code>、<code>incrementalBackup</code> などのオプション機能を有効にします。有効にする前に、どのゲートがアクティブで、どのゲートが非推奨であるかを確認してください。</p>
+</li>
+<li>
+<p>ライブマイグレーション設定は、クラスター全体で帯域幅、同時実行数、タイムアウトを制御します。<code>allowPostCopy</code> を有効にすると、宛先ノードに障害が発生した場合に可用性のリスクが生じます。</p>
+</li>
+<li>
+<p>CDI ストレージ設定は、スクラッチスペースの Storage Class、Storage Class ごとのファイルシステムオーバーヘッド、TLS 検証なしで信頼されるレジストリを制御します。</p>
+</li>
+<li>
+<p>CDI ワークロードのリソース制限により、importer および uploader Pod が VM ワークロードと競合するのを防ぎます。</p>
+</li>
+<li>
+<p>SSP 設定は、共通ブートイメージのインポートをグローバルに制御し、VM テンプレートがデプロイされる場所や、個々の <code>DataImportCron</code> テンプレートの変更を制御します。特定の共通イメージを無効にしたり、そのストレージ設定を変更したり、保持ポリシーを持つカスタムイメージを追加したりできます。</p>
+</li>
+<li>
+<p>ホストデバイスパススルーには 2 つの個別の設定が必要です。<code>mediatedDevicesConfiguration</code> は仲介デバイス (mediated device) インスタンスを作成し、<code>permittedHostDevices</code> は VM がそれらを使用できるようにします。<code>permittedHostDevices</code> フィールドは、仲介デバイスと PCI パススルーデバイスの両方をサポートし、オプションで外部リソースプロバイダーとの統合も可能です。Operator はパッチ適用時に配列全体を置き換えるため、許可するデバイスを常にすべて含めてください。</p>
+</li>
+<li>
+<p>証明書のローテーション間隔は <code>spec.security.certConfig</code> で設定され、次の検証ルールが適用されます。<code>server.duration</code> は <code>ca.duration</code> より短くする必要があり、<code>renewBefore</code> は <code>server.duration</code> より短くする必要があります。すべての期間は 10 分以上である必要があります。</p>
+</li>
+<li>
+<p>TLS セキュリティープロファイルは、デフォルトでクラスター全体の APIServer 設定から継承されます。これは <code>spec.security.tlsSecurityProfile</code> で上書きできます。現在、このプロファイルは Cluster Network Addons Operator にのみ伝播されます。</p>
+</li>
+<li>
+<p>Eviction Strategy のデフォルトは、複数の Worker Node を持つクラスターでは <code>LiveMigrate</code>、単一の Worker Node を持つクラスターでは <code>None</code> です。個々の VM でこのクラスター全体のデフォルトを上書きできます。</p>
+</li>
+<li>
+<p>マージパッチでフィールドを <code>null</code> に設定すると、そのフィールドが spec から削除され、Operator のデフォルト値に戻ります。</p>
+</li>
+</ul>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="_参照"><a class="anchor" href="#_参照"></a>参照</h2>
+<div class="sectionbody">
+<div class="ulist">
+<ul>
+<li>
+<p><a href="instancetype-preference.html" class="xref page">Instancetype と Preference</a> — 事前定義された VM サイジング設定の使用</p>
+</li>
+<li>
+<p><a href="infrastructure-node-placement.html" class="xref page">インフラストラクチャノードの配置</a> — HyperConverged インフラストラクチャ Pod が実行される場所の制御</p>
+</li>
+<li>
+<p><a href="https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/virtualization/getting-started#virt-getting-started" target="_blank" rel="noopener">OpenShift Virtualization のはじめに</a></p>
+</li>
+<li>
+<p><a href="https://github.com/kubevirt/hyperconverged-cluster-operator/blob/release-1.8/docs/cluster-configuration.md" target="_blank" rel="noopener">HyperConverged Cluster Operator 設定リファレンス</a> — すべてのクラスター設定オプションに関するアップストリームドキュメント</p>
+</li>
+<li>
+<p><a href="https://access.redhat.com/articles/4855391" target="_blank" rel="noopener">OpenShift Virtualization ライフサイクルとバージョンマッピング</a> — OpenShift リリースごとの KubeVirt およびコンポーネントのバージョン</p>
+</li>
+<li>
+<p><a href="_attachments/hyperconverged-configuration/hyperconverged-full-example.yaml" class="xref attachment">hyperconverged-full-example.yaml をダウンロード</a> — 設定可能なすべてのフィールドを示す注釈付きリファレンス</p>
+</li>
+</ul>
+</div>
+</div>
+</div>
+<nav class="pagination">
+  <span class="prev"><a href="scheduling-tolerations-taints.html">Toleration と Taint を使用したスケジューリング</a></span>
+  <span class="next"><a href="hotplug-volumes-interfaces.html">ボリュームとインターフェースのホットプラグ詳細解説</a></span>
+</nav>
+</article>
+  </div>
+</main>
+</div>
+<footer class="footer">
+  <img src="../../../_/img/rhl-logo-red.png" height="40px" alt="Red Hat"  href="https://redhat.com" >
+</footer><script id="site-script" src="../../../_/js/site.js" data-ui-root-path="../../../_"></script>
+<script async src="../../../_/js/vendor/highlight.js"></script>
+<script defer src="../../../_/js/vendor/tabs.js"></script>
+<script defer src="../../../_/js/vendor/reading-time.js"></script>
+<script src="../../../_/js/vendor/lunr.js"></script>
+<script src="../../../_/js/search-ui.js" id="search-ui-script" data-site-root-path="../../.." data-snippet-length="100" data-stylesheet="../../../_/css/search.css"></script>
+<script async src="../../../search-index.js"></script>
+  </body>
+</html>
