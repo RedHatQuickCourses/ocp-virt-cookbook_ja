@@ -517,6 +517,27 @@ class TestTermChecks(unittest.TestCase):
         self.assertEqual([(i.found, i.kind) for i in _issues("デフォルトのストレージクラスを使います。")],
                          [("ストレージクラス", "check")])
 
+    def test_volume_binding(self):
+        for text, expected in (
+            ("`WaitForFirstConsumer` ボリュームバインディングモードが使用されています",
+             "`WaitForFirstConsumer` Volume Binding Mode が使用されています"),
+            ("volume binding modes の違い", "Volume Binding Mode の違い"),
+            ("Storage Class のバインディングモードを確認します", "Storage Class の Binding Mode を確認します"),
+            ("|バインディングモード |動作", "|Binding Mode |動作"),
+            ("binding mode を確認します", "Binding Mode を確認します"),
+            ("ボリュームのバインディングをトリガーします", "Volume Binding をトリガーします"),
+            ("volume binding をトリガーします", "Volume Binding をトリガーします"),
+            ("PVC バインディングを即時に強制します", "PVC Binding を即時に強制します"),
+            ("PVC binding の問題", "PVC Binding の問題"),
+        ):
+            self.assertEqual(_fix(text), expected, text)
+        # ネットワークや RBAC のバインディング、フィールド名、すでに正しい表記は直さない
+        for text in ("ブリッジバインディングを使用します", "l2bridge バインディングプラグイン",
+                     "ロールバインディングを確認します", "volumeBindingMode を確認します",
+                     "WaitingForVolumeBinding と表示されます",
+                     "Volume Binding Mode と Binding Mode と Volume Binding と PVC Binding"):
+            self.assertEqual(_fix(text), text)
+
     def test_hosted_control_plane_and_cluster(self):
         for text in ("hosted control plane を使います", "Hosted Control Planes を使います",
                      "Hosted control planes を使います", "ホストされたコントロールプレーンを使います",
