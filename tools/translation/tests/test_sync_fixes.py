@@ -312,6 +312,25 @@ class TestMergeCodeBlock(unittest.TestCase):
         self.assertFalse(st._comments_translatable(en))
         self.assertEqual(st._merge_code_block(en, ja, False), en)
 
+    def test_hash_inside_quotes_is_not_a_comment(self):
+        # 引用符の中の # はコマンドの引数。訳した JA を取り込まない
+        en = ["[source,bash]", "----", 'echo "Ticket #old"', "----"]
+        self.assertEqual(st._split_inline_comment(en[2]), (en[2], ""))
+        self.assertFalse(st._comments_translatable(en))
+        ja = ["[source,bash]", "----", 'echo "Ticket #訳"', "----"]
+        self.assertEqual(st._merge_code_block(en, ja, st._comments_translatable(en)), en)
+
+    def test_inline_comment_boundaries(self):
+        for line, expected in (
+            ("oc get vm  # list VMs", ("oc get vm ", " # list VMs")),
+            ('echo "a # b"  # print', ('echo "a # b" ', " # print")),
+            ("oc get vm\t# list VMs", ("oc get vm", "\t# list VMs")),
+            # 引用符を閉じない行 (YAML の Don't など) は、最初の " #" で分ける
+            ("msg: Don't panic  # note", ("msg: Don't panic ", " # note")),
+            ("  # whole-line comment", ("  # whole-line comment", "")),
+        ):
+            self.assertEqual(st._split_inline_comment(line), expected, line)
+
     def test_cloud_config_header_is_not_a_comment(self):
         en = ["[source,yaml]", "----", "#cloud-config", "user: fedora", "----"]
         self.assertFalse(st._comments_translatable(en))

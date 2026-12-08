@@ -160,10 +160,13 @@ class TestCompare(unittest.TestCase):
         self.assertEqual(len(drifts), 1)
 
     def test_spaces_inside_quotes_after_hash_count(self):
+        # 引用符の中の # はコメントではないので、行全体がコード。空白だけの
+        # ずれとして報告し、--fix で引用符の中の空白も EN に戻す
         en = _page("[source,bash]\n----\n# Show\necho \"ticket #a  b\"\n----")
         ja = _page("[source,bash]\n----\n# 表示する\necho \"ticket #a b\"\n----")
         [d] = cc.compare(en, ja).drifts
-        self.assertEqual(d.kind, "mismatch")
+        self.assertEqual(d.kind, "whitespace")
+        self.assertIn('echo "ticket #a  b"', d.fixed)
 
     def test_markdown_fences_in_translated_markdown_are_kept(self):
         en = _page("[source,markdown]\n----\nRun this:\n```bash\noc get vm\n```\n----")

@@ -62,9 +62,17 @@ def _comment_start(line: str) -> int | None:
     エスケープした文字 (``\\"``、``\\#``) は引用符や ``#`` とみなさない
     (シェルと同じく、単一引用符の中ではエスケープしない)。
     """
+    return _scan_comment(line)[0]
+
+
+def _scan_comment(line: str) -> tuple[int | None, bool]:
+    """``(コメントの開始位置, 引用符を閉じないまま行が終わったか)``。
+
+    開始位置の決め方は ``_comment_start`` を参照。
+    """
     stripped = line.lstrip()
     if stripped.startswith("#"):
-        return len(line) - len(stripped)
+        return len(line) - len(stripped), False
     quote: str | None = None
     i = 0
     while i < len(line):
@@ -78,9 +86,9 @@ def _comment_start(line: str) -> int | None:
         elif ch in "\"'":
             quote = ch
         elif ch == "#" and i > 0 and line[i - 1] in " \t":
-            return i
+            return i, False
         i += 1
-    return None
+    return None, quote is not None
 
 
 def _segments(text: str, comment_langs: frozenset[str]):

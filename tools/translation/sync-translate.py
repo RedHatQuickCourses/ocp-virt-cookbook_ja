@@ -80,7 +80,7 @@ from _lib.coverage import (
     stale_refs,
 )
 from _lib.formatting import format_paths
-from _lib.terms import find_issues, fix_paths
+from _lib.terms import _scan_comment, find_issues, fix_paths
 from _lib.manifest import (
     MANIFEST_PATH,
     add_file_entry,
@@ -1543,8 +1543,19 @@ def _norm_code(line: str) -> str:
 
 
 def _split_inline_comment(line: str) -> tuple[str, str]:
-    """``code  # comment`` を ``("code ", " # comment")`` に分ける。"""
-    idx = line.find(" #")
+    """``code  # comment`` を ``("code ", " # comment")`` に分ける。
+
+    行末のコメントは、空白かタブの後にあり、引用符の外にある ``#`` から
+    始まる (``echo "Ticket #1"`` の ``#`` はコマンドの引数。
+    ``_lib.terms._comment_start``)。引用符を閉じないまま終わる行 (YAML の
+    ``Don't`` など) は引用符を当てにできないので、最初の ``" #"`` で分ける。
+    """
+    if not line.strip() or line.lstrip().startswith("#"):
+        return line, ""
+    c, unclosed = _scan_comment(line)
+    if c is not None:
+        return line[: c - 1], line[c - 1 :]
+    idx = line.find(" #") if unclosed else -1
     if idx <= 0 or not line[:idx].strip():
         return line, ""
     return line[:idx], line[idx:]
