@@ -588,6 +588,26 @@ class TestTermChecks(unittest.TestCase):
                      "Primary UDN への Network Policy の適用"):
             self.assertEqual(_fix(text), text)
 
+    def test_role_binding(self):
+        for text, expected in (
+            ("# ロールバインディングを確認", "# Role Binding を確認"),
+            ("ロール バインディングを作成します", "Role Binding を作成します"),
+            ("role binding を確認します", "Role Binding を確認します"),
+            ("複数の role bindings があります", "複数の Role Binding があります"),
+            ("クラスターロールバインディングを作成します", "Cluster Role Binding を作成します"),
+            ("cluster role bindings を一覧表示します", "Cluster Role Binding を一覧表示します"),
+        ):
+            self.assertEqual(_fix(text), expected, text)
+        # リソース種別、コマンド、インラインコード、日本語を含まない行、
+        # すでに正しい表記は直さない
+        for text in ("RoleBinding を作成します",
+                     "ClusterRoleBinding を作成します",
+                     "oc get rolebinding で確認します",
+                     "`role binding` と表示されます",
+                     "# Check role binding",
+                     "Role Binding を確認します"):
+            self.assertEqual(_fix(text), text)
+
     def test_restore(self):
         for text, expected in (
             ("スナップショットから VM を復元します。", "スナップショットから VM をリストアします。"),
@@ -708,9 +728,10 @@ class TestTermChecks(unittest.TestCase):
             ("PVC binding の問題", "PVC Binding の問題"),
         ):
             self.assertEqual(_fix(text), expected, text)
-        # ネットワークや RBAC のバインディング、フィールド名、すでに正しい表記は直さない
+        # ネットワークのバインディング、フィールド名、すでに正しい表記は直さない
+        # (RBAC のロールバインディングは Role Binding に直す。test_role_binding)
         for text in ("ブリッジバインディングを使用します", "l2bridge バインディングプラグイン",
-                     "ロールバインディングを確認します", "volumeBindingMode を確認します",
+                     "volumeBindingMode を確認します",
                      "WaitingForVolumeBinding と表示されます",
                      "Volume Binding Mode と Binding Mode と Volume Binding と PVC Binding"):
             self.assertEqual(_fix(text), text)

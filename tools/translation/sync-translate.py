@@ -213,6 +213,10 @@ _TERM_GLOSSARY: tuple[tuple[str, str], ...] = (
      "Network Policy (頭文字を大文字にした単数形。「ネットワークポリシー」にしない。"
      "リソース種別の NetworkPolicy / AdminNetworkPolicy、ファイル名の network-policies はそのまま。"
      "multi-network policy は別の語)"),
+    ("role binding / role bindings (RBAC。リソース種別の RoleBinding は除く)",
+     "Role Binding (頭文字を大文字にした単数形。「ロールバインディング」にしない。"
+     "リソース種別の RoleBinding / ClusterRoleBinding とコマンドの rolebinding はそのまま。"
+     "cluster role binding は「Cluster Role Binding」)"),
     # ここから下は、原文の表記どおりにするもの・訳語を決めたもの
     ("virtualization API / Virtualization APIs",
      "英語のまま、原文の表記どおり (「仮想化 API」にしない)"),
@@ -482,6 +486,13 @@ _TERM_FIXES: tuple[tuple[str, str], ...] = (
     # ファイル名の network-policies、別の語の multi-network policy は直さない
     (r"(?<!マルチ)(?<!マルチ )ネットワーク ?ポリシー", "Network Policy"),
     (rf"{_EN}[Nn]etwork [Pp]olic(?:y|ies){_EN_END}", "Network Policy"),
+    # Role Binding (RBAC)。スペースのないリソース種別の RoleBinding /
+    # ClusterRoleBinding とコマンドの rolebinding は直さない。
+    # Cluster Role Binding を先に直す (「クラスターRole Binding」にしないため)
+    (r"クラスター ?ロール ?バインディング", "Cluster Role Binding"),
+    (rf"{_EN}[Cc]luster [Rr]ole [Bb]indings?{_EN_END}", "Cluster Role Binding"),
+    (r"ロール ?バインディング", "Role Binding"),
+    (rf"{_EN}[Rr]ole [Bb]indings?{_EN_END}", "Role Binding"),
     # Persistent Volume Claim。リソース種別の PersistentVolumeClaim は英語のまま
     # 残るので、日本語の訳は原文の persistent volume claim から来る。
     # PersistentVolumeClaim、PVC、フィールド名の persistentVolumeClaim は直さない
@@ -489,7 +500,8 @@ _TERM_FIXES: tuple[tuple[str, str], ...] = (
     (r"永続 ?ボリューム ?(?:の ?)?(?:要求|クレーム)|パーシステント ?ボリューム ?クレーム",
      "Persistent Volume Claim"),
     # StorageClass のボリュームのバインディング。ネットワークのブリッジバインディング、
-    # RBAC のロールバインディング、volumeBindingMode などのフィールド名は直さない
+    # volumeBindingMode などのフィールド名は直さない (RBAC のロールバインディングは
+    # 上の Role Binding で直す)
     (r"(?:ボリューム|Volume) ?バインディング ?モード", "Volume Binding Mode"),
     (rf"{_EN}[Vv]olume [Bb]inding [Mm]odes?{_EN_END}", "Volume Binding Mode"),
     (r"バインディング ?モード", "Binding Mode"),
