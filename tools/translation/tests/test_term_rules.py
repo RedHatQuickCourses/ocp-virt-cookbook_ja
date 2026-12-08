@@ -538,6 +538,30 @@ class TestTermChecks(unittest.TestCase):
                      "Volume Binding Mode と Binding Mode と Volume Binding と PVC Binding"):
             self.assertEqual(_fix(text), text)
 
+    def test_list_of_three_or_more(self):
+        for text, expected in (
+            ("CDI は importer、cloner、および uploader Pod を生成します",
+             "CDI は importer、cloner、uploader Pod を生成します"),
+            ("ネットワーク、ストレージ、およびその他の重要なコンポーネント",
+             "ネットワーク、ストレージ、その他の重要なコンポーネント"),
+            ("A、B、C、および D を使います", "A、B、C、D を使います"),
+            ("このチュートリアルでは、A、B、および C を使います",
+             "このチュートリアルでは、A、B、C を使います"),
+            ("VM が停止していること、名前を確認すること、および最終確認が必要です",
+             "VM が停止していること、名前を確認すること、最終確認が必要です"),
+            ("起動順序、ブートソース (PVC、ContainerDisk、HTTP)、および UEFI のモード",
+             "起動順序、ブートソース (PVC、ContainerDisk、HTTP)、UEFI のモード"),
+        ):
+            self.assertEqual(_fix(text), expected, text)
+        # 2 つをつなぐもの、文の区切りの読点のあとのもの、括弧の中の読点は直さない
+        for text in ("OVS bridge と Linux bridge の違い、および出力の読み方",
+                     "IOMMU が有効になっていること、およびカーネルログで確認できること",
+                     "このチュートリアルでは、A、および B を使います",
+                     "VM を停止し、ディスク、およびメモリを確認します",
+                     "A (x、y)、および B を使います",
+                     "ソースノードおよびターゲットノード"):
+            self.assertEqual(_fix(text), text)
+
     def test_hosted_control_plane_and_cluster(self):
         for text in ("hosted control plane を使います", "Hosted Control Planes を使います",
                      "Hosted control planes を使います", "ホストされたコントロールプレーンを使います",

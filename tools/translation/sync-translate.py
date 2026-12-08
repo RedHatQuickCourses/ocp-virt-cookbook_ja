@@ -237,6 +237,9 @@ _TERM_GLOSSARY: tuple[tuple[str, str], ...] = (
      "複数の Worker Node を持つクラスター (「マルチワーカークラスター」にしない)"),
     ("export pod / export pods (VirtualMachineExport が起動する Pod)",
      "Export Pod (名詞なので英語にし、頭文字を大文字にする。「エクスポート Pod」にしない)"),
+    ("A, B, and C (3 つ以上の項目を and でつないだ列挙)",
+     "読点でつなぐ: 「A、B、C」(「A、B、および C」にしない。2 つをつなぐ and は"
+     "「A と B」「A および B」のままでよい)"),
     ("launcher / launcher pod / VM launcher (virt-launcher の略)",
      "launcher (英語のまま。「ランチャー」にしない。launcher pod は「launcher Pod」、"
      "VM launcher は「VM launcher」。virt-launcher Pod も英語のまま)"),
@@ -411,6 +414,12 @@ _TERM_FIXES: tuple[tuple[str, str], ...] = (
     (r"プローブ", "Probe"),
     (r"オペレーター", "Operator"),
     (r"ランチャー", "launcher"),
+    # 3 つ以上の列挙の and は読点でつなぐ (A、B、および C → A、B、C)。前に読点で
+    # 区切られた項目が 2 つ以上あるときだけ直す。その前の項目がひらがなで
+    # 終わるもの (「〜では、」「〜し、」などの文の区切り) は除く。「〜こと」は
+    # 名詞として扱う。括弧の中の読点は項目の区切りとみなさない
+    (r"(?:(?<![ぁ-ゖ])|(?<=こと))(、(?:[^、。()]|\([^()]*\)){1,80}?)、 ?および ?",
+     r"\1、"),
     # VM spec、VMI spec、VM template spec、Pod spec、HyperConverged spec。
     # 英語の見出しは「VM Spec」と書くので、英語の表記は pod spec のほかは
     # 直さない。リソースの specification などほかの「仕様」は決めていない
