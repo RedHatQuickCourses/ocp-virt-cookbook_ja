@@ -492,6 +492,31 @@ class TestTermChecks(unittest.TestCase):
         self.assertEqual([(i.found, i.kind) for i in _issues("一致する容認を設定します。")],
                          [("容認", "check")])
 
+    def test_default_storage_class(self):
+        for text, expected in (
+            ("デフォルト Storage Class を設定します", "Default Storage Class を設定します"),
+            ("デフォルトの Storage Class が存在することを確認します",
+             "Default Storage Class が存在することを確認します"),
+            ("複数のデフォルト Storage Classes", "複数の Default Storage Class"),
+            ("default storage class を確認します", "Default Storage Class を確認します"),
+            ("デフォルト StorageClass を確認します", "Default StorageClass を確認します"),
+            ("デフォルトの StorageClass を使用します", "Default StorageClass を使用します"),
+            ("**default StorageClass** が設定されていること",
+             "**Default StorageClass** が設定されていること"),
+            ("xref:getting-started:default-storage-class.adoc[デフォルト Storage Class の設定] を参照",
+             "xref:getting-started:default-storage-class.adoc[Default Storage Class の設定] を参照"),
+        ):
+            self.assertEqual(_fix(text), expected, text)
+        # デフォルト以外、デフォルトで、インラインコード、すでに正しい表記は直さない
+        for text in ("デフォルト以外の StorageClass を使用します",
+                     "デフォルトで StorageClass が選ばれます",
+                     "`default storage class` と表示されます",
+                     "Default StorageClass と Default Storage Class を使います"):
+            self.assertEqual(_fix(text), text)
+        # カタカナはスペースの有無が分からないので報告だけする
+        self.assertEqual([(i.found, i.kind) for i in _issues("デフォルトのストレージクラスを使います。")],
+                         [("ストレージクラス", "check")])
+
     def test_hosted_control_plane_and_cluster(self):
         for text in ("hosted control plane を使います", "Hosted Control Planes を使います",
                      "Hosted control planes を使います", "ホストされたコントロールプレーンを使います",

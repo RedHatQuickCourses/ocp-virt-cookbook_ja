@@ -172,6 +172,9 @@ _TERM_GLOSSARY: tuple[tuple[str, str], ...] = (
     ("StorageClass / StorageClasses / storage class / storage classes",
      "原文がスペースなしなら StorageClass、スペースありなら Storage Class "
      "(単数形にする。「ストレージクラス」にしない)"),
+    ("default StorageClass / default storage class / default storage classes",
+     "原文がスペースなしなら Default StorageClass、スペースありなら Default Storage Class "
+     "(頭文字を大文字にした単数形。「デフォルト StorageClass」「デフォルトの Storage Class」にしない)"),
     ("ServiceAccount / ServiceAccounts / service account / service accounts",
      "原文がスペースなしなら ServiceAccount、スペースありなら Service Account "
      "(単数形にする。「サービスアカウント」にしない。フィールド名の serviceAccount / "
@@ -358,6 +361,13 @@ _TERM_FIXES: tuple[tuple[str, str], ...] = (
     # Guest Agent。qemu-guest-agent などのハイフンでつないだ名前は直さない
     (rf"{_EN}[Gg]uest [Aa]gents?{_EN_END}", "Guest Agent"),
     (r"ゲスト ?エージェント", "Guest Agent"),
+    # Default Storage Class と Default StorageClass。原文のスペースの有無は
+    # 日本語の Storage Class / StorageClass に引き継がれているので、それに合わせる。
+    # カタカナの「デフォルトのストレージクラス」はどちらか分からないので、
+    # _TERM_CHECKS の「ストレージクラス」で報告する
+    (rf"(?:デフォルト ?の? ?|{_EN}[Dd]efault )[Ss]torage [Cc]lass(?:es)?{_EN_END}",
+     "Default Storage Class"),
+    (rf"(?:デフォルト ?の? ?|{_EN}[Dd]efault )StorageClass(?:es)?{_EN_END}", "Default StorageClass"),
     # Service Account。リソース種別の ServiceAccount は英語のまま残るので、
     # 「サービスアカウント」は原文の service account から来る
     (r"サービス[・ ]?アカウント", "Service Account"),
