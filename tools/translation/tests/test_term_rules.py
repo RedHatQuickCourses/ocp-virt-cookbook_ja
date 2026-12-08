@@ -393,6 +393,44 @@ class TestTermChecks(unittest.TestCase):
                      "cannot get access mode from StorageProfile」と表示されます"):
             self.assertEqual(_fix(text), text)
 
+    def test_vm_and_vmi_spec(self):
+        for text, expected in (
+            ("VM の仕様にパッチを適用します", "VM spec にパッチを適用します"),
+            ("VMの仕様が `policy: require` を使用しています", "VM spec が `policy: require` を使用しています"),
+            ("VM 仕様を手動で書き直します", "VM spec を手動で書き直します"),
+            ("VM スペックの CPU セクション", "VM spec の CPU セクション"),
+            ("VM のスペックを確認します", "VM spec を確認します"),
+            ("VMI 仕様に反映されています", "VMI spec に反映されています"),
+            ("VMI の仕様を確認します", "VMI spec を確認します"),
+            ("VMI スペックを確認します", "VMI spec を確認します"),
+        ):
+            self.assertEqual(_fix(text), expected, text)
+        # 仕様書、英語の表記 (見出しの VM Spec を含む)、ほかの仕様、別の語は直さない
+        for text in ("VM の仕様書を確認します", "VM specs を確認します",
+                     "Model Context Protocol 仕様", "VM spec を確認します",
+                     "VMI spec を確認します", "VM のリソース仕様を確認します",
+                     "KubeVMI 仕様", "VM Spec を確認します"):
+            self.assertEqual(_fix(text), text)
+
+    def test_template_pod_and_hyperconverged_spec(self):
+        for text, expected in (
+            ("VM テンプレートスペック内の `networks`", "VM template spec 内の `networks`"),
+            ("VM テンプレートの仕様を確認します", "VM template spec を確認します"),
+            ("Pod スペック (`spec.template.spec`) で設定します",
+             "Pod spec (`spec.template.spec`) で設定します"),
+            ("virt-launcher Pod の仕様を確認します", "virt-launcher Pod spec を確認します"),
+            ("ポッドのスペックを確認します", "Pod spec を確認します"),
+            ("pod spec を確認します", "Pod spec を確認します"),
+            ("最小限の HyperConverged スペックは", "最小限の HyperConverged spec は"),
+            ("HyperConverged の仕様を確認します", "HyperConverged spec を確認します"),
+        ):
+            self.assertEqual(_fix(text), expected, text)
+        # ほかのテンプレート、Pod の spec、英語の複数形、ハードウェアのスペックは直さない
+        for text in ("テンプレートの仕様を確認します", "Pod の spec を確認します",
+                     "pod specs を確認します", "CPU や RAM スペック",
+                     "VM template spec を確認します", "HyperConverged spec を確認します"):
+            self.assertEqual(_fix(text), text)
+
     def test_hosted_control_plane_and_cluster(self):
         for text in ("hosted control plane を使います", "Hosted Control Planes を使います",
                      "Hosted control planes を使います", "ホストされたコントロールプレーンを使います",

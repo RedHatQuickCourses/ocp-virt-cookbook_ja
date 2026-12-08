@@ -218,6 +218,11 @@ _TERM_GLOSSARY: tuple[tuple[str, str], ...] = (
     ("launcher / launcher pod / VM launcher (virt-launcher の略)",
      "launcher (英語のまま。「ランチャー」にしない。launcher pod は「launcher Pod」、"
      "VM launcher は「VM launcher」。virt-launcher Pod も英語のまま)"),
+    ("VM spec / VMI spec / VM template spec / pod spec / HyperConverged spec "
+     "(それぞれのリソースの spec)",
+     "VM spec / VMI spec / VM template spec / Pod spec / HyperConverged spec "
+     "(英語のまま、spec は小文字。「VM の仕様」「VMI 仕様」「VM スペック」"
+     "「VM テンプレートスペック」「Pod スペック」「HyperConverged スペック」にしない)"),
     ("cross-cluster migration",
      "クロスクラスターマイグレーション (「クラスター間マイグレーション」にしない)"),
     ("cross-cluster mobility",
@@ -354,6 +359,14 @@ _TERM_FIXES: tuple[tuple[str, str], ...] = (
     (r"プローブ", "Probe"),
     (r"オペレーター", "Operator"),
     (r"ランチャー", "launcher"),
+    # VM spec、VMI spec、VM template spec、Pod spec、HyperConverged spec。
+    # 英語の見出しは「VM Spec」と書くので、英語の表記は pod spec のほかは
+    # 直さない。リソースの specification などほかの「仕様」は決めていない
+    (rf"{_EN}VM ?テンプレート ?の? ?(?:仕様(?!書)|スペック)", "VM template spec"),
+    (rf"{_EN}(VMI?) ?の? ?(?:仕様(?!書)|スペック)", r"\1 spec"),
+    (rf"(?:{_EN}Pod|ポッド) ?の? ?(?:仕様(?!書)|スペック)", "Pod spec"),
+    (rf"{_EN}pod spec{_EN_END}", "Pod spec"),
+    (rf"{_EN}HyperConverged ?の? ?(?:仕様(?!書)|スペック)", "HyperConverged spec"),
     # virt-export-pod などのハイフンでつないだ名前は直さない
     (r"エクスポート ?(?:Pods?|ポッド)(?![A-Za-z0-9_-])", "Export Pod"),
     (rf"{_EN}[Ee]xport [Pp]ods?{_EN_END}", "Export Pod"),
