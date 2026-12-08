@@ -64,6 +64,8 @@ class TestGuardGitRemote(unittest.TestCase):
         "(( n <<= 1 ))\ngit push upstream main",
         # 終端のないヒアドキュメントの後ろの行もコマンドとして調べる
         "cat <<EOF\nno terminator\ngit push upstream main",
+        # $(...) の中のコマンド
+        'x="$(git push upstream main)"',
     ]
     ALLOW = [
         "git push -u origin fix/translation-sync-bugs",
@@ -152,6 +154,11 @@ class TestEnglishMessages(unittest.TestCase):
         "git commit -F - <<<English <<<'日本語'",
         # printf の書式を展開した出力
         "printf '%s\\n' '修正' | git commit -F -",
+        # $(...) の中のコマンドと、$(...) を引数にしたコマンド
+        f'url="$(gh pr create {REPO} --title \'修正\' --body b)"',
+        f"gh pr comment $(gh pr view --json number --jq .number) {REPO} -b '修正'",
+        # 1 行目のインラインの ```...``` はコードブロックの始まりではない
+        f"gh pr comment 7 {REPO} --body-file - <<'EOF'\n```example```\n日本語の段落\nEOF",
     ]
     ALLOW = [
         "git commit -m 'fix: keep `bond` instead of `ボンド`'",
@@ -193,6 +200,10 @@ class TestEnglishMessages(unittest.TestCase):
         f"gh pr create {REPO} -Htopic/用語 -t 'fix: x' -b b",
         # gh issue close の -r は理由 (値をとる)
         f"gh issue close 3 {REPO} -rcompleted -c 'Done'",
+        # $(...) に渡したヒアドキュメントは、cat でなければ出力ではない
+        f"gh pr comment 7 {REPO} --body \"Lines: $(wc -l <<'EOF'\n日本語\nEOF\n)\"",
+        # gh pr edit の -m (マイルストーン) の値
+        f"gh pr edit 7 {REPO} -mOctober/用語",
     ]
 
     def _decide(self, command: str, cwd: str = _REPO_ROOT) -> str | None:
@@ -273,6 +284,30 @@ class TestEnglishMessages(unittest.TestCase):
             self.assertIsNone(self._decide('git commit -m "$(cat 用語.txt)"', tmp))
             # 出力の分からないコマンドは調べない
             self.assertIsNone(self._decide('git commit -m "$(date)"', tmp))
+
+    def test_substitution_with_quoted_name_and_here_string(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            with open(os.path.join(tmp, "commit message.txt"), "w", encoding="utf-8") as fh:
+                fh.write("修正\n")
+            self.assertIsNotNone(self._decide(
+                "git commit -m \"$(cat 'commit message.txt')\"", tmp))
+            self.assertIsNotNone(self._decide(
+                "git commit -F - <<<\"$(cat 'commit message.txt')\"", tmp))
+            # $(...) の出力をファイル名にしたもの: フックが落ちない (分からないので調べない)
+            self.assertIsNone(self._decide('git commit -F "$(cat \'commit message.txt\')"', tmp))
+
+    def test_cd_options_and_multiple_redirects(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            os.mkdir(os.path.join(tmp, "sub"))
+            with open(os.path.join(tmp, "sub", "msg.txt"), "w", encoding="utf-8") as fh:
+                fh.write("修正\n")
+            self.assertIsNotNone(self._decide("cd -- sub && git commit -F msg.txt", tmp))
+            self.assertIsNotNone(self._decide("cd -P sub && git commit -F msg.txt", tmp))
+            # 出力を受け取るのは最後のリダイレクトだけ (body.md は変わらない)
+            with open(os.path.join(tmp, "body.md"), "w", encoding="utf-8") as fh:
+                fh.write("Summary\n")
+            self.assertIsNone(self._decide(
+                "echo 日本語 >> body.md > log; git commit -F body.md", tmp))
 
     def test_gh_short_option_with_equals(self):
         with tempfile.TemporaryDirectory() as tmp:

@@ -63,7 +63,8 @@ _RE_JAPANESE = re.compile(
     r"\u31f0-\u31ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\uff66-\uff9f]"
 )
 _RE_CODE_FENCE = re.compile(
-    r"^[ \t]*(`{3,}|~{3,})[^\n]*\n.*?(?:^[ \t]*\1[`~]*[ \t]*$|\Z)", re.M | re.S
+    r"^[ \t]*(?:(`{3,})[^`\n]*|(~{3,})[^\n]*)\n.*?(?:^[ \t]*(?:\1`*|\2~*)[ \t]*$|\Z)",
+    re.M | re.S,
 )
 _RE_BACKTICK_SPAN = re.compile(r"``.+?``|`[^`\n]*`")
 GH_WRITE = {
@@ -79,11 +80,10 @@ _OPERATORS = sorted(
     key=len, reverse=True,
 )
 _WORD_END = " \t\r\n;&|()<>"
-# 二重引用符の中の $(cat file) / $(< file) の代わりに語に入れる印。メッセージを
-# 調べるときに、そのファイルの内容に置き換える
+# $(cat file) / $(< file) の代わりに語に入れる印。メッセージを調べるときに、
+# そのファイルの内容に置き換える
 _FILE_MARK = "\x00{}\x00"
 _RE_FILE_MARK = re.compile(r"\x00([^\x00]*)\x00")
-_RE_CAT_FILE = re.compile(r"\s*(?:cat\s+|<\s*)([^\s'\"`$()<>|;&\\\x00]+)\s*")
 
 
 @dataclass
@@ -139,9 +139,10 @@ class _Lexer:
     残りを本文として渡すが、後ろの行もコマンドとして調べる (読み違いで後の
     コマンドを見逃さないため)。
 
-    二重引用符の中の ``$(...)`` は、出力として分かるもの (ヒアドキュメントの
-    本文、``cat file`` のファイルの印) に置き換える。引用符の外の ``$(``
-    ``(`` ``)`` とバッククォートは、中のコマンドも調べるため区切りとして扱う。
+    ``$(...)`` は語の一部として、出力として分かるもの (``cat`` に渡した
+    ヒアドキュメントの本文、``cat file`` のファイルの印) に置き換え、中の
+    コマンドは ``nested`` に集めて別に調べる。引用符の外の ``(`` ``)`` と
+    バッククォートは、中のコマンドも調べるため区切りとして扱う。
     """
 
     def __init__(self, s: str) -> None:
@@ -153,6 +154,7 @@ class _Lexer:
         self.target_of: _Token | None = None    # 次の語を対象にとるリダイレクト
         # 本文を待っているヒアドキュメント (終端の語, タブを除くか, 本文の渡し先)
         self.pending: list[tuple[str, bool, object]] = []
+        self.nested: list[str] = []     # $(...) の中のコマンド
 
     def run(self) -> list[_Token]:
         s, n = self.s, self.n
@@ -185,10 +187,13 @@ class _Lexer:
                 self.buf.append(s[i:j])
                 self.in_word = True
                 i = j
-            elif c == "`" or s.startswith("$(", i):
+            elif s.startswith("$(", i):
+                self.in_word = True
+                i = self._substitution(i + 2)
+            elif c == "`":
                 self._end_word()
-                self.tokens.append(_Token("op", "`" if c == "`" else "("))
-                i += 1 if c == "`" else 2
+                self.tokens.append(_Token("op", "`"))
+                i += 1
             else:
                 op = next((o for o in _OPERATORS if s.startswith(o, i)), None)
                 if op is None:
@@ -289,16 +294,16 @@ class _Lexer:
         return n
 
     def _substitution(self, i: int) -> int:
-        """二重引用符の中の $( の後ろ i から、対応する ) の後ろまで。
+        """$( の後ろ i から、対応する ) の後ろまで。
 
-        語には、コマンドの代わりに、出力として分かるものを入れる:
-        ヒアドキュメントの本文 (``$(cat <<'EOF' ... EOF)``)、ファイルの印
-        (``$(cat file)``、``$(< file)``)。ほかのコマンドの出力は分からないので、
-        何も入れない。
+        中のコマンド (ヒアドキュメントの本文を含む) は ``nested`` に加え、語には
+        その出力として分かるものを入れる (``_substitution_output``)。
         """
         s, n = self.s, self.n
+        start = i
+        end = n
         src: list[str] = []
-        bodies: list[str] = []
+        bodies: list[str] = []      # 本文は読み飛ばすだけ (中のコマンドとして別に読む)
         depth = 1
         while i < n:
             c = s[i]
@@ -334,15 +339,39 @@ class _Lexer:
                 depth += (c == "(") - (c == ")")
                 i += 1
                 if depth == 0:
+                    end = i - 1
                     break
                 src.append(c)
-        if bodies:
-            self.buf.append("\n".join(bodies))
-        else:
-            m = _RE_CAT_FILE.fullmatch("".join(src))
-            if m:
-                self.buf.append(_FILE_MARK.format(m.group(1)))
+        inner = s[start:end]
+        self.nested.append(inner)
+        self.buf.append(_substitution_output(inner))
         return i
+
+
+def _substitution_output(inner: str) -> str:
+    """``$(inner)`` の出力として分かるもの。
+
+    ``cat`` に渡したヒアドキュメント・ヒアストリングの本文と、``cat file`` /
+    ``< file`` のファイルの印 (引用符で囲んだファイル名を含む)。ほかのコマンド
+    の出力は分からないので空 (``wc -l <<EOF`` の本文は出力ではない)。
+    """
+    lexer = _Lexer(inner)
+    toks = lexer.run()
+    if lexer.nested or any(t.kind == "op" and t.text != "\n" for t in toks):
+        return ""
+    words = [t.text for t in toks if t.kind == "word"]
+    redirs = [t for t in toks if t.kind == "redir" and t.fd in (None, "0")]
+    if words == ["cat"] and len(redirs) == 1 or not words and redirs:
+        r = redirs[-1]
+        if r.text in ("<<", "<<-"):
+            return r.body or ""
+        if r.text == "<<<":
+            return r.target
+        if r.text == "<":
+            return _FILE_MARK.format(r.target)
+    if len(words) == 2 and words[0] == "cat" and not redirs and "\x00" not in words[1]:
+        return _FILE_MARK.format(words[1])
+    return ""
 
 
 @dataclass
@@ -373,16 +402,20 @@ def _add_redirect(seg: Segment, tok: _Token) -> None:
         seg.stdout_files.append((tok.target, tok.text.endswith(">>")))
 
 
-def _segments(command: str) -> list[Segment]:
+def _segments(command: str) -> tuple[list[Segment], list[str]]:
     """コマンド列を、制御演算子 (&&, ;, |, 改行, ( など) で区切る。
 
     引用符の中 (PR 本文やコミットメッセージ) とヒアドキュメントの本文は
     コマンドとして扱わない。リダイレクトは、そのコマンドに結びつける。
+
+    Returns:
+        ``(コマンドの列, $(...) の中のコマンド列)``。
     """
     result: list[Segment] = []
     current = Segment([])
     parens = ""
-    for tok in _Lexer(command).run() + [_Token("op", ";")]:
+    lexer = _Lexer(command)
+    for tok in lexer.run() + [_Token("op", ";")]:
         if tok.kind == "word":
             current.tokens.append(tok.text)
             continue
@@ -400,7 +433,7 @@ def _segments(command: str) -> list[Segment]:
         current = Segment([], piped=tok.text in ("|", "|&"), after_or=tok.text == "||")
         if tok.text in ("(", ")"):
             parens += tok.text
-    return result
+    return result, lexer.nested
 
 
 def _is_upstream_target(value: str) -> bool:
@@ -494,7 +527,8 @@ class Messages:
 _GH_VALUE_SHORT = {
     ("pr", "create"): "BHTalmpr",
     ("issue", "create"): "Talmp",
-    ("pr", "edit"): "B",
+    ("pr", "edit"): "Bm",
+    ("issue", "edit"): "m",
     ("pr", "merge"): "A",
     ("issue", "close"): "r",
 }
@@ -618,13 +652,15 @@ def _read_message_file(path: str, written: dict[str, str | None]) -> str | None:
     """
     if path in written:
         return written[path]
+    if "\x00" in path:
+        return None     # $(...) の出力をパスにしたもの (分からない)
     try:
         st = os.stat(path)
         if not stat.S_ISREG(st.st_mode) or st.st_size > _MAX_MESSAGE_FILE:
             return None
         with open(path, encoding="utf-8") as fh:
             return fh.read()
-    except (OSError, UnicodeDecodeError):
+    except (OSError, UnicodeDecodeError, ValueError):
         return None
 
 
@@ -644,7 +680,7 @@ def _stdin_text(seg: Segment, cwd: str, written: dict[str, str | None],
     あれば最後のもの、なければパイプの前のコマンドの出力 (``piped_in()``)。"""
     if seg.stdin:
         kind, value = seg.stdin[-1]
-        return [value if kind == "text"
+        return [_resolve_file_marks(value, cwd, written) if kind == "text"
                 else _read_message_file(_abspath(cwd, value), written)]
     return [piped_in()] if seg.piped else []
 
@@ -685,6 +721,7 @@ def _literal_output(seg: Segment, cwd: str, written: dict[str, str | None],
             parts += (_stdin_text(seg, cwd, written, piped_in) if f == "-"
                       else [_read_message_file(_abspath(cwd, f), written)])
         return None if None in parts else "\n".join(parts)  # type: ignore[arg-type]
+    args = [_resolve_file_marks(a, cwd, written) for a in args] if name != "cat" else args
     if name == "echo":
         while args and re.fullmatch(r"-[neE]+", args[0]):
             args = args[1:]
@@ -720,11 +757,16 @@ def _check_language(seg: Segment, cwd: str, written: dict[str, str | None],
 def _record_writes(seg: Segment, cwd: str, written: dict[str, str | None], output) -> None:
     """``> file`` / ``>> file`` で書き込む内容を ``written`` に記録する。"""
     out = output()
-    for path, append in seg.stdout_files:
+    for k, (path, append) in enumerate(seg.stdout_files):
         path = _abspath(cwd, path)
+        if "\x00" in path:
+            continue
         old = (written[path] if path in written
                else _read_message_file(path, written) if os.path.exists(path) else "")
-        new = (None if old is None or out is None else old + out) if append else out
+        if k < len(seg.stdout_files) - 1:
+            new = old if append else ""     # 開くだけ (> は空にする)
+        else:
+            new = (None if old is None or out is None else old + out) if append else out
         if seg.after_or:
             # || の後は書き込まれないこともある: 古い内容も候補として調べる
             known = [x for x in (old, new) if x is not None]
@@ -732,14 +774,21 @@ def _record_writes(seg: Segment, cwd: str, written: dict[str, str | None], outpu
         written[path] = new
 
 
-def main() -> None:
-    data = json.load(sys.stdin)
-    command = (data.get("tool_input") or {}).get("command") or ""
-    cwd = data.get("cwd") or os.getcwd()
+def _check_command(command: str, cwd: str, depth: int = 0) -> str | None:
+    """コマンド列を調べ、拒否する理由を返す (許可なら None)。
+
+    ``$(...)`` の中のコマンドも、同じ作業ディレクトリで調べる。
+    """
+    segments, nested = _segments(command)
+    if depth < 8:
+        for inner in nested:
+            reason = _check_command(inner, cwd, depth + 1)
+            if reason:
+                return reason
     dirs: list[str] = []                    # サブシェルに入る前の作業ディレクトリ
     written: dict[str, str | None] = {}     # この呼び出しで先に書き込むファイルの内容
     prev_output = _no_output                # 前のコマンドの出力を求める関数 (パイプ用)
-    for seg in _segments(command):
+    for seg in segments:
         for p in seg.parens:
             if p == "(":
                 dirs.append(cwd)
@@ -751,21 +800,19 @@ def main() -> None:
         prev_output = _no_output
         if name == "cd":
             # 後のコマンドの相対パス (メッセージのファイル) は移動先から読む
-            target = tokens[1] if len(tokens) > 1 else "~"
+            args = tokens[1:]
+            while args and args[0].startswith("-") and args[0] != "-":
+                opt = args.pop(0)       # -P、-L、--
+                if opt == "--":
+                    break
+            target = args[0] if args else "~"
             if target != "-":
                 cwd = _abspath(cwd, target)
             continue
         reason = _check_git(tokens) if name == "git" else _check_gh(tokens) if name == "gh" else None
         reason = reason or _check_language(seg, cwd, written, piped_in)
         if reason:
-            print(json.dumps({
-                "hookSpecificOutput": {
-                    "hookEventName": "PreToolUse",
-                    "permissionDecision": "deny",
-                    "permissionDecisionReason": reason,
-                }
-            }, ensure_ascii=False))
-            return
+            return reason
         # 出力は、後のコマンドが必要とするときだけ求める (cat large.log | head
         # で大きなファイルを読まない)
 
@@ -776,6 +823,21 @@ def main() -> None:
             _record_writes(seg, cwd, written, output)
         else:
             prev_output = output
+    return None
+
+
+def main() -> None:
+    data = json.load(sys.stdin)
+    command = (data.get("tool_input") or {}).get("command") or ""
+    reason = _check_command(command, data.get("cwd") or os.getcwd())
+    if reason:
+        print(json.dumps({
+            "hookSpecificOutput": {
+                "hookEventName": "PreToolUse",
+                "permissionDecision": "deny",
+                "permissionDecisionReason": reason,
+            }
+        }, ensure_ascii=False))
 
 
 if __name__ == "__main__":
