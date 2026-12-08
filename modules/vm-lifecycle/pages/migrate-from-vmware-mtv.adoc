@@ -1,0 +1,760 @@
+= MTV を使用した VMware vSphere からの VM の移行
+:navtitle: VMware からの移行 (MTV)
+
+== 概要
+
+このチュートリアルでは、Migration Toolkit for Virtualization (MTV) を使用して、VMware vSphere から OpenShift Virtualization に仮想マシンを移行する方法を説明します。MTV は、アップストリームの Konveyor Forklift プロジェクトをベースに構築された Red Hat 製品です。VMware vCenter などのソースプラットフォームに接続し、ソースインベントリを読み取り、各 VM を KubeVirt 上で実行できるように変換しながら VM ディスクを OpenShift Virtualization にコピーします。
+
+`forklift.konveyor.io` API グループのカスタムリソースを使用して、コマンドラインから移行を実行します。具体的には、vCenter 接続用の `Provider`、ソースリソースを OpenShift リソースに変換するための `NetworkMap` と `StorageMap`、移行対象の VM をグループ化する `Plan`、プランを実行する `Migration` を使用します。
+
+NOTE: MTV は、*Migration* メニュー配下に Web コンソールプラグインも提供しています。このチュートリアルでは、すべての手順を再現可能にし、Git リポジトリにコミットできるように CLI を使用します。
+
+== 学習内容
+
+* MTV Operator をインストールして設定する方法
+* 転送を高速化するために VMware Virtual Disk Development Kit (VDDK) イメージをビルドする方法
+* `Provider` と `Secret` を使用して MTV を VMware vCenter に接続する方法
+* ソースネットワークおよびデータストアを OpenShift のネットワークおよび Storage Class にマッピングする方法
+* ウォームマイグレーションとコールドマイグレーションの違いとそれぞれの使い分け
+* 移行の実行、監視、検証方法
+* 移行前および移行後のフックの追加方法
+* 一般的な移行失敗のトラブルシューティング方法
+
+== 前提条件
+
+* xref:getting-started:install-openshift-virtualization.adoc[OpenShift Virtualization Operator がインストールされている] OpenShift {ocp-min-version}+
+* クラスター管理者アクセス (MTV Operator とそのカスタムリソースには `cluster-admin` が必要)
+* CLI ツール: `oc` および `podman`
+* インベントリの読み取りと VM ディスクのエクスポートが可能なユーザーを備えた、到達可能な VMware vCenter または ESXi エンドポイント
+* OpenShift クラスターからポート 443 上の vCenter SDK エンドポイントへのネットワーク接続
+* 移行されたディスクを受け取るために動的プロビジョニングが設定された `StorageClass`
+* VDDK イメージをホストするためにクラスターから到達可能なイメージレジストリ
+* VMware デベロッパーポータルからダウンロードした VMware VDDK アーカイブ (ライセンスが必要)
+
+== MTV マイグレーションワークフローの理解
+
+MTV は、接続、リソースマッピング、マイグレーションをそれぞれ異なるカスタムリソースに分離します。これにより、プロバイダーとそのマップを複数のプランで再利用できます。
+
+....
+VMware vCenter                         OpenShift Virtualization
+      │                                         │
+      │  Secret (credentials)                   │
+      │  Provider (spec.type: vsphere) ─────────┤
+      │                                         │
+      ▼                                         ▼
+  source inventory                      host provider (auto-created)
+      │                                         │
+      ├── NetworkMap  (source network  → pod / multus NAD)
+      ├── StorageMap  (source datastore → StorageClass)
+      │
+      ▼
+    Plan (list of VMs + maps + target namespace)
+      │
+      ▼
+  Migration (runs one Plan)
+      │
+      ▼
+  DataVolumes → PVCs → VirtualMachines in the target namespace
+....
+
+MTV Operator をデプロイすると、`openshift-mtv` namespace に `host` という名前のターゲット `Provider` が作成されます。このリソースはローカルの OpenShift Virtualization クラスターを表し、このチュートリアルのすべてのプランのマイグレーションターゲットとなります。
+
+== ウォームマイグレーションとコールドマイグレーションの比較
+
+MTV は 2 つの移行タイプをサポートしています。ワークロードが許容できるダウンタイムに応じて選択してください。
+
+[cols="1,3,3",options="header"]
+|===
+|項目 |コールドマイグレーション |ウォームマイグレーション
+
+|移行元 VM の状態
+|転送全体を通じてシャットダウン
+|一括転送中は稼働し、カットオーバー時のみシャットダウン
+
+|ダウンタイム
+|ディスクコピーの全期間
+|カットオーバー中の数秒から数分
+
+|データコピー
+|すべてのディスクブロックを 1 回ずつ順次コピー
+|Changed Block Tracking (CBT) を使用した増分コピー
+
+|前提条件
+|プロバイダーアクセス以外はなし
+|各移行元 VM と各ディスクで CBT が有効
+
+|適している用途
+|開発およびテスト用 VM、単一の大容量ディスク、フェイルファスト検証
+|本番環境およびビジネスクリティカルなワークロード
+
+|プラン設定
+|`spec.warm: false` (デフォルト)
+|`spec.warm: true`
+|===
+
+ウォームマイグレーションでは、VM を稼働させたままほとんどのデータをコピーします。CBT スナップショットを取得し、各パスで変更されたブロックのみをコピーします (プリコピーステージ)。準備が整うと、MTV は移行元 VM をシャットダウンし、最終的な差分をコピーして、OpenShift 上で VM を起動します (カットオーバーステージ)。RAM に保持されているデータは転送されません。
+
+IMPORTANT: ウォームマイグレーションには、すべての移行元 VM とすべてのディスクで Changed Block Tracking が必要です。ウォームプランを作成する前に、vSphere で CBT を有効にしてください。ウォームマイグレーションは、VMware vSphere および Red Hat Virtualization の移行元でのみサポートされています。
+
+== ステップ 1: MTV Operator のインストール
+
+`openshift-mtv` namespace を作成します:
+
+[source,bash,role=execute]
+----
+oc create namespace openshift-mtv
+----
+
+Operator 用の `OperatorGroup` と `Subscription` を作成します:
+
+[source,bash,role=execute]
+----
+cat << 'EOF' | oc apply -f -
+apiVersion: operators.coreos.com/v1
+kind: OperatorGroup
+metadata:
+  name: migration
+  namespace: openshift-mtv
+spec:
+  targetNamespaces:
+    - openshift-mtv
+---
+apiVersion: operators.coreos.com/v1alpha1
+kind: Subscription
+metadata:
+  name: mtv-operator
+  namespace: openshift-mtv
+spec:
+  channel: release-v2.12
+  installPlanApproval: Automatic
+  name: mtv-operator
+  source: redhat-operators
+  sourceNamespace: openshift-marketplace
+EOF
+----
+
+NOTE: `channel` には、インストールする MTV リリースを設定します。利用可能なチャネルは、`oc get packagemanifest mtv-operator -n openshift-marketplace -o jsonpath='{.status.channels[*].name}'` で確認します。
+
+Operator が `Succeeded` フェーズに到達するまで待機します:
+
+[source,bash,role=execute]
+----
+oc get csv -n openshift-mtv -w
+----
+
+`ForkliftController` リソースを作成してコントローラーをデプロイします:
+
+xref:attachment$migrate-from-vmware-mtv/forklift-controller.yaml[forklift-controller.yaml をダウンロード]
+
+[source,bash,role=execute]
+----
+oc apply -f - <<EOF
+apiVersion: forklift.konveyor.io/v1beta1
+kind: ForkliftController
+metadata:
+  name: forklift-controller
+  namespace: openshift-mtv
+spec:
+  feature_ui_plugin: "true"
+  feature_validation: "true"
+  feature_volume_populator: "true"
+EOF
+----
+
+MTV Pod が実行中であることを確認します。
+
+[source,bash,role=execute]
+----
+oc get pods -n openshift-mtv
+----
+
+[source,text]
+.出力例
+----
+NAME                                                    READY   STATUS    RESTARTS   AGE
+forklift-api-bb45b8db4-cpzlg                            1/1     Running   0          6m
+forklift-controller-7649db6845-zd25p                    2/2     Running   0          6m
+forklift-must-gather-api-78fb4bcdf6-h2r4m               1/1     Running   0          6m
+forklift-operator-59c87cfbdc-pmkfc                      1/1     Running   0          28m
+forklift-ui-plugin-5c5564f6d6-zpd85                     1/1     Running   0          6m
+forklift-validation-7d84c74c6f-fj9xg                    1/1     Running   0          6m
+forklift-volume-populator-controller-85d5cb64b6-mrlmc   1/1     Running   0          6m
+----
+
+移行先プロバイダーが自動的に作成されたことを確認します。
+
+[source,bash,role=execute]
+----
+oc get provider host -n openshift-mtv
+----
+
+== ステップ 2: VDDK イメージの作成
+
+VMware Virtual Disk Development Kit (VDDK) は、ディスク転送を高速化し、プランの失敗の可能性を減らします。VDDK イメージのビルドはオプションですが、強く推奨されます。VMware vSAN をバッキングとする VM のマイグレーションは、VDDK なしでは機能しません。
+
+シンボリックリンクを保持するファイルシステム上で、以下の手順を実行します。VMware からダウンロードした VDDK アーカイブを展開します。
+
+[source,bash,role=execute]
+----
+mkdir -p /tmp/vddk && cd /tmp/vddk
+tar -xzf VMware-vix-disklib-8.0.1-*.x86_64.tar.gz
+----
+
+展開したライブラリをイメージにコピーする `Dockerfile` を作成します。
+
+[source,bash,role=execute]
+----
+cat > Dockerfile << 'EOF'
+FROM registry.access.redhat.com/ubi9/ubi-minimal
+USER 1001
+COPY vmware-vix-disklib-distrib /vmware-vix-disklib-distrib
+RUN mkdir -p /opt
+ENTRYPOINT ["cp", "-r", "/vmware-vix-disklib-distrib", "/opt"]
+EOF
+----
+
+イメージをビルドし、クラスターが到達できるレジストリにプッシュします。
+
+[source,bash,role=execute]
+----
+podman build . -t registry.example.com/vddk:8.0.1
+podman push registry.example.com/vddk:8.0.1
+----
+
+WARNING: VDDK イメージをパブリックレジストリに保存すると、VMware のライセンス条項に違反する可能性があります。クラスターのみが到達できるプライベートレジストリを使用してください。
+
+== ステップ 3: ソースプロバイダー認証情報の Secret の作成
+
+`Secret` には、vCenter のユーザー、パスワード、証明書検証の設定が保持されます。これを `openshift-mtv` namespace に作成します。
+
+xref:attachment$migrate-from-vmware-mtv/vsphere-secret.yaml[vsphere-secret.yaml のダウンロード]
+
+[source,yaml]
+----
+apiVersion: v1
+kind: Secret
+metadata:
+  name: vsphere-credentials
+  namespace: openshift-mtv
+  labels:
+    createdForResourceType: providers
+    createdForProviderType: vsphere
+    createdForResource: vsphere-provider
+type: Opaque
+stringData:
+  user: administrator@vsphere.local
+  password: <vcenter_password>
+  insecureSkipVerify: "false"
+  cacert: |
+    -----BEGIN CERTIFICATE-----
+    <vcenter_ca_certificate_contents>
+    -----END CERTIFICATE-----
+----
+
+認証情報フィールドは次のように機能します。
+
+* `user` と `password` は、vCenter または ESXi に対して認証を行います。
+* `insecureSkipVerify: "false"` は vCenter 証明書を検証します。信頼できないエンドポイントを許可するラボ環境でのみ、`"true"` に設定してください。
+* `cacert` は vCenter エンドポイントに署名した CA 証明書を保持します。以下のコマンドで取得し、内容をマニフェストに貼り付けてください。
+
+vCenter CA 証明書を取得します。
+
+[source,bash,role=execute]
+----
+openssl s_client -connect vcenter.example.com:443 -showcerts </dev/null 2>/dev/null \
+  | openssl x509 -outform PEM
+----
+
+シークレットを適用します。
+
+[source,bash,role=execute]
+----
+oc apply -f vsphere-secret.yaml
+----
+
+== ステップ 4: VMware vSphere ソースプロバイダーの作成
+
+`Provider` は MTV を vCenter SDK エンドポイントに向け、認証情報シークレットと VDDK イメージを参照します。
+
+xref:attachment$migrate-from-vmware-mtv/vsphere-provider.yaml[vsphere-provider.yaml をダウンロード]
+
+[source,yaml]
+----
+apiVersion: forklift.konveyor.io/v1beta1
+kind: Provider
+metadata:
+  name: vsphere-provider
+  namespace: openshift-mtv
+spec:
+  type: vsphere
+  url: https://vcenter.example.com/sdk
+  secret:
+    name: vsphere-credentials
+    namespace: openshift-mtv
+  settings:
+    vddkInitImage: registry.example.com/vddk:8.0.1
+    sdkEndpoint: vcenter
+----
+
+以下のフィールドに注意してください:
+
+* `url` には `/sdk` パスを含める必要があります。vCenter で管理されていない ESXi ホストの場合は、ESXi SDK エンドポイントを指定し、`sdkEndpoint: esxi` を設定します。
+* `vddkInitImage` は、ステップ 2 でビルドしたイメージです。転送速度が遅くなってもかまわない場合のみ省略してください。
+
+プロバイダーを適用します:
+
+[source,bash,role=execute]
+----
+oc apply -f vsphere-provider.yaml
+----
+
+プロバイダーが `Ready` を報告するまで待機します。MTV はこのステップで vCenter に接続し、インベントリを読み取ります。
+
+[source,bash,role=execute]
+----
+oc get provider vsphere-provider -n openshift-mtv -o jsonpath='{.status.conditions[?(@.type=="Ready")].status}'
+----
+
+値が `True` の場合、MTV が正常に接続し、インベントリを取り込んだことを意味します。
+
+== ステップ 5: ソースネットワーク、データストア、VM の検索
+
+ネットワークマップとストレージマップは、`network-13` や `datastore-11` などの vSphere 管理対象オブジェクト参照 (moRef) `id` によってソースリソースを参照します。プランは `name` または `id` によって VM を参照します。
+
+OpenShift Web コンソールで *Migration* メニューを開き、`vsphere-provider` を選択して、*Networks*、*Datastores*、*Virtual Machines* を参照し、ID と名前を読み取ります。vCenter で直接名前を確認することもできます。
+
+TIP: プランでは `id` よりも VM の `name` を使用する方が簡単です。複数の VM がクラスターやフォルダー間で同じ名前を共有している場合は `id` を使用します。
+
+== ステップ 6: Network Map の作成
+
+`NetworkMap` は、各 vSphere ネットワークを OpenShift ネットワークに変換します。ソースネットワークを Pod ネットワーク (`type: pod`) または Multus ネットワークアタッチメント定義 (`type: multus`) のいずれかにマップします。
+
+xref:attachment$migrate-from-vmware-mtv/vmware-networkmap.yaml[vmware-networkmap.yaml のダウンロード]
+
+[source,yaml]
+----
+apiVersion: forklift.konveyor.io/v1beta1
+kind: NetworkMap
+metadata:
+  name: vmware-networkmap
+  namespace: openshift-mtv
+spec:
+  map:
+    - source:
+        id: network-13
+      destination:
+        type: pod
+    - source:
+        id: network-31
+      destination:
+        type: multus
+        name: vlan-100
+        namespace: openshift-mtv
+  provider:
+    source:
+      name: vsphere-provider
+      namespace: openshift-mtv
+    destination:
+      name: host
+      namespace: openshift-mtv
+----
+
+`network-13` と `network-31` をステップ 5 の ID に置き換えます。`multus` ターゲットの場合、`name` と `namespace` は既存の `NetworkAttachmentDefinition` と一致する必要があります。マップを適用します。
+
+[source,bash,role=execute]
+----
+oc apply -f vmware-networkmap.yaml
+----
+
+== ステップ 7: ストレージマップの作成
+
+`StorageMap` は、各 vSphere データストアを OpenShift の `StorageClass` に変換します。MTV は、マッピングされた Storage Class 上に移行されたディスクをプロビジョニングします。
+
+xref:attachment$migrate-from-vmware-mtv/vmware-storagemap.yaml[vmware-storagemap.yaml をダウンロード]
+
+[source,yaml]
+----
+apiVersion: forklift.konveyor.io/v1beta1
+kind: StorageMap
+metadata:
+  name: vmware-storagemap
+  namespace: openshift-mtv
+spec:
+  map:
+    - source:
+        id: datastore-11
+      destination:
+        storageClass: gp3-csi
+        accessMode: ReadWriteOnce
+  provider:
+    source:
+      name: vsphere-provider
+      namespace: openshift-mtv
+    destination:
+      name: host
+      namespace: openshift-mtv
+----
+
+`datastore-11` をステップ 5 のデータストア ID に、`gp3-csi` をクラスターの Storage Class に置き換えます。Storage Class がサポートしており、後で VM をライブマイグレーションする予定がある場合は、`accessMode: ReadWriteMany` を使用します。マップを適用します:
+
+[source,bash,role=execute]
+----
+oc apply -f vmware-storagemap.yaml
+----
+
+名前を確認する必要がある場合は、クラスター上の Storage Class を一覧表示します:
+
+[source,bash,role=execute]
+----
+oc get storageclass
+----
+
+== ステップ 8: 移行プランの作成
+
+`Plan` は移行する VM をグループ化し、2 つのマップを参照してターゲット namespace を設定します。まず、ターゲット namespace を作成します。
+
+[source,bash,role=execute]
+----
+oc create namespace vmware-migrated-vms
+----
+
+=== コールドプラン
+
+コールドプランでは `spec.warm: false` を設定します。転送全体を通して、移行元の VM はシャットダウンされます。
+
+xref:attachment$migrate-from-vmware-mtv/migration-plan-cold.yaml[migration-plan-cold.yaml をダウンロード]
+
+[source,yaml]
+----
+apiVersion: forklift.konveyor.io/v1beta1
+kind: Plan
+metadata:
+  name: vmware-cold-plan
+  namespace: openshift-mtv
+spec:
+  warm: false
+  provider:
+    source:
+      name: vsphere-provider
+      namespace: openshift-mtv
+    destination:
+      name: host
+      namespace: openshift-mtv
+  map:
+    network:
+      name: vmware-networkmap
+      namespace: openshift-mtv
+    storage:
+      name: vmware-storagemap
+      namespace: openshift-mtv
+  targetNamespace: vmware-migrated-vms
+  vms:
+    - name: web-frontend-01
+    - name: web-frontend-02
+----
+
+プランを適用します:
+
+[source,bash,role=execute]
+----
+oc apply -f migration-plan-cold.yaml
+----
+
+=== ウォームプラン
+
+ウォームプランでは `spec.warm: true` を設定します。最初にソース VM で Changed Block Tracking を有効にしてください。そうしないとプランの検証が失敗します。
+
+xref:attachment$migrate-from-vmware-mtv/migration-plan-warm.yaml[migration-plan-warm.yaml のダウンロード]
+
+[source,yaml]
+----
+apiVersion: forklift.konveyor.io/v1beta1
+kind: Plan
+metadata:
+  name: vmware-warm-plan
+  namespace: openshift-mtv
+spec:
+  warm: true
+  provider:
+    source:
+      name: vsphere-provider
+      namespace: openshift-mtv
+    destination:
+      name: host
+      namespace: openshift-mtv
+  map:
+    network:
+      name: vmware-networkmap
+      namespace: openshift-mtv
+    storage:
+      name: vmware-storagemap
+      namespace: openshift-mtv
+  targetNamespace: vmware-migrated-vms
+  vms:
+    - name: db-primary-01
+----
+
+プランが `Ready` を報告するまで待機します。MTV はマップ、ターゲット namespace、VM リストを検証します:
+
+[source,bash,role=execute]
+----
+oc get plan vmware-cold-plan -n openshift-mtv -o jsonpath='{.status.conditions[?(@.type=="Ready")].status}'
+----
+
+== ステップ 9: 移行の実行
+
+`Plan` は移行を記述しますが、実行はしません。プランを実行するには `Migration` リソースを作成します。
+
+xref:attachment$migrate-from-vmware-mtv/migration.yaml[migration.yaml をダウンロード]
+
+[source,yaml]
+----
+apiVersion: forklift.konveyor.io/v1beta1
+kind: Migration
+metadata:
+  name: vmware-cold-migration
+  namespace: openshift-mtv
+spec:
+  plan:
+    name: vmware-cold-plan
+    namespace: openshift-mtv
+----
+
+これを適用して移行を開始します:
+
+[source,bash,role=execute]
+----
+oc apply -f migration.yaml
+----
+
+ウォームマイグレーションの場合は、`Migration` をウォームプランに向けます。プリコピーステージが即座に開始され、VM は実行を継続します。準備ができたら、プランにカットオーバー時刻を設定してカットオーバーをトリガーします:
+
+[source,bash,role=execute]
+----
+oc patch plan vmware-warm-plan -n openshift-mtv --type merge \
+  -p "{\"spec\":{\"cutover\":\"$(date -u +%Y-%m-%dT%H:%M:%SZ)\"}}"
+----
+
+== ステップ 10: マイグレーションの監視
+
+マイグレーションのステータスを監視します。MTV は、マイグレーションリソースおよびプランリソースで VM ごとの進捗状況を報告します。
+
+[source,bash,role=execute]
+----
+oc get migration vmware-cold-migration -n openshift-mtv -o yaml | grep -A 40 "status:"
+----
+
+各 VM のディスク転送の進捗状況を確認します。
+
+[source,bash,role=execute]
+----
+oc get plan vmware-cold-plan -n openshift-mtv -o jsonpath='{range .status.migration.vms[*]}{.name}{": "}{.phase}{"\n"}{end}'
+----
+
+[source,text]
+.出力例
+----
+web-frontend-01: CopyingPaused
+web-frontend-02: Completed
+----
+
+MTV はディスクごとに 1 つの Importer Pod または Populator Pod を作成します。ターゲット namespace でそれらの Pod と作成された PVC を監視します。
+
+[source,bash,role=execute]
+----
+oc get pods,pvc -n vmware-migrated-vms
+----
+
+すべての VM が `Completed` フェーズに到達し、`Migration` リソースが `Succeeded` を報告すると、マイグレーションは完了です。
+
+== ステップ 11: 移行後の検証
+
+MTV は、ターゲット namespace 内の移行された各 VM に対して `VirtualMachine` を作成します。コールドマイグレーションでは VM が停止状態で作成され、ウォームマイグレーションではカットオーバー時に VM が起動されます。
+
+移行された VM を一覧表示します:
+
+[source,bash,role=execute]
+----
+oc get vm -n vmware-migrated-vms
+----
+
+移行された VM を起動し、ブートを監視します:
+
+[source,bash,role=execute]
+----
+virtctl start web-frontend-01 -n vmware-migrated-vms
+oc get vmi -n vmware-migrated-vms -w
+----
+
+コンソールを開き、ゲストがブートすることとネットワークに到達可能であることを確認します:
+
+[source,bash,role=execute]
+----
+virtctl console web-frontend-01 -n vmware-migrated-vms
+----
+
+ゲスト内で、ディスク、ネットワーク、QEMU Guest Agent を確認します。
+
+[source,bash]
+----
+lsblk
+ip addr show
+systemctl status qemu-guest-agent
+----
+
+VM が OpenShift への Guest Agent 接続を報告していることを確認します。
+
+[source,bash,role=execute]
+----
+oc get vmi web-frontend-01 -n vmware-migrated-vms -o jsonpath='{.status.conditions[?(@.type=="AgentConnected")].status}'
+----
+
+TIP: 移行後、VMware Tools などの VMware 固有のツールをゲストから削除します。OpenShift Virtualization では代わりに QEMU Guest Agent が使用されます。
+
+== 移行前および移行後フックの追加
+
+フックは、VM の移行前 (`PreHook`) または移行後 (`PostHook`) に Ansible Playbook を実行します。アプリケーションを静止するには `PreHook` を使用し、新しいネットワーク用にゲストを再設定するには `PostHook` を使用します。VM ごとに 1 つの `PreHook` と 1 つの `PostHook` を実行できます。
+
+ランナーイメージと base64 エンコードされたプレイブックを参照する `Hook` リソースを作成します。
+
+xref:attachment$migrate-from-vmware-mtv/migration-hook.yaml[migration-hook.yaml のダウンロード]
+
+[source,yaml]
+----
+apiVersion: forklift.konveyor.io/v1beta1
+kind: Hook
+metadata:
+  name: pre-migration-hook
+  namespace: openshift-mtv
+spec:
+  image: quay.io/kubev2v/hook-runner:latest
+  serviceAccount: migration-hook-sa
+  playbook: <base64_encoded_ansible_playbook>
+----
+
+プレイブックをエンコードし、結果を `playbook` フィールドに貼り付けます。
+
+[source,bash,role=execute]
+----
+cat playbook.yml | base64 -w0
+----
+
+プラン内の VM エントリからフックを参照します。各フックは独自の移行ステップ中に実行されます。
+
+[source,yaml]
+----
+spec:
+  vms:
+    - name: web-frontend-01
+      hooks:
+        - hook:
+            name: pre-migration-hook
+            namespace: openshift-mtv
+          step: PreHook
+----
+
+NOTE: `PreHook` は移行元 VM に対して実行されます。移行元 VM は公開鍵がすでにインストールされており、SSH で到達可能である必要があります。`PostHook` は OpenShift 上に VM が作成された後に実行されます。
+
+== クリーンアップ
+
+作業が完了したら、移行リソースを削除します。`Plan` を削除しても、移行された VM は削除されません。
+
+プラン、マップ、プロバイダー、移行を削除します。
+
+[source,bash,role=execute]
+----
+oc delete migration vmware-cold-migration -n openshift-mtv
+oc delete plan vmware-cold-plan vmware-warm-plan -n openshift-mtv
+oc delete networkmap vmware-networkmap -n openshift-mtv
+oc delete storagemap vmware-storagemap -n openshift-mtv
+oc delete provider vsphere-provider -n openshift-mtv
+oc delete secret vsphere-credentials -n openshift-mtv
+----
+
+移行された VM とそのディスクを削除するには、ターゲット namespace を削除します。
+
+[source,bash,role=execute]
+----
+oc delete namespace vmware-migrated-vms
+----
+
+WARNING: ターゲット namespace を削除すると、移行された VM とその PVC が完全に削除されます。削除する前に、VM が検証およびバックアップされていることを確認してください。
+
+MTV を完全にアンインストールするには、`ForkliftController`、サブスクリプション、namespace を削除します。
+
+[source,bash,role=execute]
+----
+oc delete forkliftcontroller forklift-controller -n openshift-mtv
+oc delete subscription mtv-operator -n openshift-mtv
+oc delete namespace openshift-mtv
+----
+
+== 一般的な移行の問題のトラブルシューティング
+
+=== プロバイダーが非準備状態のままになる
+
+プロバイダーが vCenter に到達できないか、証明書が検証されません。状態を確認してください:
+
+[source,bash,role=execute]
+----
+oc get provider vsphere-provider -n openshift-mtv -o jsonpath='{.status.conditions}'
+----
+
+`url` に `/sdk` が含まれていること、認証情報が正しいこと、`cacert` が vCenter エンドポイントと一致していることを確認してください。ラボ環境では、シークレットで `insecureSkipVerify: "true"` を設定して証明書の検証をバイパスできます。
+
+=== ウォームマイグレーションのプラン検証が失敗する
+
+ウォームマイグレーションには Changed Block Tracking が必要です。ソース VM またはディスクで CBT が無効になっている場合、プランは検証エラーを報告します。vSphere で CBT を有効にするか、プランを `spec.warm: false` に切り替えてください。
+
+=== ディスク転送が遅い、またはコピー中にプランが失敗する
+
+VDDK イメージの欠落が最も一般的な原因です。プロバイダーの `spec.settings.vddkInitImage` が到達可能なイメージを指していることを確認してください。vSAN でバッキングされた VM には VDDK が必要です。ターゲット namespace のインポーター Pod ログを確認してください。
+
+[source,bash,role=execute]
+----
+oc logs -n vmware-migrated-vms -l app=containerized-data-importer
+----
+
+=== VDDK イメージのプルエラー
+
+クラスターが VDDK イメージをプルできません。すべての Worker Node からレジストリに到達可能であること、および必要なプルシークレットが設定されていることを確認してください。イメージ参照をテストします。
+
+[source,bash,role=execute]
+----
+oc debug node/<worker-node> -- chroot /host podman pull registry.example.com/vddk:8.0.1
+----
+
+=== 移行された VM が起動しない
+
+ゲストにドライバーまたはマシンタイプの変更が必要な場合があります。VM のイベントとゲストコンソールを確認してください:
+
+[source,bash,role=execute]
+----
+oc describe vm web-frontend-01 -n vmware-migrated-vms
+virtctl console web-frontend-01 -n vmware-migrated-vms
+----
+
+Linux ゲストは、MTV が変換中に virtio ドライバーをインストールするため、通常は変更なしで起動します。Windows ゲストには virtio ドライバーが必要であり、MTV が移行中にこれらを注入します。
+
+== まとめ
+
+このチュートリアルでは、以下の方法を学習しました:
+
+* MTV Operator をインストールして `ForkliftController` をデプロイする
+* VMware ディスク転送を高速化するための VDDK イメージをビルドする
+* `Secret` と `Provider` を使用して MTV を VMware vCenter に接続する
+* ソースネットワークとデータストアを OpenShift ネットワークと Storage Class にマッピングする
+* ダウンタイムの許容範囲に基づいて、ウォームマイグレーションとコールドマイグレーションのいずれかを選択する
+* `Migration` リソースを使用して移行 `Plan` を作成および実行する
+* ディスク転送の進行状況を監視し、移行された VM を検証する
+* 移行前および移行後のフックを追加する
+* プロバイダー、VDDK、起動の障害をトラブルシューティングする
+
+MTV は、宣言的で再現可能なカスタムリソースのセットを使用して VMware vSphere ワークロードを OpenShift Virtualization に移行するため、大規模な移行をスクリプト化およびレビュー可能にします。
+
+== 参照
+
+* xref:import-qcow2-boot-volume.adoc[ローカル qcow2 イメージからのブートボリュームの作成]
+* xref:cloning-vms.adoc[迅速なデプロイのための仮想マシンのクローン作成]
+* link:https://docs.redhat.com/en/documentation/migration_toolkit_for_virtualization[Migration Toolkit for Virtualization ドキュメント,window=_blank]
+* link:https://github.com/kubev2v/forklift[Konveyor Forklift プロジェクト,window=_blank]

@@ -5,7 +5,7 @@
 
 このチュートリアルでは、OpenShift に組み込まれている Prometheus および Grafana モニタリングスタックを使用して、仮想マシンのパフォーマンスと健全性をモニタリングする方法を説明します。Web コンソールから VM メトリクスにアクセスし、カスタム分析のために Prometheus を直接クエリし、Grafana ダッシュボードを構築し、問題をプロアクティブに検出するためのアラートを設定する方法を学びます。
 
-VM のモニタリングにより、パフォーマンスの最適化、キャパシティプランニング、SLA 遵守の追跡、リソース制約の早期検出が可能になります。このチュートリアルでは、ハイパーバイザーレベルのメトリクス (即座に利用可能) とゲスト OS メトリクス (QEMU guest agent のインストール経由) の両方を扱います。
+VM のモニタリングにより、パフォーマンスの最適化、キャパシティプランニング、SLA 遵守の追跡、リソース制約の早期検出が可能になります。このチュートリアルでは、ハイパーバイザーレベルのメトリクス (即座に利用可能) とゲスト OS メトリクス (QEMU Guest Agent のインストール経由) の両方を扱います。
 
 == 前提条件
 
@@ -32,7 +32,7 @@ OpenShift Virtualization は、包括的なモニタリングのために相互�
 
 === ゲスト OS メトリクス
 
-これらの追加メトリクスには、VM 内で QEMU guest agent が実行されている必要があります:
+これらの追加メトリクスには、VM 内で QEMU Guest Agent が実行されている必要があります:
 
 * **ゲストのメモリプレッシャー**: スワップ使用量、メモリプレッシャーインジケーター
 * **ゲストのディスク使用率**: マウントポイントごとのファイルシステム使用量
@@ -56,49 +56,49 @@ oc apply -f - <<EOF
 apiVersion: kubevirt.io/v1
 kind: VirtualMachine
 metadata:
- name: monitoring-test-vm
- namespace: vm-monitoring-demo
- labels:
-  app: monitoring-demo
+  name: monitoring-test-vm
+  namespace: vm-monitoring-demo
+  labels:
+    app: monitoring-demo
 spec:
- instancetype:
-  name: u1.small
- preference:
-  name: fedora
- runStrategy: Always
- template:
-  metadata:
-   labels:
-    kubevirt.io/domain: monitoring-test-vm
-  spec:
-   domain:
-    devices:
-     disks:
-     - disk: {}
-      name: rootdisk
-     - disk: {}
-      name: cloudinitdisk
-     interfaces:
-     - masquerade: {}
-      name: default
-   networks:
-   - name: default
-    pod: {}
-   volumes:
-   - name: rootdisk
-    containerDisk:
-     image: quay.io/containerdisks/fedora:latest
-   - name: cloudinitdisk
-    cloudInitNoCloud:
-     userData: |
-      #cloud-config
-      password: redhat
-      chpasswd:
-       expire: false
-      packages:
-      - qemu-guest-agent
-      runcmd:
-      - systemctl enable --now qemu-guest-agent
+  instancetype:
+    name: u1.small
+  preference:
+    name: fedora
+  runStrategy: Always
+  template:
+    metadata:
+      labels:
+        kubevirt.io/domain: monitoring-test-vm
+    spec:
+      domain:
+        devices:
+          disks:
+          - disk: {}
+            name: rootdisk
+          - disk: {}
+            name: cloudinitdisk
+          interfaces:
+          - masquerade: {}
+            name: default
+      networks:
+      - name: default
+        pod: {}
+      volumes:
+      - name: rootdisk
+        containerDisk:
+          image: quay.io/containerdisks/fedora:latest
+      - name: cloudinitdisk
+        cloudInitNoCloud:
+          userData: |
+            #cloud-config
+            password: redhat
+            chpasswd:
+              expire: false
+            packages:
+            - qemu-guest-agent
+            runcmd:
+            - systemctl enable --now qemu-guest-agent
 EOF
 ----
 
@@ -112,8 +112,8 @@ oc get vm monitoring-test-vm -n vm-monitoring-demo -w
 出力例:
 
 ----
-NAME         AGE  STATUS  READY
-monitoring-test-vm  30s  Running  True
+NAME                 AGE   STATUS    READY
+monitoring-test-vm   30s   Running   True
 ----
 
 VM に `Running` および `True` が表示されたら、`Ctrl+C` を押して監視を停止します。
@@ -207,7 +207,7 @@ kubevirt_vmi_phase_count
 kubevirt_vmi_info
 ----
 
-=== Namespace によるメトリクスのフィルタリング
+=== namespace によるメトリクスのフィルタリング
 
 特定の環境に焦点を当てるために namespace フィルターを追加します。
 
@@ -309,41 +309,41 @@ oc apply -f - <<EOF
 apiVersion: monitoring.coreos.com/v1
 kind: PrometheusRule
 metadata:
- name: vm-performance-alerts
- namespace: vm-monitoring-demo
- labels:
-  prometheus: kube-prometheus
-  role: alert-rules
+  name: vm-performance-alerts
+  namespace: vm-monitoring-demo
+  labels:
+    prometheus: kube-prometheus
+    role: alert-rules
 spec:
- groups:
- - name: vm-performance
-  rules:
-  - alert: VMHighCPUUsage
-   expr: rate(kubevirt_vmi_vcpu_seconds_total[5m]) * 100 > 80
-   for: 5m
-   labels:
-    severity: warning
-   annotations:
-    summary: "VM {{ \$labels.name }} high CPU usage"
-    description: "VM {{ \$labels.name }} in namespace {{ \$labels.namespace }} has CPU usage above 80% for more than 5 minutes"
+  groups:
+  - name: vm-performance
+    rules:
+    - alert: VMHighCPUUsage
+      expr: rate(kubevirt_vmi_vcpu_seconds_total[5m]) * 100 > 80
+      for: 5m
+      labels:
+        severity: warning
+      annotations:
+        summary: "VM {{ \$labels.name }} high CPU usage"
+        description: "VM {{ \$labels.name }} in namespace {{ \$labels.namespace }} has CPU usage above 80% for more than 5 minutes"
 
-  - alert: VMHighMemoryUsage
-   expr: (kubevirt_vmi_memory_resident_bytes / kubevirt_vmi_memory_domain_bytes) * 100 > 90
-   for: 2m
-   labels:
-    severity: warning
-   annotations:
-    summary: "VM {{ \$labels.name }} high memory usage"
-    description: "VM {{ \$labels.name }} in namespace {{ \$labels.namespace }} has memory usage above 90% for more than 2 minutes"
+    - alert: VMHighMemoryUsage
+      expr: (kubevirt_vmi_memory_resident_bytes / kubevirt_vmi_memory_domain_bytes) * 100 > 90
+      for: 2m
+      labels:
+        severity: warning
+      annotations:
+        summary: "VM {{ \$labels.name }} high memory usage"
+        description: "VM {{ \$labels.name }} in namespace {{ \$labels.namespace }} has memory usage above 90% for more than 2 minutes"
 
-  - alert: VMNotRunning
-   expr: kubevirt_vmi_info{phase!="running"} == 1
-   for: 1m
-   labels:
-    severity: critical
-   annotations:
-    summary: "VM {{ \$labels.name }} not running"
-    description: "VM {{ \$labels.name }} in namespace {{ \$labels.namespace }} is in {{ \$labels.phase }} phase"
+    - alert: VMNotRunning
+      expr: kubevirt_vmi_info{phase!="running"} == 1
+      for: 1m
+      labels:
+        severity: critical
+      annotations:
+        summary: "VM {{ \$labels.name }} not running"
+        description: "VM {{ \$labels.name }} in namespace {{ \$labels.namespace }} is in {{ \$labels.phase }} phase"
 EOF
 ----
 
@@ -429,11 +429,11 @@ stress-ng --cpu 4 --timeout 300s
 
 == ステップ 6: ゲスト OS メトリクスの有効化
 
-詳細なゲスト OS モニタリングを有効にするために、QEMU guest agent をインストールして設定します。
+詳細なゲスト OS モニタリングを有効にするために、QEMU Guest Agent をインストールして設定します。
 
-=== ゲストエージェントのインストールの確認
+=== Guest Agent のインストールの確認
 
-テスト VM の cloud-init によってゲストエージェントはすでにインストールされています。実行中であることを確認します。
+テスト VM の cloud-init によって Guest Agent はすでにインストールされています。実行中であることを確認します。
 
 [source,bash,role=execute]
 ----
@@ -447,24 +447,24 @@ VM の内部で、サービスステータスを確認します。
 systemctl status qemu-guest-agent
 ----
 
-想定される出力:
+出力例:
 
 ----
 ● qemu-guest-agent.service - QEMU Guest Agent
-   Active: active (running) since Wed 2026-01-01 10:00:00 UTC
+     Active: active (running) since Wed 2026-01-01 10:00:00 UTC
 ----
 
 `Ctrl+]` でコンソールを終了します。
 
 === Web コンソールにおけるゲストメトリクス
 
-ゲストエージェントが実行されている状態で、Web コンソールの VM の **Metrics** タブに戻ります。**Overview** タブに追加のゲスト OS 情報が表示されるようになります。
+Guest Agent が実行されている状態で、Web コンソールの VM の **Metrics** タブに戻ります。**Overview** タブに追加のゲスト OS 情報が表示されるようになります。
 
 * **Guest OS information**: オペレーティングシステム名およびバージョン
-* **Guest agent status**: エージェントが実行されているかどうか
+* **Guest Agent status**: エージェントが実行されているかどうか
 * **Enhanced metrics**: より詳細なメモリおよびネットワークの統計情報
 
-=== Prometheus のゲストエージェントメトリクス
+=== Prometheus の Guest Agent メトリクス
 
 ゲスト固有のメトリクスをクエリします:
 
@@ -482,9 +482,9 @@ kubevirt_vmi_info
 kubevirt_vmi_filesystem_used_bytes / kubevirt_vmi_filesystem_capacity_bytes
 ----
 
-=== ゲストエージェントの手動インストール
+=== Guest Agent の手動インストール
 
-cloud-init による guest agent のセットアップを行っていない VM の場合は、手動でインストールします。
+cloud-init による Guest Agent のセットアップを行っていない VM の場合は、手動でインストールします。
 
 **Red Hat Enterprise Linux / Fedora:**
 
@@ -504,7 +504,7 @@ systemctl enable --now qemu-guest-agent
 
 **Windows:**
 
-QEMU guest agent を含む virtio-win ドライバーパッケージをダウンロードしてインストールします。
+QEMU Guest Agent を含む virtio-win ドライバーパッケージをダウンロードしてインストールします。
 
 == トラブルシューティング
 
@@ -519,16 +519,16 @@ QEMU guest agent を含む virtio-win ドライバーパッケージをダウン
 * OpenShift でクラスターモニタリングが有効になっていることを確認します
 * ブラウザーとクラスターの間で適切に時刻が同期されていることを確認します
 
-=== ゲストエージェントが検出されない
+=== Guest Agent が検出されない
 
 **事象**: Web コンソール内のゲスト OS 情報が限定的である
 
 **解決策**:
 
-* ゲストエージェントのインストールを確認します: `systemctl status qemu-guest-agent`
-* ゲストエージェントを再起動します: `systemctl restart qemu-guest-agent`
-* VM テンプレートにゲストエージェントのインストールが含まれていることを確認します
-* VM のオペレーティングシステムが QEMU guest agent をサポートしていることを確認します
+* Guest Agent のインストールを確認します: `systemctl status qemu-guest-agent`
+* Guest Agent を再起動します: `systemctl restart qemu-guest-agent`
+* VM テンプレートに Guest Agent のインストールが含まれていることを確認します
+* VM のオペレーティングシステムが QEMU Guest Agent をサポートしていることを確認します
 
 === モニタリングによる高リソース使用率
 
@@ -558,7 +558,7 @@ oc delete namespace vm-monitoring-demo
 * Prometheus PromQL 式を使用して VM パフォーマンスデータをクエリする
 * OpenShift Metrics インターフェースを使用してカスタムモニタリングビューを構築する
 * PrometheusRule リソースを設定して VM のパフォーマンス問題に関するアラートを発行する
-* 拡張ゲスト OS メトリクスを取得するために QEMU guest agent をインストールおよび設定する
+* 拡張ゲスト OS メトリクスを取得するために QEMU Guest Agent をインストールおよび設定する
 * 一般的なモニタリング設定の問題をトラブルシューティングする
 
 == 参照

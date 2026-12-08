@@ -13,19 +13,19 @@
 
 |専用 CPU の配置
 |他ワークロードによる CPU steal
-|VM スペック (`dedicatedCpuPlacement`)
+|VM spec (`dedicatedCpuPlacement`)
 
 |エミュレーターのスレッド分離
 |vCPU コア上の QEMU のハウスキーピング
-|VM スペック (`isolateEmulatorThread`)
+|VM spec (`isolateEmulatorThread`)
 
 |NUMA パススルー
 |NUMA 間メモリアクセスのレイテンシー
-|VM スペック (`guestMappingPassthrough`)
+|VM spec (`guestMappingPassthrough`)
 
 |Hugepages
 |TLB ミスおよびページテーブルウォーク
-|VM スペック (`memory.hugepages`)
+|VM spec (`memory.hugepages`)
 
 |ホストの RT カーネル
 |カーネルプリエンプションの遅延、タイマージッター
@@ -37,18 +37,18 @@
 
 |ゲストの RT スケジューリング
 |ゲスト vCPU のスケジューリング優先度
-|VM スペック (`cpu.realtime`)
+|VM spec (`cpu.realtime`)
 
 |バルーン/グラフィックスの無効化
 |不要なデバイス割り込み
-|VM スペック (`autoattachMemBalloon: false`)
+|VM spec (`autoattachMemBalloon: false`)
 |===
 
 本チュートリアルは、パフォーマンスシリーズの 3 番目のチュートリアルです。xref:cpu-pinning.adoc[専用 CPU の配置]および xref:numa-hugepages.adoc[NUMA/Hugepages]のチュートリアルに基づいています。
 
 == 前提条件
 
-* OpenShift Virtualization Operator がインストールされた OpenShift 4.18 以上 (4.21 で検証済み) 
+* OpenShift Virtualization Operator がインストールされた OpenShift {ocp-min-version}+
 * クラスター管理者アクセス権 (`system:admin` または同等の権限) 
 * `oc` および `virtctl` CLI のインストール
 * 少なくとも 8 つの物理 CPU コアと 16Gi の RAM を備えた Worker Node
@@ -60,7 +60,7 @@
 
 仮想化におけるリアルタイムとは、平均応答速度が最も速いことではなく、*最悪の場合のレイテンシーが一定の範囲に収まっていること*を意味します。リアルタイム VM は、負荷がかかっている状態であっても、特定の操作が決定論的な時間枠内で完了することを保証します。
 
-これを実現するには、ホストカーネル、ハイパーバイザー、ゲストカーネル、アプリケーションというスタック全体を通じて、無制限のジッターの原因をすべて排除する必要があります。概要の構成表は、各 VM スペックのフィールドと、それが対応する特定のジッターソースを示しています。
+これを実現するには、ホストカーネル、ハイパーバイザー、ゲストカーネル、アプリケーションというスタック全体を通じて、無制限のジッターの原因をすべて排除する必要があります。概要の構成表は、各 VM spec のフィールドと、それが対応する特定のジッターソースを示しています。
 
 IMPORTANT: リアルタイム VM は、最もチューニングが不十分なレイヤーと同程度の性能しか発揮できません。単一のレイヤーでも省略すると (例：RT カーネルを使用するが CPU 分離を行わない)、ジッターの原因が残存し、目的が果たせなくなります。
 
@@ -107,7 +107,7 @@ EOF
 oc get mcp worker-rt
 ----
 
-想定される出力:
+出力例:
 
 ----
 NAME        CONFIG   UPDATED   UPDATING   DEGRADED   MACHINECOUNT   READYMACHINECOUNT
@@ -160,7 +160,7 @@ EOF
 
 NOTE: Single Node OpenShift (SNO) の場合は、ステップ 1 の MachineConfigPool 作成をスキップしてください。代わりに、`nodeSelector` を `node-role.kubernetes.io/master: ""` に、`machineConfigPoolSelector` を `pools.operator.machineconfiguration.openshift.io/master: ""` に設定して、既存のマスタープールを直接ターゲットにします。`machineConfigPoolSelector` は、内部で使用される `machineConfigSelector` ではなく、MCP 自体の `metadata.labels` にあるラベルと一致させる必要があります。VM マニフェストの `nodeSelector` でそのラベルを使用するため、ステップ 1 の `worker-rt` ラベル (`oc label node <node-name> node-role.kubernetes.io/worker-rt=`) を付与しておく必要があります。
 
-IMPORTANT: PerformanceProfile API では、Hugepages サイズに IEC 単位 (`1Gi`, `2Mi`) ではなく SI 単位 (`1G`, `2M`) を使用します。これは、VM スペックで使用される Kubernetes リソース構文 (`1Gi`, `2Mi`) とは異なります。
+IMPORTANT: PerformanceProfile API では、Hugepages サイズに IEC 単位 (`1Gi`, `2Mi`) ではなく SI 単位 (`1G`, `2M`) を使用します。これは、VM spec で使用される Kubernetes リソース構文 (`1Gi`, `2Mi`) とは異なります。
 
 PerformanceProfile は、基礎となる複数のリソースを生成します。それらは `Tuned` プロファイル、カーネル引数用の `MachineConfig`、CPU Manager 設定用の `KubeletConfig` です。その後、Machine Config Operator がターゲットノードを再起動します。
 
@@ -180,7 +180,7 @@ SNO の場合は、代わりに `master` プールを監視します。
 oc get mcp master -w
 ----
 
-`UPDATED` が `True` になり、`READYMACHINECOUNT` が `MACHINECOUNT` と一致するまで待ちます。ノードが RT カーネルをダウンロードし、再起動し、クラスターに再参加するため、10-20 分かかる場合があります。MCP は再起動完了後も `UPDATING: True` 状態のままになることがありますが、これはノードが構成の調整を完了し、クラスターに準備完了を報告している間です。ロールアウトが完全に完了するまで先に進まないでください。
+`UPDATED` が `True` になり、`READYMACHINECOUNT` が `MACHINECOUNT` と一致するまで待ちます。ノードが RT カーネルをダウンロードし、再起動し、クラスターに再参加するため、10-20 分かかる場合があります。MCP は再起動完了後も `UPDATING: True` 状態のままになることがありますが、これはノードが構成の整合性をとり終え、クラスターに準備完了を報告している間です。ロールアウトが完全に完了するまで先に進まないでください。
 
 === カーネルパラメーターの理解
 
@@ -240,7 +240,7 @@ chroot /host uname -r
 chroot /host cat /proc/cmdline | grep -o 'isolcpus=managed_irq,[^ ]*'
 ----
 
-想定される出力:
+出力例:
 
 ----
 isolcpus=managed_irq,2-7
@@ -253,7 +253,7 @@ isolcpus=managed_irq,2-7
 chroot /host cat /sys/devices/system/cpu/nohz_full
 ----
 
-想定される出力 (PerformanceProfile の `cpu.isolated` と一致):
+出力例 (PerformanceProfile の `cpu.isolated` と一致):
 
 ----
 2-7
@@ -296,13 +296,13 @@ KubeVirt は、`kernel.sched_rt_runtime_us` が -1 (無制限の RT スケジュ
 oc debug node/<node-name> -- chroot /host sysctl kernel.sched_rt_runtime_us
 ----
 
-想定される出力:
+出力例:
 
 ----
 kernel.sched_rt_runtime_us = -1
 ----
 
-== ステップ 4: Namespace の作成
+== ステップ 4: namespace の作成
 
 [source,bash,role=execute]
 ----
@@ -311,7 +311,7 @@ oc create namespace realtime-demo
 
 == ステップ 5: リアルタイム VM のデプロイ
 
-以下の VM マニフェストは、すべてのリアルタイムチューニングレイヤーを組み合わせています。ここでは標準的な Fedora コンテナディスクを使用します。リアルタイムカーネルを備えた専用の RT ゲストイメージを使用することで最良の結果が得られますが、標準イメージでもホスト側の構成を実証および検証するには十分です。
+以下の VM マニフェストは、すべてのリアルタイムチューニングレイヤーを組み合わせています。ブートボリュームには永続ストレージを備えた Fedora の DataSource を使用するため、カーネルのアップグレードや構成の変更は VM を再起動しても保持されます。リアルタイムカーネルを備えた専用の RT ゲストイメージを使用することで最良の結果が得られますが、標準イメージでもホスト側の構成を実証および検証するには十分です。
 
 主要な構成フィールド：
 
@@ -389,37 +389,58 @@ spec:
       terminationGracePeriodSeconds: 0
       volumes:
       - name: rootdisk
-        containerDisk:
-          image: quay.io/containerdisks/fedora:latest
+        dataVolume:
+          name: vm-realtime
       - name: cloudinitdisk
         cloudInitNoCloud:
           userData: |
             #cloud-config
+            user: fedora
             password: redhat
             chpasswd:
               expire: false
+            ssh_pwauth: true
+  dataVolumeTemplates:
+  - metadata:
+      name: vm-realtime
+    spec:
+      sourceRef:
+        kind: DataSource
+        name: fedora
+        namespace: openshift-virtualization-os-images
+      storage:
+        resources:
+          requests:
+            storage: 30Gi
 EOF
 ----
 
-VM が Running ステータスになるまで待ちます。
+DataVolume は、クラスターの DataSource から Fedora イメージを永続ディスクにクローンします。プロビジョニングの進行状況を監視します。
+
+[source,bash,role=execute]
+----
+oc get dv vm-realtime -n realtime-demo -w
+----
+
+DataVolume が `Succeeded` を示すまで待ってから、VM のステータスを確認します。
 
 [source,bash,role=execute]
 ----
 oc get vm vm-realtime -n realtime-demo -w
 ----
 
-想定される出力:
+出力例:
 
 ----
-NAME          AGE   STATUS    READY
-vm-realtime   90s   Running   True
+NAME          AGE    STATUS    READY
+vm-realtime   5m     Running   True
 ----
 
-NOTE: VM は `kubevirt.io/realtime` および `cpumanager=true` ラベルが付いたノードにのみスケジュールされます。KubeVirt は VM スペックで `realtime` が指定されると、これらのセレクターを自動的に追加します。VM が `Scheduling` 状態のままになる場合は、ターゲットノードが両方のラベルを持っていることを確認してください。
+NOTE: VM は `kubevirt.io/realtime` および `cpumanager=true` ラベルが付いたノードにのみスケジュールされます。KubeVirt は VM spec で `realtime` が指定されると、これらの Selector を自動的に追加します。VM が `Scheduling` 状態のままになる場合は、ターゲットノードが両方のラベルを持っていることを確認してください。
 
 == ステップ 6: ホスト上でのリアルタイムチューニングの検証
 
-=== CPU pinning の検証
+=== CPU ピニングの検証
 
 VM が実行されているノードを検索します。
 
@@ -489,7 +510,7 @@ uname -r
 lscpu | grep -E "^CPU\(s\)|^Socket|^Core|^Thread"
 ----
 
-想定される出力:
+出力例:
 
 ----
 CPU(s):                  2
@@ -523,7 +544,7 @@ chroot /host pgrep qemu-kvm
 chroot /host ps -T -o tid,cls,rtprio,comm -p <qemu-pid>
 ----
 
-想定される出力:
+出力例:
 
 ----
     TID CLS RTPRIO COMMAND
@@ -535,7 +556,7 @@ chroot /host ps -T -o tid,cls,rtprio,comm -p <qemu-pid>
   70943  TS      - CPU 1/KVM
 ----
 
-`CLS` 列はスケジューリングクラスを示します (`SCHED_FIFO` は `FF`、`SCHED_OTHER` は `TS`) 。`RTPRIO` 列はリアルタイム優先度を示します。スレッド `CPU 0/KVM` は優先度 `1` の `FF` を示しており、`realtime.mask: "0"` で指定された通りに `SCHED_FIFO` でスケジュールされていることが確認できます。スレッド `CPU 1/KVM` は `TS` を示しており、ハウスキーピングタスク用にはデフォルトスケジューラーが維持されていることがわかります。
+`CLS` 列はスケジューリングクラスを示します (`SCHED_FIFO` は `FF`、`SCHED_OTHER` は `TS`)。`RTPRIO` 列はリアルタイム優先度を示します。スレッド `CPU 0/KVM` は優先度 `1` の `FF` を示しており、`realtime.mask: "0"` で指定された通りに `SCHED_FIFO` でスケジュールされていることが確認できます。スレッド `CPU 1/KVM` は `TS` を示しており、ハウスキーピングタスク用にはデフォルトスケジューラーが維持されていることがわかります。
 
 デバッグシェルを終了します。
 
@@ -555,7 +576,7 @@ VM コンソールに接続します。
 virtctl console vm-realtime -n realtime-demo
 ----
 
-ログイン後、`realtime-tests` をインストールします (`cyclictest` を提供します) 。
+ログイン後、`realtime-tests` をインストールします (`cyclictest` を提供します)。
 
 [source,bash,role=execute]
 ----
@@ -572,7 +593,7 @@ sudo cyclictest --mlockall --smp --priority=80 --interval=200 --distance=0 --dur
 実行結果例:
 
 ----
-# /dev/cpu_dma_latency が 0us に設定済み
+# /dev/cpu_dma_latency set to 0us
 policy: fifo: loadavg: 0.92 0.42 0.18 1/148 1599
 
 T: 0 ( 1597) P:80 I:200 C: 156868 Min:      3 Act:    5 Avg:  191 Max:    9501
@@ -742,7 +763,7 @@ oc logs -n openshift-machine-config-operator -l k8s-app=machine-config-daemon --
 
 `cyclictest` で 100 マイクロ秒を超える最大遅延が表示される場合：
 
-* QEMU vCPU スレッドが `SCHED_FIFO` で実行されていることを確認します (ステップ 7 を参照) 。
+* QEMU vCPU スレッドが `SCHED_FIFO` で実行されていることを確認します (ステップ 7 を参照)。
 * 分離された CPU が IRQ を受信していないことを確認します。RT ノードで以下を確認してください。
 
 [source,bash,role=execute]
@@ -752,7 +773,7 @@ oc debug node/<node-name> -- chroot /host cat /proc/interrupts
 
 分離された CPU (2〜7 列) は、ほとんどの IRQ ラインで最小またはゼロの割り込みカウントを示すはずです。
 
-* BIOS 設定が最適化されていることを確認します。必要に応じてハイパースレッディングを無効にし、C1 よりも深い C ステートを無効にし、パフォーマンスモードを有効にします。
+* BIOS 設定が最適化されていることを確認します。不要な場合はハイパースレッディングを無効にし、C1 よりも深い C ステートを無効にし、パフォーマンスモードを有効にします。
 * 最良の結果を得るには、ゲスト RT カーネルを使用してください。
 
 === VM が「insufficient hugepages (Hugepages 不足) 」で失敗する
@@ -768,7 +789,7 @@ oc get node <node-name> -o jsonpath='{.status.allocatable.hugepages-1Gi}{"\n"}'
 
 == クリーンアップ
 
-VM と Namespace を削除します。
+VM と namespace を削除します。
 
 [source,bash,role=execute]
 ----
@@ -806,9 +827,10 @@ WARNING: PerformanceProfile と MachineConfigPool を削除すると、ノード
 * PerformanceProfile を適用して RT カーネルをインストールし、CPU を分離し、Hugepages を予約する方法
 * RT ノードの準備状態を確認する方法: カーネルバージョン、分離 CPU、Hugepages 割り当て、`kubevirt.io/realtime` ラベル
 * 遅延低減設定のフルスタックを備えたリアルタイム VM をデプロイする方法
-* ホスト上で CPU pinning、Hugepages バックアップ、SCHED_FIFO スケジューリングを検証する方法
+* ホスト上で CPU ピニング、Hugepages バックアップ、SCHED_FIFO スケジューリングを検証する方法
 * `cyclictest` を使用して遅延を測定し、ベースラインを作成する方法
-* 各構成レイヤーが特定のジッターソースを排除する役割を理解すること
+* ゲスト RT カーネルをインストールしてフルスタックのリアルタイム化を実現し、レイテンシーの結果を比較する方法
+* ホストのみの RT チューニングとフルスタック RT (ホスト + ゲスト RT カーネル) の違いを理解すること
 
 == 参照
 
@@ -816,6 +838,6 @@ WARNING: PerformanceProfile と MachineConfigPool を削除すると、ノード
 * xref:numa-hugepages.adoc[NUMA と Hugepages] -- 前提条件：Hugepages の予約と NUMA パススルー
 * xref:resource-limits-qos.adoc[VM リソース制限と QoS] -- Guaranteed QoS の要件
 * link:https://kubevirt.io/user-guide/compute/numa/#running-real-time-workloads[KubeVirt Real-Time Workloads,window=_blank]
-* link:https://docs.redhat.com/en/documentation/openshift_container_platform/4.18/html/scalability_and_performance/cnf-tuning-low-latency-nodes-with-perf-profile[Tuning Nodes for Low Latency - OpenShift Documentation,window=_blank]
-* link:https://docs.redhat.com/en/documentation/openshift_container_platform/4.18/html/scalability_and_performance/cnf-provisioning-low-latency-workloads[Provisioning Real-Time Workloads - OpenShift Documentation,window=_blank]
+* link:https://docs.redhat.com/en/documentation/openshift_container_platform/{ocp-docs-version}/html/scalability_and_performance/cnf-tuning-low-latency-nodes-with-perf-profile[Tuning Nodes for Low Latency - OpenShift Documentation,window=_blank]
+* link:https://docs.redhat.com/en/documentation/openshift_container_platform/{ocp-docs-version}/html/scalability_and_performance/cnf-provisioning-low-latency-workloads[Provisioning Real-Time Workloads - OpenShift Documentation,window=_blank]
 * link:https://www.libvirt.org/kbase/kvm-realtime.html[KVM Real-Time Tuning - libvirt,window=_blank]

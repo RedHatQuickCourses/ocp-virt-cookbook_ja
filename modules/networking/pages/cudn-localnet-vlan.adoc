@@ -11,11 +11,6 @@
 * **VLAN インフラストラクチャ**: 物理ネットワークインフラが VLAN タグ付けをサポートしていること
 * **スイッチ構成**: OpenShift Worker Node に接続された物理スイッチポートが、複数の VLAN タグ付きトラフィックストリームを処理するために**トランクモード**で構成されていること
 
-検証済みバージョン:
-----
-OpenShift 4.19
-----
-
 == ネットワーク構成要件
 
 === 物理スイッチ構成: トランクモード (TRUNK MODE)
@@ -49,9 +44,9 @@ metadata:
 EOF
 ----
 
-== ステップ 2: 追加 NIC 上へのカスタム OVS ブリッジの作成
+== ステップ 2: 追加 NIC 上へのカスタム OVS bridge の作成
 
-まず、プライマリクラスターネットワークから VLAN トラフィックを分離するために、追加の物理ネットワークインターフェース (NIC) 上にカスタム OVS ブリッジを作成します。
+まず、プライマリクラスターネットワークから VLAN トラフィックを分離するために、追加の物理ネットワークインターフェース (NIC) 上にカスタム OVS bridge を作成します。
 
 [source,bash,role=execute]
 ----
@@ -95,12 +90,12 @@ oc debug node/<node-name> -- ip link show
 [source,bash,role=execute]
 ----
 oc get nncp br-vlan-creation
-# 想定される出力: STATUS: Available
+# 出力例: STATUS: Available
 ----
 
 == ステップ 3: bridge mapping の構成
 
-論理ネットワークインターフェース名 `localnet-vlan` を Worker Node 上の `br-vlan` OVS ブリッジに接続する bridge mapping を構成します。このマッピングにより、どの物理ブリッジインターフェースが VLAN サポート付きの Localnet トラフィックを処理するかを OVN-Kubernetes に伝えます。
+論理ネットワークインターフェース名 `localnet-vlan` を Worker Node 上の `br-vlan` OVS bridge に接続する bridge mapping を構成します。このマッピングにより、どの物理ブリッジインターフェースが VLAN サポート付きの Localnet トラフィックを処理するかを OVN-Kubernetes に伝えます。
 
 [source,bash,role=execute]
 ----
@@ -175,6 +170,10 @@ metadata:
     app: fedora-cudn-vlan-vm
 spec:
   runStrategy: Always
+  instancetype:
+    name: u1.small
+  preference:
+    name: fedora
   dataVolumeTemplates:
   - metadata:
       name: fedora-cudn-vlan-volume
@@ -198,20 +197,14 @@ spec:
         devices:
           disks:
           - name: datavolumedisk
-            disk:
-              bus: virtio
+            disk: {}
           - name: cloudinitdisk
-            disk:
-              bus: virtio
+            disk: {}
           interfaces:
           - name: default
             bridge: {}
           - name: cudn_vlan_network
             bridge: {}
-        resources:
-          requests:
-            memory: 2Gi
-            cpu: 1
       networks:
       - name: default
         pod: {}
@@ -233,7 +226,8 @@ spec:
             #cloud-config
             user: fedora
             password: fedora
-            chpasswd: { expire: False }
+            chpasswd:
+              expire: false
             packages:
             - python3
             - tcpdump
@@ -268,6 +262,10 @@ metadata:
     app: fedora-cudn-vlan-vm-dev
 spec:
   runStrategy: Always
+  instancetype:
+    name: u1.small
+  preference:
+    name: fedora
   dataVolumeTemplates:
   - metadata:
       name: fedora-cudn-vlan-volume-dev
@@ -291,20 +289,14 @@ spec:
         devices:
           disks:
           - name: datavolumedisk
-            disk:
-              bus: virtio
+            disk: {}
           - name: cloudinitdisk
-            disk:
-              bus: virtio
+            disk: {}
           interfaces:
           - name: default
             bridge: {}
           - name: cudn_vlan_network
             bridge: {}
-        resources:
-          requests:
-            memory: 2Gi
-            cpu: 1
       networks:
       - name: default
         pod: {}
@@ -326,7 +318,8 @@ spec:
             #cloud-config
             user: fedora
             password: fedora
-            chpasswd: { expire: False }
+            chpasswd:
+              expire: false
             packages:
             - python3
             - tcpdump
@@ -376,8 +369,8 @@ ip addr show
 # ルーティングテーブルの確認
 ip route show
 
-# 想定される出力例 (プライマリネットワーク、DHCP 経由):
-default via 10.128.0.1 dev enp1s0 proto dhcp src 10.128.0.174 metric 100
+# 出力例 (プライマリネットワーク、DHCP 経由):
+default via 10.128.0.1 dev enp1s0 proto dhcp src 10.128.0.174 metric 100 
 
 # 外部接続のテスト
 ping 8.8.8.8
@@ -417,7 +410,7 @@ curl 192.168.100.10:8080
 
 == トラブルシューティング
 
-OVS ブリッジおよび bridge mapping のトラブルシューティング (CUDN 固有の確認手順を含む) については、xref:ovs-bridge-troubleshooting.adoc#_clusteruserdefinednetwork_cudn_verification[OVS ブリッジ検証トラブルシューティングガイド]を参照してください。
+OVS bridge および bridge mapping のトラブルシューティング (CUDN 固有の確認手順を含む) については、xref:ovs-bridge-troubleshooting.adoc#_clusteruserdefinednetwork_cudn_verification[OVS bridge 検証トラブルシューティングガイド]を参照してください。
 
 === 一般的な問題
 
@@ -426,7 +419,7 @@ OVS ブリッジおよび bridge mapping のトラブルシューティング (C
 * 物理スイッチの構成が VLAN タグ付けをサポートしているか確認
 * Worker Node 上の bridge mapping 構成を確認
 * VLAN ID がネットワークインフラと一致していることを確認
-* カスタム OVS ブリッジ (`br-vlan`) が作成されているか確認: `oc get nncp br-vlan-creation`
+* カスタム OVS bridge (`br-vlan`) が作成されているか確認: `oc get nncp br-vlan-creation`
 * 物理インターフェースがブリッジに接続されているか確認
 
 ==== IP アドレス割り当ての問題
@@ -443,7 +436,7 @@ OVS ブリッジおよび bridge mapping のトラブルシューティング (C
 
 ==== namespace 間の問題
 
-* CUDN 構成の namespace セレクターを確認
+* CUDN 構成の namespace selector を確認
 * 両方の namespace が values 配列にリストされているか確認
 * ターゲット namespace で NAD が自動作成されているか確認
 
@@ -504,7 +497,7 @@ oc get network-attachment-definitions -A | grep cudn-localnet-vlan-100
 
 本チュートリアルでは、以下の内容を学習しました。
 
-* 追加の物理 NIC 上にカスタム OVS ブリッジを作成し、VLAN トラフィック用の bridge mapping を構成する方法
+* 追加の物理 NIC 上にカスタム OVS bridge を作成し、VLAN トラフィック用の bridge mapping を構成する方法
 * 複数の namespace にまたがる VLAN タグ付きの `ClusterUserDefinedNetwork` を作成する方法
 * CUDN VLAN セカンダリーネットワーク上で、cloud-init を使用して静的 IP アドレスを持つ VM をデプロイする方法
 * 同じ CUDN VLAN ネットワークを共有する VM 間で、namespace 間の接続性を確認する方法
@@ -512,5 +505,5 @@ oc get network-attachment-definitions -A | grep cudn-localnet-vlan-100
 
 == 参照
 
-* link:https://docs.redhat.com/en/documentation/openshift_container_platform/4.19/html/multiple_networks/understanding-multiple-networks[OpenShift - 複数のネットワークの理解 (英語),window=_blank]
-* link:https://docs.redhat.com/en/documentation/openshift_container_platform/4.19/html/virtualization/networking#virt-creating-secondary-localnet-cudn_virt-connecting-vm-to-secondary-cudn[ClusterUserDefinedNetwork の構成 (英語),window=_blank]
+* link:https://docs.redhat.com/en/documentation/openshift_container_platform/{ocp-docs-version}/html/multiple_networks/understanding-multiple-networks[OpenShift - 複数のネットワークの理解 (英語),window=_blank]
+* link:https://docs.redhat.com/en/documentation/openshift_container_platform/{ocp-docs-version}/html/virtualization/networking#virt-creating-secondary-localnet-cudn_virt-connecting-vm-to-secondary-cudn[ClusterUserDefinedNetwork の構成 (英語),window=_blank]

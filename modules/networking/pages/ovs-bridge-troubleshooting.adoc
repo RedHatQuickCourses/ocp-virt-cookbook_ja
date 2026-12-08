@@ -1,11 +1,6 @@
 = Localnet ネットワーク用の OVS bridge 作成のトラブルシューティング
 :navtitle: Localnet ネットワークのトラブルシューティング
 
-検証済みバージョン:
-----
-OpenShift 4.20
-----
-
 このガイドは、OpenShift Virtualization において、Localnet セカンダリーネットワーク用の OVS (Open vSwitch) bridge が正しく作成および構成されていることを確認するのに役立ちます。
 
 == OVS bridge と Linux bridge の理解
@@ -31,7 +26,7 @@ oc get nncp
 oc get nncp br-vlan-creation
 ----
 
-**想定される出力:**
+**出力例:**
 
 ----
 NAME               STATUS      REASON
@@ -150,7 +145,7 @@ oc debug node/<node-name> -- chroot /host ip link show <interface-name>
 oc debug node/<node-name> -- chroot /host ip addr show br-vlan
 ----
 
-**想定される結果:**
+**期待される結果:**
 
 ----
 Device "br-vlan" does not exist.
@@ -217,7 +212,7 @@ oc get nncp br-vlan-creation -o yaml | grep -A 5 "name: <interface-name>"
 . インターフェースが別の bridge によって既に使用されていないか確認します。
 . インターフェースが存在し、ノードで使用可能であることを確認します。
 
-=== 問題 3: NodeSelector の不一致
+=== 問題 3: Node Selector の不一致
 
 **事象:**
 
@@ -230,14 +225,14 @@ oc get nncp br-vlan-creation -o yaml | grep -A 5 "name: <interface-name>"
 # ノードラベルを確認
 oc get nodes --show-labels
 
-# NNCP NodeSelectorを確認
+# NNCP Node Selector を確認
 oc get nncp br-vlan-creation -o jsonpath='{.spec.nodeSelector}'
 ----
 
 **一般的な問題:**
 
 * Single Node OpenShift (SNO) ノードには `control-plane,master,worker` のロールがある
-* `node-role.kubernetes.io/worker: ""` セレクターを持つ NNCP は引き続き一致する
+* `node-role.kubernetes.io/worker: ""` Selector を持つ NNCP は引き続き一致する
 * NNCP ステータスが "X/X nodes successfully configured" を示しているか確認する
 
 === 問題 4: bridge は作成されたが機能していない
@@ -291,7 +286,7 @@ oc get nncp | grep mapping
 oc get nncp localnet-vlan-bridge-mapping
 ----
 
-**想定される出力:**
+**出力例:**
 
 ----
 localnet-vlan-bridge-mapping   Available   SuccessfullyConfigured
@@ -334,7 +329,7 @@ status:
 oc debug node/<node-name> -- chroot /host ovs-vsctl get Open_vSwitch . external_ids:ovn-bridge-mappings
 ----
 
-**想定される出力:**
+**出力例:**
 
 ----
 "localnet-vlan:br-vlan,physnet:br-ex"
@@ -376,13 +371,13 @@ external_ids        : {hostname=ocplab01, ovn-bridge-mappings="localnet-vlan:br-
 oc debug node/<node-name> -- chroot /host ovs-vsctl list-ports br-vlan
 ----
 
-**想定される出力:**
+**出力例:**
 
 ----
 enp11s0f0np0
 ----
 
-これで、物理インターフェースが bridge 上のポートであり、トラフィックを送信できる状態であることが確認できます。
+これで、物理インターフェースが bridge 上のポートであり、トラフィックを伝送できる状態であることが確認できます。
 
 == bridge mapping のトラフィックフロー
 
@@ -390,35 +385,35 @@ bridge mapping を介したトラフィックフローの理解:
 
 ----
 ┌─────────────────────────────────────────────────────────────────┐
-│ Virtual Machine                                                  │
-│   └─> eth1 (セカンダリーネットワークインターフェース)                │
+│ Virtual Machine                                                 │
+│   └─> eth1 (secondary network interface)                        │
 └────────────────────────┬────────────────────────────────────────┘
                          │
                          ▼
 ┌─────────────────────────────────────────────────────────────────┐
-│ NetworkAttachmentDefinition                                      │
-│   - name: localnet-vlan-100                                      │
-│   - topology: localnet                                           │
-│   - vlanID: 100                                                  │
+│ NetworkAttachmentDefinition                                     │
+│   - name: localnet-vlan-100                                     │
+│   - topology: localnet                                          │
+│   - vlanID: 100                                                 │
 └────────────────────────┬────────────────────────────────────────┘
                          │
                          ▼
 ┌─────────────────────────────────────────────────────────────────┐
-│ OVN-Kubernetes (bridge mappingを参照)                         │
-│   localnet-vlan → br-vlan                                        │
+│ OVN-Kubernetes (looks up bridge mapping)                        │
+│   localnet-vlan → br-vlan                                       │
 └────────────────────────┬────────────────────────────────────────┘
                          │
                          ▼
 ┌─────────────────────────────────────────────────────────────────┐
-│ OVS Bridge: br-vlan                                              │
-│   - VLANタグ 100 を追加                                           │
-│   - 物理インターフェースへルーティング                             │
+│ OVS Bridge: br-vlan                                             │
+│   - Adds VLAN tag 100                                           │
+│   - Routes to physical interface                                │
 └────────────────────────┬────────────────────────────────────────┘
                          │
                          ▼
 ┌─────────────────────────────────────────────────────────────────┐
-│ Physical Interface: enp11s0f0np0                                 │
-│   - VLANタグ付きトラフィックを物理ネットワークへ送信               │
+│ Physical Interface: enp11s0f0np0                                │
+│   - Sends VLAN-tagged traffic to physical network               │
 └─────────────────────────────────────────────────────────────────┘
 ----
 
@@ -601,7 +596,7 @@ oc get clusteruserdefinednetwork
 oc get clusteruserdefinednetwork <cudn-name> -o yaml
 ----
 
-**想定される出力:**
+**出力例:**
 
 ----
 NAME                     AGE
@@ -650,7 +645,7 @@ oc get network-attachment-definitions -A | grep <cudn-name>
 oc get network-attachment-definitions -n <namespace>
 ----
 
-**想定される出力:**
+**出力例:**
 
 ----
 NAMESPACE             NAME                     AGE
@@ -695,15 +690,15 @@ VM が CUDN ネットワークに接続されていれば、両方とも IP ア�
 
 . **選択した namespace に NAD が作成されない**:
    * **事象**: CUDN は存在するが、`oc get network-attachment-definitions -n <namespace>` に何も表示されない
-   * **原因**: namespace セレクターが namespace ラベルと一致しない
-   * **解決策**: namespace ラベルが CUDN セレクターと一致することを確認する
+   * **原因**: namespace selector が namespace ラベルと一致しない
+   * **解決策**: namespace ラベルが CUDN Selector と一致することを確認する
 +
 [source,bash,role=execute]
 ----
 # namespaceラベルを確認
 oc get namespace <namespace-name> -o jsonpath='{.metadata.labels}'
 
-# CUDN セレクターを確認
+# CUDN Selector を確認
 oc get clusteruserdefinednetwork <cudn-name> -o jsonpath='{.spec.namespaceSelector}'
 ----
 
@@ -823,4 +818,4 @@ oc logs -n openshift-nmstate -l app=kubernetes-nmstate-operator
 
 * link:https://nmstate.io/[NMState Documentation,window=_blank]
 * link:http://www.openvswitch.org/support/dist-docs/[Open vSwitch Documentation,window=_blank]
-* link:https://docs.redhat.com/en/documentation/openshift_container_platform/4.20/html/networking_operators/k8s-nmstate-about-the-k8s-nmstate-operator[OpenShift NMState Operator,window=_blank]
+* link:https://docs.redhat.com/en/documentation/openshift_container_platform/{ocp-docs-version}/html/networking_operators/k8s-nmstate-about-the-k8s-nmstate-operator[OpenShift NMState Operator,window=_blank]

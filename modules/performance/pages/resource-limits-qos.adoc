@@ -9,15 +9,10 @@ KubeVirt が VM のリソース spec をコンテナレベルの requests と li
 
 == 前提条件
 
-* **OpenShift 4.18 以降**  (OpenShift Virtualization Operator がインストール済みであること) 
+* **OpenShift {ocp-min-version} 以降** (OpenShift Virtualization Operator がインストール済みであること)
 * **クラスター管理者権限** (`system:admin` または同等の権限)
 * **`oc` CLI** および **`virtctl` CLI** がインストール済みであること
-* **default StorageClass** が設定済みであること (VM ブートディスク用) 
-
-検証済みバージョン:
-----
-OpenShift 4.20, 4.21
-----
+* **Default StorageClass** が設定済みであること (VM ブートディスク用) 
 
 == VM リソース管理の理解
 
@@ -229,7 +224,8 @@ VM の起動を待ちます：
 oc get vm -n resource-qos-demo
 ----
 
-想定される出力：
+出力例：
+[source,text]
 ----
 NAME             AGE   STATUS    READY
 vm-besteffort    30s   Running   True
@@ -246,7 +242,8 @@ Burstable VM の場合：
 oc get pod -n resource-qos-demo -l kubevirt.io/domain=vm-burstable -o jsonpath='{.items[0].status.qosClass}{"\n"}'
 ----
 
-想定される出力：
+出力例：
+[source,text]
 ----
 Burstable
 ----
@@ -258,7 +255,8 @@ Guaranteed VM の場合：
 oc get pod -n resource-qos-demo -l kubevirt.io/domain=vm-guaranteed -o jsonpath='{.items[0].status.qosClass}{"\n"}'
 ----
 
-想定される出力：
+出力例：
+[source,text]
 ----
 Guaranteed
 ----
@@ -270,7 +268,8 @@ BestEffort VM の場合：
 oc get pod -n resource-qos-demo -l kubevirt.io/domain=vm-besteffort -o jsonpath='{.items[0].status.qosClass}{"\n"}'
 ----
 
-想定される出力：
+出力例：
+[source,text]
 ----
 Burstable
 ----
@@ -412,11 +411,11 @@ oc describe resourcequota vm-resource-quota -n resource-qos-demo
 
 == QoS 階層の概要
 
-次の図は、Kubernetes がリソース設定と、メモリ不足 (memory pressure) 時の結果的な退避 (eviction) 動作に基づいて、VM を 3 つの QoS 階層にどのように分類するかを示しています。
+次の図は、Kubernetes がリソース設定と、メモリ不足 (memory pressure) 時の結果的な Eviction 動作に基づいて、VM を 3 つの QoS 階層にどのように分類するかを示しています。
 
 image::qos-tiers.png[QoS Tier Diagram, align=center]
 
-Kubernetes は、`virt-launcher` Pod のリソース requests および limits に基づいて QoS クラスを割り当てます。KubeVirt は、VM のリソース仕様 (`spec.domain` で定義された CPU およびメモリ) をコンテナレベルの requests および limits に変換し、Kubernetes はそれを QoS 分類の評価に使用します。limits を持つ ResourceQuota が namespace に存在する場合、KubeVirt は `autoMemoryLimitsRatio` 乗数 (デフォルトは 1.0023、`alpha.kubevirt.io/auto-memory-limits-ratio` ラベルにより namespace ごとに設定可能) を使用してメモリ limits を自動的に設定します。
+Kubernetes は、`virt-launcher` Pod のリソース requests および limits に基づいて QoS クラスを割り当てます。KubeVirt は、VM のリソース spec (`spec.domain` で定義された CPU およびメモリ) をコンテナレベルの requests および limits に変換し、Kubernetes はそれを QoS 分類の評価に使用します。limits を持つ ResourceQuota が namespace に存在する場合、KubeVirt は `autoMemoryLimitsRatio` 乗数 (デフォルトは 1.0023、`alpha.kubevirt.io/auto-memory-limits-ratio` ラベルにより namespace ごとに設定可能) を使用してメモリ limits を自動的に設定します。
 
 == QoS class のまとめ
 
@@ -504,6 +503,6 @@ oc delete namespace resource-qos-demo
 == 参照
 
 * link:https://kubevirt.io/user-guide/compute/resources_requests_and_limits/[KubeVirt Resource Requests and Limits (KubeVirt ユーザーガイド),window=_blank]
-* link:https://docs.openshift.com/container-platform/4.18/virt/managing_vms/advanced_vm_management/virt-working-with-resource-quotas-for-vms.html[Working with Resource Quotas for VMs - OpenShift ドキュメント,window=_blank]
+* link:https://docs.openshift.com/container-platform/{ocp-docs-version}/virt/managing_vms/advanced_vm_management/virt-working-with-resource-quotas-for-vms.html[Working with Resource Quotas for VMs - OpenShift ドキュメント,window=_blank]
 * link:https://kubernetes.io/docs/tasks/configure-pod-container/quality-service-pod/[Configure QoS for Pods - Kubernetes ドキュメント,window=_blank]
-* link:https://docs.openshift.com/container-platform/4.18/applications/quotas/quotas-setting-per-project.html[Resource Quotas Per Project - OpenShift ドキュメント,window=_blank]
+* link:https://docs.openshift.com/container-platform/{ocp-docs-version}/applications/quotas/quotas-setting-per-project.html[Resource Quotas Per Project - OpenShift ドキュメント,window=_blank]

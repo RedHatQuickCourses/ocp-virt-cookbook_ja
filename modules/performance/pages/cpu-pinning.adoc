@@ -9,7 +9,7 @@
 
 == 前提条件
 
-* OpenShift Virtualization Operator がインストールされた OpenShift 4.18 以上 (4.21 で検証済み) 
+* OpenShift Virtualization Operator がインストールされた OpenShift {ocp-min-version} 以上
 * クラスター管理者アクセス権 (`system:admin` または同等の権限) 
 * `oc` および `virtctl` CLI がインストール済みであること
 * 十分な物理 CPU コアを持つ Worker Node (少なくとも 4 コア推奨) 
@@ -105,7 +105,7 @@ cpuManagerReconcilePeriod: 5s
 
 == ステップ 2: 専用 CPU ワークロード用のノードにラベルを付ける
 
-専用 CPU 配置をリクエストする VM は、CPU Manager が実行されているノードのみをターゲットにするために NodeSelector が必要です。Static Policy が有効な各 Worker Node に `cpumanager=true` ラベルを適用します。
+専用 CPU 配置をリクエストする VM は、CPU Manager が実行されているノードのみをターゲットにするために Node Selector が必要です。Static Policy が有効な各 Worker Node に `cpumanager=true` ラベルを適用します。
 
 [source,bash,role=execute]
 ----
@@ -119,7 +119,7 @@ oc label node <node-name> cpumanager=true
 oc get nodes -L cpumanager
 ----
 
-想定される出力：
+出力例：
 
 ----
 NAME         STATUS   ROLES    AGE   VERSION   CPUMANAGER
@@ -211,7 +211,7 @@ VM が Running 状態になるまで待ちます。
 oc get vm vm-dedicated-cpu -n cpu-pinning-demo -w
 ----
 
-想定される出力：
+出力例：
 
 ----
 NAME              AGE   STATUS    READY
@@ -281,7 +281,7 @@ virtctl console vm-dedicated-cpu -n cpu-pinning-demo
 lscpu | grep -E "^CPU\(s\)|^Socket|^Core|^Thread"
 ----
 
-想定される出力：
+出力例：
 
 ----
 CPU(s):                  2
@@ -298,7 +298,7 @@ Socket(s):               2
 
 QEMU は、I/O、タイマー、その他のハイパーバイザータスクを処理する Emulator Thread を実行します。デフォルトでは、このスレッドは VM の vCPU と物理 CPU の処理時間を共有するため、遅延のスパイクを引き起こす可能性があります。`isolateEmulatorThread` オプションは、このスレッド専用に追加の物理 CPU を予約します。
 
-Emulator Thread の分離を有効にするには、VM スペックの CPU セクションに `dedicatedCpuPlacement: true` と併せて `isolateEmulatorThread: true` を追加します。
+Emulator Thread の分離を有効にするには、VM spec の CPU セクションに `dedicatedCpuPlacement: true` と併せて `isolateEmulatorThread: true` を追加します。
 
 [source,yaml]
 ----
@@ -311,7 +311,7 @@ domain:
     isolateEmulatorThread: true
 ----
 
-この設定により、KubeVirt は合計 3 つの物理 CPU をリクエストします (2 つは vCPU 用、1 つは Emulator Thread 専用) 。エミュレーターに起因するわずかな揺らぎにも敏感なワークロードの場合にこのオプションを使用してください。
+この設定により、KubeVirt は合計 3 つの物理 CPU をリクエストします (2 つは vCPU 用、1 つは Emulator Thread 専用)。エミュレーターに起因するわずかな揺らぎにも敏感なワークロードの場合にこのオプションを使用してください。
 
 NOTE: Simultaneous Multithreading (SMT) が有効なノードで `full-pcpus-only` CPU Manager option を使用している場合、偶数の vCPU で `isolateEmulatorThread` を使用するとスケジューリングエラーが発生することがあります。これを解決するには、KubeVirt CR で `AlignCPUs` フィーチャーゲートを有効にしてください。
 
@@ -371,7 +371,7 @@ virt-launcher Pod に実際に割り当てられている QoS クラスを確認
 oc get pod -n cpu-pinning-demo -l kubevirt.io/domain=vm-dedicated-cpu -o jsonpath='{.items[0].status.qosClass}{"\n"}'
 ----
 
-値は `Guaranteed` である必要があります。`Burstable` の場合は、VM のリソース仕様を見直し、Memory requests と Memory limits が一致していることを確認してください。
+値は `Guaranteed` である必要があります。`Burstable` の場合は、VM のリソース spec を見直し、Memory requests と Memory limits が一致していることを確認してください。
 
 === `cpu_manager_state` に VM のエントリが表示されない
 
@@ -428,8 +428,8 @@ WARNING: `KubeletConfig` を削除すると、kubelet 設定を元に戻すた�
 == 参照
 
 * xref:resource-limits-qos.adoc[VM リソース制限と QoS] -- Guaranteed QoS の要件とメモリオーバーヘッド
-* xref:vm-configuration:node-placement-affinity.adoc[ノード配置とアフィニティ] -- VM スケジューリング用の特定のノードをターゲットにする
+* xref:vm-configuration:node-placement-affinity.adoc[ノード配置と Affinity] -- VM スケジューリング用の特定のノードをターゲットにする
 * xref:vm-configuration:infrastructure-node-placement.adoc[インフラストラクチャノード配置] -- 仮想化ワークロード専用のノードプール
 * link:https://kubevirt.io/user-guide/compute/dedicated_cpu_resources/[KubeVirt 専用 CPU リソース (英語),window=_blank]
-* link:https://docs.openshift.com/container-platform/4.18/scalability_and_performance/using-cpu-manager.html[CPU Manager と Topology Manager の使用 - OpenShift ドキュメント (英語),window=_blank]
+* link:https://docs.openshift.com/container-platform/{ocp-docs-version}/scalability_and_performance/using-cpu-manager.html[CPU Manager と Topology Manager の使用 - OpenShift ドキュメント (英語),window=_blank]
 * link:https://kubernetes.io/docs/tasks/administer-cluster/cpu-management-policies/[CPU 管理ポリシー - Kubernetes ドキュメント (英語),window=_blank]

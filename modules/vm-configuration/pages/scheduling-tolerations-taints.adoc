@@ -1,0 +1,164 @@
+= Toleration と Taint を使用したスケジューリング
+:navtitle: Toleration と Taint を使用したスケジューリング
+
+== 概要
+
+このチュートリアルでは、OpenShift Virtualization における Toleration と Taint を使用したスケジューリングについて説明します。Toleration と Taint は、仮想マシン (VM) などの特定のワークロードを実行できるノードを制御するために使用されます。VM に Toleration を、ノードに Taint を適用することで、Kubernetes スケジューラーが行うスケジューリングの決定に影響を与えることができます。
+
+== 前提条件
+
+* OpenShift v4.21 以降
+* OpenShift CLI がインストールされていること
+* OpenShift Virtualization Operator
+* クラスター管理者アクセス
+
+== Taint と Toleration について
+
+=== Taint
+
+Taint はノードに適用され、ノードが一連の Pod を排除できるようにします。Taint は、キー、値、エフェクトの 3 つのコンポーネントで構成されます。エフェクトには次のいずれかを指定できます。
+
+* NoSchedule: Taint を許容しない Pod はノードにスケジュールされません
+* PreferNoSchedule: スケジューラーは、Taint を許容しない Pod をノードに配置しないようにしますが、保証されません
+* NoExecute: Taint を許容しない Pod がすでにノード上で実行されている場合、そのノードから退避されます
+
+=== Toleration
+
+Toleration は Pod (OpenShift Virtualization の場合は VM) に適用され、一致する Taint を持つノードへのスケジュールを許可します。Toleration は、key、value、operator、effect で構成されます。
+
+使用可能な Operator の値は次のとおりです。
+
+* Equal: Toleration は同じキーと値を持つ Taint に一致します。
+* Exists: Toleration は同じキーを持つ任意の Taint に一致します。
+* Lt: Toleration は同じキーを持ち、指定された値より小さい整数値を持つ任意の Taint に一致します。
+* Gt: Toleration は同じキーを持ち、指定された値より大きい整数値を持つ任意の Taint に一致します。
+
+NOTE: Lt および Gt は OpenShift 4.22 で導入され、デフォルトでは無効になっています。これらを有効にするには、`kube-apiserver` 設定で `TaintTolerationOperator` フィーチャーゲートを `true` に設定する必要があります。
+
+NOTE: Exists operator の場合は値は不要であり、Toleration は値に関係なく同じキーを持つすべての Taint と一致します。Lt および Gt operator は数値比較に使用され、値は整数である必要があります。
+
+Toleration のエフェクトの値は Taint の場合と同じであり、ノード上の Taint と一致します。たとえば、`NoSchedule` エフェクトを持つ Toleration は、同じキーと値を持ち、エフェクトが `NoSchedule` である Taint を持つノードに Pod をスケジュールできるようにします。
+
+== ノードへの Taint の適用
+
+Taint は、`taint` コマンドで追加することでノードに簡単に適用できます。
+
+[source,bash,role="execute"]
+
+----
+oc taint nodes <node-name> <key>=<value>:<effect>
+----
+
+コマンドの末尾に `-` を追加することで、ノードから削除できます。
+
+[source,bash,role="execute"]
+
+----
+oc taint nodes <node-name> <key>=<value>:<effect>-
+----
+
+== VM への Toleration の適用
+
+Toleration を VM spec に追加することで、VM に適用できます。これは、OpenShift Virtualization Web コンソールから行うか、VM の YAML 定義を編集することで実行できます。
+
+[source,yaml]
+
+----
+apiVersion: kubevirt.io/v1
+kind: VirtualMachine
+metadata:
+  name: my-vm
+spec:
+  template:
+    spec:
+      tolerations:
+      - key: <key>
+        value: <value>
+        operator: <Equal|Exists>
+        effect: <NoSchedule|PreferNoSchedule|NoExecute>
+
+----
+
+== VM 用の専用ノードプール
+
+Taint と Toleration を使用して、VM 用の専用ノードプールを作成できます。ノードのセットに Taint を適用し、対応する Toleration を VM に追加することで、それらの VM のみが専用ノードにスケジュールされるようにすることができます。
+
+以下に例を示します。
+
+ノードに Taint を追加して、VM 専用にします。
+
+[source,bash,role="execute"]
+
+----
+oc taint nodes <node-name> <key>=<value>:NoSchedule
+----
+
+VM に Toleration を追加して、専用ノードにスケジュールできるようにします。
+
+[source,yaml]
+
+----
+apiVersion: kubevirt.io/v1
+kind: VirtualMachine
+metadata:
+  name: my-vm
+spec:
+  template:
+    spec:
+      tolerations:
+      - key: "<key>"
+        operator: "Exists"
+        effect: "NoSchedule"
+
+----
+
+== Eviction Policy
+
+* `LiveMigrate`: ノードに VM が許容しない NoExecute Taint が設定されている場合、VM は別のノードにライブマイグレーションされます。これは OpenShift Virtualization の VM のデフォルトの Eviction Policy であり、ライブマイグレーションが不可能な場合は VM を退避させません。
+* `LiveMigrateIfPossible`: ノードに VM が許容しない NoExecute Taint が設定されている場合、VM は別のノードにライブマイグレーションされます。ライブマイグレーションが不可能な場合は、VM が退避されます。
+* `None`: VM が許容しない NoExecute Taint がノードに設定されている場合、VM は退避されます。これは、シングルノード OpenShift でのデフォルトです。
+
+NOTE: `LiveMigrate` は、VM をマイグレーションできない場合にノードのアップグレードをブロックしますが、ノード上で VM を実行し続けます。`LiveMigrateIfPossible` は、VM をマイグレーションできない場合でもノードのアップグレードを続行できますが、ノードから VM を退避させます。
+
+== 実践的なユースケース
+
+=== VM 用の専用ノードプール
+
+Taint と Toleration の一般的なユースケースは、VM 用の専用ノードプールを作成することです。一連のノードに Taint を適用し、対応する Toleration を VM に追加することで、ノードに NoSchedule Taint を追加し、VM に対応する Toleration を追加して、それらの VM のみが専用ノードにスケジュールされるようにすることができます。
+
+=== ワークロードの分離
+
+一意のキーを持つ Taint を使用し、分離するワークロードに対応する Toleration を追加することで、特定のワークロードを分離することもできます。これにより、一致する Toleration を持つワークロードのみが、Taint が設定されたノードにスケジュールされるようになります。
+
+=== リソース管理
+
+OpenShift には、リソースの管理に使用できる組み込みの Taint がいくつか含まれています。
+
+* `node.kubernetes.io/not-ready`: ノードの準備ができていません。これはノード条件 `Ready=False` に対応します。
+* `node.kubernetes.io/unreachable`: ノードはノードコントローラーから到達不能です。これはノード条件 `Ready=Unknown` に対応します。
+* `node.kubernetes.io/memory-pressure`: ノードにメモリ不足の問題があります。これはノード条件 `MemoryPressure=True` に対応します。
+* `node.kubernetes.io/disk-pressure`: ノードにディスク容量不足の問題があります。これはノード条件 `DiskPressure=True` に対応します。
+* `node.kubernetes.io/network-unavailable`: ノードネットワークが利用できません。
+* `node.kubernetes.io/unschedulable`: ノードはスケジュール不可です。
+* `node.cloudprovider.kubernetes.io/uninitialized`: 外部クラウドプロバイダーを使用してノードコントローラーが起動されると、ノードを使用不可としてマークするためにこの Taint がノードに設定されます。cloud-controller-manager のコントローラーがこのノードを初期化した後、kubelet がこの Taint を削除します。
+* `node.kubernetes.io/pid-pressure`: ノードに PID プレッシャーが発生しています。これは、ノードの状態 `PIDPressure=True` に対応します。
+
+== クリーンアップ
+
+ノードから Taint を削除するには、次のコマンドを使用します。
+
+[source,bash,role="execute"]
+
+----
+oc taint nodes <node-name> <key>=<value>:<effect>-
+----
+
+== まとめ
+
+ノードに Taint を適用すると、対応する Toleration を持たないワークロードがそれらのノードにスケジュールされないようにすることができます。ワークロードに Toleration を適用すると、一致する Taint を持つノードにスケジュールできるようになります。Taint と Toleration を使用することで、VM 用の専用ノードプールを作成し、特定のワークロードを分離して、リソースを効果的に管理できます。
+
+== 参照
+
+link:https://kubernetes.io/docs/concepts/scheduling-eviction/taint-and-toleration/[Kubernetes の Taint と Toleration]
+
+link:https://docs.redhat.com/en/documentation/openshift_container_platform/4.21/html/virtualization/nodes#virt-eviction-strategies[OpenShift Virtualization: Eviction Strategy]

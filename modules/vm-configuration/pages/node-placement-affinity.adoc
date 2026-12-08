@@ -5,19 +5,19 @@
 
 ノードの配置は、どの OpenShift クラスターノードで仮想マシンを実行するかを制御します。デフォルトでは、Kubernetes スケジューラーが利用可能なノード全体に VM を自動的に配置しますが、特定のハードウェアを持つノードで特定の VM を実行する、ワークロードを分離する、あるいはパフォーマンスや可用性の理由から VM 同士を近くに配置したり遠ざけたりするなど、より詳細な制御が必要になることがよくあります。
 
-このチュートリアルでは、OpenShift Virtualization における VM 配置を制御するための、NodeSelector、NodeAffinity、PodAffinity/Anti-Affinity rule について説明します。
+このチュートリアルでは、OpenShift Virtualization における VM 配置を制御するための、Node Selector、Node Affinity、Pod Affinity/Anti-Affinity rule について説明します。
 
 === 学習内容
 
-* 単純なノード配置に NodeSelector を使用する方法
-* NodeAffinity rule (必須 (required)、優先 (preferred)) の設定方法
-* VM の共存を制御するために PodAffinity/Anti-Affinity を使用する方法
+* 単純なノード配置に Node Selector を使用する方法
+* Node Affinity rule (必須 (required)、優先 (preferred)) の設定方法
+* VM の共存を制御するために Pod Affinity/Anti-Affinity を使用する方法
 * ノードにラベルを付け、配置を確認する方法
 * 一般的な配置パターンとトラブルシューティング
 
 == 前提条件
 
-* OpenShift 4.18 以降と OpenShift Virtualization がインストールされていること
+* OpenShift {ocp-min-version} 以降と OpenShift Virtualization がインストールされていること
 * ノードにラベルを付けるためのクラスター管理者権限
 * `oc` および `virtctl` CLI ツールがインストールされていること
 * クラスター内に複数の Worker Node があること (意味のある配置を行うため) 
@@ -30,15 +30,15 @@ OpenShift Virtualization には、VM の実行場所を制御するための 3 �
 |===
 |メカニズム |ユースケース |利点
 
-|NodeSelector
+|Node Selector
 |特定のラベルを持つノードに VM を配置する
 |シンプルで理解しやすい
 
-|NodeAffinity
-|必須 (required) /優先 (preferred) ルールを用いた複雑なノード選択
+|Node Affinity
+|必須 (required) / 優先 (preferred) ルールを用いた複雑なノード選択
 |柔軟性が高く、複数の条件をサポート
 
-|PodAffinity/Anti-Affinity
+|Pod Affinity/Anti-Affinity
 |他の VM や Pod に関連付けて VM を配置する
 |VM の共存パターンを制御する
 |===
@@ -126,9 +126,9 @@ WORKER1=$(oc get nodes -l node-role.kubernetes.io/worker -o jsonpath='{.items[0]
 oc label node $WORKER1 gpu-
 ----
 
-== NodeSelector の使用
+== Node Selector の使用
 
-NodeSelector は、ノードラベルを正確に一致させることで VM の配置を制御する最もシンプルな方法です。
+Node Selector は、ノードラベルを正確に一致させることで VM の配置を制御する最もシンプルな方法です。
 
 === チュートリアル用 namespace の作成
 
@@ -139,7 +139,7 @@ NodeSelector は、ノードラベルを正確に一致させることで VM の
 oc create namespace vm-placement
 ----
 
-=== 基本的な NodeSelector の例
+=== 基本的な Node Selector の例
 
 `storage=ssd` というラベルを持つノードでのみ実行される VM を作成します。
 
@@ -156,6 +156,10 @@ metadata:
   namespace: vm-placement
 spec:
   runStrategy: Manual
+  instancetype:
+    name: u1.large
+  preference:
+    name: fedora
   template:
     metadata:
       labels:
@@ -164,29 +168,24 @@ spec:
       nodeSelector:
         storage: ssd  # VM will only run on nodes with storage=ssd label
       domain:
-        cpu:
-          cores: 2
-        memory:
-          guest: 4Gi
         devices:
           disks:
-          - name: rootdisk
-            disk:
-              bus: virtio
-          - name: cloudinitdisk
-            disk:
-              bus: virtio
+            - name: rootdisk
+              disk: {}
+            - name: cloudinitdisk
+              disk: {}
       volumes:
-      - name: rootdisk
-        containerDisk:
-          image: quay.io/containerdisks/fedora:43
-      - name: cloudinitdisk
-        cloudInitNoCloud:
-          userData: |
-            #cloud-config
-            user: fedora
-            password: fedora
-            chpasswd: { expire: False }
+        - name: rootdisk
+          containerDisk:
+            image: quay.io/containerdisks/fedora:43
+        - name: cloudinitdisk
+          cloudInitNoCloud:
+            userData: |
+              #cloud-config
+              user: fedora
+              password: fedora
+              chpasswd:
+                expire: false
 ----
 
 VM に適用して起動します。
@@ -229,7 +228,7 @@ ip-10-0-24-89.ec2.internal   Ready    worker   30d   v1.30.0   ssd
 
 === 複数のラベル選択
 
-NodeSelector は複数のラベルをサポートしています (すべて一致する必要があります) 。
+Node Selector は複数のラベルをサポートしています (すべて一致する必要があります)。
 
 [source,yaml]
 ----
@@ -244,11 +243,11 @@ spec:
 
 VM は、指定された値を持つこれら 3 つすべてのラベルを持つノードでのみ実行されます。
 
-== NodeAffinity の使用
+== Node Affinity の使用
 
-NodeAffinity は、必須 (required) および優先 (preferred) ルールにより、より柔軟なノード選択を提供します。
+Node Affinity は、必須 (required) および優先 (preferred) ルールにより、より柔軟なノード選択を提供します。
 
-=== NodeAffinity の必須 (required) 設定
+=== Node Affinity の必須 (required) 設定
 
 required Affinity (ハード要件) は、一致するノードが存在しない場合にスケジュールを防止します。
 
@@ -263,6 +262,10 @@ metadata:
   namespace: vm-placement
 spec:
   runStrategy: Manual
+  instancetype:
+    name: u1.large
+  preference:
+    name: fedora
   template:
     metadata:
       labels:
@@ -272,40 +275,35 @@ spec:
         nodeAffinity:
           requiredDuringSchedulingIgnoredDuringExecution:
             nodeSelectorTerms:
-            - matchExpressions:
-              - key: gpu
-                operator: In
-                values:
-                - nvidia-t4
-                - nvidia-a100
-              - key: env
-                operator: In
-                values:
-                - production
+              - matchExpressions:
+                  - key: gpu
+                    operator: In
+                    values:
+                      - nvidia-t4
+                      - nvidia-a100
+                  - key: env
+                    operator: In
+                    values:
+                      - production
       domain:
-        cpu:
-          cores: 4
-        memory:
-          guest: 8Gi
         devices:
           disks:
-          - name: rootdisk
-            disk:
-              bus: virtio
-          - name: cloudinitdisk
-            disk:
-              bus: virtio
+            - name: rootdisk
+              disk: {}
+            - name: cloudinitdisk
+              disk: {}
       volumes:
-      - name: rootdisk
-        containerDisk:
-          image: quay.io/containerdisks/fedora:43
-      - name: cloudinitdisk
-        cloudInitNoCloud:
-          userData: |
-            #cloud-config
-            user: fedora
-            password: fedora
-            chpasswd: { expire: False }
+        - name: rootdisk
+          containerDisk:
+            image: quay.io/containerdisks/fedora:43
+        - name: cloudinitdisk
+          cloudInitNoCloud:
+            userData: |
+              #cloud-config
+              user: fedora
+              password: fedora
+              chpasswd:
+                expire: false
 ----
 
 ポイント:
@@ -315,7 +313,7 @@ spec:
 * **nodeSelectorTerms**: 複数の項は OR 関係 (いずれかの項が一致すればよい) になります。
 * 1 つの項の中にある複数の **matchExpressions** は AND 関係 (すべて一致する必要がある) になります。
 
-=== NodeAffinity の優先 (preferred) 設定
+=== Node Affinity の優先 (preferred) 設定
 
 preferred Affinity (ソフト要件) は、一致するノードへの配置を試みますが、必要に応じて他のノードを使用することも可能です。
 
@@ -330,6 +328,10 @@ metadata:
   namespace: vm-placement
 spec:
   runStrategy: Manual
+  instancetype:
+    name: u1.large
+  preference:
+    name: fedora
   template:
     metadata:
       labels:
@@ -338,44 +340,39 @@ spec:
       affinity:
         nodeAffinity:
           preferredDuringSchedulingIgnoredDuringExecution:
-          - weight: 100
-            preference:
-              matchExpressions:
-              - key: storage
-                operator: In
-                values:
-                - nvme
-          - weight: 50
-            preference:
-              matchExpressions:
-              - key: storage
-                operator: In
-                values:
-                - ssd
+            - weight: 100
+              preference:
+                matchExpressions:
+                  - key: storage
+                    operator: In
+                    values:
+                      - nvme
+            - weight: 50
+              preference:
+                matchExpressions:
+                  - key: storage
+                    operator: In
+                    values:
+                      - ssd
       domain:
-        cpu:
-          cores: 2
-        memory:
-          guest: 2Gi
         devices:
           disks:
-          - name: rootdisk
-            disk:
-              bus: virtio
-          - name: cloudinitdisk
-            disk:
-              bus: virtio
+            - name: rootdisk
+              disk: {}
+            - name: cloudinitdisk
+              disk: {}
       volumes:
-      - name: rootdisk
-        containerDisk:
-          image: quay.io/containerdisks/fedora:43
-      - name: cloudinitdisk
-        cloudInitNoCloud:
-          userData: |
-            #cloud-config
-            user: fedora
-            password: fedora
-            chpasswd: { expire: False }
+        - name: rootdisk
+          containerDisk:
+            image: quay.io/containerdisks/fedora:43
+        - name: cloudinitdisk
+          cloudInitNoCloud:
+            userData: |
+              #cloud-config
+              user: fedora
+              password: fedora
+              chpasswd:
+                expire: false
 ----
 
 ポイント:
@@ -412,13 +409,13 @@ spec:
 
 この VM はプロダクションノードで実行される必要がありますが、NVMe ストレージを持つノードが好ましいことを意味します。
 
-== PodAffinity と Anti-Affinity の使用
+== Pod Affinity と Anti-Affinity の使用
 
-PodAffinity および Anti-Affinity は、他の VM や Pod に関連付けて VM の配置を制御し、共存や分離のパターンを実現します。
+Pod Affinity および Anti-Affinity は、他の VM や Pod に関連付けて VM の配置を制御し、共存や分離のパターンを実現します。
 
-=== PodAffinity: VM を一緒に実行する
+=== Pod Affinity: VM を一緒に実行する
 
-PodAffinity を使用して、VM を同じノード上または同じアベイラビリティーゾーン内で実行します。
+Pod Affinity を使用して、VM を同じノード上または同じアベイラビリティーゾーン内で実行します。
 
 xref:attachment$node-placement-affinity/vm-pod-affinity.yaml[Download vm-pod-affinity.yaml]
 
@@ -431,6 +428,10 @@ metadata:
   namespace: vm-placement
 spec:
   runStrategy: Manual
+  instancetype:
+    name: u1.large
+  preference:
+    name: fedora
   template:
     metadata:
       labels:
@@ -440,37 +441,32 @@ spec:
       affinity:
         podAffinity:
           requiredDuringSchedulingIgnoredDuringExecution:
-          - labelSelector:
-              matchExpressions:
-              - key: app
-                operator: In
-                values:
-                - database
-            topologyKey: kubernetes.io/hostname
+            - labelSelector:
+                matchExpressions:
+                  - key: app
+                    operator: In
+                    values:
+                      - database
+              topologyKey: kubernetes.io/hostname
       domain:
-        cpu:
-          cores: 2
-        memory:
-          guest: 2Gi
         devices:
           disks:
-          - name: rootdisk
-            disk:
-              bus: virtio
-          - name: cloudinitdisk
-            disk:
-              bus: virtio
+            - name: rootdisk
+              disk: {}
+            - name: cloudinitdisk
+              disk: {}
       volumes:
-      - name: rootdisk
-        containerDisk:
-          image: quay.io/containerdisks/fedora:43
-      - name: cloudinitdisk
-        cloudInitNoCloud:
-          userData: |
-            #cloud-config
-            user: fedora
-            password: fedora
-            chpasswd: { expire: False }
+        - name: rootdisk
+          containerDisk:
+            image: quay.io/containerdisks/fedora:43
+        - name: cloudinitdisk
+          cloudInitNoCloud:
+            userData: |
+              #cloud-config
+              user: fedora
+              password: fedora
+              chpasswd:
+                expire: false
 ----
 
 この VM は、`app=database` ラベルを持つ Pod/VM と同じノード (`topologyKey: kubernetes.io/hostname`) で実行されます。
@@ -491,9 +487,9 @@ spec:
 |同一リージョン
 |===
 
-=== PodAnti-Affinity: VM を分離する
+=== Pod Anti-Affinity: VM を分離する
 
-高可用性を確保するために、PodAnti-Affinity を使用してノード間に VM を分散させます。
+高可用性を確保するために、Pod Anti-Affinity を使用してノード間に VM を分散させます。
 
 xref:attachment$node-placement-affinity/vm-pod-anti-affinity.yaml[Download vm-pod-anti-affinity.yaml]
 
@@ -506,6 +502,10 @@ metadata:
   namespace: vm-placement
 spec:
   runStrategy: Manual
+  instancetype:
+    name: u1.large
+  preference:
+    name: fedora
   template:
     metadata:
       labels:
@@ -515,42 +515,37 @@ spec:
       affinity:
         podAntiAffinity:
           requiredDuringSchedulingIgnoredDuringExecution:
-          - labelSelector:
-              matchExpressions:
-              - key: app
-                operator: In
-                values:
-                - redis-cache
-            topologyKey: kubernetes.io/hostname
+            - labelSelector:
+                matchExpressions:
+                  - key: app
+                    operator: In
+                    values:
+                      - redis-cache
+              topologyKey: kubernetes.io/hostname
       domain:
-        cpu:
-          cores: 2
-        memory:
-          guest: 4Gi
         devices:
           disks:
-          - name: rootdisk
-            disk:
-              bus: virtio
-          - name: cloudinitdisk
-            disk:
-              bus: virtio
+            - name: rootdisk
+              disk: {}
+            - name: cloudinitdisk
+              disk: {}
       volumes:
-      - name: rootdisk
-        containerDisk:
-          image: quay.io/containerdisks/fedora:43
-      - name: cloudinitdisk
-        cloudInitNoCloud:
-          userData: |
-            #cloud-config
-            user: fedora
-            password: fedora
-            chpasswd: { expire: False }
+        - name: rootdisk
+          containerDisk:
+            image: quay.io/containerdisks/fedora:43
+        - name: cloudinitdisk
+          cloudInitNoCloud:
+            userData: |
+              #cloud-config
+              user: fedora
+              password: fedora
+              chpasswd:
+                expire: false
 ----
 
 これにより、複数のキャッシュ VM が同じノードで実行されることがなくなり、可用性が向上します。
 
-=== preferred PodAnti-Affinity
+=== Pod Anti-Affinity の優先 (preferred) 設定
 
 厳格な制約なしでベストエフォート型の分散を行う場合:
 
@@ -619,7 +614,7 @@ spec:
 
 == 一般的な配置パターン
 
-=== パターン 1: 高可用性データベースクラスタ
+=== パターン 1: 高可用性データベースクラスター
 
 データベース VM を複数のノードに分散させる:
 
@@ -666,7 +661,7 @@ spec:
         effect: "NoSchedule"
 ----
 
-NodeSelector と Taints/Toleration を組み合わせて、GPU ノードを GPU ワークロード専用として予約します。
+Node Selector と Taint/Toleration を組み合わせて、GPU ノードを GPU ワークロード専用として予約します。
 
 === パターン 3: 低遅延アプリケーションスタック
 
@@ -721,7 +716,7 @@ spec:
 . VM をクリックして詳細を表示します。
 . **Configuration** タブをクリックします。
 . **Scheduling** サブタブに移動します。
-. 設定された NodeSelector、Affinity、Toleration が表示されます。
+. 設定された Node Selector、Affinity、Toleration が表示されます。
 . **Overview** タブで、VM がどのノードで実行されているかを確認します。
 
 == トラブルシューティング
@@ -750,8 +745,8 @@ Warning  FailedScheduling  0/3 nodes are available: 3 node(s) didn't match Pod's
 
 **考えられる原因**:
 
-* NodeSelector または required Affinity rule に一致するノードが存在しない。
-* 一致するすべてのノードが満杯 (CPU/メモリ不足) 。
+* Node Selector または required Affinity rule に一致するノードが存在しない。
+* 一致するすべてのノードが満杯 (CPU/メモリ不足)。
 * ノード上の Taint によりスケジュールが許可されていない。
 
 **解決策**:
@@ -818,7 +813,7 @@ oc get vm <vm-name> -n vm-placement -o yaml | grep -A 15 "podAntiAffinity:"
 
 **一般的な問題**:
 
-* **ラベルの不一致**: Anti-Affinity のラベル Selector が VM ラベルと一致していない。
+* **ラベルの不一致**: Anti-Affinity の Label Selector が VM ラベルと一致していない。
 * **間違ったトポロジーキー**: ホスト名の代わりにゾーンを使用している。
 * **優先 (preferred) vs 必須 (required)**: preferred を使用している場合、必要に応じて同じノードへの配置が許可される。
 * **ノード不足**: すべてのレプリカの Anti-Affinity を満たすのに十分なノードがない。
@@ -832,19 +827,19 @@ oc get vm <vm-name> -n vm-placement -o yaml | grep -A 15 "podAntiAffinity:"
 # VM のラベルを確認
 oc get vm <vm-name> -n vm-placement -o jsonpath='{.spec.template.metadata.labels}' | jq
 
-# Anti-Affinity のセレクターがラベルと一致しているか確認
+# Anti-Affinity の Selector がラベルと一致しているか確認
 oc get vm <vm-name> -n vm-placement -o yaml | grep -A 5 "labelSelector:"
 ----
 
-=== NodeSelector が無視される
+=== Node Selector が無視される
 
 **問題**: VM が指定されたラベルを持たないノードで実行されています。
 
-**NodeSelector が正しく定義されているか確認します**:
+**Node Selector が正しく定義されているか確認します**:
 
 [source,bash,role=execute]
 ----
-# VM の spec を表示
+# VM spec を表示
 oc get vm <vm-name> -n vm-placement -o yaml | grep -A 5 "nodeSelector:"
 
 # spec.template.spec の配下にあることを確認 (spec 直下ではない)
@@ -855,7 +850,7 @@ oc get vm <vm-name> -n vm-placement -o jsonpath='{.spec.template.spec.nodeSelect
 
 [source,yaml]
 ----
-# 誤り - VM の spec レベルの nodeSelector
+# 誤り - VM spec レベルの nodeSelector
 spec:
   nodeSelector:    # This is ignored!
     storage: ssd
@@ -905,11 +900,11 @@ oc get nodes --show-labels | grep -E "storage|workload"
 
 このチュートリアルでは以下を学習しました:
 
-* NodeSelector、NodeAffinity、PodAffinity/Anti-Affinity の違い
+* Node Selector、Node Affinity、Pod Affinity/Anti-Affinity の違い
 * 配置制御のためにノードにラベルを付ける方法
-* 単純な配置制約に NodeSelector を使用する方法
-* 必須 (required)、優先 (preferred) NodeAffinity ルールの設定方法
-* VM の共存や分離のために PodAffinity/Anti-Affinity を使用する方法
+* 単純な配置制約に Node Selector を使用する方法
+* 必須 (required)、優先 (preferred) Node Affinity ルールの設定方法
+* VM の共存や分離のために Pod Affinity/Anti-Affinity を使用する方法
 * HA、パフォーマンス、分離のための一般的な配置パターン
 * 配置の問題をトラブルシューティングする方法
 
@@ -917,6 +912,6 @@ oc get nodes --show-labels | grep -E "storage|workload"
 
 * xref:getting-started:vm-lifecycle-states.adoc[] - VM の状態とライフサイクル管理
 * xref:getting-started:virtctl-basics.adoc[] - VM 管理のための CLI コマンド
-* link:https://docs.redhat.com/en/documentation/openshift_container_platform/latest/html/virtualization/nodes#virt-node-placement-vms[仮想マシンのノード配置 - Red Hat ドキュメント,window=_blank]
+* link:https://docs.redhat.com/en/documentation/openshift_container_platform/{ocp-docs-version}/html/virtualization/nodes#virt-node-placement-vms[仮想マシンのノード配置 - Red Hat ドキュメント,window=_blank]
 * link:https://kubernetes.io/docs/concepts/scheduling-eviction/assign-pod-node/[Pod のノードへの割り当て - Kubernetes ドキュメント,window=_blank]
 * link:https://kubernetes.io/docs/concepts/scheduling-eviction/taint-and-toleration/[Taint と Toleration - Kubernetes ドキュメント,window=_blank]

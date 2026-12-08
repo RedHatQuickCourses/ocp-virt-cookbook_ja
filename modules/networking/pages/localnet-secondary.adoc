@@ -1,11 +1,6 @@
 = OpenShift Virtualization における ClusterUserDefinedNetwork を用いた Localnet セカンダリーネットワークの構成
 :navtitle: CUDN を使用した Localnet セカンダリーネットワーク
 
-検証済みバージョン:
-----
-OpenShift 4.20
-----
-
 本チュートリアルでは、OpenShift Virtualization において ClusterUserDefinedNetwork (CUDN) を使用して localnet セカンダリーネットワークを構成する方法を解説します。Localnet トポロジーは物理ネットワークインフラへの直接アクセスを提供し、Pod ネットワークの接続性を維持しながら VM が外部ネットワークと通信できるようにします。このアプローチは、既存のインフラストラクチャとの統合や、L2 接続を必要とするレガシーシステムの利用に適しています。
 
 == 前提条件
@@ -13,11 +8,6 @@ OpenShift 4.20
 * **NMState Operator**: クラスター内でインストールおよび実行されていること
 * **NMState CR**: Operator が実行された後に nmstate インスタンスが作成されていること
 * **Worker Node**: bridge mapping が Worker Node に適用されること
-
-検証済みバージョン:
-----
-OpenShift 4.19
-----
 
 == ステップ 1: VM の namespace を作成する
 
@@ -77,17 +67,17 @@ metadata:
   name: cudn-localnet
 spec:
   namespaceSelector: 
-    matchExpressions: 
+    matchExpressions:
     - key: kubernetes.io/metadata.name
-      operator: In 
+      operator: In
       values: ["vm-guests-localnet"]
   network:
-    topology: Localnet 
+    topology: Localnet
     localnet:
-        role: Secondary 
-        physicalNetworkName: localnet1 
-        ipam:
-          mode: Disabled
+      role: Secondary
+      physicalNetworkName: localnet1
+      ipam:
+        mode: Disabled
 EOF
 ----
 
@@ -111,6 +101,10 @@ metadata:
     app: fedora-localnet-vm
 spec:
   runStrategy: Always
+  instancetype:
+    name: u1.small
+  preference:
+    name: fedora
   dataVolumeTemplates:
   - metadata:
       name: fedora-localnet-volume
@@ -134,20 +128,14 @@ spec:
         devices:
           disks:
           - name: datavolumedisk
-            disk:
-              bus: virtio
+            disk: {}
           - name: cloudinitdisk
-            disk:
-              bus: virtio
+            disk: {}
           interfaces:
           - name: default
             bridge: {}
           - name: secondary_localnet
             bridge: {}
-        resources:
-          requests:
-            memory: 2Gi
-            cpu: 1
       networks:
       - name: default
         pod: {}
@@ -164,7 +152,8 @@ spec:
             #cloud-config
             user: fedora
             password: fedora
-            chpasswd: { expire: False }
+            chpasswd:
+              expire: false
             packages:
             - python3
             runcmd:
@@ -200,7 +189,7 @@ ip addr show
 # プライマリネットワーク: メトリック 100, セカンダリー: メトリック 101
 ip route show
 
-# 想定される出力例:
+# 出力例:
 
 default via 10.128.0.1 dev enp1s0 proto dhcp src 10.128.0.172 metric 100 
 default via 192.168.2.1 dev enp2s0 proto dhcp src 192.168.2.128 metric 101 
@@ -222,10 +211,10 @@ curl <localnet-ip>:8080
 * `NodeNetworkConfigurationPolicy` を使用し、OVN-Kubernetes を、`br-ex` ブリッジに接続するための bridge mapping を設定する方法
 * セカンダリーネットワーク接続用に、localnet トポロジーを持つ `ClusterUserDefinedNetwork` を作成する方法
 * Pod ネットワークと localnet アクセスの両方を提供する、デュアルネットワークインターフェースを持つ VM をデプロイする方法
-* IP アドレス設定、ルーティング、外部到達可能性を含むデュアルネットワーク接続の検証方法
+* IP アドレスの割り当て、ルーティング、外部到達可能性を含むデュアルネットワーク接続の検証方法
 * CUDN が、localnet セカンダリーネットワークのクラスター単位での集中管理を実現する方法
 
 == 参照
 
-* link:https://docs.redhat.com/en/documentation/openshift_container_platform/4.19/html/multiple_networks/understanding-multiple-networks[OpenShift - 複数ネットワークの理解,window=_blank]
-* link:https://docs.redhat.com/en/documentation/openshift_container_platform/4.19/html/virtualization/networking#virt-creating-secondary-localnet-udn_virt-connecting-vm-to-secondary-udn[OCP Virtualization の Localnet トポロジー構成,window=_blank]
+* link:https://docs.redhat.com/en/documentation/openshift_container_platform/{ocp-docs-version}/html/multiple_networks/understanding-multiple-networks[OpenShift - 複数ネットワークの理解,window=_blank]
+* link:https://docs.redhat.com/en/documentation/openshift_container_platform/{ocp-docs-version}/html/virtualization/networking#virt-creating-secondary-localnet-udn_virt-connecting-vm-to-secondary-udn[OCP Virtualization の Localnet トポロジー構成,window=_blank]

@@ -38,7 +38,7 @@
 
 == 前提条件
 
-* OpenShift Virtualization Operator がインストールされた OpenShift 4.18 以降
+* OpenShift Virtualization Operator がインストールされた OpenShift {ocp-min-version} 以降
 * CLI ツール: `oc`、`virtctl`、`kubectl`
 * 実行中の Linux VM が少なくとも 1 台あること (本チュートリアルで作成します) 
 * SSH およびネットワークに関する基本的な知識
@@ -67,9 +67,7 @@ metadata:
   namespace: vm-access-demo
 spec:
   dataVolumeTemplates:
-    - apiVersion: cdi.kubevirt.io/v1beta1
-      kind: DataVolume
-      metadata:
+    - metadata:
         name: fedora-access-vm-disk
       spec:
         sourceRef:
@@ -81,30 +79,25 @@ spec:
             requests:
               storage: 30Gi
   runStrategy: RerunOnFailure
+  instancetype:
+    name: u1.large
+  preference:
+    name: fedora
   template:
     metadata:
       labels:
         kubevirt.io/domain: fedora-access-vm
     spec:
       domain:
-        cpu:
-          cores: 2
         devices:
           disks:
-            - disk:
-                bus: virtio
+            - disk: {}
               name: rootdisk
-            - disk:
-                bus: virtio
+            - disk: {}
               name: cloudinitdisk
           interfaces:
             - masquerade: {}
               name: default
-          rng: {}
-        machine:
-          type: pc-q35-rhel9.4.0
-        memory:
-          guest: 4Gi
       networks:
         - name: default
           pod: {}
@@ -117,7 +110,8 @@ spec:
               #cloud-config
               user: fedora
               password: fedora123
-              chpasswd: { expire: false }
+              chpasswd:
+                expire: false
               ssh_pwauth: true
               ssh_authorized_keys:
                 - ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABAQC... your-public-key-here
@@ -189,7 +183,7 @@ virtctl vnc fedora-access-vm -n vm-access-demo
 * GUI を必要とするソフトウェアのインストール
 * 表示関連の問題のトラブルシューティング
 
-=== 前提条件
+=== 要件
 
 * ローカルに VNC ビューアがインストールされていること
 * デスクトップ環境 (GNOME、KDE など) がインストールされた VM
@@ -252,7 +246,6 @@ spec:
     - protocol: TCP
       port: 22
       targetPort: 22
-      nodePort: 30022
 ----
 
 Service を適用します。
@@ -269,6 +262,8 @@ oc apply -f fedora-ssh-nodeport.yaml
 oc get svc fedora-ssh-nodeport -n vm-access-demo
 ----
 
+出力に割り当てられた NodePort を確認してください (30000-32767 の範囲になります)。
+
 === SSH 経由での接続
 
 クラスターノードの IP を取得します。
@@ -276,13 +271,14 @@ oc get svc fedora-ssh-nodeport -n vm-access-demo
 [source,bash,role=execute]
 ----
 oc get nodes -o wide
+oc get svc fedora-ssh-nodeport -n vm-access-demo -o jsonpath='{.spec.ports[0].nodePort}'
 ----
 
 NodePort を使用して接続します。
 
 [source,bash,role=execute]
 ----
-ssh fedora@<node-ip> -p 30022
+ssh fedora@<node-ip> -p <nodeport>
 ----
 
 === 使用すべきケース
@@ -370,9 +366,7 @@ metadata:
   namespace: vm-access-demo
 spec:
   dataVolumeTemplates:
-    - apiVersion: cdi.kubevirt.io/v1beta1
-      kind: DataVolume
-      metadata:
+    - metadata:
         name: fedora-vlan-vm-disk
       spec:
         sourceRef:
@@ -384,32 +378,27 @@ spec:
             requests:
               storage: 30Gi
   runStrategy: RerunOnFailure
+  instancetype:
+    name: u1.large
+  preference:
+    name: fedora
   template:
     metadata:
       labels:
         kubevirt.io/domain: fedora-vlan-vm
     spec:
       domain:
-        cpu:
-          cores: 2
         devices:
           disks:
-            - disk:
-                bus: virtio
+            - disk: {}
               name: rootdisk
-            - disk:
-                bus: virtio
+            - disk: {}
               name: cloudinitdisk
           interfaces:
             - masquerade: {}
               name: default
             - bridge: {}
               name: vlan-network
-          rng: {}
-        machine:
-          type: pc-q35-rhel9.4.0
-        memory:
-          guest: 4Gi
       networks:
         - name: default
           pod: {}
@@ -425,7 +414,8 @@ spec:
               #cloud-config
               user: fedora
               password: fedora123
-              chpasswd: { expire: false }
+              chpasswd:
+                expire: false
               ssh_pwauth: true
               ssh_authorized_keys:
                 - ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABAQC... your-public-key-here
@@ -514,13 +504,13 @@ volumes:
 
 [source,bash,role=execute]
 ----
-# VirtualMachine の確認
+# VirtualMachine
 oc get vm -n vm-access-demo
 
-# VirtualMachineInstance の確認
+# VirtualMachineInstance
 oc get vmi -n vm-access-demo
 
-# VMの詳細情報
+# VM の詳細情報
 oc describe vmi fedora-access-vm -n vm-access-demo
 ----
 
@@ -551,10 +541,10 @@ sudo firewall-cmd --list-all
 
 [source,bash]
 ----
-# VM内部から
+# VM 内部から
 ping -c 3 8.8.8.8
 
-# 外部から (同じネットワーク上にある場合) 
+# 外部から (同じネットワーク上にある場合)
 ping -c 3 192.168.100.100
 ----
 
@@ -649,7 +639,7 @@ image::remote-access-decision.png[Remote Access Decision Diagram, align=center]
 |クラスター認証情報を持つユーザーにとって最もシンプルな認証アクセスです。API サーバー経由で監査ログが記録されます。
 
 |VM にデプロイする CI/CD パイプライン
-|サービスアカウントを使用した virtctl SSH
+|Service Account を使用した virtctl SSH
 |クラスター認証情報を使用した自動 SSH アクセス。外部エンドポイントは不要です。
 
 |外部モニタリングツール (Nagios、Zabbix、Prometheus)
@@ -661,7 +651,7 @@ image::remote-access-decision.png[Remote Access Decision Diagram, align=center]
 |NAT やポートフォワードを行わずに企業ネットワークから直接 L2/L3 アクセスが可能です。標準の SSH ツールが使用できます。
 |===
 
-NOTE: ニーズを満たす最もシンプルな方法から始めてください。ほとんどのユーザーは、トラブルシューティングには `virtctl console`、通常のアクセスには `virtctl ssh` のみが必要です。NodePort/LoadBalancer は、外部システムがクラスター認証情報なしで VM に到達する必要がある場合にのみ使用してください。
+NOTE: ニーズを満たす最もシンプルな方法から始めてください。ほとんどのユーザーは、トラブルシューティングには `virtctl console`、通常のアクセスには `virtctl ssh` のみを必要とします。NodePort/LoadBalancer は、外部システムがクラスター認証情報なしで VM に到達する必要がある場合にのみ使用してください。
 
 == クリーンアップ
 
@@ -669,13 +659,13 @@ NOTE: ニーズを満たす最もシンプルな方法から始めてくださ�
 
 [source,bash,role=execute]
 ----
-# VMの削除
+# VM の削除
 oc delete vm fedora-access-vm fedora-vlan-vm -n vm-access-demo
 
-# サービスの削除
+# Service の削除
 oc delete svc fedora-ssh-nodeport -n vm-access-demo
 
-# namespaceの削除
+# namespace の削除
 oc delete namespace vm-access-demo
 ----
 
@@ -694,4 +684,4 @@ oc delete namespace vm-access-demo
 
 == 参照
 
-* link:https://docs.redhat.com/en/documentation/openshift_container_platform/4.19/html/virtualization/managing-vms[Managing VMs,window=_blank]
+* link:https://docs.redhat.com/en/documentation/openshift_container_platform/{ocp-docs-version}/html/virtualization/managing-vms[Managing VMs,window=_blank]

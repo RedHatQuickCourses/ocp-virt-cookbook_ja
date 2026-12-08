@@ -1,11 +1,11 @@
-= StorageClass の作成と管理
-:navtitle: StorageClass の作成と管理
+= Storage Class の作成と管理
+:navtitle: Storage Class の作成と管理
 
 == 概要
 
-本チュートリアルでは、OpenShift Container Platform (OCP) における StorageClass について解説します。このガイドでは、ストレージプロビジョニングの標準である Container Storage Interface (CSI) が採用されている OCP 4.x (OCPv4 と略されることが多い) に焦点を当てます。これらの概念は、StorageClass によって仮想マシンのディスクがどのようにプロビジョニングされるかが決定される OpenShift Virtualization (CNV) にも直接適用されます。StorageClass の詳細については、OpenShift の公式ドキュメントである https://docs.redhat.com/en/documentation/openshift_container_platform/4.20/html/storage_apis/storageclass-storage-k8s-io-v1[storage class api] および https://docs.redhat.com/en/documentation/openshift_container_platform/4.20/html/storage/using-container-storage-interface-csi[Container Storage Interface] を参照してください。
+本チュートリアルでは、OpenShift Container Platform (OCP) における StorageClass について解説します。このガイドでは、ストレージプロビジョニングの標準である Container Storage Interface (CSI) が採用されている OCP 4.x (OCPv4 と略されることが多い) に焦点を当てます。これらの概念は、Storage Class によって仮想マシンのディスクがどのようにプロビジョニングされるかが決定される OpenShift Virtualization (CNV) にも直接適用されます。Storage Class の詳細については、OpenShift の公式ドキュメントである https://docs.redhat.com/en/documentation/openshift_container_platform/{ocp-docs-version}/html/storage_apis/storageclass-storage-k8s-io-v1[StorageClass API,window=_blank] および https://docs.redhat.com/en/documentation/openshift_container_platform/{ocp-docs-version}/html/storage/using-container-storage-interface-csi[Container Storage Interface,window=_blank] を参照してください。
 
-== StorageClass の基礎
+== Storage Class の基礎
 
 OpenShift における StorageClass (SC) は、クラスターで利用可能なストレージの「クラス」を記述するものです。これにより、管理者は基盤となるインフラストラクチャの詳細をユーザーに意識させることなく、さまざまなストレージ階層 (例: "fast-ssd", "cheap-hdd") を定義できます。
 
@@ -19,7 +19,7 @@ OpenShift における StorageClass (SC) は、クラスターで利用可能な
 * *VolumeBindingMode:* ボリュームが実際にプロビジョニングされるタイミングを制御します。
 * *AllowVolumeExpansion:* true の場合、ユーザーはオブジェクトを編集することで PVC のサイズを変更できます。
 
-== Volume Binding Modes
+== Volume Binding Mode
 
 この設定は、特にマルチゾーンクラスターやローカルストレージ (LVM/HostPath) を使用する場合、パフォーマンスやスケジューリングにおいて重要です。
 
@@ -33,9 +33,9 @@ B. WaitForFirstConsumer (推奨)
 
 *  動作: その PVC を利用する Pod がスケジュールされるまで、ボリュームの作成が遅延されます。
 *  利点: スケジューラーが、Pod がその PVC を必要としていることを認識します。まず Pod 用のノードを選択し (例: ゾーン B)、その後、ストレージプロビジョナーをトリガーしてそのゾーン B にボリュームを作成します。
-*  必須となる用途: ローカルストレージ (LVM)、HostPath、およびマルチゾーン (Multi-AZ) のクラウド環境。
+*  必須となる用途: ローカルストレージ (LVM)、HostPath、マルチゾーン (Multi-AZ) のクラウド環境。
 
-== リクレイムポリシー (Reclaim Policies)
+== Reclaim Policy
 
 ユーザーが PersistentVolumeClaim (PVC) を削除した際の、データの扱いを決定します。
 
@@ -50,7 +50,7 @@ B. Retain
 *  復旧: 管理者が手動でデータをクリーンアップするか、PV を削除してスペースを再利用する必要があります。
 *  使用例: データベースや、誤削除を防止しなければならない重要な本番データなど。
 
-== デフォルト StorageClass を設定する
+== Default Storage Class を設定する
 
 特定の StorageClass をデフォルトとしてマークできます。ユーザーが storageClassName を指定せずに PVC を作成した場合、このクラスが使用されます。
 コマンド:
@@ -70,10 +70,11 @@ oc patch storageclass <old-default-name> -p '{"metadata": {"annotations": {"stor
 Tip: 混乱を避けるため、デフォルトとしてマークされる SC は 1 つだけにしてください。
 詳細については、link:../getting-started/default-storage-class.html[Default Storage Class] を参照してください。
 
-== StorageClass の例
+== Storage Class の例
 
-シナリオ A: AWS EBS (高性能)
-CSI ドライバーを使用して gp3 ボリュームをプロビジョニングします。
+=== AWS EBS (高パフォーマンス)
+
+これは、CSI ドライバーを使用して、AWS EBS の gp3 ボリュームをバックエンドとする永続ボリュームをプロビジョニングします。詳細については、link:https://docs.redhat.com/en/documentation/openshift_container_platform/{ocp-docs-version}/html/storage/using-container-storage-interface-csi#persistent-storage-csi-ebs[AWS EBS 上での永続ボリュームのプロビジョニングに関する OpenShift の公式ドキュメント,window=_blank] を参照してください。
 
 [source,yaml]
 ----
@@ -90,12 +91,10 @@ parameters:
   iops: "3000"
   throughput: "125"
   encrypted: "true"
-
 ----
 
-OpenShift ドキュメント: https://docs.redhat.com/en/documentation/openshift_container_platform/4.20/html/storage/using-container-storage-interface-csi#persistent-storage-csi-ebs
+=== ローカルストレージ / LVM (データベース/パフォーマンス向け)
 
-シナリオ B: ローカルストレージ / LVM (データベース/パフォーマンス向け)
 Local Storage Operator または LVM Storage Operator がインストールされている必要があります。
 
 [source,yaml]
@@ -112,10 +111,11 @@ parameters:
 
 ----
 
-NOTE: これは参考用の StorageClass 例です。LVMS Operator を使用する場合は自動的に生成されます。
+NOTE: LVMS Operator が自動的に生成するため、これは参照用の Storage Class の例です。
 
-シナリオ C: NFS (共有ストレージ / RWX)
-NFS CSI Driver Operator または外部の NFS プロビジョナーが必要です。
+=== NFS (共有ストレージ / RWX)
+
+NFS CSI Driver Operator または外部の NFS プロビジョナーが必要です。詳細は、link:https://docs.redhat.com/en/documentation/openshift_container_platform/{ocp-docs-version}/html/storage/persistent-storage-using-local-storage[ローカルストレージ上での永続ボリュームのプロビジョニングに関する OpenShift 公式ドキュメント,window=_blank]を参照してください。
 
 [source,yaml]
 ----
@@ -133,26 +133,24 @@ mountOptions:
   - nfsvers=4.1
 ----
 
-OpenShift ドキュメント: https://docs.redhat.com/en/documentation/openshift_container_platform/4.20/html/storage/persistent-storage-using-local-storage
+== 検証およびトラブルシューティングのコマンド
 
-== 検証とトラブルシューティングの確認コマンド
-
-StorageClass の一覧表示:
+利用可能な Storage Class を一覧表示します:
 
 [source,bash,role=execute]
 ----
 oc get sc
-# 名前の横にある (default) マーカーを確認
+# 名前の横にある (default) マーカーを探します
 ----
 
-クラスの詳細表示:
+Storage Class の詳細を表示します:
 
 [source,bash,role=execute]
 ----
 oc describe sc <name>
 ----
 
-プロビジョニングのテスト: テスト用の PVC を作成します:
+テスト用の PVC を作成してプロビジョニングをテストします:
 
 [source,yaml]
 ----
@@ -161,12 +159,15 @@ apiVersion: v1
 metadata:
   name: test-pvc
 spec:
-  accessModes: [ "ReadWriteOnce" ]
-  resources: { requests: { storage: 1Gi } }
+  accessModes:
+  - ReadWriteOnce
+  resources:
+    requests:
+      storage: 1Gi
   storageClassName: gp3-fast
 ----
 
-OpenShift ドキュメント: https://docs.redhat.com/en/documentation/openshift_container_platform/4.20/html/storage/configuring-persistent-storage
+詳細およびトラブルシューティングの手順については、link:https://docs.redhat.com/en/documentation/openshift_container_platform/{ocp-docs-version}/html/storage/configuring-persistent-storage[永続ストレージの設定に関する公式の OpenShift ドキュメント,window=_blank] を参照してください。
 
 == よくあるトラブルシューティングのシナリオ
 
@@ -176,12 +177,12 @@ OpenShift ドキュメント: https://docs.redhat.com/en/documentation/openshift
   ** 原因 B: Pod をスケジュールするための十分なリソースを持つノードが存在しないため、ストレージが待機している。
    *** 解決策: oc get pods を実行し、Pod が Pending になっていないか確認してください。
 * **問題 2:** Pod がボリュームをアタッチできない (トポロジーの不一致)
-  ** エラー: Volume node affinity conflict
+  ** エラー: Volume Node Affinity conflict
   ** 原因: マルチゾーンクラスターで volumeBindingMode: Immediate を使用しました。ボリュームはゾーン A に作成されましたが、Pod はゾーン B にスケジュールされました。
   ** 解決策: PVC を削除し、WaitForFirstConsumer を指定した StorageClass を使用して再作成してください。
 * **問題 3:** "Provisioner not found"
   ** 原因: provisioner: で指定された CSI ドライバーがインストールされていないか、クラッシュしている。
-  ** 解決策: 関連する namespace (例: openshift-cluster-csi-drivers) 内のストレージ Operator Pod を確認してください。
+  ** 解決策: 関連する namespace (例: `openshift-cluster-csi-drivers`) 内の Storage Operator Pod を確認してください。
 * **問題 4:** ボリュームのサイズ変更に失敗する
   ** 原因: StorageClass で allowVolumeExpansion が false に設定されている。
   ** 解決策: StorageClass を編集して true に変更してください。
@@ -193,11 +194,11 @@ OpenShift ドキュメント: https://docs.redhat.com/en/documentation/openshift
 
 * OpenShift における StorageClass の役割と、動的プロビジョニングのためのストレージ階層の定義方法
 * Provisioner、ReclaimPolicy、VolumeBindingMode、VolumeExpansion などの主要な StorageClass パラメーター
-* `Immediate` と `WaitForFirstConsumer` の Volume Binding Modes の違いと、それぞれの使い分け
+* `Immediate` と `WaitForFirstConsumer` の Volume Binding Mode の違いと、それぞれの使い分け
 * AWS EBS、Local LVM、NFS ストレージバックエンド用の StorageClass 定義の作成方法
 * PVC が Pending で止まる、トポロジーの不一致、ボリュームのサイズ変更失敗など、よくあるトラブルシューティングのシナリオ
 
 == 参照
 
-* link:https://docs.redhat.com/en/documentation/openshift_container_platform/4.20/html/storage/configuring-persistent-storage[OpenShift - Configuring Persistent Storage,window=_blank]
-* link:https://docs.redhat.com/en/documentation/openshift_container_platform/4.20/html/storage/using-container-storage-interface-csi[OpenShift - Container Storage Interface,window=_blank]
+* link:https://docs.redhat.com/en/documentation/openshift_container_platform/{ocp-docs-version}/html/storage/configuring-persistent-storage[OpenShift - Configuring Persistent Storage,window=_blank]
+* link:https://docs.redhat.com/en/documentation/openshift_container_platform/{ocp-docs-version}/html/storage/using-container-storage-interface-csi[OpenShift - Container Storage Interface,window=_blank]

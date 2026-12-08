@@ -3,7 +3,7 @@
 
 == 概要
 
-本ガイドでは、OpenShift における LVM Storage Operator のトラブルシューティング手順を説明します。以下のコマンドを使用して、LVM ストレージのプロビジョニング、volume group、persistent volume claim に関する一般的な問題を調査・解決してください。
+本ガイドでは、OpenShift における LVM Storage Operator のトラブルシューティング手順を説明します。以下のコマンドを使用して、LVM ストレージのプロビジョニング、Volume Group、Persistent Volume Claim に関する一般的な問題を調査・解決してください。
 
 == クイックヘルスチェック
 
@@ -20,10 +20,10 @@ oc get pods -n openshift-lvm-storage
 # 3. StorageClass が存在することを確認
 oc get storageclass | grep lvms
 
-# 4. ノードの volume group を確認
+# 4. ノードの Volume Group を確認
 oc debug node/<node-name> -- chroot /host vgs
 
-# 5. thin pool を確認
+# 5. Thin Pool を確認
 oc debug node/<node-name> -- chroot /host lvs
 ----
 
@@ -32,8 +32,8 @@ oc debug node/<node-name> -- chroot /host lvs
 * LVMCluster: `STATUS: Ready`
 * Pods: すべて `Running` で再起動なし
 * StorageClass: `lvms-vg1` が存在
-* VG: volume group が表示され、空き容量がある
-* LV: thin provisioning pool が表示され、データ/メタデータの使用率が低い
+* VG: Volume Group が表示され、空き容量がある
+* LV: Thin Provisioning Pool が表示され、データ/メタデータの使用率が低い
 
 == コンポーネント別の検証コマンド
 
@@ -140,7 +140,7 @@ vg-manager-xxxxx                 1/1     Running   0          5m
 想定される Pod:
 
 * **lvms-operator**: 常に存在し、LVM ストレージのライフサイクルを管理します。
-* **vg-manager**: ノードごとに 1 つ存在し、そのノードの volume group を管理します。
+* **vg-manager**: ノードごとに 1 つ存在し、そのノードの Volume Group を管理します。
 * **topolvm-controller**: Single Node OpenShift (SNO) では存在しない場合があります。
 
 ==== Pod 詳細の確認
@@ -162,7 +162,7 @@ oc logs -n openshift-lvm-storage daemonset/vg-manager
 * `"device is in use"` - ディスクがすでにマウントされているか、システムによって使用されています。
 * `"cannot wipe device"` - `forceWipeDevicesAndDestroyAllData: true` が必要です。
 * `"device not found"` - 指定されたデバイスパスが誤っています。
-* `"no devices found"` - デバイスセレクターが利用可能なデバイスと一致しません。
+* `"no devices found"` - Device Selector が利用可能なデバイスと一致しません。
 
 ==== Operator インストールの確認
 
@@ -213,7 +213,7 @@ oc get storageclass lvms-vg1 -o jsonpath='{.metadata.annotations.storageclass\.k
 
 出力:
 
-* `true` - default StorageClass です。
+* `true` - Default StorageClass です。
 * 出力なし、または `false` - デフォルトではありません。
 
 ==== PersistentVolumes の確認
@@ -227,9 +227,9 @@ oc get pv
 oc get pv | grep topolvm
 ----
 
-=== volume group の検証
+=== Volume Group の検証
 
-==== volume group ステータスの確認
+==== Volume Group ステータスの確認
 
 [source,bash,role=execute]
 ----
@@ -250,7 +250,7 @@ vg1    1   1   0 wz--n- 558.37g <55.84g
 * `VFree` が利用可能な空き容量を表示していること
 * `Attr` に `wz--n-` (書き込み可能、サイズ変更可能、正常) が含まれていること
 
-==== volume group 詳細の確認
+==== Volume Group 詳細の確認
 
 [source,bash,role=execute]
 ----
@@ -288,9 +288,9 @@ VG UUID               abc123...
 * `VG Access: read/write`
 * `Free PE / Size` に空き容量が表示されている
 
-=== thin provisioning pool の検証
+=== Thin Provisioning Pool の検証
 
-==== thin provisioning pool ステータスの確認
+==== Thin Provisioning Pool ステータスの確認
 
 [source,bash,role=execute]
 ----
@@ -306,7 +306,7 @@ thin-pool-1 vg1 twi-a-tz-- <502.04g             0.00   6.76
 
 属性の内訳 (twi-a-tz--):
 
-* `t` - thin pool
+* `t` - Thin Pool
 * `w` - writeable
 * `i` - inherited
 * `a` - active
@@ -315,7 +315,7 @@ thin-pool-1 vg1 twi-a-tz-- <502.04g             0.00   6.76
 
 Data% および Meta% のしきい値:
 
-* **Data%**: thin provisioning pool の使用量
+* **Data%**: Thin Provisioning Pool の使用量
   ** `< 80%` - 正常
   ** `80-90%` - 注意深く監視
   ** `> 90%` - 拡張または整理を検討
@@ -323,7 +323,7 @@ Data% および Meta% のしきい値:
   ** `< 80%` - 正常
   ** `> 80%` - メタデータの拡張が必要な可能性がある
 
-==== thin provisioning pool の詳細確認
+==== Thin Provisioning Pool の詳細確認
 
 [source,bash,role=execute]
 ----
@@ -477,11 +477,11 @@ oc debug node/<node-name> -- chroot /host mount | grep /dev/sda
 
 解決策: デバイスをアンマウントするか、別のディスクを使用してください。
 
-=== 問題 2: volume group が作成されない
+=== 問題 2: Volume Group が作成されない
 
 事象:
 
-* LVMCluster は存在するが `vgs` に volume group が表示されない
+* LVMCluster は存在するが `vgs` に Volume Group が表示されない
 * デバイスが deviceClassStatuses に表示されない
 
 調査:
@@ -553,19 +553,19 @@ oc debug node/<node-name> -- chroot /host vgs
 oc debug node/<node-name> -- chroot /host vgdisplay vg1 | grep "Free"
 ----
 
-解決策: 未使用の PV を削除するか、volume group を拡張してください。
+解決策: 未使用の PV を削除するか、Volume Group を拡張してください。
 
-==== thin provisioning pool がいっぱい
+==== Thin Provisioning Pool がいっぱい
 
 [source,bash,role=execute]
 ----
-# thin pool の使用量を確認
+# Thin Pool の使用量を確認
 oc debug node/<node-name> -- chroot /host lvs | grep thin-pool
 ----
 
-解決策: ボリュームを整理するか、thin provisioning pool サイズを増やしてください。
+解決策: ボリュームを整理するか、Thin Provisioning Pool サイズを増やしてください。
 
-==== ノードセレクターの不一致
+==== Node Selector の不一致
 
 [source,bash,role=execute]
 ----
@@ -574,7 +574,7 @@ oc get pod <pod-name> -o yaml | grep nodeSelector
 oc get lvmcluster lvmcluster -n openshift-lvm-storage -o yaml | grep -A 5 nodeSelector
 ----
 
-=== 問題 4: thin provisioning pool の Data% または Meta% が高い
+=== 問題 4: Thin Provisioning Pool の Data% または Meta% が高い
 
 事象:
 [source,text]
@@ -587,7 +587,7 @@ thin-pool-1 vg1 twi-a-tz-- 502.04g  92.00  85.00
 
 [source,bash,role=execute]
 ----
-# thin pool の詳細を確認
+# Thin Pool の詳細を確認
 oc debug node/<node-name> -- chroot /host lvs -a | grep thin-pool
 
 # すべての thin volume を一覧表示
@@ -610,14 +610,14 @@ oc get pvc --all-namespaces
 oc delete pvc <pvc-name> -n <namespace>
 ----
 
-==== thin provisioning pool を拡張する (VG に空きがある場合)
+==== Thin Provisioning Pool を拡張する (VG に空きがある場合)
 
 [source,bash,role=execute]
 ----
 # VG の空き容量を確認
 oc debug node/<node-name> -- chroot /host vgs
 
-# thin pool を拡張 (手動で必要な場合)
+# Thin Pool を拡張 (手動で必要な場合)
 # 通常は LVM Operator により自動的に処理される
 ----
 
@@ -792,9 +792,9 @@ echo "=== End of Diagnostic Report ==="
 
 本ガイドでは、以下のことを学習しました。
 
-* LVMCluster、Pod、StorageClass、volume group、thin provisioning pool を検証するクイックヘルスチェックの実行方法
-* LVMCluster の NotReady、volume group の欠損、Pending のままの PVC など、一般的な問題の調査方法
-* `vgs`、`lvs`、および `pvs` コマンドを使用して、volume group、thin provisioning pool、物理ボリュームの状態を確認する方法
+* LVMCluster、Pod、StorageClass、Volume Group、Thin Provisioning Pool を検証するクイックヘルスチェックの実行方法
+* LVMCluster の NotReady、Volume Group の欠損、Pending のままの PVC など、一般的な問題の調査方法
+* `vgs`、`lvs`、`pvs` コマンドを使用して、Volume Group、Thin Provisioning Pool、物理ボリュームの状態を確認する方法
 * デバイスのワイプ失敗、vg-manager の CrashLoopBackOff、StorageClass のデフォルト設定のトラブルシューティング方法
 * 調査スクリプトを使用して、LVM ストレージの健全性情報を迅速に収集する方法
 

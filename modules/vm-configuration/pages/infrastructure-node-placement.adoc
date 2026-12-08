@@ -11,13 +11,13 @@ OpenShift Virtualization のインフラストラクチャコンポーネント 
 
 * OpenShift Virtualization インフラストラクチャコンポーネントの仕組み
 * HyperConverged CR を介したインフラストラクチャ配置の構成方法
-* Infrastructure Pod の NodeSelector と Affinity の設定
+* Infrastructure Pod の Node Selector と Affinity の設定
 * クラスターサイズ別の一般的な配置パターン
 * インフラストラクチャ専用ノードでの Taint と Toleration の使用方法
 
 == 前提条件
 
-* OpenShift Virtualization がインストールされた OpenShift 4.18 以上
+* OpenShift Virtualization がインストールされた OpenShift {ocp-min-version} 以上
 * HyperConverged CR を編集するためのクラスター管理者権限
 * インストール済みの `oc` CLI ツール
 * 複数の Worker Node (適切な配置構成のために推奨) 
@@ -120,7 +120,7 @@ HyperConverged CR は、2 つの主要な配置構成を提供します。
 |フィールド |制御対象
 
 |`spec.infra.nodePlacement`
-|Control plane コンポーネント: virt-api、virt-controller、cdi-controller、cdi-uploadproxy
+|Control Plane コンポーネント: virt-api、virt-controller、cdi-controller、cdi-uploadproxy
 
 |`spec.workloads.nodePlacement`
 |ノード単位のコンポーネント: virt-handler DaemonSet
@@ -130,9 +130,9 @@ IMPORTANT: HyperConverged CR は、OpenShift Virtualization Operator によっ�
 
 == 配置の構成オプション
 
-=== NodeSelector の使用
+=== Node Selector の使用
 
-NodeSelector は、ラベルに基づいた単純な配置を提供します。
+Node Selector は、ラベルに基づいた単純な配置を提供します。
 
 [source,bash,role=execute]
 ----
@@ -148,7 +148,7 @@ HyperConverged CR を編集します。
 oc edit hyperconverged kubevirt-hyperconverged -n openshift-cnv
 ----
 
-NodeSelector の構成を追加します。
+Node Selector の構成を追加します。
 
 [source,yaml]
 ----
@@ -170,12 +170,12 @@ spec:
 
 この構成により以下が実現されます。
 
-* **Control plane コンポーネント** (virt-api、virt-controller、CDI) は、`node-role.kubernetes.io/infra` ラベルを持つノードでのみ実行されます。
+* **Control Plane コンポーネント** (virt-api、virt-controller、CDI) は、`node-role.kubernetes.io/infra` ラベルを持つノードでのみ実行されます。
 * **virt-handler DaemonSet**は、`node-role.kubernetes.io/worker` ラベルを持つすべてのノードで実行されます。
 
-=== NodeAffinity の使用
+=== Node Affinity の使用
 
-より複雑な配置ルールには、NodeAffinity を使用します。
+より複雑な配置ルールには、Node Affinity を使用します。
 
 [source,yaml]
 ----
@@ -450,7 +450,7 @@ oc get pods -n openshift-cnv -l kubevirt.io=virt-api -o jsonpath='{range .items[
 想定される動作:
 
 * Infrastructure Pod が終了され、一致するノード上で再作成されます。
-* virt-handler DaemonSet は、NodeSelector の変更に基づいて Pod を追加/削除します。
+* virt-handler DaemonSet は、Node Selector の変更に基づいて Pod を追加/削除します。
 * 変更は通常 2〜5 分以内に完了します。
 
 == モニタリングと検証
@@ -474,11 +474,11 @@ oc get pods -n openshift-cnv -o jsonpath='{range .items[*]}{.spec.nodeName}{"\n"
 oc get pods -n openshift-cnv -l kubevirt.io=virt-api -o jsonpath='{.items[0].spec.tolerations}' | jq
 ----
 
-=== NodeAffinity の適用状況を確認
+=== Node Affinity の適用状況を確認
 
 [source,bash,role=execute]
 ----
-# virt-controller の NodeAffinity を表示
+# virt-controller の Node Affinity を表示
 oc get pods -n openshift-cnv -l kubevirt.io=virt-controller -o jsonpath='{.items[0].spec.affinity}' | jq
 ----
 
@@ -501,7 +501,7 @@ oc get events -n openshift-cnv --sort-by='.lastTimestamp' | grep -i failedschedu
 
 **一般的な原因**:
 
-* NodeSelector や Affinity rule に一致するノードがない
+* Node Selector や Affinity rule に一致するノードがない
 * ノードに Taint が付いているが、Toleration がない
 * 一致するノードのリソースが不足している
 
@@ -538,10 +538,10 @@ oc describe daemonset virt-handler -n openshift-cnv | grep -E "Desired|Current|R
 
 [source,bash,role=execute]
 ----
-# workloads の NodeSelector を表示
+# workloads の Node Selector を表示
 oc get hyperconverged kubevirt-hyperconverged -n openshift-cnv -o jsonpath='{.spec.workloads.nodePlacement}' | jq
 
-# ノードがセレクターに一致するか確認
+# ノードが Selector に一致するか確認
 oc get nodes --selector=<label-from-workloads-nodeSelector>
 ----
 
@@ -560,7 +560,7 @@ oc get hyperconverged kubevirt-hyperconverged -n openshift-cnv -o yaml | grep -A
 oc get events -n openshift-cnv --sort-by='.lastTimestamp' | grep HyperConverged
 ----
 
-**強制的に同期させる**:
+**強制的に整合性をとる**:
 
 [source,bash,role=execute]
 ----
@@ -570,13 +570,13 @@ oc annotate hyperconverged kubevirt-hyperconverged -n openshift-cnv reconcile-tr
 
 == ベストプラクティス
 
-1. **インフラストラクチャキャパシティの計画**: インフラストラクチャノードには、virt-controller、virt-api、CDI コンポーネントのために十分な CPU とメモリが必要です (ノードあたり最低 4 vCPU、8GB RAM を推奨) 。
+1. **インフラストラクチャキャパシティの計画**: インフラストラクチャノードには、virt-controller、virt-api、CDI コンポーネントのために十分な CPU とメモリが必要です (ノードあたり最低 4 vCPU、8GB RAM を推奨)。
 
-2. **複数のインフラストラクチャノードを使用する**: Control plane コンポーネントの高可用性を確保するため、少なくとも 2 つのインフラストラクチャノードを実行してください。
+2. **複数のインフラストラクチャノードを使用する**: Control Plane コンポーネントの高可用性を確保するため、少なくとも 2 つのインフラストラクチャノードを実行してください。
 
-3. **大規模クラスターではワークロードを分離する**: 専用のインフラストラクチャノードにより、VM ワークロードのリソース競合が Virtualization Control plane に影響を与えるのを防ぎます。
+3. **大規模クラスターではワークロードを分離する**: 専用のインフラストラクチャノードにより、VM ワークロードのリソース競合が Virtualization Control Plane に影響を与えるのを防ぎます。
 
-4. **ゾーントポロジーを活用する**: Node/PodAffinity を使用して、インフラストラクチャを可用性ゾーン全体に分散させ、フォールトトレランスを向上させます。
+4. **ゾーントポロジーを活用する**: Node/Pod Affinity を使用して、インフラストラクチャを可用性ゾーン全体に分散させ、フォールトトレランスを向上させます。
 
 5. **インフラストラクチャの健全性を監視する**: Infrastructure Pod の障害やリソース枯渇に対するアラートを設定します。
 
@@ -612,7 +612,7 @@ oc adm taint node ip-10-0-43-58.ec2.internal node-role.kubernetes.io/infra:NoSch
 * OpenShift Virtualization インフラストラクチャコンポーネントのデプロイ方法
 * HyperConverged CR を介したインフラストラクチャ配置の構成方法
 * `spec.infra.nodePlacement` と `spec.workloads.nodePlacement` の違い
-* Infrastructure Pod の NodeSelector、Affinity、Toleration の使用方法
+* Infrastructure Pod の Node Selector、Affinity、Toleration の使用方法
 * クラスターサイズ別の一般的なデプロイメントパターン
 * Infrastructure の配置変更を検証およびトラブルシューティングする方法
 
@@ -620,4 +620,4 @@ oc adm taint node ip-10-0-43-58.ec2.internal node-role.kubernetes.io/infra:NoSch
 
 * xref:node-placement-affinity.adoc[VM ワークロードのノード配置]
 * xref:getting-started:vm-lifecycle-states.adoc[VM ライフサイクル管理]
-* link:https://docs.redhat.com/en/documentation/openshift_container_platform/latest/html/virtualization/postinstallation-configuration#virt-about-node-placement-virt-components_virt-specifying-nodes-for-virtualization-components[仮想化コンポーネントのノード配置について,window=_blank]
+* link:https://docs.redhat.com/en/documentation/openshift_container_platform/{ocp-docs-version}/html/virtualization/postinstallation-configuration#virt-about-node-placement-virt-components_virt-specifying-nodes-for-virtualization-components[仮想化コンポーネントのノード配置について,window=_blank]

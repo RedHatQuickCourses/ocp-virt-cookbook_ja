@@ -1,0 +1,1004 @@
+= HyperConverged Operator 設定のカスタマイズ
+:navtitle: HyperConverged の設定
+
+== 概要
+
+`HyperConverged` カスタムリソース (CR) は、OpenShift Virtualization の単一の設定エントリポイントです。これは KubeVirt、CDI、SSP、network addons operator といった一連のサブ Operator を所有し、その整合性をとるため、個々の CR を直接編集する必要はありません。
+
+OpenShift Virtualization をインストールすると、Operator は `openshift-cnv` namespace に `kubevirt-hyperconverged` という名前の `HyperConverged` CR を 1 つ作成します。すべての設定変更はこの 1 つのオブジェクトを介して行われます。その中のフィールドにパッチを適用すると、Operator は数秒以内に適切なサブ CR に変更を伝播します。
+
+このチュートリアルでは、最も一般的に調整される設定領域 (フィーチャーゲート、ライブマイグレーション設定、CDI ストレージオプション、SSP ブートイメージ管理、vGPU ワークロード用の仲介デバイス、証明書のローテーション) について説明します。
+
+== 学習内容
+
+* `HyperConverged` CR の構造と検査方法
+* フィーチャーゲートの有効化および無効化方法
+* ライブマイグレーションの帯域幅、同時実行数、タイムアウト設定の調整方法
+* CDI ストレージオプション (スクラッチ領域、VM 状態ストレージ、ファイルシステムオーバーヘッド、セキュアでないレジストリ) の設定方法
+* CDI ワークロードのリソース制限の設定方法
+* 共通のブートイメージのインポートを管理し、特定のイメージを無効化または変更し、カスタムイメージを追加して、VM テンプレートの namespace 配置を設定する方法
+* 仲介デバイス (vGPU) の作成、PCI デバイスパススルー、ノードごとのオーバーライドを設定する方法
+* クラスター全体のデフォルトと検証制約の理解を含め、証明書のローテーション間隔と TLS セキュリティプロファイルを調整する方法
+* Operator のステータスとサブ CR を確認して、変更が有効になったことを検証する方法
+* マージパッチでフィールドを削除して変更を元に戻す方法
+
+== 前提条件
+
+* OpenShift Virtualization Operator がインストールされた OpenShift {ocp-min-version}+ クラスター
+* `cluster-admin` クラスターロール
+* インストールおよび設定済みの `oc` CLI
+
+変更を加える前に、HyperConverged Operator の準備ができていることを確認してください:
+
+[source,bash,role=execute]
+----
+oc get hco -n openshift-cnv
+----
+
+[source,text]
+.出力例
+----
+NAME                        AGE   PHASE
+kubevirt-hyperconverged     5d    Running
+----
+
+続行する前に、`PHASE` が `Running` である必要があります。
+
+== コアコンセプト
+
+=== HyperConverged が整合性をとる仕組み
+
+HyperConverged Operator は、OpenShift Virtualization のサブ Operator を所有リソースとして管理します。`HyperConverged` CR のフィールドを変更すると、Operator はその変更を KubeVirt、CDI、または SSP CR に自動的に反映し、整合性をとります。
+
+KubeVirt、CDI、または SSP CR を直接編集しないでください。HyperConverged Operator は、これらのリソースに対する手動の変更を上書きします。`HyperConverged` API でまだ公開されていないフィールドを設定する必要がある場合は、「参照」セクションで説明されている JSON パッチアノテーションメカニズムを使用してください。
+
+=== パッチ適用と編集の比較
+
+`HyperConverged` CR を変更するには、次の 2 つの方法があります。
+
+* `oc patch --type=merge` — JSON マージパッチを適用します。含めたフィールドのみが変更され、他のすべてのフィールドはそのまま残ります。特定の対象に対するスクリプト化可能な変更に使用します。
+* `oc edit hco kubevirt-hyperconverged -n openshift-cnv` — エディターで CR 全体を開きます。変更内容と併せて現在の状態を確認したい場合に使用します。
+
+このチュートリアルでは、すべての例で `oc patch` を使用します。
+
+=== TaintedConfiguration ステータス条件
+
+JSON パッチアノテーションを使用して `HyperConverged` spec API をバイパスすると、Operator は `TaintedConfiguration` ステータス条件を `True` に設定します。これは、一部の設定が CR spec ではなくアノテーションから取得されていることを示します。変更を加えた後、この条件を確認してください。
+
+== ステップ 1: 現在の HyperConverged CR の検査
+
+現在の状態を把握するために、完全な `HyperConverged` CR を表示します。
+
+[source,bash,role=execute]
+----
+oc get hco kubevirt-hyperconverged -n openshift-cnv -o yaml
+----
+
+未設定のフィールドは Operator の組み込みデフォルトを使用するため、デフォルトのインストールではほとんどのフィールドが存在しません。
+
+Operator のステータス条件を確認します。
+
+[source,bash,role=execute]
+----
+oc get hco kubevirt-hyperconverged -n openshift-cnv \
+  -o jsonpath='{.status.conditions}' | python3 -m json.tool
+----
+
+変更を行う前に、以下の条件の状態を確認してください。
+
+* `Available: True` — すべてのサブコンポーネントが実行中です
+* `Progressing: False` — 整合性をとる処理は進行していません
+* `Degraded: False` — エラーを報告しているコンポーネントはありません
+* `Upgradeable: True` — Operator はアップグレード可能です
+
+== ステップ 2: フィーチャーゲートの設定
+
+フィーチャーゲートは、OpenShift Virtualization のオプション機能を有効または無効にします。これらは `spec.featureGates` の下にブール値フィールドとして設定されます。
+
+OpenShift Virtualization 4.22 では、以下のフィーチャーゲートを使用できます。
+
+[cols="2,1,1,3"]
+|===
+| フィーチャーゲート | フェーズ | デフォルト | 説明
+
+| `decentralizedLiveMigration`
+| Beta
+| 有効
+| 異なるクラスター間での VirtualMachineInstance の分散ライブマイグレーション (クロスクラスターマイグレーション) を有効にします
+
+| `videoConfig`
+| Beta
+| 有効
+| ユーザーが仮想マシンのビデオデバイスタイプを設定できるようにします
+
+| `alignCPUs`
+| Alpha
+| 無効
+| エミュレータースレッド分離を使用する際に、合計 CPU 数を偶数パリティにするために最大 2 つの追加の専用 CPU を要求します
+
+| `containerPathVolumes`
+| Alpha
+| 無効
+| VM が virtiofs 経由で virt-launcher Pod のファイルシステムからファイルおよびディレクトリにアクセスできるようにします
+
+| `declarativeHotplugVolumes`
+| Alpha
+| 無効
+| VirtualMachineVolumeRequest API の代わりに VM spec を通じたボリュームのホットプラグを有効にします
+
+| `deployKubeSecondaryDNS`
+| Alpha
+| 無効
+| セカンダリー VM ネットワークでの DNS 解決のために KubeSecondaryDNS をデプロイします
+
+| `disableMDevConfiguration`
+| Alpha
+| 無効
+| KubeVirt での仲介デバイスの処理を無効にします
+
+| `downwardMetrics`
+| Alpha
+| 無効
+| virtio シリアルデバイス経由で、制限されたホスト CPU およびメモリメトリクスのセットを VM 内に公開します
+
+| `enableMultiArchBootImageImport`
+| Alpha
+| 無効
+| Operator が異なる CPU アーキテクチャを持つ異種クラスター上で実行し、各アーキテクチャのゴールデンイメージを作成できるようにします
+
+| `incrementalBackup`
+| Alpha
+| 無効
+| QEMU 機能を使用して、増分 VM バックアップワークフローの変更ブロック追跡 (CBT) を有効にします
+
+| `objectGraph`
+| Alpha
+| 無効
+| 関連する Kubernetes オブジェクトの構造化リストを返すための ObjectGraph VM および VMI サブリソースを有効にします
+
+| `persistentReservation`
+| Alpha
+| 無効
+| SCSI Persistent Reserve コマンドによる LUN の永続的な予約を有効にします
+|===
+
+NOTE: `withHostPassthroughCPU`、`enableCommonBootImageImport`、`deployVmConsoleProxy`、`deployTektonTaskResources`、`nonRoot`、その他の非推奨のフィーチャーゲートは無視されます。これらの機能は常時有効になったか、専用の spec フィールドに移動されました。Beta フェーズのフィーチャーゲートはデフォルトで有効になっていますが、無効にすることもできます。Alpha フェーズのフィーチャーゲートはデフォルトで無効になっていますが、有効にすることもできます。
+
+`downwardMetrics` アルファ フィーチャーゲート を有効にします:
+
+[source,bash,role=execute]
+----
+oc patch hco kubevirt-hyperconverged -n openshift-cnv --type=merge \
+  -p '{"spec":{"featureGates":[{"name":"downwardMetrics","state":"Enabled"}]}}'
+----
+
+1 つのパッチで複数の フィーチャーゲート を有効にします:
+
+[source,bash,role=execute]
+----
+oc patch hco kubevirt-hyperconverged -n openshift-cnv --type=merge \
+  -p '{"spec":{"featureGates":[{"name":"downwardMetrics"},{"name":"alignCPUs"}]}}'
+----
+
+フィーチャーゲート が設定されていることを確認します:
+
+[source,bash,role=execute]
+----
+oc get hco kubevirt-hyperconverged -n openshift-cnv -o yaml | grep -A 10 "featureGates:"
+----
+
+[source,yaml]
+.出力例
+----
+  featureGates:
+  - name: downwardMetrics
+  - name: alignCPUs
+  security:
+----
+
+NOTE: フィーチャーゲート が有効な場合、`state` フィールドは出力から省略されます。`state: Disabled` が設定されている フィーチャーゲート のみに、`state` フィールドが明示的に表示されます。フィーチャーゲート が設定されていない場合、`featureGates` フィールドは spec に表示されません。
+
+フィーチャーゲート が KubeVirt CR に伝播されたことを確認します:
+
+[source,bash,role=execute]
+----
+oc get kubevirt kubevirt-kubevirt-hyperconverged -n openshift-cnv \
+  -o jsonpath='{.spec.configuration.developerConfiguration.featureGates}' | python3 -m json.tool | grep -E "(DownwardMetrics|AlignCPUs)"
+----
+
+[source,text]
+.出力例
+----
+    "DownwardMetrics",
+    "AlignCPUs",
+----
+
+ベータ版の フィーチャーゲート を無効にすると、`state` フィールドが明示的に表示されます。
+
+[source,bash,role=execute]
+----
+oc patch hco kubevirt-hyperconverged -n openshift-cnv --type=merge \
+  -p '{"spec":{"featureGates":[{"name":"decentralizedLiveMigration","state":"Disabled"}]}}'
+----
+
+無効化された フィーチャーゲート の状態が表示されていることを確認します。
+
+[source,bash,role=execute]
+----
+oc get hco kubevirt-hyperconverged -n openshift-cnv -o yaml | grep -A 5 "featureGates:"
+----
+
+[source,yaml]
+.出力例
+----
+  featureGates:
+  - name: decentralizedLiveMigration
+    state: Disabled
+  security:
+----
+
+spec から フィーチャーゲート エントリを削除すると、デフォルトの動作に戻ります。
+
+== ステップ 3: ライブマイグレーション設定の構成
+
+ライブマイグレーション設定は、実行中の VM をノード間で移動する方法を制御します。これらの設定はクラスター全体に適用されます。
+
+[cols="2,1,3"]
+|===
+| フィールド | デフォルト | 説明
+
+| `parallelMigrationsPerCluster`
+| `5`
+| クラスター内で並行して実行されるマイグレーションの数
+
+| `parallelOutboundMigrationsPerNode`
+| `2`
+| ノードあたりの送信マイグレーションの最大数
+
+| `bandwidthPerMigration`
+| 未設定
+| 各マイグレーションの帯域幅制限 (MiB/秒単位、例: `"2048Mi"` = 2048 MiB/秒)。未設定の場合、マイグレーションは上限なしで利用可能な帯域幅を使用します。
+
+| `completionTimeoutPerGiB`
+| `800`
+| メモリ 1 GiB あたりの秒数で指定されたこの時間内に完了しない場合、マイグレーションはキャンセルされます。ブロックマイグレーションを使用する VM の場合、移行するディスクサイズも計算に含まれます。
+
+| `progressTimeout`
+| `150`
+| この時間 (秒単位) 内にメモリコピーが進行しない場合、マイグレーションはキャンセルされます
+
+| `network`
+| 未設定
+| マイグレーション中のネットワーク飽和によるテナントワークロードへの中断を最小限に抑えるための専用ネットワーク用の Multus NetworkAttachmentDefinition の名前
+
+| `allowAutoConverge`
+| `false`
+| ライブマイグレーションを確実に成功させるために、プラットフォームが VM のパフォーマンスや可用性を妥協することを許可します
+
+| `allowPostCopy`
+| `false`
+| プリコピーが完了タイムアウトに達した場合にポストコピーライブマイグレーションを試行します。ポストコピーによりビジー状態の VM もマイグレーションできますが、マイグレーション中にソースノードまたは宛先ノードで障害が発生すると VM が失われるリスクがあります。
+|===
+
+WARNING: `allowPostCopy` を有効にすると、プリコピーがタイムアウト内に完了できない場合にポストコピーマイグレーションが許可されます。ポストコピーマイグレーションにより、最もビジーな VM でも正常にマイグレーションできるようになります。ただし、ポストコピーマイグレーション中にネットワーク障害、またはソースノードや宛先ノードの障害が発生すると、VM がクラッシュしたり、不整合な状態になったりする可能性があります。このオプションは、VM を稼働させ続けることよりもノードの退避が重要な場合にのみ有効にしてください。
+
+調整されたライブマイグレーション設定を適用します。
+
+[source,bash,role=execute]
+----
+oc patch hco kubevirt-hyperconverged -n openshift-cnv --type=merge -p '{
+  "spec": {
+    "virtualization": {
+      "liveMigrationConfig": {
+        "parallelMigrationsPerCluster": 5,
+        "parallelOutboundMigrationsPerNode": 2,
+        "completionTimeoutPerGiB": 800,
+        "progressTimeout": 150,
+        "allowAutoConverge": false,
+        "allowPostCopy": false
+      }
+    }
+  }
+}'
+----
+
+設定が適用されたことを確認します。
+
+[source,bash,role=execute]
+----
+oc get hco kubevirt-hyperconverged -n openshift-cnv \
+  -o jsonpath='{.spec.virtualization.liveMigrationConfig}' | python3 -m json.tool
+----
+
+テナントワークロードへの中断を最小限に抑えるために、Multus `NetworkAttachmentDefinition` を使用して専用のマイグレーションネットワークを設定します。
+
+[source,bash,role=execute]
+----
+oc patch hco kubevirt-hyperconverged -n openshift-cnv --type=merge \
+  -p '{"spec":{"virtualization":{"liveMigrationConfig":{"network":"migration-net"}}}}'
+----
+
+`network` フィールドは、クラスター内の既存の `NetworkAttachmentDefinition` 名を参照する必要があります。このネットワークはすべての VM ライブマイグレーションに使用され、ネットワークの飽和が通常のワークロードに影響を与えるのを防ぎます。
+
+== ステップ 4: CDI ストレージ設定の構成
+
+CDI (Containerized Data Importer) は、ディスクイメージのインポート、アップロード、クローン作成を処理します。いくつかの `HyperConverged` spec フィールドが CDI の動作を制御します。
+
+=== スクラッチ領域の Storage Class
+
+CDI はイメージ処理中に一時的なスクラッチ PVC を作成します。スクラッチ領域の Storage Class は次の順序で決定されます。
+
+1. `scratchSpaceStorageClass` の値 (設定されている場合)
+2. Default Storage Class (存在する場合)
+3. DataVolume の Storage Class
+4. スクラッチ領域用の Storage Class なし
+
+プライマリ Storage Class が一時的なワークロードに適していない場合は、専用のスクラッチ Storage Class を設定します。
+
+[source,bash,role=execute]
+----
+oc patch hco kubevirt-hyperconverged -n openshift-cnv --type=merge \
+  -p '{"spec":{"storage":{"scratchSpaceStorageClass":"ocs-storagecluster-ceph-rbd"}}}'
+----
+
+=== VM 状態 Storage Class
+
+`vmStateStorageClass` フィールドは、TPM (Trusted Platform Module) データなどの VM 状態を保持するために作成される PVC に使用する Storage Class を指定します。VM が再起動をまたいで永続的な状態保持を必要とする場合、この Storage Class がそれらの PVC に使用されます。
+
+[source,bash,role=execute]
+----
+oc patch hco kubevirt-hyperconverged -n openshift-cnv --type=merge \
+  -p '{"spec":{"storage":{"vmStateStorageClass":"ocs-storagecluster-ceph-rbd"}}}'
+----
+
+=== ファイルシステムのオーバーヘッド
+
+ファイルシステムを基盤とする PVC にディスクイメージをインポートする際、CDI は予約ブロックを考慮し、フル容量時のパフォーマンス低下を防ぐために、ファイルシステムのオーバーヘッド用のスペースを確保します。デフォルトのグローバルオーバーヘッドは 5.5% (`"0.055"`) です。これはグローバルに設定することも、Storage Class ごとに上書きすることもできます。
+
+[source,bash,role=execute]
+----
+oc patch hco kubevirt-hyperconverged -n openshift-cnv --type=merge -p '{
+  "spec": {
+    "storage": {
+      "filesystemOverhead": {
+        "global": "0.055",
+        "storageClass": {
+          "ocs-storagecluster-ceph-rbd": "0.1",
+          "local-storage": "0"
+        }
+      }
+    }
+  }
+}'
+----
+
+NOTE: ブロックモードの PVC にはファイルシステムのオーバーヘッドは不要です。ブロックモードの PVC のみをプロビジョニングする Storage Class の場合は、クラスごとの値を `"0"` に設定します。
+
+=== 安全でないレジストリ
+
+デフォルトでは、CDI はコンテナイメージのインポートに TLS 検証を要求します。有効な証明書を持たないレジストリからのインポートを許可するには、次のように設定します。
+
+[source,bash,role=execute]
+----
+oc patch hco kubevirt-hyperconverged -n openshift-cnv --type=merge -p '{
+  "spec": {
+    "storage": {
+      "storageImport": {
+        "insecureRegistries": [
+          "internal-registry.example.com:5000",
+          "mirror-registry.example.com:8080"
+        ]
+      }
+    }
+  }
+}'
+----
+
+WARNING: 管理下にあるレジストリのみをこのリストに追加してください。パブリックレジストリを追加すると、それらのホストに対してグローバルに証明書検証がバイパスされます。
+
+=== CDI ワークロードのリソース制限
+
+CDI はデータ操作のために importer、cloner、uploader Pod を生成します。これらの Pod が VM ワークロードと競合するのを防ぐため、リソースの要求と制限を設定します。
+
+[source,bash,role=execute]
+----
+oc patch hco kubevirt-hyperconverged -n openshift-cnv --type=merge -p '{
+  "spec": {
+    "storage": {
+      "workloadResourceRequirements": {
+        "requests": {
+          "memory": "64Mi"
+        },
+        "limits": {
+          "memory": "128Mi"
+        }
+      }
+    }
+  }
+}'
+----
+
+CDI CR に変更が反映されていることを確認します。
+
+[source,bash,role=execute]
+----
+oc get cdi cdi-kubevirt-hyperconverged -n openshift-cnv -o jsonpath='{.spec}' | python3 -m json.tool
+----
+
+== ステップ 5: SSP と共通ブートイメージの設定
+
+SSP (Scheduling, Scale, and Performance) Operator は、共通の VM テンプレートを管理し、ゴールデンブートイメージを自動的にインポートおよび更新します。これらの動作は、`HyperConverged` spec フィールドを使用して制御します。
+
+=== 共通ブートイメージのインポートの有効化および無効化
+
+OpenShift Virtualization には、`openshift-virtualization-os-images` namespace 内のゴールデン OS イメージ (Fedora、RHEL、CentOS Stream、Windows) を最新の状態に保つ `DataImportCron` ジョブが付属しています。
+
+クラスター全体でブートイメージの自動インポートを無効にするには:
+
+[source,bash,role=execute]
+----
+oc patch hco kubevirt-hyperconverged -n openshift-cnv --type=merge \
+  -p '{"spec":{"workloadSources":{"enableCommonBootImageImport":false}}}'
+----
+
+再度有効にするには:
+
+[source,bash,role=execute]
+----
+oc patch hco kubevirt-hyperconverged -n openshift-cnv --type=merge \
+  -p '{"spec":{"workloadSources":{"enableCommonBootImageImport":true}}}'
+----
+
+=== 共通テンプレート namespace
+
+デフォルトでは、OpenShift Virtualization は共通 VM テンプレートを `openshift` namespace にデプロイします。別の namespace に移動するには、次の手順を実行します。
+
+[source,bash,role=execute]
+----
+oc patch hco kubevirt-hyperconverged -n openshift-cnv --type=merge \
+  -p '{"spec":{"workloadSources":{"commonTemplatesNamespace":"my-vm-templates"}}}'
+----
+
+=== 利用可能な DataImportCron テンプレートの表示
+
+共通ゴールデンイメージは Operator によって管理されており、`HyperConverged` CR のステータスに表示されます。利用可能なテンプレートのリストを確認するには、次の手順を実行します。
+
+[source,bash,role=execute]
+----
+oc get hco kubevirt-hyperconverged -n openshift-cnv \
+  -o jsonpath='{.status.dataImportCronTemplates[*].metadata.name}' | tr ' ' '\n'
+----
+
+このリストには、変更または無効化できるデフォルトの共通イメージ (Fedora、RHEL、CentOS Stream、Windows) が表示されます。
+
+=== 特定の共通ブートイメージの無効化
+
+すべてのインポートを無効にせずに特定の共通ゴールデンイメージを無効にするには、無効化アノテーションを付けて `dataImportCronTemplates` に追加します。
+
+[source,bash,role=execute]
+----
+oc patch hco kubevirt-hyperconverged -n openshift-cnv --type=merge -p '{
+  "spec": {
+    "workloadSources": {
+      "dataImportCronTemplates": [
+      {
+        "metadata": {
+          "name": "fedora-image-cron",
+          "annotations": {
+            "dataimportcrontemplate.kubevirt.io/enable": "false"
+          }
+        }
+      }
+      ]
+    }
+  }
+}'
+----
+
+=== 共通ブートイメージの変更
+
+共通イメージを変更して、異なる Storage Class を使用したり、容量を変更したり、カスタムレジストリを指定したりできます。変更可能なのは `storage` フィールドと `source` フィールドのみです。共通イメージを変更する場合は、`schedule` フィールドを含める必要があります。
+
+[source,bash,role=execute]
+----
+oc patch hco kubevirt-hyperconverged -n openshift-cnv --type=merge -p '{
+  "spec": {
+    "workloadSources": {
+      "dataImportCronTemplates": [
+      {
+        "metadata": {
+          "name": "centos-stream8-image"
+        },
+        "spec": {
+          "schedule": "0 */12 * * *",
+          "managedDataSource": "centos-stream8",
+          "garbageCollect": "Outdated",
+          "template": {
+            "spec": {
+              "source": {
+                "registry": {
+                  "url": "docker://my-private-registry/centos-stream8:latest"
+                }
+              },
+              "storage": {
+                "resources": {
+                  "requests": {
+                    "storage": "40Gi"
+                  }
+                },
+                "storageClassName": "fast-storage"
+              }
+            }
+          }
+        }
+      }
+      ]
+    }
+  }
+}'
+----
+
+NOTE: `storage`、`source`、`schedule` 以外のフィールドを編集しても、Operator によって無視されます。
+
+=== カスタム DataImportCron テンプレートの追加
+
+定義済みのセット以外に、カスタムの `DataImportCron` エントリを追加してゴールデンイメージを維持できます。次の例では、保持ポリシーを設定してカスタム RHEL 9 イメージを 12 時間ごとに自動インポートするようにスケジュールします。
+
+[source,bash,role=execute]
+----
+oc patch hco kubevirt-hyperconverged -n openshift-cnv --type=merge -p '{
+  "spec": {
+    "workloadSources": {
+      "dataImportCronTemplates": [
+      {
+        "metadata": {
+          "name": "custom-rhel9-latest"
+        },
+        "spec": {
+          "schedule": "0 */12 * * *",
+          "managedDataSource": "rhel9-custom",
+          "garbageCollect": "Outdated",
+          "retentionPolicy": "All",
+          "template": {
+            "spec": {
+              "source": {
+                "registry": {
+                  "url": "docker://registry.example.com/rhel9-minimal:latest"
+                }
+              },
+              "storage": {
+                "resources": {
+                  "requests": {
+                    "storage": "30Gi"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+      ]
+    }
+  }
+}'
+----
+
+`retentionPolicy` フィールドは、クリーンアップの動作を制御します。
+
+* `"All"` — DataImportCron が削除されても DataVolume と DataSource は保持されます (デフォルト)
+* `"None"` — DataImportCron が削除されると DataVolume と DataSource も削除されます
+
+`garbageCollect` フィールドを `"Outdated"` に設定すると、ストレージ領域を節約するためにインポートされたイメージの古いバージョンが削除されます。
+
+`DataImportCron` が作成されたことを確認します。
+
+[source,bash,role=execute]
+----
+oc get dataimportcron -n openshift-virtualization-os-images
+----
+
+== ステップ 6: 仲介デバイスの設定
+
+仲介デバイス (mediated device、mdev) は、物理 GPU やその他のハードウェアアクセラレーターのソフトウェアパーティションであり、VM に vGPU インスタンスを提供するために使用されます。OpenShift Virtualization は、仲介デバイスに対して 2 つの個別の設定を提供します。
+
+1. **mediatedDevicesConfiguration** — 互換性のあるノード上に仲介デバイスを自動的に作成します
+2. **permittedHostDevices** — クラスター内の VM がこれらのデバイスを使用できるようにします
+
+VM が仲介デバイスを正常に使用するには、両方の設定が必要です。
+
+NOTE: 現在、物理カードごとに 1 つの仲介デバイスタイプを設定できます。Operator は、設定された各タイプに対して使用可能なすべてのインスタンスを設定します。
+
+=== クラスター全体の仲介デバイスタイプ
+
+対象となるすべてのノードで 1 つの mdev タイプを設定するには、`mediatedDeviceTypes` を設定します。
+
+[source,bash,role=execute]
+----
+oc patch hco kubevirt-hyperconverged -n openshift-cnv --type=merge -p '{
+  "spec": {
+    "virtualization": {
+      "mediatedDevicesConfiguration": {
+        "mediatedDeviceTypes": [
+          "nvidia-222"
+        ]
+      }
+    }
+  }
+}'
+----
+
+`nvidia-222` を、使用している GPU ドライバーの mdev タイプ名に置き換えます。ノード上で使用可能な mdev タイプを一覧表示するには:
+
+[source,bash,role=execute]
+----
+oc debug node/<node-name> -- ls /sys/class/mdev_bus/
+----
+
+=== ノードごとの仲介デバイスオーバーライド
+
+異なるノードに異なる GPU モデルが搭載されている場合は、`nodeMediatedDeviceTypes` を使用してノードごとのオーバーライドを設定します。クラスター全体の `mediatedDeviceTypes` リストは、`nodeMediatedDeviceTypes` エントリに一致するノードを除くすべての GPU ノードに適用されます。
+
+[source,bash,role=execute]
+----
+oc patch hco kubevirt-hyperconverged -n openshift-cnv --type=merge -p '{
+  "spec": {
+    "virtualization": {
+      "mediatedDevicesConfiguration": {
+        "mediatedDeviceTypes": [
+          "nvidia-222"
+        ],
+        "nodeMediatedDeviceTypes": [
+          {
+            "nodeSelector": {
+              "kubernetes.io/hostname": "worker-gpu-02"
+            },
+            "mediatedDeviceTypes": [
+              "nvidia-233"
+            ]
+          }
+        ]
+      }
+    }
+  }
+}'
+----
+
+=== 許可されたホストデバイス
+
+仲介デバイスの作成を設定した後、クラスター内で許可されたデバイスとして登録する必要があります。`permittedHostDevices` 設定は KubeVirt CR に直接反映され、VM が使用できるホストデバイスを制御します。
+
+IMPORTANT: HyperConverged Operator は、`permittedHostDevices` 配列を更新するときに既存のエントリとマージするのではなく、配列全体を置き換えます。このフィールドにパッチを適用するときは、必ずすべての許可されたデバイスを含めてください。
+
+==== 仲介デバイスの許可
+
+VM がそれらを Kubernetes リソースとして要求できるように、仲介デバイスタイプを登録します。
+
+[source,bash,role=execute]
+----
+oc patch hco kubevirt-hyperconverged -n openshift-cnv --type=merge -p '{
+  "spec": {
+    "virtualization": {
+      "permittedHostDevices": {
+        "mediatedDevices": [
+          {
+            "mdevNameSelector": "GRID V100-4Q",
+            "resourceName": "nvidia.com/GRID_V100-4Q"
+          }
+        ]
+      }
+    }
+  }
+}'
+----
+
+`mdevNameSelector` は `/sys/class/mdev_bus/<uuid>/mdev_type/name` の mdev タイプ名と照合されます。`resourceName` は、デバイスを要求するときに VM spec が参照する Kubernetes 拡張リソース名です。
+
+KubeVirt の組み込み処理の代わりに、割り当ておよび監視に外部デバイスプラグインを使用するには、`externalResourceProvider` を `true` に設定します。
+
+[source,bash,role=execute]
+----
+oc patch hco kubevirt-hyperconverged -n openshift-cnv --type=merge -p '{
+  "spec": {
+    "virtualization": {
+      "permittedHostDevices": {
+        "mediatedDevices": [
+          {
+            "mdevNameSelector": "GRID T4-1Q",
+            "resourceName": "nvidia.com/GRID_T4-1Q",
+            "externalResourceProvider": true
+          }
+        ]
+      }
+    }
+  }
+}'
+----
+
+`externalResourceProvider` が `true` の場合、KubeVirt はデバイスの使用を許可しますが、割り当ておよび監視は外部プラグインに任せます。
+
+==== PCI ホストデバイスの許可
+
+VM へのパススルー用に PCI ホストデバイスを許可することもできます。ベンダー ID とプロダクト ID を `vendor_id:product_id` 形式で指定します。これらの識別子は `lspci -nnv` を使用して確認します。
+
+[source,bash,role=execute]
+----
+oc debug node/<node-name> -- chroot /host lspci -nnv | grep -i nvidia
+----
+
+PCI ホストデバイスのパススルーを設定します。
+
+[source,bash,role=execute]
+----
+oc patch hco kubevirt-hyperconverged -n openshift-cnv --type=merge -p '{
+  "spec": {
+    "virtualization": {
+      "permittedHostDevices": {
+        "pciHostDevices": [
+          {
+            "pciDeviceSelector": "10DE:1EB8",
+            "resourceName": "nvidia.com/TU104GL_Tesla_T4"
+          }
+        ]
+      }
+    }
+  }
+}'
+----
+
+==== 仲介デバイスと PCI デバイスの組み合わせ
+
+仲介デバイスと PCI パススルーデバイスの両方を許可するには、単一の設定に両方の配列を含めます。
+
+[source,bash,role=execute]
+----
+oc patch hco kubevirt-hyperconverged -n openshift-cnv --type=merge -p '{
+  "spec": {
+    "virtualization": {
+      "permittedHostDevices": {
+        "pciHostDevices": [
+          {
+            "pciDeviceSelector": "10DE:1DB6",
+            "resourceName": "nvidia.com/GV100GL_Tesla_V100"
+          },
+          {
+            "pciDeviceSelector": "10DE:1EB8",
+            "resourceName": "nvidia.com/TU104GL_Tesla_T4"
+          }
+        ],
+        "mediatedDevices": [
+          {
+            "mdevNameSelector": "GRID T4-1Q",
+            "resourceName": "nvidia.com/GRID_T4-1Q"
+          }
+        ]
+      }
+    }
+  }
+}'
+----
+
+ノードの割り当て可能容量にデバイスリソースが表示されることを確認します。
+
+[source,bash,role=execute]
+----
+oc get node <node-name> -o jsonpath='{.status.allocatable}' \
+  | python3 -m json.tool | grep nvidia
+----
+
+== ステップ 7: 証明書ローテーションの設定
+
+OpenShift Virtualization は、コンポーネント間の通信に内部 TLS 証明書を使用します。`certConfig` spec フィールドは、証明書の有効期間と更新をどの程度前に行うかを制御します。
+
+[cols="2,1,3"]
+|===
+| フィールド | デフォルト | 説明
+
+| `ca.duration`
+| `48h0m0s`
+| 内部 CA 証明書の有効期間
+
+| `ca.renewBefore`
+| `24h0m0s`
+| 有効期限のどのくらい前に CA 証明書をローテーションするか
+
+| `server.duration`
+| `24h0m0s`
+| 内部 CA によって署名されたサーバー証明書の有効期間
+
+| `server.renewBefore`
+| `12h0m0s`
+| 有効期限のどのくらい前にサーバー証明書をローテーションするか
+|===
+
+IMPORTANT: `server.duration` は `ca.duration` より短くする必要があり、`renewBefore` は `server.duration` より短くする必要があります。すべての期間値は少なくとも 10 分以上である必要があります。これらの制約に違反すると、検証エラーが発生します。
+
+頻繁なローテーションが中断を引き起こすクラスターで証明書の有効期間を延長するには、次のようにします。
+
+[source,bash,role=execute]
+----
+oc patch hco kubevirt-hyperconverged -n openshift-cnv --type=merge -p '{
+  "spec": {
+    "security": {
+      "certConfig": {
+        "ca": {
+          "duration": "168h0m0s",
+          "renewBefore": "96h0m0s"
+        },
+        "server": {
+          "duration": "72h0m0s",
+          "renewBefore": "48h0m0s"
+        }
+      }
+    }
+  }
+}'
+----
+
+証明書設定が受け入れられたことを確認します。
+
+[source,bash,role=execute]
+----
+oc get hco kubevirt-hyperconverged -n openshift-cnv \
+  -o jsonpath='{.spec.security.certConfig}' | python3 -m json.tool
+----
+
+=== TLS セキュリティプロファイル
+
+TLS セキュリティプロファイルは、OpenShift Virtualization コンポーネントが受け入れる暗号スイートと最小 TLS バージョンを制御します。デフォルトでは、OpenShift Virtualization は APIServer 設定からクラスター全体の暗号ポリシーを継承します。HyperConverged CR で `tlsSecurityProfile` を設定することで、このクラスター全体の設定を上書きできます。
+
+NOTE: 現在、TLS セキュリティプロファイルは Cluster Network Addons Operator にのみ伝播されます。
+
+TLS 1.3 のみを適用するには、次のようにします。
+
+[source,bash,role=execute]
+----
+oc patch hco kubevirt-hyperconverged -n openshift-cnv --type=merge \
+  -p '{"spec":{"security":{"tlsSecurityProfile":{"type":"Modern"}}}}'
+----
+
+使用可能なプロファイルタイプ:
+
+* `Old` — TLS 1.0 以降、広範な互換性
+* `Intermediate` — TLS 1.2 以降 (OpenShift のデフォルト)
+* `Modern` — TLS 1.3 のみ、下位互換性なし
+* `Custom` — 暗号スイートと最小バージョンを完全に設定可能
+
+== ステップ 8: VM の Eviction Strategy の設定
+
+クラスター全体の Eviction Strategy は、メンテナンスやアップグレードのためにノードがドレインされたときに VM がどうなるかを決定します。Operator はクラスタートポロジーに基づいてデフォルト値を設定します。複数の Worker Node を持つクラスターでは `LiveMigrate`、単一の Worker Node を持つクラスターでは `None` となります。
+
+Eviction Strategy を設定します:
+
+[source,bash,role=execute]
+----
+oc patch hco kubevirt-hyperconverged -n openshift-cnv --type=merge \
+  -p '{"spec":{"virtualization":{"evictionStrategy":"LiveMigrate"}}}'
+----
+
+使用可能な値:
+
+* `LiveMigrate` — VM を別のノードに移行します。移行できない場合は失敗します。
+* `LiveMigrateIfPossible` — 可能であればマイグレーションし、そうでなければ VM を停止します
+* `External` — 外部コントローラーが退避を処理します
+* `None` — VM は自動的に移動されません
+
+NOTE: この設定はクラスター全体のデフォルトです。個々の VM は、`VirtualMachine` spec の `spec.template.spec.evictionStrategy` でこれをオーバーライドできます。
+
+== ステップ 9: 完全な設定の検証
+
+変更を加えた後、Operator が正常に整合性をとったことを確認します:
+
+[source,bash,role=execute]
+----
+oc get hco kubevirt-hyperconverged -n openshift-cnv \
+  -o jsonpath='{.status.conditions}' | python3 -m json.tool
+----
+
+`Available: True`、`Progressing: False`、`Degraded: False` を確認します。
+
+設定が KubeVirt のサブ CR に反映されたことを確認します:
+
+[source,bash,role=execute]
+----
+oc get kubevirt kubevirt-kubevirt-hyperconverged -n openshift-cnv \
+  -o jsonpath='{.spec.configuration}' | python3 -m json.tool
+----
+
+CDI 設定が反映されたことを確認します:
+
+[source,bash,role=execute]
+----
+oc get cdi cdi -n openshift-cnv -o jsonpath='{.spec}' | python3 -m json.tool
+----
+
+期待どおりに動作しない場合は、HyperConverged Operator Pod のログを確認します:
+
+[source,bash,role=execute]
+----
+oc logs -n openshift-cnv -l name=hyperconverged-cluster-operator --tail=50
+----
+
+ログ出力で整合性をとる処理のエラーまたは検証の失敗を探します。
+
+=== 一般的なトラブルシューティングチェック
+
+`HyperConverged` CR に `Degraded: True` が表示されている場合は、どのサブコンポーネントが問題を報告しているかを特定します。
+
+[source,bash,role=execute]
+----
+oc get hco kubevirt-hyperconverged -n openshift-cnv \
+  -o jsonpath='{.status.relatedObjects}' | python3 -m json.tool
+----
+
+アノテーションベースの上書きが有効であることを示す `TaintedConfiguration` 条件が設定されているかどうかを確認します。
+
+[source,bash,role=execute]
+----
+oc get hco kubevirt-hyperconverged -n openshift-cnv \
+  -o jsonpath='{.status.conditions[?(@.type=="TaintedConfiguration")].status}'
+----
+
+実行中の VM が必要とするフィーチャーゲートを適用した場合、新しい設定を反映するために VM の再起動が必要になることがあります。`HyperConverged` spec が変更されても、実行中の VM は自動的に再起動しません。
+
+== クリーンアップ
+
+このチュートリアルでの変更は、個別のリソースを作成するのではなく、クラスターレベルの設定を変更するものです。フィールドを Operator のデフォルトに戻すには、JSON マージパッチで `null` を使用して spec から削除します。
+
+[source,bash,role=execute]
+----
+oc patch hco kubevirt-hyperconverged -n openshift-cnv --type=merge -p '{
+  "spec": {
+    "featureGates": null,
+    "virtualization": {
+      "liveMigrationConfig": null,
+      "evictionStrategy": null,
+      "mediatedDevicesConfiguration": null,
+      "permittedHostDevices": null
+    },
+    "storage": {
+      "scratchSpaceStorageClass": null,
+      "vmStateStorageClass": null,
+      "filesystemOverhead": null,
+      "storageImport": null,
+      "workloadResourceRequirements": null
+    },
+    "security": {
+      "certConfig": null,
+      "tlsSecurityProfile": null
+    },
+    "workloadSources": {
+      "enableCommonBootImageImport": null,
+      "commonTemplatesNamespace": null,
+      "dataImportCronTemplates": null
+    }
+  }
+}'
+----
+
+マージパッチでフィールドを `null` に設定すると、そのフィールドが spec から削除されます。その後、Operator はそのフィールドの組み込みのデフォルト値に戻します。
+
+== まとめ
+
+このチュートリアルでは、次のことを学びました。
+
+* `HyperConverged` CR は、OpenShift Virtualization の単一の設定エントリポイントです。KubeVirt、CDI、または SSP CR を直接編集しないでください。手動での変更は Operator によって上書きされます。
+* 特定の対象に対して繰り返し可能な設定変更を行うには、`oc patch --type=merge` を使用します。
+* フィーチャーゲートは、`downwardMetrics`、`alignCPUs`、`incrementalBackup` などのオプション機能を有効にします。有効にする前に、どのゲートがアクティブで、どのゲートが非推奨であるかを確認してください。
+* ライブマイグレーション設定は、クラスター全体で帯域幅、同時実行数、タイムアウトを制御します。`allowPostCopy` を有効にすると、宛先ノードに障害が発生した場合に可用性のリスクが生じます。
+* CDI ストレージ設定は、スクラッチスペースの Storage Class、Storage Class ごとのファイルシステムオーバーヘッド、TLS 検証なしで信頼されるレジストリを制御します。
+* CDI ワークロードのリソース制限により、importer および uploader Pod が VM ワークロードと競合するのを防ぎます。
+* SSP 設定は、共通ブートイメージのインポートをグローバルに制御し、VM テンプレートがデプロイされる場所や、個々の `DataImportCron` テンプレートの変更を制御します。特定の共通イメージを無効にしたり、そのストレージ設定を変更したり、保持ポリシーを持つカスタムイメージを追加したりできます。
+* ホストデバイスパススルーには 2 つの個別の設定が必要です。`mediatedDevicesConfiguration` は仲介デバイス (mediated device) インスタンスを作成し、`permittedHostDevices` は VM がそれらを使用できるようにします。`permittedHostDevices` フィールドは、仲介デバイスと PCI パススルーデバイスの両方をサポートし、オプションで外部リソースプロバイダーとの統合も可能です。Operator はパッチ適用時に配列全体を置き換えるため、許可するデバイスを常にすべて含めてください。
+* 証明書のローテーション間隔は `spec.security.certConfig` で設定され、次の検証ルールが適用されます。`server.duration` は `ca.duration` より短くする必要があり、`renewBefore` は `server.duration` より短くする必要があります。すべての期間は 10 分以上である必要があります。
+* TLS セキュリティープロファイルは、デフォルトでクラスター全体の APIServer 設定から継承されます。これは `spec.security.tlsSecurityProfile` で上書きできます。現在、このプロファイルは Cluster Network Addons Operator にのみ伝播されます。
+* Eviction Strategy のデフォルトは、複数の Worker Node を持つクラスターでは `LiveMigrate`、単一の Worker Node を持つクラスターでは `None` です。個々の VM でこのクラスター全体のデフォルトを上書きできます。
+* マージパッチでフィールドを `null` に設定すると、そのフィールドが spec から削除され、Operator のデフォルト値に戻ります。
+
+== 参照
+
+* xref:instancetype-preference.adoc[Instancetype と Preference] — 事前定義された VM サイジング設定の使用
+* xref:infrastructure-node-placement.adoc[インフラストラクチャノードの配置] — HyperConverged インフラストラクチャ Pod が実行される場所の制御
+* link:https://docs.redhat.com/en/documentation/openshift_container_platform/{ocp-docs-version}/html/virtualization/getting-started#virt-getting-started[OpenShift Virtualization のはじめに,window=_blank]
+* link:https://github.com/kubevirt/hyperconverged-cluster-operator/blob/release-1.8/docs/cluster-configuration.md[HyperConverged Cluster Operator 設定リファレンス,window=_blank] — すべてのクラスター設定オプションに関するアップストリームドキュメント
+* link:https://access.redhat.com/articles/4855391[OpenShift Virtualization ライフサイクルとバージョンマッピング,window=_blank] — OpenShift リリースごとの KubeVirt およびコンポーネントのバージョン
+* xref:attachment$hyperconverged-configuration/hyperconverged-full-example.yaml[hyperconverged-full-example.yaml をダウンロード] — 設定可能なすべてのフィールドを示す注釈付きリファレンス

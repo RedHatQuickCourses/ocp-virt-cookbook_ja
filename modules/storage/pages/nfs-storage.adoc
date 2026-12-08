@@ -1,0 +1,639 @@
+= 仮想マシンワークロードでの NFS ストレージの使用
+:navtitle: VM 向け NFS ストレージ
+
+== 概要
+
+このチュートリアルでは、アップストリームの NFS Container Storage Interface (CSI) ドライバーを使用して VM ディスクをプロビジョニングします。ステップ 1 では、クラスター内に使い捨ての NFS サーバー VM を作成するため、外部ストレージシステムなしでワークフロー全体を試すことができます。すでに NFS サーバーがある場合は、代わりにそのエクスポートを使用できます。
+
+この例では、`ReadWriteMany` (RWX) `Filesystem` PVC を使用します。RWX を使用すると、ライブマイグレーション中に送信元ノードと送信先ノードの両方から同じディスクにアクセスできます。NFS はファイルシステムボリュームを提供するため、バックエンドがサポートしている場合に OpenShift が VM のパフォーマンスのために推奨している raw `Block` モードは提供しません。また、NFS はネットワークレイテンシーを追加するため、レイテンシーの影響を受けやすいディスクや高 IOPS ディスクに使用する前にワークロードを測定してください。
+
+アップストリームの CSI チャートは、ホストマウントおよびホストネットワーキングを使用して特権コンテナを実行します。このチュートリアルでは、専用の namespace にあるチャートの 2 つの Service Account にのみ privileged Security Context Constraint (SCC) を付与します。インストールする前に、チャート、クラスターポリシー、サポート要件を確認してください。`nfs.csi.k8s.io` ドライバーは、OpenShift Container Platform {ocp-docs-version} のサポート対象 CSI ドライバーの一覧には含まれていません。本番環境での使用については、Red Hat Ecosystem Catalog および NFS ベンダーのサポートポリシーを確認してください。
+
+ラボ用 NFS サーバーは意図的に一時的なものとなっています。エフェメラルエクスポートディスクを使用し、すべての NFS クライアント ID を UID/GID `107` (QEMU ランタイム ID) にマッピングし、デモ用エクスポートを誰でも書き込み可能にします。使い捨てのシングルユーザークラスターでのみ使用してください。共有クラスターまたは本番クラスターでは、環境に適した権限とサポートを備えた既存の NFS サービスを使用してください。
+
+== 前提条件
+
+* OpenShift Virtualization がインストールされた **OpenShift {ocp-min-version}+**
+* クラスタースコープの CSI ドライバーを作成し、SCC 権限を付与するための **クラスター管理者アクセス**
+* **Helm 3**、および `oc` と `virtctl` CLI がインストールされていること
+* Worker Node から TCP ポート 2049 上の NFS サーバーへのネットワーク接続
+* クラスターには、`openshift-virtualization-os-images` 内にブート可能な PVC によって裏付けられた準備完了の `fedora` DataSource があります。両方のサンプル DataVolume は **30Gi** を要求するため、各ターゲットは少なくともソース PVC と同じ大きさである必要があります。ソース PVC が 30Gi より大きい場合は、両方のターゲットサイズとラボのエクスポート容量を増やしてください。Default StorageClass は、ラボサーバーが要求する `Block` PVC を提供できる必要があります。
+* ラボサーバー VM が Fedora パッケージリポジトリに到達して `nfs-utils` をインストールでき、ワーカーにエクスポートディスク用の利用可能なエフェメラルストレージが少なくとも **40Gi** あること
+* 既存の NFS サーバーの場合、専用エクスポートに少なくとも **40Gi** の容量があること
+* オプションのライブマイグレーションチェックを実行する場合は、スケジュール可能な Worker Node が 2 つあること
+
+ラボサーバーは VM のデフォルト Pod ネットワークとクラスター内部の Service を使用します。クラスターにこのトラフィックを制限する Network Policy がある場合は、CSI コントローラーおよび Worker Node からサーバー VM への NFS を許可してください。クラスターが非接続環境にある場合は、`nfs-utils` がすでにインストールされている NFS サーバーイメージを準備するか、既存の NFSv4.1 エクスポートを使用してください。
+
+== プロビジョニングパス
+
+[source,text]
+----
+Temporary Fedora NFS server VM
+        |
+        v
+StorageClass nfs-vm-demo
+        |
+        v
+NFS CSI controller creates a directory under the export
+        |
+        v
+RWX Filesystem PVC mounts on a worker node
+        |
+        v
+virt-launcher reads and writes the VM disk image
+----
+
+アップストリームの NFS CSI ドライバーは NFSv3 および NFSv4 サーバーをサポートし、サブディレクトリを作成することで PVC を動的にプロビジョニングします。このチュートリアルでは NFSv4.1 を選択します。ラボサーバーには `ClusterIP` Service 経由でのみ到達可能ですが、既存のサーバーにはすべての Worker Node から到達可能である必要があります。
+
+== 手順
+
+=== ステップ 1: 一時的な NFS サーバー VM のデプロイ
+
+ラボサーバーは独自の namespace で実行されます。クラスターの Fedora DataSource を Default StorageClass 上の 30Gi ブートディスクにクローンし、エクスポート用に 40Gi の空のディスクを使用し、cloud-init を使用して NFS サーバーパッケージをインストールし、クラスター内部の Service を介して TCP ポート 2049 を公開します。VM を停止または再起動すると、エクスポートデータは破棄されます。
+
+xref:attachment$nfs-storage/nfs-lab-server.yaml[nfs-lab-server.yaml のダウンロード]
+
+ターミナルから直接 YAML を適用することもできます。
+
+ラボサーバーの namespace を作成します。
+
+[source,bash,role=execute]
+----
+cat <<'EOF' | oc apply -f -
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: nfs-lab-server
+EOF
+----
+
+NFS サーバーの VM を作成します。
+
+[source,bash,role=execute]
+----
+cat <<'EOF' | oc apply -f -
+apiVersion: kubevirt.io/v1
+kind: VirtualMachine
+metadata:
+  name: nfs-lab-server
+  namespace: nfs-lab-server
+spec:
+  runStrategy: Always
+  dataVolumeTemplates:
+    - apiVersion: cdi.kubevirt.io/v1beta1
+      kind: DataVolume
+      metadata:
+        name: nfs-lab-server-rootdisk-fedora
+      spec:
+        sourceRef:
+          kind: DataSource
+          name: fedora
+          namespace: openshift-virtualization-os-images
+        storage:
+          accessModes:
+            - ReadWriteOnce
+          volumeMode: Block
+          resources:
+            requests:
+              storage: 30Gi
+  template:
+    metadata:
+      labels:
+        app: nfs-lab-server
+    spec:
+      domain:
+        cpu:
+          cores: 1
+        memory:
+          guest: 1Gi
+        devices:
+          disks:
+            - name: rootdisk
+              disk:
+                bus: virtio
+            - name: nfsdata
+              disk:
+                bus: virtio
+            - name: cloudinitdisk
+              disk:
+                bus: virtio
+          interfaces:
+            - name: default
+              masquerade: {}
+              ports:
+                - port: 2049
+      networks:
+        - name: default
+          pod: {}
+      volumes:
+        - name: rootdisk
+          dataVolume:
+            name: nfs-lab-server-rootdisk-fedora
+        - name: nfsdata
+          emptyDisk:
+            capacity: 40Gi
+        - name: cloudinitdisk
+          cloudInitNoCloud:
+            userData: |
+              #cloud-config
+              user: fedora
+              password: fedora
+              chpasswd:
+                expire: false
+              package_update: true
+              packages:
+                - firewalld
+                - nfs-utils
+                - xfsprogs
+              write_files:
+                - path: /usr/local/sbin/configure-lab-nfs
+                  owner: root:root
+                  permissions: '0755'
+                  content: |
+                    #!/bin/bash
+                    set -euo pipefail
+
+                    mkfs.xfs -f /dev/vdb
+                    mkdir -p /exports
+                    export_uuid=$(blkid -s UUID -o value /dev/vdb)
+                    echo "UUID=${export_uuid} /exports xfs defaults 0 0" >> /etc/fstab
+                    mount /exports
+
+                    mkdir -p /exports/openshift-vm-demo
+                    chown 107:107 /exports/openshift-vm-demo
+                    chmod 0777 /exports/openshift-vm-demo
+                    cat > /etc/exports <<'EOF'
+                    /exports/openshift-vm-demo *(rw,sync,root_squash,all_squash,anonuid=107,anongid=107,fsid=0,no_subtree_check)
+                    EOF
+
+                    systemctl enable --now firewalld
+                    firewall-cmd --permanent --add-port=2049/tcp
+                    firewall-cmd --reload
+                    # nfs-mountd が起動する前に /var/lib/nfs/etab を作成します。
+                    exportfs -rav
+                    systemctl enable --now nfs-server
+                    systemctl is-active --quiet nfs-server
+                    systemctl is-active --quiet nfs-mountd
+              runcmd:
+                - /usr/local/sbin/configure-lab-nfs
+EOF
+----
+
+クラスター内部の Service を介して VM を公開します。
+
+[source,bash,role=execute]
+----
+cat <<'EOF' | oc apply -f -
+apiVersion: v1
+kind: Service
+metadata:
+  name: nfs-lab-server
+  namespace: nfs-lab-server
+spec:
+  type: ClusterIP
+  selector:
+    app: nfs-lab-server
+  ports:
+    - name: nfs
+      port: 2049
+      targetPort: 2049
+      protocol: TCP
+EOF
+----
+
+VM インスタンスを待機し、Service にエンドポイントがあることを確認します。
+
+[source,bash,role=execute]
+----
+oc wait vmi/nfs-lab-server -n nfs-lab-server --for=condition=Ready --timeout=10m
+oc get service,endpoints nfs-lab-server -n nfs-lab-server
+----
+
+VMI の準備完了により VM が実行中であることが確認されますが、cloud-init がまだ NFS サーバーを設定中である可能性があります。コンソールに接続し、cloud-init が完了するまで待機します。
+
+[source,bash,role=execute]
+----
+virtctl console nfs-lab-server -n nfs-lab-server
+----
+
+マニフェストの lab アカウントでログインし、両方の NFS サービスとエクスポートを確認します。
+
+[source,bash]
+----
+sudo cloud-init status --wait
+sudo systemctl is-active nfs-server nfs-mountd
+sudo exportfs -v
+----
+
+両方のサービスが `active` を報告し、`exportfs` が `/exports/openshift-vm-demo` を一覧表示する必要があります。`Ctrl+]` でコンソールから切断します。
+
+VM は `/` を NFSv4.1 の疑似ルート (pseudoroot) としてエクスポートします。バッキングディレクトリは `/exports/openshift-vm-demo` です。このエクスポートはすべてのクライアント ID を UID/GID `107` にマッピングするため、VM launcher は QEMU ランタイム ID を使用してディスクイメージをセットアップできます。また、モード `0777` を使用します。これにはテナント分離がないため、このサーバーに実際のデータを置かないでください。
+
+すでに NFSv4.1 サーバーがある場合は、このステップをスキップし、CSI コントローラーがディレクトリを作成および削除でき、VM launcher がディスクイメージを書き込める専用エクスポートを使用してください。ステップ 5 の `server` と `share` にそのサーバーのアドレスとエクスポートパスを設定し、ID マッピングポリシーに合わせて `mountPermissions`、`uid`、`gid` を調整します。
+
+NFS サーバー VM はエクスポートを提供しますが、`nfs-vm-demo` StorageClass では、各要求に対してディレクトリを作成し、Worker Node にマウントするために `nfs.csi.k8s.io` ドライバーが必要です。StorageClass を作成する前にドライバーをインストールしてください。`oc get csidriver nfs.csi.k8s.io` がすでにドライバーを返し、そのコントローラーおよびノード Pod が準備完了状態である場合は、ステップ 2 から 4 をスキップしてステップ 5 に進んでください。
+
+=== ステップ 2: CSI ドライバーの namespace と権限の準備
+
+アップストリームの Helm チャートで使用される専用の namespace と Service Account を作成します。
+
+xref:attachment$nfs-storage/namespace-nfs-csi-system.yaml[namespace-nfs-csi-system.yaml のダウンロード]
+
+ターミナルから直接 YAML を適用することもできます。
+
+CSI namespace を作成します。
+
+[source,bash,role=execute]
+----
+cat <<'EOF' | oc apply -f -
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: nfs-csi-system
+EOF
+----
+
+コントローラーの ServiceAccount を作成します。
+
+[source,bash,role=execute]
+----
+cat <<'EOF' | oc apply -f -
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: csi-nfs-controller-sa
+  namespace: nfs-csi-system
+EOF
+----
+
+ノードプラグインの ServiceAccount を作成します。
+
+[source,bash,role=execute]
+----
+cat <<'EOF' | oc apply -f -
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: csi-nfs-node-sa
+  namespace: nfs-csi-system
+EOF
+----
+
+アップストリームのコントローラーおよびノードプラグインは、NFS ボリュームをマウントするためにホストレベルの権限を必要とします。専用の namespace 内の 2 つの Service Account のみに `privileged` SCC を付与します。
+
+[source,bash,role=execute]
+----
+oc adm policy add-scc-to-user privileged -z csi-nfs-controller-sa -n nfs-csi-system
+oc adm policy add-scc-to-user privileged -z csi-nfs-node-sa -n nfs-csi-system
+----
+
+この権限は実質的にクラスタースコープです。Service Account はこのドライバー専用に維持し、特権ワークロードの承認に関する組織のプロセスに従ってください。
+
+=== ステップ 3: NFS CSI ドライバーのインストール
+
+このチュートリアルでは、再現可能なインストールのためにチャートバージョン `4.13.6` を固定しています。固定バージョンを更新する場合は、チュートリアルで使用している OpenShift リリースに対するチャートの Kubernetes 互換性を確認してください。
+
+[source,bash,role=execute]
+----
+helm install csi-driver-nfs csi-driver-nfs \
+  --repo https://kubernetes-csi.github.io/csi-driver-nfs \
+  --namespace nfs-csi-system \
+  --version 4.13.6 \
+  --set serviceAccount.create=false
+----
+
+`serviceAccount.create=false` 設定により、Helm は SCC を付与する前に作成した Service Account を使用するようになります。チャートは引き続き RBAC リソースを作成します。
+
+=== ステップ 4: ドライバーの確認
+
+コントローラーの Deployment とノードの DaemonSet が準備完了になるまで待ちます:
+
+[source,bash,role=execute]
+----
+oc rollout status deployment/csi-nfs-controller -n nfs-csi-system --timeout=5m
+oc rollout status daemonset/csi-nfs-node -n nfs-csi-system --timeout=5m
+----
+
+ドライバーが登録されており、ノード Pod が Linux ワーカー上で実行されていることを確認します。
+
+[source,bash,role=execute]
+----
+oc get csidriver nfs.csi.k8s.io
+oc get pods -n nfs-csi-system -o wide
+----
+
+=== ステップ 5: NFS StorageClass の作成
+
+マニフェストは、ラボサーバーの内部 Service と NFSv4.1 擬似ルートを指しています。`mountPermissions: "0777"` は、この使い捨てのラボサーバーにのみ適しています。StorageClass は `reclaimPolicy: Delete` とドライバーの `onDelete: delete` パラメーターを使用しているため、クレームを削除するとチュートリアル用の一時的な PVC ディレクトリも削除されます。既存のサーバーを使用する場合は、`server` と `share` をそのサービスアドレスとエクスポートパスに置き換え、アイデンティティマッピングポリシーに合わせて `mountPermissions`、`uid`、`gid` を変更してください。
+
+xref:attachment$nfs-storage/storageclass-nfs-vm-demo.yaml[storageclass-nfs-vm-demo.yaml のダウンロード]
+
+ターミナルから直接 YAML を適用することもできます。
+
+StorageClass を作成します。
+
+[source,bash,role=execute]
+----
+cat <<'EOF' | oc apply -f -
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: nfs-vm-demo
+provisioner: nfs.csi.k8s.io
+parameters:
+  server: nfs-lab-server.nfs-lab-server.svc.cluster.local
+  share: /
+  onDelete: delete
+  mountPermissions: "0777"
+reclaimPolicy: Delete
+volumeBindingMode: Immediate
+mountOptions:
+  - nfsvers=4.1
+  - hard
+EOF
+----
+
+StorageClass を確認します。
+
+[source,bash,role=execute]
+----
+oc get storageclass nfs-vm-demo
+----
+
+この StorageClass をクラスターのデフォルトとして設定しないでください。他のワークロードがデモ用のエクスポートを誤って使用しないように、チュートリアルの VM に対して明示的に選択してください。
+
+=== ステップ 6: VM デモ用 namespace の作成
+
+VM とそのディスク用の namespace を作成します。
+
+[source,bash,role=execute]
+----
+oc new-project nfs-vm-demo
+----
+
+=== ステップ 7: NFS バックエンドディスクを使用した VM の作成
+
+VM は、`openshift-virtualization-os-images` にある準備完了済みの `fedora` DataSource を NFS 上の 30Gi DataVolume にクローンします。CDI はクラスター内にすでにある起動可能な PVC をコピーするため、このディスクではレジストリからのイメージインポートは不要です。NFS バックエンドの DataVolume は RWX アクセスと Filesystem モードを要求するため、ブートディスクは NFS エクスポート上に永続化され、マイグレーションのためにノード間で共有できます。ターゲットサイズは、少なくともソース PVC と同じ大きさである必要があります。
+
+xref:attachment$nfs-storage/vm-nfs-storage.yaml[vm-nfs-storage.yaml をダウンロード]
+
+ブートソースの準備ができていることを確認し、その PVC サイズを検査します。
+
+[source,bash,role=execute]
+----
+oc get datasource fedora -n openshift-virtualization-os-images
+oc get pvc fedora -n openshift-virtualization-os-images
+----
+
+ターミナルから YAML を直接適用することもできます。
+
+デモ VM を作成します。
+
+[source,bash,role=execute]
+----
+cat <<'EOF' | oc apply -f -
+apiVersion: kubevirt.io/v1
+kind: VirtualMachine
+metadata:
+  name: nfs-vm-demo
+  namespace: nfs-vm-demo
+spec:
+  runStrategy: Always
+  dataVolumeTemplates:
+    - apiVersion: cdi.kubevirt.io/v1beta1
+      kind: DataVolume
+      metadata:
+        name: nfs-vm-demo-rootdisk-fedora
+      spec:
+        sourceRef:
+          kind: DataSource
+          name: fedora
+          namespace: openshift-virtualization-os-images
+        storage:
+          accessModes:
+            - ReadWriteMany
+          volumeMode: Filesystem
+          storageClassName: nfs-vm-demo
+          resources:
+            requests:
+              storage: 30Gi
+  template:
+    metadata:
+      labels:
+        kubevirt.io/domain: nfs-vm-demo
+    spec:
+      domain:
+        cpu:
+          cores: 1
+        memory:
+          guest: 2Gi
+        devices:
+          disks:
+            - name: rootdisk
+              disk:
+                bus: virtio
+            - name: cloudinitdisk
+              disk:
+                bus: virtio
+          interfaces:
+            - name: default
+              masquerade: {}
+      networks:
+        - name: default
+          pod: {}
+      volumes:
+        - name: rootdisk
+          dataVolume:
+            name: nfs-vm-demo-rootdisk-fedora
+        - name: cloudinitdisk
+          cloudInitNoCloud:
+            userData: |
+              #cloud-config
+              user: fedora
+              password: fedora
+              chpasswd:
+                expire: false
+              ssh_pwauth: true
+EOF
+----
+
+=== ステップ 8: PVC と VM の検証
+
+CDI が VM ディスクを作成するまで待ちます。
+
+[source,bash,role=execute]
+----
+oc wait dv/nfs-vm-demo-rootdisk-fedora -n nfs-vm-demo --for=condition=Ready --timeout=10m
+----
+
+要求がバインドされ、RWX がアドバタイズされていることを確認します。
+
+[source,bash,role=execute]
+----
+oc get pvc nfs-vm-demo-rootdisk-fedora -n nfs-vm-demo
+----
+
+VM インスタンスの準備ができるまで待ちます。
+
+[source,bash,role=execute]
+----
+oc wait vmi/nfs-vm-demo -n nfs-vm-demo --for=condition=Ready --timeout=10m
+----
+
+=== ステップ 9: ゲストからテストファイルを書き込む
+
+cloud-init 設定の例では、デモ用の `fedora` アカウントに使い捨てのパスワードを設定しています。このチュートリアル以外では再利用しないでください。VM のシリアルコンソールを開きます。
+
+[source,bash,role=execute]
+----
+virtctl console nfs-vm-demo -n nfs-vm-demo
+----
+
+パスワード `fedora` を使用して `fedora` としてログインします。ゲストファイルシステムに小さなファイルを書き込み、読み戻します。
+
+[source,bash]
+----
+echo 'NFS-backed VM disk is writable' | sudo tee /var/tmp/nfs-probe.txt
+cat /var/tmp/nfs-probe.txt
+----
+
+`Ctrl+]` でコンソールから切断します。
+
+=== ステップ 10: ライブマイグレーションの準備状況を確認する
+
+`LiveMigratable` 条件を読み取ります。
+
+[source,bash,role=execute]
+----
+oc get vmi nfs-vm-demo -n nfs-vm-demo \
+  -o jsonpath='{.status.conditions[?(@.type=="LiveMigratable")].status}{"\n"}'
+----
+
+RWX 要求はマイグレーションの要件の 1 つです。クラスターには適切なノードも必要であり、VM は他のマイグレーション要件を満たしている必要があります。条件が `True` で、少なくとも 2 つの Worker Node が VM を実行できる場合は、マイグレーションを開始できます。
+
+[source,bash,role=execute]
+----
+virtctl migrate nfs-vm-demo -n nfs-vm-demo
+----
+
+VM インスタンスのノードとマイグレーションリソースを確認し、マイグレーションが完了したことを確認します。ストレージとマイグレーションの完全なワークフローについては、xref:live-migration-storage.adoc[VM ライブマイグレーションのストレージ要件と設定] を参照してください。
+
+== NFS のパーミッションとデータの安全性
+
+NFS アクセス制御では、ゲスト内に表示されるユーザー名やグループ名ではなく、数値のユーザー ID (UID) とグループ ID (GID) が使用されます。ラボサーバーはすべてのクライアントを QEMU ランタイム ID である UID/GID `107` にマッピングし、VM launcher がディスクイメージをセットアップできるようにエクスポートを誰でも書き込み可能にします。Service に到達できるクライアントはすべてデモデータの読み取りと書き込みができるため、このセットアップは隔離されたラボ専用です。
+
+既存の NFS サーバーの場合は、エクスポートのパーミッションを CSI コントローラーおよび VM launcher が使用する数値 ID に合わせます。NFS CSI ドライバーの `uid` および `gid` StorageClass パラメーターは、NFS パス上の所有権変更を要求します。root-squashed エクスポートではこれらの変更が拒否される可能性があります。サーバーのマッピングとエクスポートポリシーで許可されていることを確認するまで、これらのパラメーターを追加しないでください。`mountPermissions: "0777"` は、マウントに到達できるすべてのクライアントがディレクトリに書き込みできるようにします。テナントの分離が必要な場合は、ベンダーの CSI ドライバーまたは個別のエクスポートを使用してください。
+
+RWX Access Mode では、複数のノードがボリュームをマウントできます。ただし、複数のゲストからの同時書き込みが安全になるわけではありません。書き込み可能な VM ディスクは一度に 1 つの VM にのみアタッチしてください。ライブマイグレーションでは、引き継ぎの一環として、移行元ノードと移行先ノードでその VM 用に同じディスクを一時的に使用します。独立した VM 間で書き込み可能な VM ディスクを共有しないでください。
+
+== パフォーマンスとユースケース
+
+VM ディスクイメージは、ネットワークファイルシステム上のファイルです。そのため、ゲストの I/O は NFS サーバーの負荷、ネットワーク遅延、クライアントのマウント動作、エクスポート設定に依存します。共有ゴールデンイメージや ISO ライブラリ、汎用 VM など、測定されたレイテンシーとスループットがサービス目標に適合するワークロードには NFS を使用してください。ベンチマークによって NFS システムが要件を満たしていることが示されない限り、データベースやその他の高 IOPS ワークロードには、より低遅延のブロックストレージを検討してください。
+
+専用のテスト時間帯にベンチマークを実施し、ストレージチームと連携してください。ゲスト側での `fio` テストは、共有エクスポートに対して継続的な負荷を発生させ、他のクライアントに影響を与える可能性があります。ディスク設定とベンチマークの注意事項については、xref:disk-io-tuning.adoc[VM ディスク I/O パフォーマンスのチューニング] を参照してください。
+
+== トラブルシューティング
+
+[cols="2,3,3",options="header"]
+|===
+|症状 |確認 |対処
+
+|コントローラーまたはノード Pod が SCC または `forbidden` エラーを報告する
+|`nfs-csi-system` で `oc describe pod` を使用して Pod イベントを調査します。
+|2 つのドライバー Service Account に `privileged` SCC が付与されていること、および Helm リリースがそれらの Service Account を使用していることを確認します。
+
+|PVC が `Pending` のままになる、またはプロビジョニングが失敗する
+|`oc describe pvc nfs-vm-demo-rootdisk-fedora -n nfs-vm-demo` を実行し、CSI コントローラーのログを確認します。
+|`provisioner` が `nfs.csi.k8s.io` であること、エクスポートパスが存在すること、コントローラーがサーバーに到達してサブディレクトリを作成できることを確認します。
+
+|DataVolume が `ClonePending`、`CloneInProgress`、または `CloneFailed` を報告する
+|DataVolume の条件とイベントを調査し、ソースとターゲットの両方の PVC を確認します。
+|`fedora` DataSource の準備ができていること、そのソース PVC が存在すること、NFS バッキングのターゲットがソース PVC 以上のストレージを要求していることを確認します。
+
+|ボリュームのマウントがタイムアウトする
+|すべての Worker Node から NFS サーバーへの到達性を確認し、VM launcher のイベントを調査し、ラボ VM 内で `nfs-mountd` がアクティブであることを確認します。
+|TCP ポート 2049 で NFSv4.1 トラフィックを許可します。ラボ VM の場合は、`nfs-mountd` の起動時に `/var/lib/nfs/etab` が存在するように、`nfs-server` を起動する前に `exportfs -rav` を実行します。実行中のラボ VM を復旧するには、`exportfs -rav` を実行して `nfs-mountd` を再起動します。NFSv3 を使用する場合は、必要な RPC サービスとポートも許可します。
+
+|ゲストが `Permission denied` を受け取る
+|エクスポートディレクトリの数値の所有者とグループを VM launcher のランタイム ID と比較し、サーバーの root-squash マッピングを調査します。
+|ラボのエクスポートでは、ディレクトリが UID/GID `107` によって所有されていること、およびエクスポートがクライアントをその ID にマッピングしていることを確認します。既存のエクスポートでは、目的のワークロードに承認されたパーミッションとグループを使用します。ラボサーバーは誰でも書き込み可能であるため、実際のデータを保持してはいけません。
+
+|`LiveMigratable` が `False` である
+|VMI の条件を調査し、書き込み可能なすべてのディスクがマイグレーション可能なボリュームを使用していることを確認します。
+|RWX アクセス、2 つの適切なノード、その他のライブマイグレーション要件を確認します。xref:live-migration-storage.adoc[VM ライブマイグレーションのストレージ要件と設定] を参照してください。
+|===
+
+コントローラーおよびノードプラグインのログを調査するには、次のコマンドを使用します。
+
+[source,bash,role=execute]
+----
+oc logs deployment/csi-nfs-controller -n nfs-csi-system -c nfs
+oc get pods -n nfs-csi-system -l app=csi-nfs-node
+----
+
+出力からノード Pod 名を使用して、そのドライバーログを調査します。
+
+[source,bash,role=execute]
+----
+oc logs <csi-nfs-node-pod> -n nfs-csi-system -c nfs --tail=100
+----
+
+== クリーンアップ
+
+NFS サーバーがまだ実行されている間に、VM デモの namespace を削除します。サーバーを削除する前に、CSI プロビジョナーがエクスポートからテストボリュームを削除するのを待ちます。
+
+[source,bash,role=execute]
+----
+pv=$(oc get pvc nfs-vm-demo-rootdisk-fedora -n nfs-vm-demo -o jsonpath='{.spec.volumeName}')
+oc delete namespace nfs-vm-demo
+oc wait --for=delete "pv/${pv}" --timeout=10m
+----
+
+このチュートリアル専用に作成した場合は、StorageClass を削除します。
+
+[source,bash,role=execute]
+----
+oc delete storageclass nfs-vm-demo
+----
+
+ラボ用の NFS サーバーをデプロイした場合は、デモ用の PVC と PV が削除された後にその namespace を削除します。
+
+[source,bash,role=execute]
+----
+oc delete namespace nfs-lab-server
+----
+
+他の PVC が CSI ドライバーを使用している場合は、インストールしたままにします。このドライバーとその namespace がこのチュートリアル専用に作成された場合は、まず他のワークロードがドライバーに依存していないことを確認してから、Helm リリースとその SCC 付与を削除します。
+
+[source,bash,role=execute]
+----
+helm uninstall csi-driver-nfs -n nfs-csi-system
+oc adm policy remove-scc-from-user privileged -z csi-nfs-controller-sa -n nfs-csi-system
+oc adm policy remove-scc-from-user privileged -z csi-nfs-node-sa -n nfs-csi-system
+oc delete namespace nfs-csi-system
+----
+
+== まとめ
+
+以下の方法を学習しました。
+
+* アップストリームの NFS CSI ドライバーを OpenShift にインストールし、その Service Account に必要な SCC を付与する
+* 使い捨ての NFS サーバー VM をデプロイし、クラスター内部の Service を介して公開する
+* RWX アクセスおよび filesystem Volume Mode を使用して NFS ベースの StorageClass を作成する
+* NFS ベースのディスクを VM にアタッチしてゲスト書き込みを確認する
+* VM でライブマイグレーションの準備ができているかどうかを確認する
+* NFS エクスポートパーミッション、UID/GID マッピング、データ保持を計画する
+* プロビジョニング、マウント、パーミッション、マイグレーションの問題をトラブルシューティングする
+
+== 参照
+
+* xref:choosing-storage-class.adoc[VM ディスクに適した Storage Class の選択]
+* xref:live-migration-storage.adoc[VM ライブマイグレーションのストレージ要件と設定]
+* xref:odf-ceph-storage.adoc[Ceph ストレージを使用した OpenShift Data Foundation]
+* link:https://github.com/kubernetes-csi/csi-driver-nfs[アップストリーム NFS CSI ドライバー,window=_blank]
+* link:https://github.com/kubernetes-csi/csi-driver-nfs/blob/master/charts/README.md[アップストリーム NFS CSI Helm の手順,window=_blank]
+* link:https://github.com/kubernetes-csi/csi-driver-nfs/blob/master/docs/driver-parameters.md[NFS CSI ドライバーのパラメーターと権限,window=_blank]
+* link:https://docs.redhat.com/en/documentation/openshift_container_platform/{ocp-docs-version}/html/storage/configuring-persistent-storage[OpenShift の永続ストレージ設定,window=_blank]
+* link:https://docs.redhat.com/en/documentation/openshift_container_platform/{ocp-docs-version}/html/storage/using-container-storage-interface-csi[OpenShift Container Platform でサポートされている CSI ドライバー,window=_blank]
+* link:https://docs.redhat.com/en/documentation/openshift_container_platform/{ocp-docs-version}/html/virtualization/managing-vms[OpenShift Virtualization の VM ストレージ,window=_blank]
+* link:https://docs.redhat.com/en/documentation/openshift_container_platform/{ocp-docs-version}/html/virtualization/networking[OpenShift Virtualization の VM ネットワークおよび Service,window=_blank]

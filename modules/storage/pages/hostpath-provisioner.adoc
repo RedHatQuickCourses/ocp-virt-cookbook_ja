@@ -5,6 +5,8 @@
 
 HostPath Provisioner (HPP) は、OpenShift Virtualization ワークロードに対してローカルノードストレージを使用するシンプルな方法を提供します。HPP は OpenShift Virtualization Operator の一部として含まれており、ホストファイルシステムのディレクトリをバックエンドとする永続ボリューム (Persistent Volume) を作成します。
 
+image::hpp-architecture.drawio.svg[HPP CSI アーキテクチャ - ホストファイルシステムから VM ディスクへのデータフロー, align=center]
+
 === HostPath Provisioner の使用場面
 
 HPP は以下のような場合に適しています。
@@ -12,7 +14,16 @@ HPP は以下のような場合に適しています。
 * **開発およびテスト環境**: 複雑なストレージインフラを構築せずに素早くセットアップ可能
 * **シングルノードクラスター**: 分散ストレージが不要な環境
 * **プロトタイピング**: 本番環境向けのストレージを導入する前の迅速な反復作業
+* **概念実証 (PoC) およびデモ環境**: 聴衆がデモに集中できる、よりシンプルなソリューション
+* **CI/CD およびエフェメラル環境**: ストレージが頻繁にプロビジョニングおよび破棄される環境
+* **トレーニングおよびワークショップ環境**: 追加のインフラを必要としない、短期間の共有ストレージ利用
 * **エッジデプロイメント**: インフラ要件が最小限である環境
+
+HPP は以下のような用途には適していません。
+
+* **本番環境のワークロード**: ネイティブのレプリケーション、高可用性、バックアップ/スナップショット機能がない
+* **リソース分離を必要とするシナリオ**: シンプロビジョニングや使用量クォータのサポートがない
+* **ワークロードのモビリティを必要とするシナリオ**: データが単一ノードに紐づけられており、移動できない
 
 === LVM Storage との比較
 
@@ -55,15 +66,9 @@ HPP は以下のような場合に適しています。
 * 適切な権限を持つノードディレクトリの準備
 * PVC の作成と VM での使用
 
-検証済みバージョン:
-----
-OpenShift 4.21+
-OpenShift Virtualization 4.21+
-----
-
 == 前提条件
 
-* **OpenShift 4.21+** (OpenShift Virtualization がインストール済みであること)
+* **OpenShift {ocp-min-version}+** (OpenShift Virtualization がインストール済みであること)
 * **クラスター管理者アクセス**: HostPathProvisioner および StorageClass リソースを作成するために必要
 * **利用可能なローカルディスク容量**: VM ストレージとして十分な容量が Worker Node にあること
 * **oc CLI**: インストールおよび設定済みであること
@@ -77,6 +82,7 @@ oc get csv -n openshift-cnv | grep kubevirt
 ----
 
 Operator のバージョンが表示されれば成功です (バージョンは環境により異なります)。
+
 ----
 kubevirt-hyperconverged-operator.v4.x.x   OpenShift Virtualization   4.x.x   Succeeded
 ----
@@ -124,6 +130,10 @@ spec:
 EOF
 ----
 
+NOTE: シングルノードクラスターでは、ノードが複数のノードロールを担うため、ノードが別の MachineConfigPool に配置される場合があります。
+`oc get mcp` で MachineConfigPool のノード数を確認することで、ノードがどの MachineConfigPool のメンバーであるかを確認できます。
+上記の例の `machineconfiguration.openshift.io/role: worker` ラベルを、それに合わせて調整してください。
+
 NOTE: MachineConfig を適用すると、Worker Node のローリング再起動がトリガーされます。すべてのノードが更新されるまで待機してから進んでください。
 
 MachineConfig のロールアウトを監視します。
@@ -134,6 +144,7 @@ oc get mcp worker
 ----
 
 `UPDATED` が `True`、`UPDATING` が `False` になるまで待ちます。
+
 ----
 NAME     CONFIG                                             UPDATED   UPDATING   DEGRADED   MACHINECOUNT   READYMACHINECOUNT
 worker   rendered-worker-abc123                             True      False      False      6              6
@@ -174,7 +185,7 @@ oc debug node/<worker-node-name> -- chroot /host ls -laZ /var/hpvolumes
 ----
 
 出力例:
-[source,text]
+
 ----
 total 0
 drwxr-xr-x. 2 root root system_u:object_r:container_file_t:s0 6 Mar 19 10:00 .
@@ -225,7 +236,7 @@ oc get hostpathprovisioner hostpath-provisioner
 ----
 
 出力例:
-[source,text]
+
 ----
 NAME                   AGE
 hostpath-provisioner   30s
@@ -239,7 +250,7 @@ oc get pods -n openshift-cnv -l k8s-app=hostpath-provisioner
 ----
 
 出力例 (Worker Node ごとに 1 つの Pod):
-[source,text]
+
 ----
 NAME                                           READY   STATUS    RESTARTS   AGE
 hostpath-provisioner-csi-xxxxx                 4/4     Running   0          2m
@@ -283,26 +294,26 @@ oc get storageclass hostpath-csi
 ----
 
 出力例:
-[source,text]
+
 ----
 NAME           PROVISIONER                        RECLAIMPOLICY   VOLUMEBINDINGMODE      ALLOWVOLUMEEXPANSION   AGE
 hostpath-csi   kubevirt.io.hostpath-provisioner   Delete          WaitForFirstConsumer   false                  10s
 ----
 
-=== オプション: デフォルト StorageClass への設定
+=== オプション: Default StorageClass への設定
 
-HPP を デフォルト StorageClass に設定します (他のストレージがない開発/テストクラスターで有用です)。
+HPP を Default Storage Class に設定します (他のストレージがない開発/テストクラスターで有用です)。
 
 [source,bash,role=execute]
 ----
 oc patch storageclass hostpath-csi -p '{"metadata": {"annotations":{"storageclass.kubernetes.io/is-default-class":"true"}}}'
 ----
 
-NOTE: クラスター内にはデフォルト StorageClass は 1 つだけであるべきです。他にデフォルトが存在する場合は、先にそのアノテーションを削除してください。
+NOTE: クラスター内には Default StorageClass は 1 つだけであるべきです。他にデフォルトが存在する場合は、先にそのアノテーションを削除してください。
 
 [source,bash,role=execute]
 ----
-# 既存の StorageClass からデフォルト設定を削除
+# 既存の Storage Class からデフォルト設定を削除
 oc patch storageclass <existing-default> -p '{"metadata": {"annotations":{"storageclass.kubernetes.io/is-default-class":"false"}}}'
 ----
 
@@ -338,12 +349,13 @@ oc get pvc hpp-test-pvc
 ----
 
 `WaitForFirstConsumer` の場合、PVC は Pod が使用するまで `Pending` 状態のままです。
+
 ----
 NAME           STATUS    VOLUME   CAPACITY   ACCESS MODES   STORAGECLASS   VOLUMEATTRIBUTESCLASS   AGE
 hpp-test-pvc   Pending                                      hostpath-csi   <unset>                 5s
 ----
 
-ボリュームのバインディングをトリガーするためにテスト Pod を作成します。
+Volume Binding をトリガーするためにテスト Pod を作成します。
 
 [source,bash,role=execute]
 ----
@@ -376,7 +388,7 @@ oc get pvc hpp-test-pvc
 ----
 
 出力例:
-[source,text]
+
 ----
 NAME           STATUS   VOLUME                                     CAPACITY   ACCESS MODES   STORAGECLASS   VOLUMEATTRIBUTESCLASS   AGE
 hpp-test-pvc   Bound    pvc-abc12345-6789-def0-1234-567890abcdef   5Gi        RWO            hostpath-csi   <unset>                 30s
@@ -392,7 +404,7 @@ oc exec hpp-test-pod -- sh -c "echo 'HPP Storage Test' > /data/test.txt && cat /
 ----
 
 出力例:
-[source,text]
+
 ----
 HPP Storage Test
 ----
@@ -422,6 +434,10 @@ metadata:
   name: hpp-test-vm
   namespace: default
 spec:
+  instancetype:
+    name: u1.small
+  preference:
+    name: fedora
   runStrategy: Always
   template:
     metadata:
@@ -429,22 +445,15 @@ spec:
         kubevirt.io/vm: hpp-test-vm
     spec:
       domain:
-        cpu:
-          cores: 1
         devices:
           disks:
-          - name: rootdisk
-            disk:
-              bus: virtio
-          - name: cloudinitdisk
-            disk:
-              bus: virtio
+          - disk: {}
+            name: rootdisk
+          - disk: {}
+            name: cloudinitdisk
           interfaces:
-          - name: default
-            masquerade: {}
-        resources:
-          requests:
-            memory: 1Gi
+          - masquerade: {}
+            name: default
       networks:
       - name: default
         pod: {}
@@ -461,7 +470,9 @@ spec:
             chpasswd:
               expire: false
   dataVolumeTemplates:
-  - metadata:
+  - apiVersion: cdi.kubevirt.io/v1beta1
+    kind: DataVolume
+    metadata:
       name: hpp-test-vm-rootdisk
     spec:
       storage:
@@ -486,7 +497,7 @@ oc get dv -n default hpp-test-vm-rootdisk -w
 ----
 
 進行状況の例:
-[source,text]
+
 ----
 NAME                    PHASE              PROGRESS   RESTARTS   AGE
 hpp-test-vm-rootdisk    ImportScheduled    N/A                   5s
@@ -504,7 +515,7 @@ oc get vmi hpp-test-vm
 ----
 
 出力例:
-[source,text]
+
 ----
 NAME          AGE   STATUS    READY
 hpp-test-vm   2m    Running   True
@@ -538,7 +549,7 @@ Pod 作成後も PVC が Pending の場合:
 # PVC イベントを確認
 oc describe pvc <pvc-name>
 
-# HPP Podのログを確認
+# HPP Pod のログを確認
 oc logs -n openshift-cnv -l k8s-app=hostpath-provisioner -c hostpath-provisioner
 ----
 
@@ -569,7 +580,7 @@ HostPathProvisioner のステータスとイベントを確認してください
 ----
 oc describe hostpathprovisioner hostpath-provisioner
 
-# openshift-cnv namespaceの問題を確認
+# openshift-cnv namespace の問題を確認
 oc get events -n openshift-cnv --sort-by='.lastTimestamp' | tail -20
 ----
 
@@ -579,7 +590,7 @@ oc get events -n openshift-cnv --sort-by='.lastTimestamp' | tail -20
 
 [source,yaml]
 ----
-# Podスペックに nodeSelector を追加
+# Pod spec に nodeSelector を追加
 spec:
   nodeSelector:
     kubernetes.io/hostname: <worker-node-name>
@@ -619,4 +630,4 @@ HPP は、開発およびテストに最適な、シンプルで軽量なスト�
 
 * xref:lvm-operator.adoc[LVM Storage Operator] - シンプロビジョニングとスナップショットを備えた本番環境対応のローカルストレージ
 * xref:lvm-troubleshooting.adoc[LVM Storage のトラブルシューティング] - ストレージの問題診断
-* link:https://docs.redhat.com/en/documentation/openshift_container_platform/4.21/html/virtualization/storage#virt-configuring-local-storage-with-hpp[OpenShift Virtualization: Configuring Local Storage with HPP,window=_blank]
+* link:https://docs.redhat.com/en/documentation/openshift_container_platform/{ocp-docs-version}/html/virtualization/storage#virt-configuring-local-storage-with-hpp[OpenShift Virtualization: Configuring Local Storage with HPP,window=_blank]

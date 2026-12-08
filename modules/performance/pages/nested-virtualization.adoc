@@ -1,0 +1,530 @@
+= 開発およびテスト用の Nested Virtualization の有効化
+:navtitle: Nested Virtualization
+
+== 概要
+
+Nested Virtualization により、仮想マシンは独自のハイパーバイザーを実行し、そのハイパーバイザー上でゲスト VM を実行できます。OpenShift Virtualization では、ホストノードのカーネルがハードウェア仮想化拡張機能 (Intel の場合は `vmx`、AMD の場合は `svm`) を VM の vCPU に公開する必要があります。
+
+次の場合に Nested Virtualization を使用します。
+
+* Kubernetes-in-VM または OpenShift-in-VM (開発/テスト用の cluster-in-a-VM ワークフロー) を実行する VM
+* ラボ VM 内で独自の VM をプロビジョニングするラボ環境
+* `/dev/kvm` の存在を必要とするテスト対象ソフトウェア
+* 各参加者が、それ自体で VM を実行できる自己完結型の VM を取得するトレーニング環境
+
+WARNING: Nested Virtualization は本番ワークロードではサポートされていません。追加のハイパーバイザー層により CPU オーバーヘッドが増加し、一部のホストレベルのパフォーマンス機能が無効になり、Red Hat サポート SLA の対象外となります。開発およびテストにのみ使用してください。
+
+== 学習内容
+
+* クラスターノードがすでに Nested Virtualization をサポートしているかどうかを確認する方法
+* `MachineConfig` リソースを使用してクラスター全体で Nested Virtualization を有効にする方法
+* Nested Virtualization ワークロードをスケジューリングするためにノードにラベルを付ける方法
+* ゲスト OS に仮想化拡張機能を公開するように VM を設定する方法
+* VM が KVM を使用できることを確認する方法
+* Nested Virtualization のパフォーマンス特性と制限事項
+
+== 前提条件
+
+* OpenShift Virtualization Operator がインストールされた OpenShift {ocp-min-version}+
+* クラスター管理者アクセス (`system:admin` または同等)
+* `oc` および `virtctl` CLI がインストールされていること
+* RHCOS を実行している Worker Node (OpenShift クラスターの標準)
+* ホストノードでは、ハードウェア仮想化拡張 (`vmx` または `svm`) が利用可能である必要があります。続行する前に `cpuinfo` でこれを確認してください
+
+== Nested Virtualization について
+
+Nested Virtualization が無効な状態で KVM ゲストを実行すると、ホストカーネルがすべてのゲスト特権命令をインターセプトします。ゲスト OS は VMX/SVM 拡張機能にアクセスできないため、ネストされたハイパーバイザーを実行できません。
+
+ホストカーネルレベルで Nested Virtualization が有効になっていると、KVM はハードウェア拡張機能の仮想化されたバージョンをゲストに公開します。その後、ゲストハイパーバイザーはこれらの拡張機能を使用して、純粋なソフトウェアエミュレーションではなくハードウェアアクセラレーションを通じて独自の VM を実行します。
+
+2 つの変更が必要です。
+
+. *ホストカーネル*: ホスト KVM が拡張機能を VM にパススルーできるように、`kvm_intel` または `kvm_amd` カーネルモジュールの `nested` パラメーターを有効にします。
+. *VM spec*: `vmx` または `svm` CPU 機能フラグをゲスト vCPU に公開します。
+
+== ステップ 1: ノード上の現在の Nested Virtualization ステータスの確認
+
+変更を加える前に、ノードで Nested Virtualization がすでに有効になっているかどうかを確認します。
+
+Worker Node でデバッグシェルを開きます。
+
+[source,bash,role=execute]
+----
+oc debug node/<node-name>
+----
+
+デバッグシェル内で、`kvm_intel` パラメーターを読み取ります (AMD ノードの場合は `kvm_amd` に置き換えます)。
+
+[source,bash,role=execute]
+----
+chroot /host cat /sys/module/kvm_intel/parameters/nested
+----
+
+[source,text]
+.Nested Virtualization が無効な場合の出力例
+----
+N
+----
+
+[source,text]
+.Nested Virtualization がすでに有効な場合の出力例
+----
+Y
+----
+
+デバッグシェルを終了します。
+
+[source,bash,role=execute]
+----
+exit
+----
+
+ノードの CPU が Intel か AMD かを確認するには、`/proc/cpuinfo` を読み取り、ベンダー ID を探します。
+
+[source,bash,role=execute]
+----
+oc debug node/<node-name> -- chroot /host grep -m1 'vendor_id' /proc/cpuinfo
+----
+
+[source,text]
+.Intel ノードでの出力例
+----
+vendor_id	: GenuineIntel
+----
+
+[source,text]
+.AMD ノードでの出力例
+----
+vendor_id	: AuthenticAMD
+----
+
+== ステップ 2: MachineConfig を使用した Nested Virtualization の有効化
+
+OpenShift クラスターノードは RHCOS を実行し、Machine Config Operator を通じて設定されます。`kvm_intel` と `kvm_amd` の両方に対して `nested` パラメーターを設定する `modprobe.d` ドロップインファイルを書き込む `MachineConfig` を適用します。両方の行を含めても問題ありません。カーネルはロードされていないモジュールのモジュールオプションを無視します。
+
+xref:attachment$nested-virtualization/machineconfig-kvm-nested.yaml[machineconfig-kvm-nested.yaml のダウンロード]
+
+[source,bash,role=execute]
+----
+oc apply -f - <<EOF
+apiVersion: machineconfiguration.openshift.io/v1
+kind: MachineConfig
+metadata:
+  labels:
+    machineconfiguration.openshift.io/role: worker
+  name: 99-worker-kvm-nested
+spec:
+  config:
+    ignition:
+      version: 3.4.0
+    storage:
+      files:
+      - path: /etc/modprobe.d/kvm.conf
+        mode: 0644
+        overwrite: true
+        contents:
+          source: data:text/plain;charset=utf-8;base64,b3B0aW9ucyBrdm1faW50ZWwgbmVzdGVkPTEKb3B0aW9ucyBrdm1fYW1kIG5lc3RlZD0xCg==
+EOF
+----
+
+base64 の値は次のようにデコードされます。
+
+[source,text]
+----
+options kvm_intel nested=1
+options kvm_amd nested=1
+----
+
+Machine Config Operator は、新しいファイルをすべての Worker Node に適用し、各ノードを順番に再起動します。ロールアウトを監視します。
+
+[source,bash,role=execute]
+----
+oc get mcp worker -w
+----
+
+`UPDATED` が `True`、`UPDATING` が `False` になるまで待ちます。
+
+[source,text]
+----
+NAME     CONFIG                                             UPDATED   UPDATING   DEGRADED
+worker   rendered-worker-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx   True      False      False
+----
+
+NOTE: このロールアウト中、各ノードは 1 回再起動します。複数の Worker Node があるクラスターでは、Machine Config Operator は一度に 1 つのノードをドレインして再起動します。ノードごとに数分かかります。
+
+== ステップ 3: Nested Virtualization がアクティブであることの確認
+
+`MachineConfigPool` が `UPDATED: True` を報告したら、カーネルモジュールパラメーターが有効になったことを確認します。
+
+[source,bash,role=execute]
+----
+oc debug node/<node-name> -- chroot /host cat /sys/module/kvm_intel/parameters/nested
+----
+
+[source,text]
+.出力例
+----
+Y
+----
+
+AMD ノードの場合:
+
+[source,bash,role=execute]
+----
+oc debug node/<node-name> -- chroot /host cat /sys/module/kvm_amd/parameters/nested
+----
+
+[source,text]
+.出力例
+----
+1
+----
+
+NOTE: Intel ノードは `Y` を、AMD ノードは `1` を返します。どちらも nested パラメーターが有効であることを示しています。
+
+== ステップ 4: Nested Virtualization ワークロード用のノードへのラベル付け
+
+ネストされたサポートを必要とする VM をスケジュールできるように、Nested Virtualization が有効になっているノードにラベルを付けます。これは、ベアメタルと仮想インフラストラクチャが混在している環境など、一部の Worker Node のみが Nested Virtualization をサポートするハードウェア上で実行されている場合に重要です。
+
+[source,bash,role=execute]
+----
+oc label node <node-name> nested-virt=true
+----
+
+ラベルを確認します。
+
+[source,bash,role=execute]
+----
+oc get nodes -L nested-virt
+----
+
+[source,text]
+.出力例
+----
+NAME         STATUS   ROLES    AGE   VERSION   NESTED-VIRT
+worker-01    Ready    worker   10d   v1.34.5   true
+worker-02    Ready    worker   10d   v1.34.5
+----
+
+== ステップ 5: Nested Virtualization を有効にして VM をデプロイする
+
+Nested Virtualization では、VM の vCPU が `vmx` (Intel) または `svm` (AMD) CPU 機能をゲスト OS に公開する必要があります。これを実現するには 2 つの方法があります。
+
+=== オプション A: 特定の CPU 機能フラグを公開する (推奨)
+
+`cpu.features` を使用して、特定のハードウェア拡張機能をリクエストします。両方の機能を `optional` ポリシーで指定すれば、Intel と AMD のどちらのノードでも使用できます。ノードタイプが分かっている場合は `require` を指定します。
+
+xref:attachment$nested-virtualization/vm-nested-virt.yaml[vm-nested-virt.yaml をダウンロード]
+
+[source,bash,role=execute]
+----
+oc create namespace nested-virt-demo
+----
+
+[source,bash,role=execute]
+----
+oc apply -f - <<EOF
+apiVersion: kubevirt.io/v1
+kind: VirtualMachine
+metadata:
+  name: vm-nested
+  namespace: nested-virt-demo
+spec:
+  runStrategy: Always
+  template:
+    spec:
+      nodeSelector:
+        nested-virt: "true"
+      domain:
+        cpu:
+          sockets: 2
+          cores: 1
+          threads: 1
+          features:
+          - name: vmx
+            policy: optional
+          - name: svm
+            policy: optional
+        memory:
+          guest: 2Gi
+        resources:
+          requests:
+            memory: 2Gi
+        devices:
+          disks:
+          - name: rootdisk
+            disk:
+              bus: virtio
+          - name: cloudinitdisk
+            disk:
+              bus: virtio
+          interfaces:
+          - name: default
+            masquerade: {}
+      networks:
+      - name: default
+        pod: {}
+      volumes:
+      - name: rootdisk
+        containerDisk:
+          image: quay.io/containerdisks/fedora:latest
+      - name: cloudinitdisk
+        cloudInitNoCloud:
+          userData: |
+            #cloud-config
+            password: redhat
+            chpasswd:
+              expire: false
+            packages:
+            - qemu-kvm
+EOF
+----
+
+WARNING: 上記のパスワードはデモンストレーション専用です。本番環境では、SSH 鍵認証または強力な固有のパスワードを使用してください。
+
+`optional` ポリシーは、ノード上でその機能が利用できない場合でも VM をスケジュールしますが、利用可能な場合はその機能を有効にします。その機能がないノードへのスケジュールを拒否するには、`require` を使用します。
+
+=== オプション B: CPU Host-Passthrough
+
+`host-passthrough` CPU モデルは、`vmx` や `svm` を含むすべてのホスト CPU 機能をゲストに公開します。これは最もシンプルなアプローチですが、異なる CPU 世代のノード間での VM の移植性が低下します。
+
+[source,yaml]
+----
+domain:
+  cpu:
+    model: host-passthrough
+    sockets: 2
+    cores: 1
+    threads: 1
+----
+
+NOTE: 移行先ノードの CPU モデルが異なる場合、`host-passthrough` によってライブマイグレーションが妨げられる可能性があります。ライブマイグレーションが必要な場合は、明示的な機能フラグ (オプション A) を使用してください。
+
+VM が `Running` ステータスになるまで待機します:
+
+[source,bash,role=execute]
+----
+oc get vm vm-nested -n nested-virt-demo -w
+----
+
+[source,text]
+.出力例
+----
+NAME        AGE   STATUS    READY
+vm-nested   30s   Running   True
+----
+
+== ステップ 6: VM 内の Nested Virtualization の検証
+
+VM コンソールに接続します:
+
+[source,bash,role=execute]
+----
+virtctl console vm-nested -n nested-virt-demo
+----
+
+パスワード `redhat` を使用して `fedora` としてログインします。VM 内に `/dev/kvm` が存在することを確認します:
+
+[source,bash,role=execute]
+----
+ls -la /dev/kvm
+----
+
+[source,text]
+.出力例
+----
+crw-rw-rw-. 1 root kvm 10, 232 Jan 15 12:00 /dev/kvm
+----
+
+`/dev/kvm` が存在しない場合、CPU 機能はパススルーされていません。トラブルシューティングセクションを確認してください。
+
+仮想化拡張機能がゲストの CPU フラグに表示されていることを確認します:
+
+[source,bash,role=execute]
+----
+grep -m1 -o 'vmx\|svm' /proc/cpuinfo
+----
+
+[source,text]
+.Intel での出力例
+----
+vmx
+----
+
+[source,text]
+.AMD での出力例
+----
+svm
+----
+
+KVM カーネルモジュールが読み込まれていることを確認します:
+
+[source,bash,role=execute]
+----
+lsmod | grep kvm
+----
+
+[source,text]
+.Intel での出力例
+----
+kvm_intel             442368  0
+kvm                  1327104  1 kvm_intel
+----
+
+`Ctrl+]` を押してコンソールから切断します。
+
+== パフォーマンスに関する考慮事項
+
+Nested Virtualization は、ゲスト OS と物理ハードウェアの間にハイパーバイザーレイヤーを追加します。ネストされていない VM と比較して、次の点が予想されます。
+
+[cols="2,3",options="header"]
+|===
+|領域 |影響
+
+|CPU 集約型ワークロード
+|ネストされたハイパーバイザーの操作に対して、約 5〜15% の追加 CPU オーバーヘッドが発生します。VM の exit/entry レイテンシーが増加します。
+
+|メモリ
+|ネストされたハイパーバイザーのシャドウページテーブルが追加の RAM を消費します。ネストされた VM が必要とする量よりも少なくとも 512 MiB 多く割り当ててください。
+
+|I/O スループット
+|ディスクおよびネットワーク I/O は 2 つの virtio レイヤーを通過します。スループットは開発には十分ですが、ベンチマークには適していません。
+
+|ライブマイグレーション
+|`host-passthrough` を使用している場合、ライブマイグレーションはブロックされます。明示的な機能フラグを使用している場合、マイグレーションは可能ですが、移行先ノードも同じ機能を公開している必要があります。
+
+|CPU ピニング
+|CPU ピニングと専用 CPU 配置は、外側の VM で正常に動作します。内側のネストされたハイパーバイザーは、外側の VM の専用 vCPU の恩恵を受けます。
+|===
+
+TIP: VM 内にクラスターをプロビジョニングする必要がある CI パイプラインでは、内側のクラスターに十分な余裕を持たせるために、Nested Virtualization VM ごとに少なくとも 4 vCPU と 8 GiB のメモリを割り当ててください。
+
+== トラブルシューティング
+
+=== VM 内に `/dev/kvm` が存在しない
+
+*原因*: `vmx`/`svm` CPU 機能がパススルーされていないか、ホストカーネルモジュールパラメーターが有効になっていません。
+
+実際に割り当てられた CPU 機能について、VM の VMI を確認します:
+
+[source,bash,role=execute]
+----
+oc get vmi vm-nested -n nested-virt-demo -o jsonpath='{.spec.domain.cpu.features}' | python3 -m json.tool
+----
+
+ホストノードの `nested` パラメーターを再度確認します:
+
+[source,bash,role=execute]
+----
+oc get vmi vm-nested -n nested-virt-demo -o jsonpath='{.status.nodeName}'
+----
+
+[source,bash,role=execute]
+----
+oc debug node/<node-name> -- chroot /host cat /sys/module/kvm_intel/parameters/nested
+----
+
+パラメーターが依然として `N` を示している場合は、MachineConfig が適用されていない可能性があります。MachineConfigPool を確認します:
+
+[source,bash,role=execute]
+----
+oc get mcp worker
+----
+
+`DEGRADED` が `True` の場合は、MCO Operator のログを調査します:
+
+[source,bash,role=execute]
+----
+oc logs -n openshift-machine-config-operator -l k8s-app=machine-config-operator --tail=50
+----
+
+=== `FailedScheduling` により VM が Pending 状態で停止する
+
+`nodeSelector: nested-virt: "true"` は、ラベルが付与されていないノードへのスケジューリングを防止します。ノードにラベルが付与されていることを確認してください。
+
+[source,bash,role=execute]
+----
+oc get nodes -L nested-virt
+----
+
+ラベルがない場合は、少なくとも 1 つのノードにラベルを適用してください。
+
+[source,bash,role=execute]
+----
+oc label node <node-name> nested-virt=true
+----
+
+=== VM 内の `/proc/cpuinfo` に `vmx` または `svm` が表示されない
+
+ホスト CPU が拡張機能をサポートしているにもかかわらずゲストから参照できない場合、ノードがその機能を公開していない状態で VM spec が `policy: require` を使用している可能性があります。`policy: optional` に切り替えて、機能が表示されるかどうかを確認してください。
+
+[source,bash,role=execute]
+----
+oc edit vm vm-nested -n nested-virt-demo
+----
+
+`vmx` および `svm` エントリの `policy: require` を `policy: optional` に変更して保存し、VM を再起動します。
+
+[source,bash,role=execute]
+----
+virtctl restart vm-nested -n nested-virt-demo
+----
+
+=== MachineConfig のロールアウトが Degraded 状態になる
+
+`MachineConfig` を適用した後に MCO が Degraded 状態を報告する場合は、マニフェスト内の `ignition` バージョンがノード上の RHCOS バージョンが期待するバージョンと一致しているかどうかを確認します。
+
+[source,bash,role=execute]
+----
+oc get machineconfig 99-worker-kvm-nested -o jsonpath='{.spec.config.ignition.version}'
+----
+
+RHCOS 9.x を実行している OpenShift {ocp-min-version}+ の場合、`3.4.0` が正しいバージョンです。ノードが古い RHCOS を実行している場合は、`3.2.0` に変更します。
+
+== クリーンアップ
+
+namespace とそのすべてのリソースを削除します。
+
+[source,bash,role=execute]
+----
+oc delete namespace nested-virt-demo
+----
+
+ノードラベルを削除します。
+
+[source,bash,role=execute]
+----
+oc label node <node-name> nested-virt-
+----
+
+ノード上の Nested Virtualization を元に戻すには、`MachineConfig` を削除します。これにより別の MCO ロールアウトがトリガーされ、modprobe ファイルが削除されて各ノードが再起動されます。
+
+[source,bash,role=execute]
+----
+oc delete machineconfig 99-worker-kvm-nested
+----
+
+WARNING: `MachineConfig` を削除すると、各 Worker Node が順番に再起動されます。影響を受けるノード上で実行中の VM は、それぞれの `evictionStrategy` に応じて退避または中断されます。これに従ってメンテナンスを計画してください。
+
+元に戻すロールアウトを監視します。
+
+[source,bash,role=execute]
+----
+oc get mcp worker -w
+----
+
+== まとめ
+
+このチュートリアルでは、以下の方法を学びました。
+
+* Worker Node が KVM の Nested Virtualization パラメーターを公開しているかどうかを確認する
+* `modprobe.d` 設定ファイルを書き込む `MachineConfig` を使用して、クラスター全体で Nested Virtualization を有効にする
+* ノードにラベルを付けて、Nested Virtualization に対応していることを識別する
+* `vmx`/`svm` CPU 機能フラグを使用して VM を設定し、仮想化拡張機能をゲスト OS にパススルーする
+* ゲスト OS が `/dev/kvm` にアクセスしてネストされた KVM を使用できることを確認する
+* Nested Virtualization のパフォーマンスオーバーヘッドと、`host-passthrough` と明示的な機能フラグのどちらを選択すべきかを理解する
+
+== 参照
+
+* xref:cpu-pinning.adoc[専用 CPU 配置] — 予測可能なパフォーマンスを実現するための VM への物理 CPU の割り当て
+* xref:realtime-vms.adoc[リアルタイム VM] — レイテンシに敏感なワークロードのレイテンシ削減

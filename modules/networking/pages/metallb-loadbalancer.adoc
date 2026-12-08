@@ -5,13 +5,13 @@
 
 このチュートリアルでは、ベアメタル OpenShift クラスター上で MetalLB を設定し、LoadBalancer タイプの Service を介して仮想マシンサービスを公開する方法を説明します。OpenShift Route は Ingress コントローラーを通じて HTTP/HTTPS トラフィックを処理しますが、多くの VM ワークロードでは、SSH、データベース、RDP、カスタム TCP/UDP サービスなどの非 HTTP プロトコルに対する直接的な外部アクセスが必要です。
 
-MetalLB は、設定されたプールから外部 IP アドレスを割り当て、レイヤー 2 (ARP/NDP) または BGP プロトコルを介してそれらをアドバタイズすることで、ベアメタルクラスターでの LoadBalancer Service のサポートを提供します。
+MetalLB は、設定されたプールから外部 IP アドレスを割り当て、Layer 2 (ARP/NDP) または BGP プロトコルを介してそれらをアドバタイズすることで、ベアメタルクラスターでの LoadBalancer Service のサポートを提供します。
 
 == 前提条件
 
 * OpenShift {ocp-min-version}+ (OpenShift Virtualization Operator がインストール済み)
 * クラウドロードバランサーのないベアメタルクラスターまたはインフラストラクチャー
-* クラスターノードと同じレイヤー 2 ネットワーク上の IP アドレス範囲 (L2 モード用)
+* クラスターノードと同じ Layer 2 ネットワーク上の IP アドレス範囲 (L2 モード用)
 * クラスター管理者アクセス
 * `oc` CLI がインストールされていること
 
@@ -56,8 +56,8 @@ oc apply -f - <<EOF
 apiVersion: operators.coreos.com/v1
 kind: OperatorGroup
 metadata:
- name: metallb-operator
- namespace: metallb-system
+  name: metallb-operator
+  namespace: metallb-system
 spec: {}
 EOF
 ----
@@ -72,13 +72,13 @@ oc apply -f - <<EOF
 apiVersion: operators.coreos.com/v1alpha1
 kind: Subscription
 metadata:
- name: metallb-operator
- namespace: metallb-system
+  name: metallb-operator
+  namespace: metallb-system
 spec:
- channel: stable
- name: metallb-operator
- source: redhat-operators
- sourceNamespace: openshift-marketplace
+  channel: stable
+  name: metallb-operator
+  source: redhat-operators
+  sourceNamespace: openshift-marketplace
 EOF
 ----
 
@@ -110,8 +110,8 @@ oc apply -f - <<EOF
 apiVersion: metallb.io/v1beta1
 kind: MetalLB
 metadata:
- name: metallb
- namespace: metallb-system
+  name: metallb
+  namespace: metallb-system
 spec: {}
 EOF
 ----
@@ -132,7 +132,7 @@ oc get pods -n metallb-system
 
 == ステップ 3: IP アドレスプールの設定
 
-MetalLB が LoadBalancer サービスに割り当てることができる IP アドレスのプールを定義します。これらのアドレスは、クラスターノードと同じレイヤー 2 ネットワーク上でルーティング可能である必要があり、他のデバイスに割り当てられていてはなりません。
+MetalLB が LoadBalancer サービスに割り当てることができる IP アドレスのプールを定義します。これらのアドレスは、クラスターノードと同じ Layer 2 ネットワーク上でルーティング可能である必要があり、他のデバイスに割り当てられていてはなりません。
 
 IMPORTANT: 以下のアドレス範囲を、ネットワーク上で利用可能な IP に置き換えてください。この範囲は Worker Node と同じサブネット上にある必要があり、既存の DHCP 割り当てや静的 IP と競合してはなりません。
 
@@ -144,11 +144,11 @@ oc apply -f - <<EOF
 apiVersion: metallb.io/v1beta1
 kind: IPAddressPool
 metadata:
- name: vm-services-pool
- namespace: metallb-system
+  name: vm-services-pool
+  namespace: metallb-system
 spec:
- addresses:
- - 192.168.2.200-192.168.2.210
+  addresses:
+    - 192.168.2.200-192.168.2.210
 EOF
 ----
 
@@ -164,11 +164,11 @@ oc apply -f - <<EOF
 apiVersion: metallb.io/v1beta1
 kind: L2Advertisement
 metadata:
- name: vm-services-l2
- namespace: metallb-system
+  name: vm-services-l2
+  namespace: metallb-system
 spec:
- ipAddressPools:
- - vm-services-pool
+  ipAddressPools:
+    - vm-services-pool
 EOF
 ----
 
@@ -189,51 +189,51 @@ oc apply -f - <<EOF
 apiVersion: kubevirt.io/v1
 kind: VirtualMachine
 metadata:
- name: web-vm
- namespace: metallb-demo
- labels:
- app: web-vm
-spec:
- runStrategy: Always
- instancetype:
- name: u1.small
- preference:
- name: fedora
- template:
- metadata:
+  name: web-vm
+  namespace: metallb-demo
   labels:
-  app: web-vm
- spec:
-  domain:
-  devices:
-   disks:
-   - name: containerdisk
-    disk: {}
-   - name: cloudinitdisk
-    disk: {}
-   interfaces:
-   - name: default
-    masquerade: {}
-  networks:
-  - name: default
-   pod: {}
-  volumes:
-  - name: containerdisk
-   containerDisk:
-   image: quay.io/containerdisks/fedora:40
-  - name: cloudinitdisk
-   cloudInitNoCloud:
-   userData: |
-    #cloud-config
-    user: fedora
-    password: changeme
-    chpasswd:
-    expire: false
-    ssh_pwauth: true
-    packages:
-    - nginx
-    runcmd:
-    - systemctl enable --now nginx
+    app: web-vm
+spec:
+  runStrategy: Always
+  instancetype:
+    name: u1.small
+  preference:
+    name: fedora
+  template:
+    metadata:
+      labels:
+        app: web-vm
+    spec:
+      domain:
+        devices:
+          disks:
+            - name: containerdisk
+              disk: {}
+            - name: cloudinitdisk
+              disk: {}
+          interfaces:
+            - name: default
+              masquerade: {}
+      networks:
+        - name: default
+          pod: {}
+      volumes:
+        - name: containerdisk
+          containerDisk:
+            image: quay.io/containerdisks/fedora:40
+        - name: cloudinitdisk
+          cloudInitNoCloud:
+            userData: |
+              #cloud-config
+              user: fedora
+              password: changeme
+              chpasswd:
+                expire: false
+              ssh_pwauth: true
+              packages:
+                - nginx
+              runcmd:
+                - systemctl enable --now nginx
 EOF
 ----
 
@@ -256,17 +256,17 @@ oc apply -f - <<EOF
 apiVersion: v1
 kind: Service
 metadata:
- name: web-vm-lb
- namespace: metallb-demo
+  name: web-vm-lb
+  namespace: metallb-demo
 spec:
- type: LoadBalancer
- selector:
- app: web-vm
- ports:
- - name: http
-  protocol: TCP
-  port: 80
-  targetPort: 80
+  type: LoadBalancer
+  selector:
+    app: web-vm
+  ports:
+    - name: http
+      protocol: TCP
+      port: 80
+      targetPort: 80
 EOF
 ----
 
@@ -277,12 +277,12 @@ EOF
 oc get svc web-vm-lb -n metallb-demo
 ----
 
-想定される出力には、MetalLB プールからの EXTERNAL-IP が表示されます。
+出力例には、MetalLB プールからの EXTERNAL-IP が表示されます。
 
 [source,text]
 ----
-NAME  TYPE   CLUSTER-IP  EXTERNAL-IP  PORT(S)  AGE
-web-vm-lb LoadBalancer 172.30.x.x  192.168.2.200 80:3xxxx/TCP ...
+NAME        TYPE           CLUSTER-IP     EXTERNAL-IP     PORT(S)        AGE
+web-vm-lb   LoadBalancer   172.30.x.x     192.168.2.200   80:3xxxx/TCP   ...
 ----
 
 前のコマンド出力に表示された外部 IP を使用して、同じネットワーク上のマシンから VM への外部アクセスをテストします。
@@ -304,17 +304,17 @@ oc apply -f - <<EOF
 apiVersion: v1
 kind: Service
 metadata:
- name: web-vm-ssh
- namespace: metallb-demo
+  name: web-vm-ssh
+  namespace: metallb-demo
 spec:
- type: LoadBalancer
- selector:
- app: web-vm
- ports:
- - name: ssh
-  protocol: TCP
-  port: 22
-  targetPort: 22
+  type: LoadBalancer
+  selector:
+    app: web-vm
+  ports:
+    - name: ssh
+      protocol: TCP
+      port: 22
+      targetPort: 22
 EOF
 ----
 
@@ -341,25 +341,25 @@ ssh fedora@<EXTERNAL-IP>
 apiVersion: v1
 kind: Service
 metadata:
- name: multi-port-vm
- namespace: metallb-demo
+  name: multi-port-vm
+  namespace: metallb-demo
 spec:
- type: LoadBalancer
- selector:
- app: web-vm
- ports:
- - name: http
-  protocol: TCP
-  port: 80
-  targetPort: 80
- - name: https
-  protocol: TCP
-  port: 443
-  targetPort: 443
- - name: ssh
-  protocol: TCP
-  port: 22
-  targetPort: 22
+  type: LoadBalancer
+  selector:
+    app: web-vm
+  ports:
+    - name: http
+      protocol: TCP
+      port: 80
+      targetPort: 80
+    - name: https
+      protocol: TCP
+      port: 443
+      targetPort: 443
+    - name: ssh
+      protocol: TCP
+      port: 22
+      targetPort: 22
 ----
 
 これにより、単一の外部 IP が割り当てられ、3 つのポートすべてにアクセスできるようになります。
@@ -379,12 +379,12 @@ BGP モードには以下が必要です。
 apiVersion: metallb.io/v1beta2
 kind: BGPPeer
 metadata:
- name: upstream-router
- namespace: metallb-system
+  name: upstream-router
+  namespace: metallb-system
 spec:
- myASN: 64500
- peerASN: 64501
- peerAddress: 192.168.2.1
+  myASN: 64500
+  peerASN: 64501
+  peerAddress: 192.168.2.1
 ----
 
 [source,yaml]
@@ -392,18 +392,18 @@ spec:
 apiVersion: metallb.io/v1beta1
 kind: BGPAdvertisement
 metadata:
- name: bgp-advertisement
- namespace: metallb-system
+  name: bgp-advertisement
+  namespace: metallb-system
 spec:
- ipAddressPools:
- - vm-services-pool
+  ipAddressPools:
+    - vm-services-pool
 ----
 
 NOTE: BGP モードの設定は、ネットワークインフラストラクチャーに完全に依存します。ネットワークチームと連携して、AS 番号、ピアアドレス、ルーティングポリシーを決定してください。
 
 == Gateway API: Kubernetes ネイティブの Ingress 標準
 
-OpenShift 4.19 以降、Kubernetes Gateway API は OpenShift Routes と並ぶ Ingress オプションとして一般提供されています。Gateway API は、GatewayClass、Gateway、および HTTPRoute カスタムリソースを通じてロール指向の L7 トラフィック管理を提供し、OpenShift Service Mesh 3 を介した Envoy によってサポートされ、Ingress Operator によって管理されます。
+OpenShift 4.19 以降、Kubernetes Gateway API は OpenShift Routes と並ぶ Ingress オプションとして一般提供されています。Gateway API は、GatewayClass、Gateway、HTTPRoute カスタムリソースを通じてロール指向の L7 トラフィック管理を提供し、OpenShift Service Mesh 3 を介した Envoy によってサポートされ、Ingress Operator によって管理されます。
 
 Gateway API は、VM の virt-launcher Pod を選択する ClusterIP Service に HTTP/HTTPS/gRPC トラフィックをルーティングすることで、VM ワークロードと連携します。ベアメタルクラスターでは、MetalLB が基盤となる LoadBalancer として機能し、Gateway の Service に外部 IP を提供できます。
 
@@ -414,18 +414,18 @@ Gateway API は、VM の virt-launcher Pod を選択する ClusterIP Service に
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
 metadata:
- name: web-vm-route
- namespace: metallb-demo
+  name: web-vm-route
+  namespace: metallb-demo
 spec:
- parentRefs:
- - name: my-gateway
-  namespace: openshift-ingress
- hostnames:
- - "web-vm.apps.example.com"
- rules:
- - backendRefs:
-  - name: web-vm-lb
-   port: 80
+  parentRefs:
+    - name: my-gateway
+      namespace: openshift-ingress
+  hostnames:
+    - "web-vm.apps.example.com"
+  rules:
+    - backendRefs:
+        - name: web-vm-lb
+          port: 80
 ----
 
 OpenShift は、これら 3 つの ingress モデルをすべて同時にサポートしています。
@@ -466,7 +466,7 @@ oc describe svc <service-name> -n <namespace>
 [source,yaml]
 ----
 spec:
- externalTrafficPolicy: Local
+  externalTrafficPolicy: Local
 ----
 
 これにより、トラフィックはその IP をアドバタイズしているノードによってのみ処理されるようになり、ルーティングの非対称性を回避できます。

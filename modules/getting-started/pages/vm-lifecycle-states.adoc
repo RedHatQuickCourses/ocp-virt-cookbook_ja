@@ -5,14 +5,9 @@
 
 OpenShift Virtualization における仮想マシンのライフサイクルを理解することは、効果的な VM 管理、トラブルシューティング、自動化に不可欠です。本ガイドでは、VirtualMachine リソースと VirtualMachineInstance リソースの関係、VM のさまざまな状態、ライフサイクル全体を通じて VM を管理する方法について説明します。
 
-テスト済みバージョン:
-----
-OpenShift 4.20
-----
-
 == 前提条件
 
-* OpenShift Virtualization がインストールされた OpenShift 4.18 以上
+* OpenShift Virtualization がインストールされた OpenShift {ocp-min-version} 以上
 * OpenShift Web コンソールまたは CLI ツール (`oc`、`virtctl`) へのアクセス権
 * クラスター内で作成済みの VM が少なくとも 1 つ存在すること (xref:create-vm-web-console.adoc[] を参照)
 
@@ -51,7 +46,7 @@ fedora-app-vm   14m   Running   True
 
 * ランタイム情報 (IP アドレス、ノード配置)
 * 現在のフェーズ/状態
-* guest agent 情報 (インストールされている場合)
+* Guest Agent 情報 (インストールされている場合)
 
 [source,bash,role=execute]
 ----
@@ -125,21 +120,21 @@ VM は、そのライフサイクルを通じていくつかの状態に遷移�
 
 [source,text]
 ----
-  ┌──────┐      start   ┌──────┐           ┌────────┐            ┌───────┐
+  ┌─────────┐  start   ┌─────────┐        ┌────────────┐        ┌──────────┐
   │ Stopped │─────────►│ Pending │───────►│ Scheduling │───────►│ Starting │
-  └──────┘              └──────┘           └────────┘            └───┬───┘
-       ▲                                                                                │
-       │                                                                                ▼
-  ┌──┴─────┐         ┌───────┐   stop   ┌──────┐    pause     ┌─────┐
-  │ Terminating │◄──────│ Stopping │◄──────│ Running │────────►│ Paused  │
-  └────────┘         └───────┘          └───┬──┘◄────────└─────┘
-                                                           │         unpause
-                                                        migrate
-                                                           │
-                                                           ▼
-                                                  ┌───────┐
-                                                  │ Migrating │──► Running (new node)
-                                                  └───────┘
+  └─────────┘          └─────────┘        └────────────┘        └────┬─────┘
+       ▲                                                             │
+       │                                                             ▼
+  ┌────┴────────┐      ┌──────────┐  stop ┌─────────┐   pause   ┌─────────┐
+  │ Terminating │◄─────│ Stopping │◄──────│ Running │──────────►│ Paused  │
+  └─────────────┘      └──────────┘       └────┬────┘◄──────────└─────────┘
+                                               │       unpause
+                                            migrate
+                                               │
+                                               ▼
+                                         ┌───────────┐
+                                         │ Migrating │──► Running (new node)
+                                         └───────────┘
 ----
 
 * **Start** は、停止した VM を Pending、Scheduling、Starting を経由して Running に遷移させます。
@@ -226,7 +221,7 @@ VM が応答しない場合は、強制停止を使用します。
 
 [source,bash,role=execute]
 ----
-virtctl stop fedora-app-vm -n my-vms --force
+virtctl stop fedora-app-vm -n my-vms --force --grace-period=0
 ----
 
 WARNING: 強制停止は電源コードを抜くのと同じです。正常終了が失敗した場合のみ使用してください。
@@ -444,7 +439,7 @@ Status:
 * **Status.Phase** - 現在のライフサイクルフェーズ
 * **Status.Interfaces** - IP アドレスを含むネットワーク情報
 * **Status.NodeName** - VM が実行されているノード
-* **Status.GuestOSInfo** - ゲスト OS の詳細 (guest agent が必要)
+* **Status.GuestOSInfo** - ゲスト OS の詳細 (Guest Agent が必要)
 
 === 条件 (Conditions) の理解
 
@@ -496,10 +491,10 @@ oc get vm fedora-app-vm -n my-vms -o jsonpath='{.status.conditions}' | jq
 |VM の実行が一時停止中
 
 |AgentConnected
-|QEMU guest agent が通信中
+|QEMU Guest Agent が通信中
 
 |Synchronized
-|VM の設定が VMI と同期済み
+|VM spec が VMI と同期済み
 |===
 
 === VM イベント

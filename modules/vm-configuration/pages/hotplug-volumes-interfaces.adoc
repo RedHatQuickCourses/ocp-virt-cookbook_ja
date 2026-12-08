@@ -1,11 +1,11 @@
-= 実行中の VM へのボリュームおよびネットワークインターフェースのホットプラグ
-:navtitle: ボリュームとインターフェースのホットプラグ
+= ボリュームおよびネットワークインターフェースのホットプラグ詳細解説
+:navtitle: ボリュームとインターフェースのホットプラグ詳細解説
 
 == 概要
 
 このチュートリアルでは、仮想マシンを再起動することなく、ストレージボリュームを動的に追加および削除する方法を説明します。ホットプラグ機能により、ダウンタイムなしでのストレージ拡張、柔軟なリソース割り当て、メンテナンス時間の短縮が可能になります。
 
-`virtctl addvolume` を使用して新しい PVC を実行中の VM にアタッチし、ゲスト OS 内部で新しいブロックデバイスとして認識されることを確認した後、`virtctl removevolume` を使用して削除します。また、ネットワークインターフェースのホットプラグに関する概念と要件についても解説します。
+`virtctl addvolume` を使用して新しい PVC を実行中の VM にアタッチし、ゲスト OS 内部で新しいブロックデバイスとして認識されることを確認した後、`virtctl removevolume` を使用して削除します。ネットワークインターフェースのセクションでは、そのクラスターの前提条件について説明し、後のホットプラグの演習に向けて 1 つのインターフェースを持つ VM とセカンダリーネットワークを準備します。
 
 == ホットプラグを使用するタイミング
 
@@ -57,15 +57,10 @@ PersistentVolumeClaim (hotplug-disk)
 
 == 前提条件
 
-* **OpenShift 4.18 以上** (OpenShift Virtualization Operator がインストール済みであること) 
+* **OpenShift {ocp-min-version} 以上** (OpenShift Virtualization Operator がインストール済みであること)
 * **クラスター管理者権限** (`system:admin` または同等の権限)
 * **`oc` CLI** および **`virtctl` CLI** がインストール済みであること
-* **default StorageClass** が設定済みであること
-
-テスト済みのバージョン:
-----
-OpenShift 4.20, 4.21
-----
+* **Default StorageClass** が設定済みであること
 
 == 手順 1: namespace とベース VM の作成
 
@@ -121,7 +116,8 @@ spec:
         cloudInitNoCloud:
           userData: |
             #cloud-config
-            password: redhat
+            user: fedora
+            password: fedora
             chpasswd:
               expire: false
 EOF
@@ -143,7 +139,9 @@ oc get vm -n hotplug-demo -w
 oc get vmi hotplug-vm -n hotplug-demo -o jsonpath='{range .status.volumeStatus[*]}{.name}: {.target}{"\n"}{end}'
 ----
 
-想定される出力:
+出力例:
+
+[source,text]
 ----
 rootdisk: vda
 cloudinitdisk: vdb
@@ -176,7 +174,7 @@ EOF
 
 IMPORTANT: ホットプラグするボリュームは `volumeMode: Block` である必要があります。Filesystem モードの PVC は事前に作成された `disk.img` ファイルを必要とし、空のボリュームの直接的なホットプラグには適していません。
 
-PVC がプロビジョニングされるのを待ちます。`WaitForFirstConsumer` binding mode の場合、アタッチされるまで `Pending` のままになることがあります。
+PVC がプロビジョニングされるのを待ちます。`WaitForFirstConsumer` Binding Mode の場合、アタッチされるまで `Pending` のままになることがあります。
 
 [source,bash,role=execute]
 ----
@@ -192,7 +190,9 @@ oc get pvc hotplug-disk -n hotplug-demo
 virtctl addvolume hotplug-vm --volume-name=hotplug-disk --namespace=hotplug-demo --persist
 ----
 
-想定される出力:
+出力例:
+
+[source,text]
 ----
 Successfully submitted addvolume request to VM hotplug-vm for volume hotplug-disk
 ----
@@ -208,7 +208,9 @@ VMI のボリュームステータスを確認し、新しいディスクが表�
 oc get vmi hotplug-vm -n hotplug-demo -o jsonpath='{range .status.volumeStatus[*]}{.name}: {.target} (hotplugVolume: {.hotplugVolume}){"\n"}{end}'
 ----
 
-想定される出力:
+出力例:
+
+[source,text]
 ----
 rootdisk: vda (hotplugVolume: )
 cloudinitdisk: vdb (hotplugVolume: )
@@ -224,7 +226,9 @@ PVC がバインドされていることを確認します。
 oc get pvc hotplug-disk -n hotplug-demo
 ----
 
-想定される出力:
+出力例:
+
+[source,text]
 ----
 NAME           STATUS   VOLUME       CAPACITY   ACCESS MODES   STORAGECLASS   AGE
 hotplug-disk   Bound    pvc-xxxx     5Gi        RWO            lvms-vg1       1m
@@ -237,7 +241,7 @@ hotplug-disk   Bound    pvc-xxxx     5Gi        RWO            lvms-vg1       1m
 virtctl console hotplug-vm -n hotplug-demo
 ----
 
-ユーザー名 `fedora` とパスワード `redhat` でログインし、ブロックデバイスの一覧を表示します。
+ユーザー名 `fedora` とパスワード `fedora` でログインし、ブロックデバイスの一覧を表示します。
 
 [source,bash]
 ----
@@ -275,7 +279,9 @@ echo "Hotplug test" | sudo tee /mnt/hotplug/test.txt
 cat /mnt/hotplug/test.txt
 ----
 
-想定される出力:
+出力例:
+
+[source,text]
 ----
 Hotplug test
 ----
@@ -298,7 +304,9 @@ sudo umount /mnt/hotplug
 virtctl removevolume hotplug-vm --volume-name=hotplug-disk --namespace=hotplug-demo
 ----
 
-想定される出力:
+出力例:
+
+[source,text]
 ----
 Successfully submitted removevolume request to VM hotplug-vm for volume hotplug-disk
 ----
@@ -312,7 +320,9 @@ IMPORTANT: データ破損を防ぐため、ホットプラグしたボリュー
 oc get vmi hotplug-vm -n hotplug-demo -o jsonpath='{range .status.volumeStatus[*]}{.name}: {.target}{"\n"}{end}'
 ----
 
-想定される出力:
+出力例:
+
+[source,text]
 ----
 rootdisk: vda
 cloudinitdisk: vdb
@@ -327,7 +337,7 @@ oc get pvc hotplug-disk -n hotplug-demo
 
 == ホットプラグボリュームの参考情報
 
-[[persist-flag]]
+[#persist-flag]
 === --persist フラグ
 
 [cols="1,1",options="header"]
@@ -357,67 +367,1281 @@ oc get pvc hotplug-disk -n hotplug-demo
 * cloudInitNoCloud / cloudInitConfigDrive ボリューム
 * emptyDir ボリューム
 
-[[disk-bus-type]]
+[#disk-bus-type]
 === ディスクバスタイプ
 
-ホットプラグされたボリュームはデフォルトで SCSI バスを使用します (`sda`、`sdb` などとして表示されます) 。これは、virtio ディスクは起動後に PCI バスへホットプラグできないためです。SCSI はホットアド機能を提供します。
+ホットプラグされたボリュームはデフォルトで SCSI バスを使用します (`sda`、`sdb` などとして表示されます)。これは、virtio ディスクは起動後に PCI バスへホットプラグできないためです。SCSI はホットアド機能を提供します。
 
-== ネットワークインターフェースのホットプラグ (リファレンス) 
+== ネットワークインターフェースのホットプラグ
 
-OpenShift Virtualization はネットワークインターフェースのホットプラグもサポートしています。これには、すべてのクラスターで利用可能とは限らない追加のインフラストラクチャが必要です。
+OpenShift Virtualization は、次の 2 つのパスを通じてネットワークインターフェースのホットプラグをサポートしています。
 
-=== 要件
+|===
+| パス | インターフェースの追加方法 | マイグレーション | サポートレベル
 
-* **Multus CNI thick plugin**: 標準の Multus デプロイメントが thick plugin として実行されている必要があります。
-* **Multus Dynamic Networks Controller**: アノテーションの変更を監視し、Multus に新しいアタッチメントの設定をトリガーするデーモン。
-* **Multi-node cluster**: Single Node Cluster では、マイグレーションベースのホットプラグは利用できません。
+| マイグレーションベースのホットプラグ
+| ライブマイグレーションによって新しいインターフェースを持つターゲットの virt-launcher Pod が作成され、実行中のゲストにアタッチされます。
+| 必須。`LiveUpdate` を使用した OpenShift 4.20+ では自動、4.18/4.19 では手動
+| Red Hat によるサポート対象
 
-=== 動作の仕組み
+| インプレースホットプラグ
+| OpenShift の thick Multus プラグインとアップストリームの Multus Dynamic Networks Controller (DNC) により、既存の virt-launcher Pod と実行中のゲストにインターフェースが追加されます。
+| 不要
+| アップストリームの DNC。Red Hat による提供またはサポートの対象外
+|===
 
-ボリュームのホットプラグ (`virtctl addvolume` を使用) とは異なり、ネットワークインターフェースのホットプラグは VM spec を編集することで行われます。
+NOTE: `LiveMigratable` は Web コンソールに表示される VMI の条件 (condition) です。`LiveUpdate` は、OpenShift 4.20 以降で VM の変更に対する自動マイグレーションを有効にする VM ロールアウト戦略の値です。これらは関連していますが、相互に置き換えることはできません。
+
+このセクションでは、ネットワークインターフェースのホットプラグおよびアンプラグと、それがインプレースでアタッチされたかマイグレーションを通じてアタッチされたかの確認に焦点を当てます。セカンダリーネットワークの完全なセットアップと接続性の確認については、xref:networking:linux-bridges.adoc[Linux bridge] を参照してください。
+
+結果はボリュームのホットプラグと同じパターンになり、実行中の VM は起動時にはなかったデバイスを獲得します。
+
+....
+BEFORE  — one interface
+│
+└─ default     — masquerade, pod network
+
+   edit the VM spec to add an interface backed by a NAD
+
+AFTER   — two interfaces
+│
+├─ default     — masquerade, pod network
+└─ dyniface1   — bridge, secondary network
+....
+
+=== 仕組み
+
+ボリュームのホットプラグ (`virtctl addvolume` を使用) とは異なり、ネットワークインターフェースのホットプラグは VM spec にパッチを適用することで行われます。
 
 . セカンダリーネットワーク用の NetworkAttachmentDefinition (NAD) を作成します。
-. VM spec を編集して、新しいインターフェースとネットワークの定義を追加します。
-. インターフェースは、実行中の VM に (thick Multus が利用可能な場合) アタッチされるか、ライブマイグレーション後にアタッチされます。
+. VM spec にパッチを適用して、新しいインターフェースとネットワーク定義を追加します。
+. インプレースホットプラグは、thick Multus と DNC を介して既存の launcher Pod とゲストにインターフェースを追加します。マイグレーションベースのホットプラグは、アタッチメントを持つ宛先 launcher Pod を作成し、ライブマイグレーションが完了したときにゲストインターフェースを追加します。どちらのパスも、停止/起動サイクルなしで実行中の VM を更新します。
 
-=== インターフェースの削除
+image::nic-hotplug-flow.svg[NIC のホットプラグおよびアンプラグのフロー, align=center]
 
-VM spec でインターフェースの `state: absent` を設定します。
+KubeVirt は、launcher の `k8s.v1.cni.cncf.io/network-status` アノテーションを使用して、要求された Pod アタッチメントが存在するかどうかを判断します。機能している DNC はそのアタッチメントをその場で提供できます。存在しない場合、完了するにはマイグレーションベースのパスが必要です。つまり、OpenShift 4.20+ では `LiveUpdate` を使用して自動的に実行されるか、4.18/4.19 では手動でトリガーされます。インストールされているコンポーネントのみから推測するのではなく、VMI の `status.nodeName` と `status.migrationState`、Pod の `network-status` アノテーション、マイグレーションレコードを使用して実際の結果を確認してください。
+
+=== 前提条件
+
+*共通要件*
+
+* OpenShift Virtualization がインストールされた *OpenShift {ocp-min-version}+*。
+* このチュートリアルのクラスター設定およびマイグレーション操作のための *クラスター管理者アクセス* (`system:admin` または同等)。
+* *`oc` および `virtctl` CLI ツール*: OpenShift 4.18 および 4.19 での手動マイグレーションには `virtctl` が必要です。
+* *セカンダリーネットワーク*: NetworkAttachmentDefinition (NAD) は、VM が実行可能なすべてのノード上ですでに設定されているブリッジを参照する必要があります。
+
+*パス 1: マイグレーションベースのホットプラグ*
+
+* *`LiveUpdate` VM ロールアウト戦略*: OpenShift 4.20 以降では、ホットプラグおよびアンプラグの変更によりライブマイグレーションが自動的にトリガーされます。OpenShift 4.18 および 4.19 では、VMI は変更を取得しますが、変更が VMI に到達した後、`virtctl migrate` を使用して手動でマイグレーションをトリガーする必要があります。
+* VM の配置およびリソース要件を満たす *少なくとも 2 つのスケジューリング可能なワーカー*。
+* *ライブマイグレーション可能な VM*: PVC ベースのディスクには、マイグレーション互換の共有 RWX ストレージが必要です。この例の ContainerDisk ベースラインは、デモンストレーションに適しています。
+
+*パス 2: インプレースホットプラグ*
+
+* *Thick Multus CNI プラグイン*: このチュートリアルでサポートされている OpenShift バージョンにはデフォルトで含まれています。
+* *Multus Dynamic Networks Controller (DNC)*: ネットワークアタッチメントの変更を監視し、既存の Pod 上でアタッチメントを設定するよう Multus に要求する、アップストリームの Red Hat 非サポートのコントローラーです。VM が実行可能なすべてのノード上で、準備完了状態の DNC Pod が実行されている必要があります。各コントローラーは自身のノード上の Pod のみを処理します。
+
+インプレースホットプラグはマイグレーションを必要としないため、単一のワーカーや RWO ストレージを使用する VM ディスクでも動作します。
+
+NOTE: 両方のパスを試す場合は、パス 2 で DNC をインストールする前にパス 1 を完了してください。VM のノードをすでに処理している DNC がある場合、確認される動作がインプレースの動作に変わります。
+
+SR-IOV のホットプラグでは、DNC がインストールされている場合でも常にマイグレーションが使用されます。この例ではブリッジバインディングを使用します。
+
+NOTE: OpenShift Virtualization に含まれる KubeVirt のバージョンは、OpenShift のリリース間で変更される可能性があります。基盤となる KubeVirt のバージョンがリリース間で同じであると想定するのではなく、ここで説明する OpenShift バージョン固有の機能を使用してください。
+
+=== 共有デモ用リソースのセットアップ
+
+クラスターに設定されている VM ロールアウト戦略を確認します:
+
+[source,bash,role=execute]
+----
+oc get kubevirt kubevirt-kubevirt-hyperconverged -n openshift-cnv \
+  -o jsonpath='{.spec.configuration.vmRolloutStrategy}{"\n"}'
+----
+
+OpenShift 4.20 以降のこのチュートリアルでは、期待される値は `LiveUpdate` です。
+
+DNC をインストールしたり NAD を作成したりする前に、`hotplug-demo` を作成します。ストレージのチュートリアルから namespace がすでに存在している場合があります:
+
+xref:attachment$hotplug-volumes-interfaces/namespace-hotplug-demo.yaml[namespace-hotplug-demo.yaml をダウンロード]
+
+[source,bash,role=execute]
+----
+oc apply -f - <<EOF
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: hotplug-demo
+EOF
+----
+
+初回適用時の出力例:
+
+[source,text]
+----
+namespace/hotplug-demo created
+----
+
+既存の namespace の場合は、代わりに `configured` または `unchanged` と表示されることがあります。
+
+NOTE: このチュートリアルでは、このホットプラグ演習のアタッチメントを提供するためだけに NAD を使用します。サンプルの NAD は `lnbr0` という名前の Linux bridge を参照し、VLAN ID 1 を設定しますが、ブリッジ自体は作成しません。VM が実行される可能性のある各ノードに `lnbr0` が存在することを確認し、クラスターで異なるネットワーク設定を使用している場合はブリッジ名または VLAN ID を調整してください。
+
+ブリッジの作成、NAD の設定、仮想マシンの接続、接続性のテストを行う完全なウォークスルーについては、xref:networking:linux-bridges.adoc[Linux bridge] を参照してください。
+
+xref:attachment$hotplug-volumes-interfaces/network-attachment-definition.yaml[network-attachment-definition.yaml をダウンロード]
+
+[source,bash,role=execute]
+----
+oc apply -f - <<EOF
+apiVersion: k8s.cni.cncf.io/v1
+kind: NetworkAttachmentDefinition
+metadata:
+  name: lnbr0-bridge
+  namespace: hotplug-demo
+spec:
+  config: |
+    {
+      "cniVersion": "0.3.1",
+      "name": "lnbr0-bridge",
+      "type": "bridge",
+      "bridge": "lnbr0",
+      "vlan": 1,
+      "ipam": {}
+    }
+EOF
+----
+
+初回適用時の出力例:
+
+[source,text]
+----
+networkattachmentdefinition.k8s.cni.cncf.io/lnbr0-bridge created
+----
+
+この設定の NAD がすでに存在する場合は、`oc apply` は代わりに `configured` または `unchanged` を報告することがあります。
+
+両方のパスで共有されるシェル変数を定義します。VM 名は各パスで個別に定義されます:
+
+[source,bash,role=execute]
+----
+NAMESPACE=hotplug-demo
+NAD_NAME=lnbr0-bridge
+IFACE_NAME=dyniface1
+----
+
+=== パス 1: マイグレーションベースのホットプラグ
+
+マイグレーションパスの VM 名と VMI 名を設定します。VM とその VMI は同じ名前を共有します。
+
+[source,bash,role=execute]
+----
+MIG_VMI_NAME=nic-hotplug-migration
+----
+
+このパスではライブマイグレーションを使用して、新しいインターフェースを持つ移行先の virt-launcher Pod を作成し、それを実行中のゲストにアタッチします。これは OpenShift でサポートされているパスです。
+
+==== ステップ 1: マイグレーションパス VM のデプロイ
+
+WARNING: この例の cloud-init パスワードはデモ専用です。本番環境では、必ず強力で一意のパスワードまたは SSH 鍵認証を使用してください。
+
+xref:attachment$hotplug-volumes-interfaces/vm-migration-baseline.yaml[vm-migration-baseline.yaml をダウンロード]
+
+[source,bash,role=execute]
+----
+oc apply -f - <<EOF
+apiVersion: kubevirt.io/v1
+kind: VirtualMachine
+metadata:
+  name: nic-hotplug-migration
+  namespace: hotplug-demo
+spec:
+  runStrategy: Always
+  template:
+    metadata:
+      labels:
+        kubevirt.io/domain: nic-hotplug-migration
+    spec:
+      domain:
+        devices:
+          disks:
+          - name: rootdisk
+            disk:
+              bus: virtio
+          - name: cloudinitdisk
+            disk:
+              bus: virtio
+          interfaces:
+          - name: default
+            masquerade: {}
+        resources:
+          requests:
+            memory: 1Gi
+      networks:
+      - name: default
+        pod: {}
+      volumes:
+      - name: rootdisk
+        containerDisk:
+          image: quay.io/kubevirt/fedora-with-test-tooling-container-disk:devel
+      - name: cloudinitdisk
+        cloudInitNoCloud:
+          userData: |
+            #cloud-config
+            user: fedora
+            password: fedora
+            chpasswd:
+              expire: false
+EOF
+----
+
+VM が起動するまで待ちます:
+
+[source,bash,role=execute]
+----
+oc get vm "$MIG_VMI_NAME" -n "$NAMESPACE" -w
+----
+
+VM が `Running` になり `READY=True` になったら、`Ctrl+C` を押して監視を終了します。
+
+NOTE: このデモの VM は Fedora ContainerDisk イメージを使用しています。ContainerDisk ベースの VM に書き込まれたデータは、VM の再起動や停止/起動サイクルをまたいで保持されません。VM データを永続化する必要がある場合は、PVC ベースのディスクを使用してください。マイグレーションベースのホットプラグパスを使用する PVC ベースの VM の場合は、マイグレーションに対応した共有 RWX ストレージを使用し、VMI に `StorageLiveMigratable=True` 条件があることを確認してください。
+
+==== ステップ 2: ベースラインの VMI とノードを記録する
+
+実行中の VMI にデフォルトのインターフェースのみが存在することを確認し、VMI からベースラインノードを取得します。
+
+[source,bash,role=execute]
+----
+oc get vmi "$MIG_VMI_NAME" -n "$NAMESPACE" -o jsonpath='{range .status.interfaces[*]}{.name}{"\n"}{end}'
+MIG_NODE_BEFORE=$(oc get vmi "$MIG_VMI_NAME" -n "$NAMESPACE" -o jsonpath='{.status.nodeName}')
+printf 'Baseline node: %s\n' "$MIG_NODE_BEFORE"
+----
+
+期待されるインターフェース出力:
+
+[source,text]
+----
+default
+Baseline node: ip-<ip-address>.ec2.internal # <.>
+----
+
+<.> ノード名の形式は、クラスターがホストされている場所によって異なります
+
+ライブマイグレーションでは、新しい VMI オブジェクトは作成されません。VMI 名は同じままですが、実行されるノードはマイグレーション後に変更されます。
+
+==== ステップ 3: セカンダリーインターフェースの追加
+
+必要な `interfaces` および `networks` リストの全体で VM にパッチを適用します (Web コンソールでの手順については <<migration-add-interface-web-console,こちら>> をクリックしてください):
+
+[source,bash,role=execute]
+----
+oc patch vm "$MIG_VMI_NAME" -n "$NAMESPACE" --type merge -p "$(cat <<EOF
+spec:
+  template:
+    spec:
+      domain:
+        devices:
+          interfaces:
+          - name: default
+            masquerade: {}
+          - name: "$IFACE_NAME" # <.>
+            bridge: {} # <.>
+      networks:
+      - name: default
+        pod: {}
+      - name: "$IFACE_NAME" # <.>
+        multus:
+          networkName: "$NAD_NAME" # <.>
+EOF
+)"
+----
+
+<.> 新しいインターフェースを追加し、`$IFACE_NAME` の名前を付けます。
+<.> ホットプラグされたインターフェースにブリッジバインディングを使用します。
+<.> 同じインターフェース名を持つ一致するネットワークエントリを追加します。
+<.> インターフェースを `$NAD_NAME` の NetworkAttachmentDefinition に接続します。
+
+[#migration-add-interface-web-console]
+===== Web コンソールでのインターフェースの追加
+
+. **Virtualization** -> **VirtualMachines** で、`hotplug-demo` プロジェクトと `nic-hotplug-migration` VM を選択します。
+. **Configuration** タブを開き、**Network** を選択して、**YAML** エディターをオンにします。
+
+image::steps-to-network-tab-yaml.png[マイグレーション VM の Network 設定と YAML エディターを開く]
+
+NOTE: **Configuration** タブから直接 YAML エディターを開くこともできます。これらの手順では、保存後にネットワークインターフェースがインターフェース一覧に表示されるのを確認できるよう、**Network** サブタブに移動します。
+
+セカンダリーインターフェースと対応するネットワークを追加するには、エディターの内容を以下の完全な VM マニフェストに置き換えてから、**Save** をクリックします。
+
+[source,yaml]
+----
+apiVersion: kubevirt.io/v1
+kind: VirtualMachine
+metadata:
+  name: nic-hotplug-migration
+  namespace: hotplug-demo
+spec:
+  runStrategy: Always
+  template:
+    metadata:
+      labels:
+        kubevirt.io/domain: nic-hotplug-migration
+    spec:
+      domain:
+        devices:
+          disks:
+          - name: rootdisk
+            disk:
+              bus: virtio
+          - name: cloudinitdisk
+            disk:
+              bus: virtio
+          interfaces:
+          - name: default
+            masquerade: {}
+          - name: dyniface1 # <.>
+            bridge: {} # <.>
+        resources:
+          requests:
+            memory: 1Gi
+      networks:
+      - name: default
+        pod: {}
+      - name: dyniface1 # <.>
+        multus:
+          networkName: lnbr0-bridge # <.>
+      volumes:
+      - name: rootdisk
+        containerDisk:
+          image: quay.io/kubevirt/fedora-with-test-tooling-container-disk:devel
+      - name: cloudinitdisk
+        cloudInitNoCloud:
+          userData: |
+            #cloud-config
+            user: fedora
+            password: fedora
+            chpasswd:
+              expire: false
+----
+
+<.> 新しいインターフェースを追加し、`dyniface1` という名前を付けます。
+<.> ホットプラグされたインターフェースにブリッジバインディングを使用します。
+<.> 同じ `dyniface1` という名前で対応するネットワークエントリを追加します。
+<.> インターフェースを `lnbr0-bridge` NetworkAttachmentDefinition に接続します。
+
+保存後、**Network** サブタブに新しいインターフェースが表示されます。以下のマイグレーション確認に進みます。
+
+別のターミナルで、インターフェースの変更が反映される間にマイグレーションオブジェクトを監視します。マイグレーションが `Succeeded` と報告するまでこのコマンドを実行したままにし、その後 `Ctrl+C` を押します。
+
+[source,bash,role=execute]
+----
+oc get vmim -n "$NAMESPACE" -w
+----
+
+以下のような出力が表示されます。
+
+[source,text]
+----
+NAME                             PHASE   VMI
+kubevirt-workload-update-fx98x           nic-hotplug-migration
+kubevirt-workload-update-fx98x           nic-hotplug-migration
+kubevirt-workload-update-fx98x   Pending   nic-hotplug-migration
+kubevirt-workload-update-fx98x   Scheduling   nic-hotplug-migration
+kubevirt-workload-update-fx98x   Scheduled    nic-hotplug-migration
+kubevirt-workload-update-fx98x   PreparingTarget   nic-hotplug-migration
+kubevirt-workload-update-fx98x   TargetReady       nic-hotplug-migration
+kubevirt-workload-update-fx98x   Running           nic-hotplug-migration
+kubevirt-workload-update-fx98x   Succeeded         nic-hotplug-migration
+----
+
+`PHASE` 列の値が `Succeeded` になったら、`Ctrl+C` を押して終了します。
+
+次に、手動マイグレーションをトリガーする前に、`dyniface1` が VMI spec に反映されていることを確認します。
+
+[source,bash,role=execute]
+----
+oc get vmi "$MIG_VMI_NAME" -n "$NAMESPACE" -o jsonpath='{range .spec.domain.devices.interfaces[*]}{.name}{"\n"}{end}'
+----
+
+変更が VMI に反映された後の出力例は以下のとおりです。
+
+[source,text]
+----
+default
+dyniface1
+----
+
+==== ステップ 4: リリース別のマイグレーションのトリガーまたは監視
+
+次の手順は、OpenShift Virtualization のリリースによって異なります。
+
+|===
+| OpenShift Virtualization リリース | 操作内容
+
+| 4.18 または 4.19
+| VMI spec に `dyniface1` が表示されるまで待ってから、手動で `virtctl migrate` を実行します。
+
+| 4.20 以降
+| `LiveUpdate` VM ロールアウト戦略を使用する場合、ライブマイグレーションは自動的に開始されます。手動でマイグレーションコマンドを実行する代わりに、`oc get vmim -w` を監視してください。
+|===
+
+手動パスと自動パスのどちらの場合も、ステップ 3 の `oc get vmim -w` コマンドは、マイグレーションが開始されるとすぐにマイグレーションオブジェクトを表示します。
+
+OpenShift 4.18 または 4.19 では、VMI が変更を検出した後にマイグレーションをトリガーします。
+
+[source,bash,role=execute]
+----
+virtctl migrate "$MIG_VMI_NAME" -n "$NAMESPACE"
+----
+
+`LiveUpdate` を使用する OpenShift 4.20 以降では、マイグレーションは自動で行われるため、手動でのマイグレーションは不要です。マイグレーションが完了すると、ゲスト内でインターフェースが利用可能になります。
+
+==== ステップ 5: マイグレーションベースのホットプラグの確認
+
+ライブマイグレーションでは、更新されたインターフェース仕様を持つ新しい virt-launcher Pod が作成され、実行中のゲストがその Pod に移行され、同じ VMI オブジェクトが維持されます。VMI 名は変更されませんが、実行されるノードは変更されます。結果の各レイヤーを確認するには、以下のチェックを順番に実行してください。これらはネットワーク接続ではなく、ホットプラグを確認するものです。
+
+. マイグレーションオブジェクトが成功したことを確認します。
++
+[source,bash,role=execute]
+----
+oc get vmim -n "$NAMESPACE"
+----
++
+`Succeeded` 状態のマイグレーションを探します。
+
+. この VM の launcher Pod を確認します。
++
+[source,bash,role=execute]
+----
+oc get pods -n "$NAMESPACE" -l kubevirt.io/domain="$MIG_VMI_NAME" -o wide
+----
++
+マイグレーション中は、古い virt-launcher Pod と新しい virt-launcher Pod の両方が表示される場合があります。
++
+[source,text]
+----
+NAME                                         READY   STATUS    RESTARTS   AGE   IP            NODE
+virt-launcher-nic-hotplug-migration-<hash1> 0/3     Running   0          5m    10.128.2.10   node-1
+virt-launcher-nic-hotplug-migration-<hash2> 3/3     Running   0          30s   10.128.1.20   node-2
+----
++
+`READY 0/3` は移行元の終了に伴い古い Pod のコンテナが停止していることを示し、`READY 3/3` は移行先の launcher が完全に稼働していることを示します。`NODE` 列は古い Pod と新しい Pod が異なるノード上にあることを示しており、VMI が移動したことがわかります。VMI 名は変更されず、その launcher Pod とノードのみが変更されます。マイグレーションが完了すると、新しい Pod のみが残ります。古い Pod がすでに消えている場合は、残っている Pod のノードをステップ 2 の `MIG_NODE_BEFORE` と比較してください。
+
+. 移行先の launcher Pod の `network-status` アノテーションを確認します。
++
+[source,bash,role=execute]
+----
+MIG_TARGET_POD=$(oc get vmi "$MIG_VMI_NAME" -n "$NAMESPACE" -o jsonpath='{.status.migrationState.targetPod}')
+oc get pod "$MIG_TARGET_POD" -n "$NAMESPACE" -o jsonpath='{.metadata.annotations.k8s\.v1\.cni\.cncf\.io/network-status}{"\n"}'
+----
++
+`hotplug-demo/lnbr0-bridge` アタッチメントを探します。
+
+. VMI のインターフェースとネットワークを表示します。
++
+[source,bash,role=execute]
+----
+oc get vmi "$MIG_VMI_NAME" -n "$NAMESPACE" -o jsonpath='{range .spec.domain.devices.interfaces[*]}{.name}{"\n"}{end}'
+oc get vmi "$MIG_VMI_NAME" -n "$NAMESPACE" -o jsonpath='{range .spec.networks[*]}{.name}{"\n"}{end}'
+----
++
+`default` と `dyniface1` の両方が 2 回ずつ表示されるはずです。1 回は interfaces ブロック用、もう 1 回は networks ブロック用です。
+
+. ゲストにログインして、インターフェースを一覧表示します。
++
+[source,bash,role=execute]
+----
+virtctl console "$MIG_VMI_NAME" -n "$NAMESPACE"
+----
++
+ログインプロンプトで、ユーザー名 `fedora`、パスワード `fedora` を使用してログインし、次を実行します。
++
+[source,bash,role=execute]
+----
+ip -br link
+----
++
+出力例:
++
+[source,text]
+----
+lo               UNKNOWN        00:00:00:00:00:00
+eth0             UP             52:54:00:xx:xx:xx
+eth1             UP             52:54:00:yy:yy:yy
+----
++
+正確なインターフェース名はゲストイメージによって異なります。ホットプラグされたセカンダリーインターフェースは、`lo` およびデフォルトの Pod ネットワークインターフェース以外の新しいエントリです。`ip -br link` チェックでは、ネットワーク接続ではなくデバイスの存在を確認します。コンソールを終了するには `Ctrl+]` を押します。
+
+==== ステップ 6: インターフェースの削除と確認
+
+VM にパッチを適用して、`spec.template.spec.domain.devices.interfaces` の下の `dyniface1` に `state: absent` を設定します。デフォルトのインターフェースと一致するネットワーク定義はそのままにします。VM spec を直接編集する場合、インターフェースのエントリを削除するだけではアンプラグされません。Web コンソールのオプションについては、<<migration-remove-interface-web-console,こちら>>をクリックしてください。
+
+[source,bash,role=execute]
+----
+oc patch vm "$MIG_VMI_NAME" -n "$NAMESPACE" --type merge -p "$(cat <<EOF
+spec:
+  template:
+    spec:
+      domain:
+        devices:
+          interfaces:
+          - name: default
+            masquerade: {}
+          - name: "$IFACE_NAME"
+            state: absent
+            bridge: {} # <.>
+EOF
+)"
+----
+
+<.> ブリッジインターフェースに `state: absent` を設定して、ホットアンプラグを要求します。
+
+[#migration-remove-interface-web-console]
+===== Web コンソールでのインターフェースのホットアンプラグ
+
+===== Network タブからのインターフェースの削除 (YAML なし)
+
+. **Virtualization** -> **VirtualMachines** で、`hotplug-demo` プロジェクトと `nic-hotplug-migration` VM を選択します。
+. **Configuration** タブを開き、**Network** を選択します。
+. `dyniface1` 行で、ケバブメニューを開き、**Delete** を選択します。
+
+image::unplug-netiface-UI-migration.png[Network タブからマイグレーション VM のセカンダリーインターフェースを削除する]
+
+これにより、YAML を編集せずに Web コンソールからセカンダリーインターフェースが削除されます。以下のマイグレーションチェックを続行します。VM が変更を認識するとゲスト NIC がデタッチされ、マイグレーションが完了すると Pod 側のアタッチメントが削除されます。
+
+===== YAML エディターの使用
+
+. **Virtualization** -> **VirtualMachines** で、`hotplug-demo` プロジェクトと `nic-hotplug-migration` VM を選択します。
+. **Configuration** タブを開き、**Network** を選択して、**YAML** エディターをオンにします。
+
+image::unplug-netiface-migration.png[YAML エディターでマイグレーション VM のセカンダリーインターフェースの状態を absent に設定する]
+
+YAML エディターで、`dyniface1` インターフェースに `state: absent` を設定します。インターフェースエントリとそのブリッジバインディングは保持し、`networks` セクションは変更しないでください。エントリを削除してもホットアンプラグはリクエストされません。
 
 [source,yaml]
 ----
 interfaces:
+- name: default
+  masquerade: {}
 - name: dyniface1
   state: absent
   bridge: {}
 ----
 
-NOTE: ホットアンプラグは、bridge バインディングのインターフェースでのみサポートされています。SR-IOV インターフェースはホットアンプラグできません。
+**Save** をクリックし、以下のマイグレーションチェックを続行します。
 
-ネットワークホットプラグの詳細手順については、link:https://kubevirt.io/user-guide/network/hotplug_interfaces/[KubeVirt Hotplug Network Interfaces documentation,window=_blank]を参照してください。
+NOTE: ホットアンプラグはブリッジバインディングインターフェースでのみサポートされています。SR-IOV インターフェースはホットアンプラグできません。
 
-== クリーンアップ
+アンプラグの変更が VMI に到達すると、ゲスト NIC は直ちにデタッチされます。Pod 側のインターフェースは、VM のマイグレーション時に削除されます。`LiveUpdate` を使用している OpenShift 4.20 以降ではマイグレーションが自動的に実行されます。4.18/4.19 では、VMI インターフェースが `state: absent` になるまで待機してから、`virtctl migrate "$MIG_VMI_NAME" -n "$NAMESPACE"` を実行してください。
 
-このチュートリアルで作成したすべてのリソースを削除します。
+launcher Pod、`network-status`、VMI マッピング、ゲストの `ip -br link` の確認を繰り返し、インターフェースがアンプラグされたことを検証します。
+
+=== パス 2: アップストリーム DNC を使用したインプレースホットプラグ
+
+インプレースパスの VM 名と VMI 名を設定します:
 
 [source,bash,role=execute]
 ----
-oc delete namespace hotplug-demo
+export INPLACE_VMI_NAME=nic-hotplug-inplace
 ----
+
+このパスでは、thick Multus プラグインとアップストリームの Multus Dynamic Networks Controller (DNC) を使用して、マイグレーションを行わずに既存の virt-launcher Pod と実行中のゲストにインターフェースを追加します。DNC は Red Hat によって提供もサポートもされていません。
+
+==== ステップ 1: DNC の確認またはインストール
+
+OpenShift は thick Multus を提供していますが、DNC は提供していません。クラスターのワークロード用に DNC がすでにインストールされている場合は、そのデプロイメントを使用し、重複してインストールしないでください。このチュートリアルの DNC がすでに `hotplug-demo` にデプロイされているかどうかを確認するには、次のコマンドを実行します。
+
+[source,bash,role=execute]
+----
+oc rollout status daemonset/dynamic-networks-controller-ds -n "$NAMESPACE"
+----
+
+DNC がインストールされていない場合の出力例:
+
+[source,text]
+----
+Error from server (NotFound): daemonsets.apps "dynamic-networks-controller-ds" not found
+----
+
+以下のマニフェストは、クラスタースコープの RBAC リソース、`hotplug-demo` 内の特権 DNC DaemonSet、DaemonSet を作成する前の SCC RoleBinding を作成します。その namespace オブジェクトは、`hotplug-demo` がすでに存在する場合でも必要な Pod Security ラベルを追加します。Pod Security ラベルはプロジェクト全体に適用され、SCC RoleBinding は DNC ServiceAccount に特権 SCC アクセスを付与します。
+
+NOTE: このデモでは、リソースを VM と一緒に保持するために、作業プロジェクト (`hotplug-demo`) に DNC をインストールします。DNC はクラスター全体のインフラストラクチャであり、各コントローラーはノード上のすべての namespace からの Pod にサービスを提供します。`hotplug-demo` を削除すると、この DNC デプロイメントが削除され、クラスター全体での Pod へのサービス提供が停止します。`openshift-multus` にはインストールしないでください。OpenShift は `openshift-*` および `kube-*` プロジェクトをクラスターコンポーネント用に予約しており、デフォルトプロジェクトでワークロードを実行しないことを推奨しています。link:https://docs.redhat.com/en/documentation/openshift_container_platform/{ocp-docs-version}/html/building_applications/projects[OpenShift プロジェクトのドキュメント,window=_blank]を参照してください。デモ以外では、専用のプロジェクトに DNC をインストールしてください。
+
+xref:attachment$hotplug-volumes-interfaces/multus-dynamic-network-controller.yaml[multus-dynamic-network-controller.yaml をダウンロード]
+
+[source,bash,role=execute]
+----
+oc apply -f - <<EOF
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: hotplug-demo
+  labels:
+    pod-security.kubernetes.io/enforce: privileged
+    pod-security.kubernetes.io/audit: privileged
+    pod-security.kubernetes.io/warn: privileged
+    security.openshift.io/scc.podSecurityLabelSync: "false"
+---
+kind: ClusterRole
+apiVersion: rbac.authorization.k8s.io/v1
+metadata:
+  name: dynamic-networks-controller
+rules:
+  - apiGroups: ["k8s.cni.cncf.io"]
+    resources:
+      - network-attachment-definitions
+    verbs:
+      - get
+      - list
+      - watch
+  - apiGroups:
+      - ""
+    resources:
+      - pods
+      - pods/status
+    verbs:
+      - get
+      - list
+      - update
+      - watch
+  - apiGroups:
+      - ""
+      - events.k8s.io
+    resources:
+      - events
+    verbs:
+      - create
+      - patch
+      - update
+---
+kind: ClusterRoleBinding
+apiVersion: rbac.authorization.k8s.io/v1
+metadata:
+  name: dynamic-networks-controller
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: dynamic-networks-controller
+subjects:
+  - kind: ServiceAccount
+    name: dynamic-networks-controller
+    namespace: hotplug-demo
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: dynamic-networks-controller
+  namespace: hotplug-demo
+---
+kind: ConfigMap
+apiVersion: v1
+metadata:
+  name: dynamic-networks-controller-config
+  namespace: hotplug-demo
+  labels:
+    tier: node
+    app: multus-dynamic-networks-controller
+data:
+  dynamic-networks-config.json: |
+    {
+        "criSocketPath": "/host/run/crio/crio.sock",
+        "multusSocketPath": "/host/run/multus/socket/multus.sock"
+    }
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: dynamic-networks-controller-privileged-scc
+  namespace: hotplug-demo
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: system:openshift:scc:privileged
+subjects:
+  - kind: ServiceAccount
+    name: dynamic-networks-controller
+    namespace: hotplug-demo
+---
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: dynamic-networks-controller-ds
+  namespace: hotplug-demo
+  labels:
+    tier: node
+    app: multus-dynamic-networks-controller
+    name: dynamic-networks-controller
+spec:
+  selector:
+    matchLabels:
+      name: dynamic-networks-controller
+  updateStrategy:
+    type: RollingUpdate
+  template:
+    metadata:
+      labels:
+        tier: node
+        app: multus-dynamic-networks-controller
+        name: dynamic-networks-controller
+    spec:
+      tolerations:
+        - operator: Exists
+          effect: NoSchedule
+        - operator: Exists
+          effect: NoExecute
+      serviceAccountName: dynamic-networks-controller
+      containers:
+        - name: dynamic-networks-controller
+          env:
+            - name: NODE_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: spec.nodeName
+          image: ghcr.io/k8snetworkplumbingwg/multus-dynamic-networks-controller:v0.3.9@sha256:fa4b6ce3b060050b0db41daeabeb5ff6528375e7b679baa9954f767301f532b9
+          command: ["/dynamic-networks-controller"]
+          args:
+            - "-config=/etc/dynamic-networks-controller/dynamic-networks-config.json"
+            - "-v=5"
+          livenessProbe:
+            exec:
+              command:
+                - curl
+                - --fail
+                - --unix-socket
+                - /host/run/multus/socket/multus.sock
+                - localhost/healthz
+            initialDelaySeconds: 15
+            periodSeconds: 5
+          readinessProbe:
+            exec:
+              command:
+                - curl
+                - --fail
+                - --unix-socket
+                - /host/run/multus/socket/multus.sock
+                - localhost/healthz
+            initialDelaySeconds: 15
+            periodSeconds: 5
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "50Mi"
+          securityContext:
+            privileged: true
+          volumeMounts:
+            - name: dynamic-networks-controller-config-dir
+              mountPath: /etc/dynamic-networks-controller/
+              readOnly: true
+            - name: multus-server-socket
+              mountPath: /host/run/multus/socket/multus.sock
+            - name: cri-socket
+              mountPath: /host/run/crio/crio.sock
+          terminationMessagePolicy: FallbackToLogsOnError
+      terminationGracePeriodSeconds: 10
+      volumes:
+        - name: dynamic-networks-controller-config-dir
+          configMap:
+            name: dynamic-networks-controller-config
+            items:
+              - key: dynamic-networks-config.json
+                path: dynamic-networks-config.json
+        - name: multus-server-socket
+          hostPath:
+            path: /run/multus/socket/multus.sock
+            type: Socket
+        - name: cri-socket
+          hostPath:
+            path: /run/crio/crio.sock
+            type: Socket
+EOF
+----
+
+マニフェストを適用した後、ロールアウトを待機し、準備完了状態の DNC Pod のノードと VM を実行できるすべてのノードを比較します。
+
+[source,bash,role=execute]
+----
+oc rollout status daemonset/dynamic-networks-controller-ds -n "$NAMESPACE"
+oc get pods -n "$NAMESPACE" -l name=dynamic-networks-controller -o wide
+----
+
+予想されるロールアウト出力:
+
+[source,text]
+----
+daemon set "dynamic-networks-controller-ds" successfully rolled out
+NAME                                   READY   STATUS    RESTARTS   AGE   IP            NODE                          NOMINATED NODE   READINESS GATES
+dynamic-networks-controller-ds-cp78b   1/1     Running   0          26s   10.129.0.7    ip-10-0-74-246.ec2.internal   <none>           <none>
+dynamic-networks-controller-ds-h7ktk   1/1     Running   0          26s   10.129.2.29   ip-10-0-39-110.ec2.internal   <none>           <none>
+dynamic-networks-controller-ds-mk8w9   1/1     Running   0          26s   10.131.0.41   ip-10-0-17-111.ec2.internal   <none>           <none>
+dynamic-networks-controller-ds-trw9z   1/1     Running   0          26s   10.130.0.16   ip-10-0-23-33.ec2.internal    <none>           <none>
+dynamic-networks-controller-ds-wpwr4   1/1     Running   0          26s   10.128.0.30   ip-10-0-39-79.ec2.internal    <none>           <none>
+----
+
+このマニフェストの Probe はローカルの Multus ソケットを確認します。Ready 状態の Pod は必要条件ですが、DNC が API に到達できることやアタッチメントの変更を処理できることを証明するものではありません。ホットプラグ後に実際のアタッチメントを確認してください。
+
+==== ステップ 2: インプレースパス VM のデプロイ
+
+WARNING: この例の cloud-init パスワードはデモ目的のみで使用されています。本番環境では、必ず強力で一意なパスワードまたは SSH 鍵認証を使用してください。
+
+xref:attachment$hotplug-volumes-interfaces/vm-inplace-baseline.yaml[vm-inplace-baseline.yaml をダウンロード]
+
+[source,bash,role=execute]
+----
+oc apply -f - <<EOF
+apiVersion: kubevirt.io/v1
+kind: VirtualMachine
+metadata:
+  name: nic-hotplug-inplace
+  namespace: hotplug-demo
+spec:
+  runStrategy: Always
+  template:
+    metadata:
+      labels:
+        kubevirt.io/domain: nic-hotplug-inplace
+    spec:
+      domain:
+        devices:
+          disks:
+          - name: rootdisk
+            disk:
+              bus: virtio
+          - name: cloudinitdisk
+            disk:
+              bus: virtio
+          interfaces:
+          - name: default
+            masquerade: {}
+        resources:
+          requests:
+            memory: 1Gi
+      networks:
+      - name: default
+        pod: {}
+      volumes:
+      - name: rootdisk
+        containerDisk:
+          image: quay.io/kubevirt/fedora-with-test-tooling-container-disk:devel
+      - name: cloudinitdisk
+        cloudInitNoCloud:
+          userData: |
+            #cloud-config
+            user: fedora
+            password: fedora
+            chpasswd:
+              expire: false
+EOF
+----
+
+VM が起動するまで待ちます。
+
+[source,bash,role=execute]
+----
+oc get vm "$INPLACE_VMI_NAME" -n "$NAMESPACE" -w
+----
+
+VM が `Running` になり `READY=True` になったら、`Ctrl+C` を押して監視を終了します。
+
+NOTE: このデモの VM は Fedora ContainerDisk イメージを使用しています。ContainerDisk ベースの VM に書き込まれたデータは、VM の再起動や停止/起動サイクルをまたいで保持されません。VM のデータを永続化する必要がある場合は、PVC ベースのディスクを使用してください。
+
+==== ステップ 3: ベースラインの VMI、ノード、launcher Pod の記録
+
+実行中の VMI にデフォルトのインターフェースのみが存在することを確認し、VMI からベースラインのノードと現在の launcher Pod 名を取得します:
+
+[source,bash,role=execute]
+----
+oc get vmi "$INPLACE_VMI_NAME" -n "$NAMESPACE" -o jsonpath='{range .status.interfaces[*]}{.name}{"\n"}{end}'
+INPLACE_NODE_BEFORE=$(oc get vmi "$INPLACE_VMI_NAME" -n "$NAMESPACE" -o jsonpath='{.status.nodeName}')
+INPLACE_POD_BEFORE=$(oc get pod -n "$NAMESPACE" -l kubevirt.io/domain="$INPLACE_VMI_NAME" -o jsonpath='{.items[0].metadata.name}')
+printf 'Baseline node: %s\nLauncher pod: %s\n' "$INPLACE_NODE_BEFORE" "$INPLACE_POD_BEFORE"
+----
+
+インターフェースの出力例:
+
+[source,text]
+----
+default
+Baseline node: ip-<ip-address>.ec2.internal
+Launcher pod: virt-launcher-nic-hotplug-inplace-<hash>
+----
+
+==== ステップ 4: セカンダリーインターフェースの追加
+
+目的の `interfaces` リストと `networks` リスト全体を使用して VM にパッチを適用します (Web コンソールの手順については<<inplace-add-interface-web-console,こちら>>をクリックしてください):
+
+[source,bash,role=execute]
+----
+oc patch vm "$INPLACE_VMI_NAME" -n "$NAMESPACE" --type merge -p "$(cat <<EOF
+spec:
+  template:
+    spec:
+      domain:
+        devices:
+          interfaces:
+          - name: default
+            masquerade: {}
+          - name: "$IFACE_NAME" # <.>
+            bridge: {} # <.>
+      networks:
+      - name: default
+        pod: {}
+      - name: "$IFACE_NAME" # <.>
+        multus:
+          networkName: "$NAD_NAME" # <.>
+EOF
+)"
+----
+
+<.> 新しいインターフェースを追加し、`$IFACE_NAME` の名前を付けます。
+<.> ホットプラグされたインターフェースにブリッジバインディングを使用します。
+<.> 同じインターフェース名を持つ一致するネットワークエントリを追加します。
+<.> インターフェースを `$NAD_NAME` の NetworkAttachmentDefinition に接続します。
+
+[#inplace-add-interface-web-console]
+===== Web コンソールでのインターフェースの追加
+
+. **Virtualization** -> **VirtualMachines** で、`hotplug-demo` プロジェクトと `nic-hotplug-inplace` VM を選択します。
+. **Configuration** タブを開き、**Network** を選択して、**YAML** エディターをオンにします。
+
+image::steps-to-network-tab-in-place-yaml.png[インプレース VM の Network 設定と YAML エディターを開く]
+
+NOTE: **Configuration** タブから YAML エディターを直接開くことができます。以下の手順では **Network** サブタブに移動するため、保存後にネットワークインターフェースがインターフェース一覧に表示されるのを確認できます。
+
+セカンダリーインターフェースとそれに対応するネットワークを追加するには、エディターの内容を以下の完全な VM マニフェストに置き換えてから、**Save** をクリックします。
+
+[source,yaml]
+----
+apiVersion: kubevirt.io/v1
+kind: VirtualMachine
+metadata:
+  name: nic-hotplug-inplace
+  namespace: hotplug-demo
+spec:
+  runStrategy: Always
+  template:
+    metadata:
+      labels:
+        kubevirt.io/domain: nic-hotplug-inplace
+    spec:
+      domain:
+        devices:
+          disks:
+          - name: rootdisk
+            disk:
+              bus: virtio
+          - name: cloudinitdisk
+            disk:
+              bus: virtio
+          interfaces:
+          - name: default
+            masquerade: {}
+          - name: dyniface1 # <.>
+            bridge: {} # <.>
+        resources:
+          requests:
+            memory: 1Gi
+      networks:
+      - name: default
+        pod: {}
+      - name: dyniface1 # <.>
+        multus:
+          networkName: lnbr0-bridge # <.>
+      volumes:
+      - name: rootdisk
+        containerDisk:
+          image: quay.io/kubevirt/fedora-with-test-tooling-container-disk:devel
+      - name: cloudinitdisk
+        cloudInitNoCloud:
+          userData: |
+            #cloud-config
+            user: fedora
+            password: fedora
+            chpasswd:
+              expire: false
+----
+
+<.> 新しいインターフェースを追加し、`dyniface1` という名前を付けます。
+<.> ホットプラグされたインターフェースにブリッジバインディングを使用します。
+<.> 同じ `dyniface1` という名前で対応するネットワークエントリを追加します。
+<.> インターフェースを `lnbr0-bridge` NetworkAttachmentDefinition に接続します。
+
+保存後、**Network** サブタブに新しいインターフェースが表示されます。以下の確認手順に進んでください。
+
+次に、`dyniface1` が VMI spec に反映されていることを確認します。
+
+[source,bash,role=execute]
+----
+oc get vmi "$INPLACE_VMI_NAME" -n "$NAMESPACE" -o jsonpath='{range .spec.domain.devices.interfaces[*]}{.name}{"\n"}{end}'
+----
+
+変更が VMI に反映された後の出力例:
+
+[source,text]
+----
+default
+dyniface1
+----
+
+このパスではマイグレーションは必要ありません。既存の launcher Pod にアタッチメントが表示されるまで待機します。
+
+==== ステップ 5: インプレースホットプラグの確認
+
+インプレースパスでは、同じ VMI オブジェクト、同じノード、同じ launcher Pod が維持されます。マイグレーションなしでアタッチメントが追加されたことを確認するには、以下のチェックを順番に実行します。これらはネットワーク接続ではなく、ホットプラグを確認するものです。
+
+. この VM に対してマイグレーションオブジェクトが作成されていないことを確認します。
++
+[source,bash,role=execute]
+----
+oc get vmim -n "$NAMESPACE"
+----
++
+`spec.vmiName` が `$INPLACE_VMI_NAME` と一致する VirtualMachineInstanceMigration が存在しないはずです。
+
+. この VM の launcher Pod を確認します:
++
+[source,bash,role=execute]
+----
+oc get pods -n "$NAMESPACE" -l kubevirt.io/domain="$INPLACE_VMI_NAME" -o wide
+----
++
+出力例:
++
+[source,text]
+----
+NAME                                        READY   STATUS    RESTARTS   AGE   IP            NODE
+virt-launcher-nic-hotplug-inplace-<hash>   3/3     Running   0          5m    10.128.2.10   node-1
+----
++
+launcher Pod 名とノードはベースラインと一致し、`READY 3/3` は既存の launcher が完全に実行中であることを意味します。マイグレーションオブジェクトは作成されていないため、これはマイグレーションベースのパスとは逆の特徴 (同じ VMI、同じ launcher Pod、同じノード) を示します。
+
+. 既存の launcher Pod の `network-status` アノテーションを確認します:
++
+[source,bash,role=execute]
+----
+oc get pod "$INPLACE_POD_BEFORE" -n "$NAMESPACE" -o jsonpath='{.metadata.annotations.k8s\.v1\.cni\.cncf\.io/network-status}{"\n"}'
+----
++
+`hotplug-demo/lnbr0-bridge` アタッチメントを探します。
+
+. VMI のインターフェースとネットワークを表示します:
++
+[source,bash,role=execute]
+----
+oc get vmi "$INPLACE_VMI_NAME" -n "$NAMESPACE" -o jsonpath='{range .spec.domain.devices.interfaces[*]}{.name}{"\n"}{end}'
+oc get vmi "$INPLACE_VMI_NAME" -n "$NAMESPACE" -o jsonpath='{range .spec.networks[*]}{.name}{"\n"}{end}'
+----
++
+`default` と `dyniface1` の両方が表示されるはずです。
+
+. ゲストにログインし、そのインターフェースを一覧表示します:
++
+[source,bash,role=execute]
+----
+virtctl console "$INPLACE_VMI_NAME" -n "$NAMESPACE"
+----
++
+ログインプロンプトで、ユーザー名 `fedora`、パスワード `fedora` でログインし、次のコマンドを実行します:
++
+[source,bash,role=execute]
+----
+ip -br link
+----
++
+出力例:
++
+[source,text]
+----
+lo               UNKNOWN        00:00:00:00:00:00
+eth0             UP             52:54:00:xx:xx:xx
+eth1             UP             52:54:00:yy:yy:yy
+----
++
+正確なインターフェース名はゲストイメージによって異なります。ホットプラグされたセカンダリーインターフェースは、`lo` およびデフォルトの Pod ネットワークインターフェース以外の新しいエントリです。`ip -br link` の確認では、ネットワーク接続ではなくデバイスの存在を確認します。コンソールを終了するには `Ctrl+]` を押します。
+
+==== ステップ 6: インターフェースの削除と確認
+
+`spec.template.spec.domain.devices.interfaces` の下にある `dyniface1` に `state: absent` を設定するように VM にパッチを適用します。デフォルトのインターフェースと一致するネットワーク定義は保持します。VM spec を直接編集する場合、インターフェースエントリを削除するだけではアンプラグされません。Web コンソールのオプションについては、<<inplace-remove-interface-web-console,こちら>>をクリックしてください:
+
+[source,bash,role=execute]
+----
+oc patch vm "$INPLACE_VMI_NAME" -n "$NAMESPACE" --type merge -p "$(cat <<EOF
+spec:
+  template:
+    spec:
+      domain:
+        devices:
+          interfaces:
+          - name: default
+            masquerade: {}
+          - name: "$IFACE_NAME"
+            state: absent
+            bridge: {} # <.>
+EOF
+)"
+----
+
+<.> ホットアンプラグを要求するには、ブリッジインターフェースに `state: absent` を設定します。
+
+[#inplace-remove-interface-web-console]
+===== Web コンソールでのインターフェースのホットアンプラグ
+
+===== Network タブからのインターフェースの削除 (YAML なし)
+
+. **Virtualization** -> **VirtualMachines** で、`hotplug-demo` プロジェクトと `nic-hotplug-inplace` VM を選択します。
+. **Configuration** タブを開き、**Network** を選択します。
+. `dyniface1` 行で、ケバブメニューを開き、**Delete** を選択します。
+
+image::unplug-netiface-UI-inplace.png[Network タブからインプレース VM のセカンダリーインターフェースを削除]
+
+これにより、YAML を編集せずに Web コンソールからセカンダリーインターフェースが削除されます。以下の DNC およびアタッチメントのチェックを続行し、ゲスト NIC と Pod 側のアタッチメントが削除されたことを確認してください。
+
+===== YAML エディターの使用
+
+. **Virtualization** -> **VirtualMachines** で、`hotplug-demo` プロジェクトと `nic-hotplug-inplace` VM を選択します。
+. **Configuration** タブを開き、**Network** を選択して、**YAML** エディターをオンにします。
+
+image::unplug-iface-inplace.png[YAML エディターでインプレース VM のセカンダリーインターフェースの状態を absent に設定する]
+
+YAML エディターで、`dyniface1` インターフェースに `state: absent` を設定します。インターフェースエントリとそのブリッジバインディングはそのまま維持し、`networks` セクションは変更しないでください。エントリを削除してもホットアンプラグはリクエストされません。
+
+[source,yaml]
+----
+interfaces:
+- name: default
+  masquerade: {}
+- name: dyniface1
+  state: absent
+  bridge: {}
+----
+
+**Save** をクリックし、以下の DNC およびアタッチメントの確認を続行します。
+
+NOTE: ホットアンプラグは bridge バインディングのインターフェースでのみサポートされています。SR-IOV インターフェースはホットアンプラグできません。
+
+インプレースパスでは、要求されたネットワークアノテーションからエントリが削除されると、DNC が Pod 側のアタッチメントを削除します。アンプラグにおける DNC の役割を確認するには、VM のベースラインノード上にある DNC Pod を特定し、そのログを調べます。各コントローラーは自身のノード上の Pod のみを処理するため、`$INPLACE_NODE_BEFORE` にスケジュールされた DNC Pod がこの VM のアタッチメント変更を処理した Pod になります。検索はすべての namespace を対象とするため、`hotplug-demo` 以外にインストールされた DNC も検出されます。
+
+[source,bash,role=execute]
+----
+INPLACE_DNC_NAMESPACE=$(oc get pods -A -l name=dynamic-networks-controller --field-selector="spec.nodeName=$INPLACE_NODE_BEFORE" -o jsonpath='{.items[0].metadata.namespace}')
+INPLACE_DNC_POD=$(oc get pods -A -l name=dynamic-networks-controller --field-selector="spec.nodeName=$INPLACE_NODE_BEFORE" -o jsonpath='{.items[0].metadata.name}')
+if [ -z "$INPLACE_DNC_POD" ]; then
+  printf 'No DNC pod found on node %s\n' "$INPLACE_NODE_BEFORE" >&2
+else
+  printf 'DNC pod: %s/%s\n' "$INPLACE_DNC_NAMESPACE" "$INPLACE_DNC_POD"
+  oc get pod "$INPLACE_DNC_POD" -n "$INPLACE_DNC_NAMESPACE" -o wide
+fi
+----
+
+出力例:
+
+[source,text]
+----
+DNC pod: hotplug-demo/dynamic-networks-controller-ds-cp78b
+NAME                                   READY   STATUS    RESTARTS   AGE   IP            NODE                          NOMINATED NODE   READINESS GATES
+dynamic-networks-controller-ds-cp78b   1/1     Running   0          5m    10.129.0.7    ip-10-0-74-246.ec2.internal   <none>           <none>
+----
+
+`NODE` 列はステップ 3 で記録したベースラインノードと一致しており、これが VM の launcher Pod を担当するコントローラーであることが確認できます。
+
+次に、その DNC Pod のログから削除に関連する行を出力します。
+
+[source,bash,role=execute]
+----
+oc logs -n "$INPLACE_DNC_NAMESPACE" "$INPLACE_DNC_POD" -c dynamic-networks-controller --timestamps=true | grep -i 'remove'
+----
+
+ログの正確な文言は DNC のバージョンによって異なるため、決まった出力例はありません。アンプラグのパッチを適用した時刻の近くで、`virt-launcher-nic-hotplug-inplace-<hash>` Pod からの `hotplug-demo/lnbr0-bridge` アタッチメントの削除を参照している、タイムスタンプ付きの行を探してください。`--timestamps` フラグを使用すると、ログ行とアンプラグの関連付けが容易になります。一致するものがない場合は、`grep -iE 'remov|lnbr0|nic-hotplug'` のようにパターンを広げるか、フィルターなしで完全なログを表示してください。
+
+NOTE: DNC ログは Pod 側のアタッチメント削除の証拠のみを提供します。ゲスト側の NIC デタッチは KubeVirt が処理します。`grep` の結果が空であっても、それ自体が削除の失敗を証明するものではありません。以下のチェックで最終結果を確認してください。
+
+launcher Pod、`network-status`、VMI マッピング、ゲストの `ip -br link` のチェックを繰り返し、インターフェースがアンプラグされたことを確認します。要求されたネットワークのアノテーションが DNC を駆動し、`network-status` が結果のアタッチメントを報告します。
+
+=== ネットワークホットプラグのトラブルシューティング
+
+*マイグレーションベースのパス*
+
+* *"Pending changes"*: VMI の条件で `MigrationRequired` と `LiveMigratable` を確認します。テストされたブロックケースでは、理由 `AutoMigrationDueToLiveUpdate` で `MigrationRequired=True`、および `LiveMigratable=False` が報告されました。マイグレーションのブロッカーについては条件メッセージを確認してください。単一のワーカーやマイグレーション不可の RWO ディスクは、マイグレーションベースのパスの完了を妨げる可能性があります。
+* *VMI spec は更新されたが、ゲスト NIC がない*: 現在の launcher Pod で `network-status` を確認します。アタッチメントがない場合、DNC はそれをインプレースでアタッチしていません。4.18/4.19 でのマイグレーションベースのホットプラグの場合は、変更が VMI に到達した後に手動マイグレーションをトリガーします。4.20 以降では、VM のロールアウト戦略が `LiveUpdate` であることを確認し、Web コンソールで VMI の `LiveMigratable` 条件を確認して、マイグレーションの進行状況を調べます。配置および共有ストレージの要件を確認してください。
+* *OpenShift 4.20 以降で自動マイグレーションが開始されない*: 有効な VM ロールアウト戦略を確認します。自動マイグレーションベースのホットプラグには `LiveUpdate` が必要です。HyperConverged Operator はロールアウト戦略を管理し、`LiveUpdate` になるよう整合性をとります。KubeVirt カスタムリソースを直接編集しないでください。クラスター管理者に HyperConverged の条件と Operator ログの確認を依頼してください。アップストリームのロールアウト戦略ガイドでは動作について説明されていますが、その KubeVirt カスタムリソース編集手順は OpenShift には適用されません。
+
++
+[source,bash,role=execute]
+----
+oc get kubevirt -n openshift-cnv -o jsonpath='{.items[0].spec.configuration.vmRolloutStrategy}{"\n"}'
+oc get hyperconverged kubevirt-hyperconverged -n openshift-cnv -o jsonpath='{range .status.conditions[*]}{.type}{"="}{.status}{" reason="}{.reason}{" message="}{.message}{"\n"}{end}'
+----
+
+* *マイグレーションが適格なターゲットを見つけられない*: マイグレーションベースのパスには、Ready 状態であり、VM の配置およびリソース要件を満たし、セカンダリーネットワークが設定された、スケジュール可能なワーカーが少なくとも 2 つ必要です。マイグレーションが保留中のままになるか失敗する場合は、ワーカーの準備状態 (Ready) と Taint を確認してください。
+
++
+[source,bash,role=execute]
+----
+oc get nodes -l node-role.kubernetes.io/worker --field-selector=spec.unschedulable=false -o wide
+oc get nodes -l node-role.kubernetes.io/worker --field-selector=spec.unschedulable=false -o jsonpath='{range .items[*]}{.metadata.name}{" taints="}{.spec.taints}{"\n"}{end}'
+----
+
++
+ワーカー数だけではマイグレーションの準備が整っていることにはなりません。適格なノード上の利用可能な容量、配置制約、ネットワーク設定も重要です。
+
+*インプレースパス*
+
+* *DNC が一部の VM でのみ動作する*: VM のノードを DNC Pod リストと比較します。各コントローラーは自身のノードのみを処理するため、VM を配置可能なすべてのノードで準備完了状態である必要があります。
+* *DNC Pod が拒否された、または Ready にならない*: DaemonSet イベント、特権 SCC RoleBinding、namespace の Pod Security ラベル、イメージプルエラー、ホストソケットの可用性を確認します。
+
+デモ用 DNC の場合、次のコマンドでイベントとログを確認します。
+
+[source,bash,role=execute]
+----
+oc describe daemonset dynamic-networks-controller-ds -n "$NAMESPACE"
+oc get pods -n "$NAMESPACE" -l name=dynamic-networks-controller -o wide
+oc logs <dnc-pod> -n "$NAMESPACE"
+----
+
+== クリーンアップ
+
+デモ用の namespace を削除します。
+
+[source,bash,role=execute]
+----
+oc delete namespace "$NAMESPACE"
+----
+
+namespace を削除すると、両方のデモ用 VM、デモ用 DNC の DaemonSet、ServiceAccount、ConfigMap、SCC RoleBinding など、namespace スコープのリソースも削除されます。
+
+このデモ用に DNC をインストールした場合のみ、namespace の削除では削除されない ClusterRole と ClusterRoleBinding を削除してください。マイグレーションのみのパスを実行した場合や、既存のクラスターインフラストラクチャ DNC デプロイメントを使用している場合は、このコマンドをスキップします。
+
+[source,bash,role=execute]
+----
+oc delete clusterrole,clusterrolebinding dynamic-networks-controller
+----
+
+このクリーンアップにより、クラスターからデモ用 DNC が削除され、他の namespace の Pod には提供されなくなります。また、namespace の削除により、`hotplug-demo` のストレージチュートリアルで作成されたリソースも削除されます。
 
 == まとめ
 
 このチュートリアルでは、以下の方法を学びました。
 
+* ホットプラグによって中断を伴う再起動を回避できるシナリオを認識する
+* PVC が新しいブロックデバイスとしてゲストに到達する仕組みと、それが SCSI バス上に表示される理由を追跡する
 * `virtctl addvolume` を使用して、実行中の VM に PVC ボリュームをホットプラグする
 * `--persist` フラグを使用して、ホットプラグされたボリュームを再起動後も維持させる
 * ホットプラグされたボリュームがゲスト OS 内部で新しいブロックデバイスとして認識されることを確認する
 * VM 内部でホットプラグされたストレージをフォーマットおよびマウントする
 * `virtctl removevolume` を使用して、ホットプラグされたボリュームを削除する
-* ネットワークインターフェースのホットプラグに必要な要件と手法を理解する
+* インプレース (アップストリーム DNC) とサポートされているマイグレーションベースのネットワークホットプラグパスを比較する
+* パス固有の前提条件を確認し、各パスに対して 1 インターフェースの VM ベースラインを準備する
+* VMI ノードとマイグレーション状態、launcher Pod の `network-status`、ゲストデバイスのチェックを使用して、ネットワークインターフェースのホットプラグとアンプラグを確認する
+* マイグレーションベースのパスでは、OpenShift 4.20 以降で自動マイグレーション、4.18/4.19 で手動マイグレーションを使用する
+* `state: absent` を指定してブリッジインターフェースのホットアンプラグをリクエストし、クリーンアップ時にデモ用の DNC を削除する
 
 == 参照
 
+* xref:networking:linux-bridges.adoc[Linux bridge] - 完全なセカンダリーネットワークのセットアップと接続性の検証
 * link:https://kubevirt.io/user-guide/storage/hotplug_volumes/[Hotplug Volumes - KubeVirt User Guide,window=_blank]
-* link:https://kubevirt.io/user-guide/network/hotplug_interfaces/[Hotplug Network Interfaces - KubeVirt User Guide,window=_blank]
+* link:https://kubevirt.io/user-guide/network/hotplug/interfaces/[Hotplug Network Interfaces - KubeVirt User Guide,window=_blank]
+* link:https://kubevirt.io/user-guide/user_workloads/vm_rollout_strategies/[VM ロールアウト戦略 - KubeVirt ユーザーガイド,window=_blank]
+* link:https://docs.redhat.com/en/documentation/openshift_container_platform/{ocp-docs-version}/html/virtualization/live-migration[ライブマイグレーション - OpenShift Virtualization,window=_blank]
+* link:https://docs.redhat.com/en/documentation/openshift_container_platform/{ocp-docs-version}/html/virtualization/postinstallation-configuration#virt-creating-linux-bridge-nad-web_virt-post-install-network-config[Linux bridge NAD 設定 - OpenShift Virtualization,window=_blank]
+* link:https://docs.redhat.com/en/documentation/openshift_container_platform/4.20/html/virtualization/release-notes#virt-4-20-networking_virt-4-20-release-notes[OpenShift Virtualization 4.20 ネットワーキングリリースノート,window=_blank]
+* link:https://github.com/k8snetworkplumbingwg/multus-dynamic-networks-controller/[Multus Dynamic Networks Controller - アップストリーム (Red Hat による提供・サポート対象外),window=_blank]
 * xref:vm-lifecycle:boot-order-boot-sources.adoc[ブート順序とブートソース]

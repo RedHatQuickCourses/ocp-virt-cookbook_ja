@@ -1,14 +1,9 @@
 = 仮想マシン用 Linux bridge セカンダリーネットワークの作成
 :navtitle: Linux bridge
 
-テスト済みバージョン:
-----
-OpenShift 4.20,4.21
-----
+Linux bridge セカンダリーネットワークは、 https://nmstate.io/kubernetes-nmstate/[Kubernetes NMState Operator,window=_blank]を使用してクラスターノード上に新しい Linux bridge デバイスを作成し、 https://github.com/k8snetworkplumbingwg/multus-cni[Multus CNI,window=_blank]を https://www.cni.dev/plugins/current/main/bridge/[bridge CNI プラグイン,window=_blank]と組み合わせて、Pod および `VirtualMachine` (VM) をブリッジに接続します。
 
-Linux bridge セカンダリーネットワークは、 https://nmstate.io/kubernetes-nmstate/[Kubernetes NMState Operator,_window=blank]を使用してクラスターノード上に新しい Linux bridge デバイスを作成し、 https://github.com/k8snetworkplumbingwg/multus-cni[Multus CNI,window=_blank]を https://www.cni.dev/plugins/current/main/bridge/[bridge CNI プラグイン,_window=blank]と組み合わせて、Pod および `VirtualMachine` (VM) をブリッジに接続します。
-
-この Linux bridge はノードのネットワーク namespace で実行され、同じノード上で実行されている Pod や VM 間のレイヤー 2 ネットワークスイッチとして機能します。
+この Linux bridge はノードのネットワーク namespace で実行され、同じノード上で実行されている Pod や VM 間の Layer 2 ネットワークスイッチとして機能します。
 また、Linux bridge を物理ホストインターフェースにリンクすることで、クラスター内の他のノードで実行されている VM や Pod への接続を含め、外部ネットワークへの接続を可能にすることもできます。
 
 要約すると、以下の条件が適用される場合に Linux bridge セカンダリーネットワークを使用できます。
@@ -21,7 +16,7 @@ NOTE: Linux bridge の `NetworkAttachmentDefinition` は、`VirtualMachine` を 
 
 == 前提条件
 
-* OpenShift Virtualization Operator がインストールされた OpenShift 4.20 以降のクラスター
+* OpenShift Virtualization Operator がインストールされた OpenShift {ocp-min-version} 以降のクラスター
 * クラスターに NMState Operator がインストールされていること
 * NodeNetworkConfigurationPolicy および NetworkAttachmentDefinition リソースを作成するためのクラスター管理者アクセス権限
 * インストール済みの CLI ツール: `oc`, `virtctl`
@@ -43,7 +38,6 @@ NOTE: Linux bridge の `NetworkAttachmentDefinition` は、`VirtualMachine` を 
 最初のステップは、`NodeNetworkConfigurationPolicy` (`nncp`) を使用してクラスターノード上に Linux bridge を定義することです。
 すべての `nncp` オブジェクトはクラスタースコープであるため、namespace には存在しません。
 ただし、キーと値のラベルを使用して、`nncp` を適用するノードを制御することは可能です。
-
 
 [IMPORTANT]
 ====
@@ -76,14 +70,14 @@ spec:
             enabled: false
         # 以下のコメントを解除し、インターフェース名を
         # 目的の物理ホストポートに合わせて変更してください
-        #port:
-        #- name: ens1
+        # port:
+        # - name: ens1
 ----
 
 .上記の例について:
 * *`lnbr0`* (`linux bridge 0` の短縮形): この例における Linux bridge のインターフェース名です。名前は任意です。
-* *`ipv4`*: ブリッジ自体がゲートウェイとして機能する場合を除き、独自の IP アドレスを必要としないため、IP アドレス割り当ては無効になっています。
-* *`options.stp.enabled`*: スパニングツリープロトコルを有効または無効にするブール値です (この例では無効) 。
+* *`ipv4`*: ブリッジ自体がゲートウェイとして機能する場合を除き、独自の IP アドレスを必要としないため、IP アドレスの割り当ては無効になっています。
+* *`options.stp.enabled`*: スパニングツリープロトコルを有効または無効にするブール値です (この例では無効)。
 * *`port`* (コメントアウト): ブリッジインターフェースをバインドするネットワークアダプターのリスト (通常は 1 つのみ) です。
 ** *`name`*: (コメントアウト) ブリッジをバインドする物理ホストデバイスの名前です。コメントアウトされた例では `ens1` を使用しましたが、環境によって異なる場合があります。
 
@@ -107,7 +101,7 @@ oc get nnce
 
 上記のコマンドを実行すると、適用が完了するまでクラスター内の各ノードのステータスが `Progressing` となり、その後各ノードのステータスが `Available` に変わります。
 
-`lnbr0` インターフェースがノード上に存在することを確認するには、クラスターの `NodeNetworkState` を表示する (各ノードで `ip addr show` を実行するのと同等) 、またはノードでデバッグセッションを開始します。
+`lnbr0` インターフェースがノード上に存在することを確認するには、クラスターの `NodeNetworkState` を表示する (各ノードで `ip addr show` を実行するのと同等)、またはノードでデバッグセッションを開始します。
 
 クラスター内のすべてのノードの `NodeNetworkState` を表示するには、`nns` リソースを取得し、必要に応じてブリッジインターフェースを `grep` します。
 
@@ -120,8 +114,8 @@ NOTE: `nmstate` オブジェクト (NMState Operator をトリガーするもの
 
 ノード上に Linux bridge インターフェースが存在することが確認できたら、<<create_net_attach_def,NetworkAttachmentDefinition の作成>>に進みます。
 
-
 == Linux bridge NetworkAttachmentDefinition の作成 [[create_net_attach_def]]
+
 次のステップは、Pod/VM に L2 ネットワーキングを提供する `NetworkAttachmentDefinition` を作成することです。
 `NetworkAttachmentDefinition` は、特定のプロジェクト/namespace 内の Pod/VM がセカンダリーネットワークに接続できるようにするためのものです。
 
@@ -166,7 +160,7 @@ spec:
   }'
 ----
 
-上記の例の各フィールドについて説明します (オプションのフィールドはそれぞれのデフォルト値で表示されています) 。
+上記の例の各フィールドについて説明します (オプションのフィールドはそれぞれのデフォルト値で表示されています)。
 
 * *`metadata.name`*: `NetworkAttachmentDefinition` の Kubernetes 名です。
 * *`metadata.namespace`*: Pod/VM が実行されている namespace (この例では `bridge-demo`) と一致させる必要がありますが、別の namespace に存在することも可能です。
@@ -175,20 +169,20 @@ spec:
 ** *`"cniVersion"`*: 現在サポートされている CNI バージョンは `"0.3.1"` のみです。
 ** *`"type"`* (必須): Linux bridge インターフェースを使用するには `"bridge"` に設定する必要があります。
 ** *`"bridge"`* (必須): NNCP 定義を介してノード/ホスト上で定義されたブリッジインターフェースの名前。
-** *`"ipam"`* (非サポート): OpenShift Virtualization は bridge CNI プラグインを使用した IP アドレス管理をサポートしていないため、このフィールドは空にする必要があります (`layer2` 専用) 。
-** *`"vlan"`* (オプション): インターフェースで利用したい VLAN ID (デフォルトは `1`) 。
-** *`"macspoofchk"`* (オプション): MAC スプーフィングチェックを有効にするかどうか。コンテナから送信されるトラフィックをインターフェースの MAC アドレスに制限します (デフォルトは `false`) 。
-** *`"disableContainerInterface"`* (オプション): コンテナネットワークインターフェース (veth peer) の状態をダウンに設定します (デフォルトは `false`) 。
-** *`"portIsolation"`* (オプション): ホストインターフェースで Isolation を設定するための設定。これによりコンテナ間の通信が防止され、ホストとの通信またはゲートウェイ経由の通信のみが強制されます (デフォルトは `false`) 。
+** *`"ipam"`* (非サポート): OpenShift Virtualization は bridge CNI プラグインを使用した IP アドレス管理をサポートしていないため、このフィールドは空にする必要があります (`layer2` 専用)。
+** *`"vlan"`* (オプション): インターフェースで利用したい VLAN ID (デフォルトは `1`)。
+** *`"macspoofchk"`* (オプション): MAC スプーフィングチェックを有効にするかどうか。コンテナから送信されるトラフィックをインターフェースの MAC アドレスに制限します (デフォルトは `false`)。
+** *`"disableContainerInterface"`* (オプション): コンテナネットワークインターフェース (veth peer) の状態をダウンに設定します (デフォルトは `false`)。
+** *`"portIsolation"`* (オプション): ホストインターフェースで Isolation を設定するための設定。これによりコンテナ間の通信が防止され、ホストとの通信またはゲートウェイ経由の通信のみが強制されます (デフォルトは `false`)。
 
-Linux bridge CNI プラグインのその他の構成例 (OpenShift Virtualization ではサポートされていない例を含む) については、 https://www.cni.dev/plugins/current/main/bridge/[bridge CNI プラグインのドキュメント,window=_blank]、および公式の https://docs.redhat.com/en/documentation/openshift_container_platform/latest/html/virtualization/networking#virt-creating-linux-bridge-nad-cli_virt-connecting-vm-to-linux-bridge[OpenShift ドキュメント,window=_blank]を参照してください。
+Linux bridge CNI プラグインのその他の構成例 (OpenShift Virtualization ではサポートされていない例を含む) については、 https://www.cni.dev/plugins/current/main/bridge/[bridge CNI プラグインのドキュメント,window=_blank]、および公式の https://docs.redhat.com/en/documentation/openshift_container_platform/{ocp-docs-version}/html/virtualization/networking#virt-creating-linux-bridge-nad-cli_virt-connecting-vm-to-linux-bridge[OpenShift ドキュメント,window=_blank]を参照してください。
 
 [NOTE]
 ====
-.IP アドレス割り当てとインターフェースボンディング:
+.IP アドレスの割り当てとインターフェースボンディング:
 * 前述の通り、`VirtualMachine` の `NetworkAttachmentDefinition` での IP アドレス管理 (IPAM) の使用は OpenShift Virtualization ではサポートされていないため、`"ipam": {}` 定義は空のままにする必要があります。
 * Linux bridge ネットワーク上の VM インターフェースに IP アドレスを割り当てるには、次のいずれかの方法を使用します。
-** *cloud-init networkData*: VM の cloud-init 設定で静的 IP アドレスを設定 (予測可能な IP アドレス割り当てで推奨) 
+** *cloud-init networkData*: VM の cloud-init 設定で静的 IP アドレスを設定 (予測可能な IP アドレスの割り当てで推奨) 
 ** *外部 DHCP サーバー*: ブリッジネットワーク上に DHCP サーバーが存在する場合、VM は自動的に IP アドレスを取得
 ** *手動設定*: 起動後、VM 内部で `nmcli` やネットワーク設定を使用して手動で IP アドレスを設定
 * OpenShift Virtualization は、 https://docs.redhat.com/en/documentation/red_hat_enterprise_linux/10/html/configuring_and_managing_networking/configuring-a-network-bond#upstream-switch-configuration-depending-on-the-bonding-modes[Linux bridge bonding mode,window=_blank] 0、5、6 をサポートしていません。
@@ -216,7 +210,7 @@ oc get net-attach-def lnbr0-bridge
 
 これまでの作業をまとめると、以下の通りです。
 
-* `kubernetes-nmstate-operator` をインストールし、`nmstate` オブジェクトを作成してデプロイをトリガーしました (本ガイドより前のチュートリアル) 。
+* `kubernetes-nmstate-operator` をインストールし、`nmstate` オブジェクトを作成してデプロイをトリガーしました (本ガイドより前のチュートリアル)。
 * `NodeNetworkConfigurationPolicy` を適用し、OpenShift クラスターノード上に Linux bridge デバイスを作成しました。
 * 進行中に `NodeNetworkConfigurationEnactment` を表示してブリッジのデプロイを監視しました。
 * `NodeNetworkState` オブジェクトを表示して、ノード上にブリッジが存在することを確認しました。
@@ -268,11 +262,9 @@ spec:
         devices:
           disks:
           - name: fedora-bridge-demo-root
-            disk:
-              bus: virtio
+            disk: {}
           - name: cloudinitdisk
-            disk:
-              bus: virtio
+            disk: {}
           interfaces:
           - masquerade: {}
             name: default
@@ -300,22 +292,25 @@ spec:
             #cloud-config
             user: fedora
             password: fedora
-            chpasswd: { expire: False }
+            chpasswd:
+              expire: false
 ----
 
-上記の例の特定のフィールドを確認します (すべてのフィールドパスは `spec.template.spec` からの相対パスです) 。
+上記の例の特定のフィールドを確認します (すべてのフィールドパスは `spec` からの相対パスです)。
 
-* *`domain.devices.interfaces`*: プライマリの `default` とセカンダリーの `nic-linux-bridge` という 2 つのインターフェースがリストされています。
+* *`instancetype`*: CPU とメモリリソースを定義する `u1.large` クラスターインスタンスタイプを参照します。これにより、インラインの `domain.resources` フィールドや `domain.cpu` フィールドが不要になります。
+* *`preference`*: 優先されるディスクバスタイプ、マシンタイプ、ファームウェア設定などの Fedora 固有の設定を提供する `fedora` クラスタープリファレンスを参照します。
+* *`template.spec.domain.devices.interfaces`*: プライマリの `default` とセカンダリーの `nic-linux-bridge` という 2 つのインターフェースがリストされています。
 ** *`bridge`*: VM の NIC をホストコンテナに接続する 2 つの方法のうちの 1 つ (もう 1 つは IP `masquerade`)。
-これは vm-to-container ブリッジを使用しますが、`lnbr0` ブリッジは container-to-node を接続します (これで接続が完了します) 。
+これは vm-to-container ブリッジを使用しますが、`lnbr0` ブリッジは container-to-node を接続します (これで接続が完了します)。
 ** *`name`*: 後で `network` セクションで参照される任意の識別子
-* *`networks`*: `interfaces` が接続されているネットワークのリスト
+* *`template.spec.networks`*: `interfaces` が接続されているネットワークのリスト
 ** *`name`*: `interfaces` フィールドで定義されたブリッジインターフェースの名前
 ** *`multus.networkName`*: Pod/VM にブリッジネットワークへのアクセスを提供する `NetworkAttachmentDefinition` (NAD) の名前
-* *`volumes`*: 2 つの名前付きボリュームがあります。1 つはルートの `datavolumedisk`、もう 1 つは `cloudinitdisk` です。
+* *`template.spec.volumes`*: 2 つの名前付きボリュームがあります。1 つはルートの `datavolumedisk`、もう 1 つは `cloudinitdisk` です。
 ** *`CloudInitNoCloud`*: これが cloud-init ディスクであり、 https://cloudinit.readthedocs.io/en/latest/reference/datasources/nocloud.html[NoCloud,window=_blank]データソースを使用することを KubeVirt に通知します。
 *** *`networkData`*: 上記では、セカンダリーインターフェース (`enp2s0`) に静的 IP (`192.168.50.10/24`) が構成されます。
-**** *`ethernets`*: セカンダリーインターフェース名 `enp2s0` は、KubeVirt の 2 番目のネットワークインターフェースに対する想定可能な命名規則に従います。
+**** *`ethernets`*: セカンダリーインターフェース名 `enp2s0` は、KubeVirt の 2 番目のネットワークインターフェースに対する予測可能な命名規則に従います。
 
 NOTE: プライマリインターフェース (`enp1s0`) は Masquerade を使用し、Pod ネットワークから IP を取得します。
 
@@ -375,11 +370,9 @@ spec:
         devices:
           disks:
           - name: fedora-bridge-demo2-root
-            disk:
-              bus: virtio
+            disk: {}
           - name: cloudinitdisk
-            disk:
-              bus: virtio
+            disk: {}
           interfaces:
           - masquerade: {}
             name: default
@@ -407,7 +400,8 @@ spec:
             #cloud-config
             user: fedora
             password: fedora
-            chpasswd: { expire: False }
+            chpasswd:
+              expire: false
 ----
 
 ファイルを `fedora-bridge-demo2.vm.yaml` として保存したら、この 2 つ目の `VirtualMachine` を OpenShift クラスターに適用します。
@@ -428,7 +422,6 @@ oc get vmi fedora-bridge-demo2 -n bridge-demo -o jsonpath='{.status.interfaces}'
 
 2 つ目の VM が実行されアクティブになったら、<<test_secondary_network,テスト>> に進みます。
 
-
 == Linux bridge セカンダリーネットワークのテスト [[test_secondary_network]]
 
 変更されていない例では、Linux bridge セカンダリーネットワークは単純な仮想スイッチとして機能し、(物理ノードインターフェースにブリッジされていない場合は) 同じノード内の Pod、VM、namespace にまたがります。
@@ -443,7 +436,7 @@ Linux bridge を介した接続性をテストする最も簡単な方法は、�
 
 テストする最も簡単な方法は、一方の VM (または必要に応じて両方の VM) のコンソールに接続し、もう一方に ping を送信することです。
 
-`virtctl` コマンドを使用して最初の VirtualMachine のコンソールにアクセスし、**user**:`fedora`、**password**:`fedora` でログインします (ログインプロンプトが表示されない場合は `ENTER` を押してください) 。
+`virtctl` コマンドを使用して最初の VirtualMachine のコンソールにアクセスし、**user**: `fedora`、**password**: `fedora` でログインします (ログインプロンプトが表示されない場合は `ENTER` を押してください)。
 
 [source,bash,role=execute]
 ----
@@ -457,7 +450,7 @@ VirtualMachine の IP アドレスを確認します。以下のコマンドで�
 ip addr show
 ----
 
-最初の VM のコンソールから、`fedora-bridge-demo2` (IP アドレス: `192.168.50.20`) の `VirtualMachine` に ping を送信します。応答が表示されれば、セカンダリーネットワークは動作しています (`CTRL+C` を押すと ping を停止します) 。
+最初の VM のコンソールから、`fedora-bridge-demo2` (IP アドレス: `192.168.50.20`) の `VirtualMachine` に ping を送信します。応答が表示されれば、セカンダリーネットワークは動作しています (`CTRL+C` を押すと ping を停止します)。
 
 [source,bash]
 ----
@@ -480,11 +473,11 @@ oc delete namespace bridge-demo
 
 * NMState Operator を使用して `NodeNetworkConfigurationPolicy` でクラスターノード上に Linux bridge を作成する方法
 * bridge CNI プラグインを使用して `NetworkAttachmentDefinition` を作成し、ブリッジネットワークを VM に公開する方法
-* Primary masquerade インターフェースと Secoudary bridge インターフェースの両方で VirtualMachine を構成する方法
+* プライマリの masquerade インターフェースとセカンダリーの bridge インターフェースの両方を備えた VirtualMachine を構成する方法
 * cloud-init `networkData` を使用してブリッジネットワークに静的 IP アドレスを割り当てる方法
 * Linux bridge セカンダリーネットワーク上の VM 間の L2 接続性を確認する方法
 
 == 参照
 
-* link:https://docs.redhat.com/en/documentation/openshift_container_platform/4.20/html/virtualization/networking#virt-connecting-vm-to-linux-bridge_virt-connecting-vm-to-linux-bridge[OpenShift Virtualization - VM の Linux ブリッジへの接続,window=_blank]
+* link:https://docs.redhat.com/en/documentation/openshift_container_platform/{ocp-docs-version}/html/virtualization/networking#virt-connecting-vm-to-linux-bridge_virt-connecting-vm-to-linux-bridge[OpenShift Virtualization - VM の Linux bridge への接続,window=_blank]
 * link:https://nmstate.io/devel/yaml_api.html[NMState API ガイド,window=_blank]

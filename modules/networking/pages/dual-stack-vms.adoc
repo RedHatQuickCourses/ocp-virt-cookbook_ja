@@ -5,7 +5,7 @@
 
 このチュートリアルでは、OpenShift Virtualization 上でデュアルスタック (IPv4 + IPv6) ネットワークを使用する仮想マシンをデプロイする方法を説明します。マスカレードモードのデフォルト Pod ネットワークを使用して IPv4 と IPv6 の両方の接続性を持つ VM を設定し、プライマリネットワークの分離のためのデュアルスタック User Defined Networks (UDN) について学びます。
 
-デュアルスタックネットワークは、多くのエンタープライズや政府機関の環境 (米国連邦政府の OMB M-21-07)、テレコム/5G のデプロイメント、および IPv6 への移行を進める組織で必要とされています。
+デュアルスタックネットワークは、多くのエンタープライズや政府機関の環境 (米国連邦政府の OMB M-21-07)、テレコム/5G のデプロイメント、IPv6 への移行を進める組織で必要とされています。
 
 == 前提条件
 
@@ -30,7 +30,7 @@ oc get network.config cluster -o jsonpath='{.status.serviceNetwork[*]}'
 ----
 
 [source,bash]
-.想定される出力
+.出力例
 ----
 10.128.0.0/14 fd01::/48
 172.30.0.0/16 fd02::/112
@@ -78,7 +78,7 @@ oc get network.config cluster -o jsonpath='{.status.serviceNetwork[*]}'
 oc get nodes -o jsonpath='{range .items[*]}{.metadata.name}: {.status.addresses[?(@.type=="InternalIP")].address}{"\n"}{end}'
 ----
 
-== ステップ 1: Namespace の作成
+== ステップ 1: namespace の作成
 
 [source,bash,role=execute]
 ----
@@ -87,7 +87,7 @@ oc create namespace dualstack-demo
 
 == ステップ 2: Pod ネットワーク上へのデュアルスタック VM のデプロイ
 
-マスカレードモードでは、VM は virt-launcher Pod から DHCP 経由で IPv4 を自動的に取得します。IPv4 とは異なり、IPv6 アドレスとデフォルトルートの設定は自動的には行われないため、cloud-init の `networkData` を介して設定する必要があります。virt-launcher は DHCPv6 サーバーを起動しますが、ルーターアドバタイズメント (RA) を送信しないため、ゲスト OS が DHCPv6 要請 (solicitation) をトリガーすることはありません。cloud-init を使用した静的 IPv6 アドレス設定は、link:https://kubevirt.io/user-guide/network/interfaces_and_networks/#masquerade-ipv4-and-ipv6-dual-stack-support[KubeVirt user guide,window=_blank] および link:https://docs.redhat.com/en/documentation/openshift_container_platform/{ocp-docs-version}/html/virtualization/networking#virt-configuring-masquerade-mode-dual-stack_virt-connecting-vm-to-default-pod-network[OpenShift Virtualization documentation,window=_blank] の両方に記載されているアプローチです。
+マスカレードモードでは、VM は virt-launcher Pod から DHCP 経由で IPv4 を自動的に取得します。IPv4 とは異なり、IPv6 アドレスとデフォルトルートの設定は自動的には行われないため、cloud-init の `networkData` を介して設定する必要があります。virt-launcher は DHCPv6 サーバーを起動しますが、ルーターアドバタイズメント (RA) を送信しないため、ゲスト OS が DHCPv6 要請 (solicitation) をトリガーすることはありません。cloud-init を使用した静的 IPv6 アドレスの割り当ては、link:https://kubevirt.io/user-guide/network/interfaces_and_networks/#masquerade-ipv4-and-ipv6-dual-stack-support[KubeVirt user guide,window=_blank] および link:https://docs.redhat.com/en/documentation/openshift_container_platform/{ocp-docs-version}/html/virtualization/networking#virt-configuring-masquerade-mode-dual-stack_virt-connecting-vm-to-default-pod-network[OpenShift Virtualization documentation,window=_blank] の両方に記載されているアプローチです。
 
 virt-launcher Pod は、自身と VM の間で IPv6 トラフィックをルーティングするために内部サブネット `fd10:0:2::/120` を使用します。VM はアドレス `fd10:0:2::2/120` を取得し、ゲートウェイとして `fd10:0:2::1` を使用します。これらは `Network.pod.vmIPv6NetworkCIDR` フィールドによって決定される固定の内部アドレスであり、外部のクラスターネットワークには表示されません。
 
@@ -179,7 +179,7 @@ ip -4 addr show eth0
 ----
 
 [source,bash]
-.想定される出力
+.出力例
 ----
 inet 10.0.2.2/24 brd 10.0.2.255 scope global dynamic eth0
 ----
@@ -190,7 +190,7 @@ ip -6 addr show eth0
 ----
 
 [source,bash]
-.想定される出力
+.出力例
 ----
 inet6 fd10:0:2::2/120 scope global
 ----
@@ -258,7 +258,7 @@ oc get svc dualstack-web -n dualstack-demo -o jsonpath='{.spec.clusterIPs}'
 ----
 
 [source,bash]
-.想定される出力
+.出力例
 ----
 ["172.30.x.x","fd02::x"]
 ----
@@ -424,7 +424,7 @@ virt-launcher Pod は、内部のマスカレードブリッジ上で DHCP サ�
 
 アドレス `fd10:0:2::2/120` およびゲートウェイ `fd10:0:2::1` は、VMI 設定の `Network.pod.vmIPv6NetworkCIDR` フィールドによって決定される固定の内部値であり、virt-launcher Pod が VM から Pod へのルーティングに使用します。
 
-IPAM が有効な UDN プライマリーネットワークでは、IPv4 アドレスと IPv6 アドレスの両方が OVN-Kubernetes によって自動的に割り当てられるため、cloud-init の networkData は不要です。
+IPAM が有効な UDN プライマリネットワークでは、IPv4 アドレスと IPv6 アドレスの両方が OVN-Kubernetes によって自動的に割り当てられるため、cloud-init の networkData は不要です。
 
 == よくある落とし穴
 
@@ -523,6 +523,6 @@ oc delete namespace dualstack-demo
 
 * xref:static-ip-configuration.adoc[VM の静的 IP の設定] -- 詳細な cloud-init networkData リファレンス
 * xref:cloud-init-troubleshooting.adoc[Cloud-init のトラブルシューティング] -- 一般的な cloud-init ネットワークの問題
-* xref:udn-primary-networks.adoc[UDN プライマリーネットワーク] -- VM 向けのレイヤー 2 プライマリーネットワーク
+* xref:udn-primary-networks.adoc[UDN プライマリネットワーク] -- VM 向けの Layer 2 プライマリネットワーク
 * link:https://docs.redhat.com/en/documentation/openshift_container_platform/{ocp-docs-version}/html/virtualization/networking#virt-configuring-masquerade-mode-dual-stack_virt-connecting-vm-to-default-pod-network[OpenShift Virtualization デュアルスタックマスカレード (OCP 4.22),window=_blank]
 * link:https://kubevirt.io/user-guide/network/interfaces_and_networks/#masquerade-ipv4-and-ipv6-dual-stack-support[KubeVirt デュアルスタックサポート,window=_blank]

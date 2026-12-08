@@ -4,7 +4,7 @@
 == 概要
 
 OpenShift Virtualization は、同一ノード上でコンテナワークロードと並行して仮想マシンを実行する機能によって OpenShift クラスターを拡張します。
-アップストリームの KubeVirt プロジェクトをベースにしており、カスタムリソース定義 (Custom Resource Definition)、PersistentVolumeClaim、Pod などの標準的な Kubernetes リソースを使用して、VM の全てのライフサイクルを管理します。
+アップストリームの KubeVirt プロジェクトをベースにしており、カスタムリソース定義 (Custom Resource Definition)、Persistent Volume Claim、Pod などの標準的な Kubernetes リソースを使用して、VM の全てのライフサイクルを管理します。
 本ガイドでは、 Operator のインストールや最初の仮想マシンの作成を行う前に、Kubernetes 上で VM がどのように実行されるかを理解できるように、OpenShift Virtualization の基盤となるアーキテクチャについて説明します。
 
 === 学習内容
@@ -24,7 +24,7 @@ OpenShift Virtualization 4.18+
 
 == 前提条件
 
-* **基本的な Kubernetes の知識** -- Pod、Namespace、カスタムリソースに関する一般的な知識
+* **基本的な Kubernetes の知識** -- Pod、namespace、カスタムリソースに関する一般的な知識
 * **クラスターへのアクセスは不要** -- 本書は概要ガイドです
 * インストール手順については、xref:install-openshift-virtualization.adoc[] を参照してください
 * 環境セットアップの詳細については、xref:prerequisites.adoc[] を参照してください
@@ -68,7 +68,7 @@ VM がデフォルトの Pod ネットワーク以外の追加ネットワーク
 
 [cols="1,2",options="header"]
 |===
-|Namespace |用途
+|namespace |用途
 
 |`openshift-cnv`
 | Operator および Control Plane コンポーネント
@@ -135,7 +135,7 @@ VM の状態と遷移に関する詳細な説明については、xref:vm-lifecy
 
 `DataSource` は、SSP Operator によって管理される Fedora や RHEL のクラウドイメージなどのブートイメージを指します。VM が作成されると、`DataVolume` は CDI コントローラーに対して、そのイメージを新しい `PersistentVolumeClaim` (PVC) にインポート、クローン、アップロードするように指示します。CDI コントローラーはデータ転送を自動的に処理します。生成された PVC は `virt-launcher` Pod にマウントされ、仮想ディスクとして QEMU に提示されます。他のアプローチも利用可能です。`DataVolume` を直接作成してイメージをアップロードすること (Web コンソール UI 経由を含む) や、軽量でエフェメラルなブートボリューム用に VM の YAML 内にインラインで定義されたコンテナディスクを使用することもできます。
 
-PVC のアクセスモードによって、VM で利用可能な操作が決まります。`ReadWriteOnce` (RWO) は、単一ノード上に留まる VM に十分です。ライブマイグレーションには `ReadWriteMany` (RWX) が必要です。これは、移行元ノードと移行先ノードの両方からディスクに同時にアクセスできる必要があるためです。
+PVC の Access Mode によって、VM で利用可能な操作が決まります。`ReadWriteOnce` (RWO) は、単一ノード上に留まる VM に十分です。ライブマイグレーションには `ReadWriteMany` (RWX) が必要です。これは、移行元ノードと移行先ノードの両方からディスクに同時にアクセスできる必要があるためです。
 
 TIP: VMware vSphere に馴染みがある場合、`DataSource` はコンテンツライブラリテンプレートに似ており、`DataVolume` はクローン操作に相当し、CDI はクローンを実行するエンジンであり、結果として得られる `PVC` は vmdk ファイルと同等です。
 
@@ -143,17 +143,17 @@ TIP: VMware vSphere に馴染みがある場合、`DataSource` はコンテン�
 
 == ネットワーク: VM の接続方法
 
-すべての VM は、クラスターのデフォルトの OVN-Kubernetes ネットワークを介して Pod IP アドレスを自動的に取得します。
+すべての VM は、クラスターのデフォルト OVN-Kubernetes ネットワークを介して Pod IP アドレスを自動的に取得します。
 masquerade モードでは、外部へのネットワークアクセスが即座に機能します。
 VM をクラスター外部からのトラフィックに公開するには、コンテナ化されたアプリケーションの場合と同様に Kubernetes の Service および Route を作成します。
 
 物理ネットワークと直接の L2 アクセス、VLAN タグ付け、またはハードウェアアクセラレーションによるネットワーク接続を必要とするワークロードでは、VM にセカンダリーネットワークインターフェースをアタッチできます。
 `NetworkAttachmentDefinition` CR で各追加ネットワークを定義し、Multus CNI メタプラグインがそれを VM の Pod にアタッチします。
-利用可能なオプションには、User Defined Network (UDN)、Linux ブリッジ、localnet、Layer 2 overlay、ハードウェアアクセラレーションによるネットワーク接続のための SR-IOV などがあります。UDN は最近の OpenShift リリースにおける現在のデフォルトであり、Red Hat が積極的に推進しているアプローチです。
+利用可能なオプションには、User Defined Network (UDN)、Linux bridge、localnet、Layer 2 overlay、ハードウェアアクセラレーションによるネットワーク接続のための SR-IOV などがあります。UDN は最近の OpenShift リリースにおける現在のデフォルトであり、Red Hat が積極的に推進しているアプローチです。
 
 NMState Operator は、bridge、VLAN、bond などのノードレベルのネットワーク設定を Kubernetes CR を介して宣言的に管理します。
 
-TIP: VMware vSphere を使い慣れている場合、デフォルトの Pod ネットワークは VMware Workstation の NAT ネットワークに類似しています。Multus セカンダリーネットワークは、異なるポートグループまたは仮想スイッチに接続された vNIC を追加することに相当します。
+TIP: VMware vSphere を使い慣れている場合、デフォルト Pod ネットワークは VMware Workstation の NAT ネットワークに類似しています。Multus セカンダリーネットワークは、異なるポートグループまたは仮想スイッチに接続された vNIC を追加することに相当します。
 
 ネットワークのチュートリアルおよびトポロジーのオプションについては、xref:networking:index.adoc[Networking モジュール] を参照してください。
 
@@ -208,7 +208,7 @@ TIP: VMware vSphere を使い慣れている場合、デフォルトの Pod ネ�
 
 NOTE: Red Hat Virtualization (RHV、旧称 RHEV) も、oVirt 管理プラットフォームを通じて KVM をハイパーバイザーとして使用していました。OpenShift Virtualization は、Red Hat の製品ポートフォリオ内で KVM ベースのワークロードを実行するための後継プラットフォームです。
 
-OpenShift Virtualization と従来のハイパーバイザーとの最も大きな違いは管理モデルです。従来のプラットフォームは主に命令型 (imperative) であり、実行するアクションを指示する UI のクリック、スクリプト、または API 呼び出しを通じて VM を作成および変更します。OpenShift Virtualization は宣言型 (declarative) であり、YAML マニフェストで VM の望ましい状態を定義すると、プラットフォームがその状態に向けて継続的に調整 (reconcile) します。これにより、VM は GitOps ワークフロー、Helm チャート、CI/CD パイプラインと互換性を持つようになります。
+OpenShift Virtualization と従来のハイパーバイザーとの最も大きな違いは管理モデルです。従来のプラットフォームは主に命令型 (imperative) であり、実行するアクションを指示する UI のクリック、スクリプト、または API 呼び出しを通じて VM を作成および変更します。OpenShift Virtualization は宣言型 (declarative) であり、YAML マニフェストで VM の望ましい状態を定義すると、プラットフォームがその状態に向けて継続的に整合性をとります。これにより、VM は GitOps ワークフロー、Helm チャート、CI/CD パイプラインと互換性を持つようになります。
 
 もう 1 つの違いは統合性です。従来のハイパーバイザーはコンテナワークロードとは分離して VM を管理するため、VM とコンテナそれぞれに個別のインフラストラクチャーとツールが必要でした。OpenShift Virtualization は、同じツールで管理され、同じポリシーによって制御される同一クラスター上で両方を実行します。
 
@@ -220,13 +220,13 @@ OpenShift Virtualization と従来のハイパーバイザーとの最も大き�
 * HyperConverged CR からその 4 つのサブ Operator に至る Operator 階層
 * VirtualMachine CR から virt-controller および virt-launcher を経由して実行中の QEMU/KVM プロセスに至る実行フロー
 * ストレージパイプラインがディスクイメージを PVC を基盤とする仮想ディスクに変換する仕組み
-* VM がデフォルトの Pod ネットワークおよびオプションの Multus セカンダリーインターフェースを介して接続する仕組み
-* OpenShift Virtualization と VMware vSphere、Microsoft Hyper-V、およびその他の従来のハイパーバイザーとの比較
+* VM がデフォルト Pod ネットワークおよびオプションの Multus セカンダリーインターフェースを介して接続する仕組み
+* OpenShift Virtualization と VMware vSphere、Microsoft Hyper-V、その他の従来のハイパーバイザーとの比較
 
 == 参照
 
 * xref:install-openshift-virtualization.adoc[] - Operator のインストールと設定
-* xref:vm-lifecycle-states.adoc[] - VM の状態、遷移、および管理操作
+* xref:vm-lifecycle-states.adoc[] - VM の状態、遷移、管理操作
 * xref:api:api-component-overview.adoc[] - すべての仮想化オブジェクトの API コンポーネントリファレンス
 * xref:storage:index.adoc[Storage モジュール] - ストレージ設定チュートリアル
 * xref:networking:index.adoc[Networking モジュール] - ネットワークトポロジーのオプションとチュートリアル

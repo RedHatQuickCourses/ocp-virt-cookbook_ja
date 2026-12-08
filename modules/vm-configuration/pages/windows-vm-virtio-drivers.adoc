@@ -3,23 +3,18 @@
 
 == 概要
 
-このチュートリアルでは、最適なパフォーマンスを得るために、VirtIO ドライバーを使用して OpenShift Virtualization 上に Windows 仮想マシン (VM) をデプロイする方法を説明します。VirtIO ドライバーは、ネットワーク、ストレージ、およびその他の重要な VM コンポーネントに対して準仮想化 I/O 操作を有効にすることで、エミュレートされたハードウェアと比較して大幅なパフォーマンス向上を実現します。
+このチュートリアルでは、最適なパフォーマンスを得るために、VirtIO ドライバーを使用して OpenShift Virtualization 上に Windows 仮想マシン (VM) をデプロイする方法を説明します。VirtIO ドライバーは、ネットワーク、ストレージ、その他の重要な VM コンポーネントに対して準仮想化 I/O 操作を有効にすることで、エミュレートされたハードウェアと比較して大幅なパフォーマンス向上を実現します。
 
-Windows VM を作成し、Windows のインストールプロセス中に VirtIO ドライバーをインストールして、OpenShift Virtualization との統合を強化するためにゲストエージェントを構成します。
+Windows VM を作成し、Windows のインストールプロセス中に VirtIO ドライバーをインストールして、OpenShift Virtualization との統合を強化するために Guest Agent を構成します。
 
 == 前提条件
 
-* **OpenShift 4.18+** (OpenShift Virtualization Operator がインストール済みであること) 
+* **OpenShift {ocp-min-version}+** (OpenShift Virtualization Operator がインストール済みであること)
 * **CLI ツール**: `oc` および `virtctl` がインストールされていること
 * **Windows インストール ISO** (Windows 10/11 または Server 2019/2022)
 * **VirtIO ドライバー ISO** (Red Hat カスタマーポータルまたは Fedora プロジェクトから入手)
 * **有効な Windows ライセンス**およびプロダクトキー
 * **クラスターリソース**: 4GB 以上の RAM、60GB 以上の利用可能なストレージ
-
-検証済みバージョン:
-----
-OpenShift 4.20, 4.21
-----
 
 == ステップ 1: VirtIO ドライバーのダウンロードとアップロード
 
@@ -89,7 +84,7 @@ spec:
 EOF
 ----
 
-Windows インストール ISO をアップロードします (`windows.iso` は実際の ISO ファイル名に置き換えてください) 。
+Windows インストール ISO をアップロードします (`windows.iso` は実際の ISO ファイル名に置き換えてください)。
 
 [source,bash,role=execute]
 ----
@@ -113,76 +108,23 @@ metadata:
     app: windows-vm-virtio
 spec:
   runStrategy: Always
+  instancetype:
+    name: u1.large
+  preference:
+    name: windows.2k25.virtio
   template:
-    metadata:
-      labels:
-        kubevirt.io/size: medium
-        kubevirt.io/domain: windows-vm-virtio
-        vm.kubevirt.io/name: windows-vm-virtio
     spec:
       domain:
-        cpu:
-          cores: 2
-          sockets: 1
-          threads: 2
-        resources:
-          requests:
-            memory: 4Gi
         devices:
           disks:
             - name: rootdisk
-              disk:
-                bus: virtio
+              disk: {}
               bootOrder: 2
             - name: windows-installation-iso
-              cdrom:
-                bus: sata
+              cdrom: {}
               bootOrder: 1
             - name: virtio-drivers-iso
-              cdrom:
-                bus: sata
-          interfaces:
-            - name: default
-              masquerade: {}
-              model: virtio
-          tpm: {}
-          rng: {}
-        clock:
-          utc: {}
-          timer:
-            hpet:
-              present: false
-            pit:
-              tickPolicy: delay
-            rtc:
-              tickPolicy: catchup
-            hyperv: {}
-        features:
-          acpi: {}
-          apic: {}
-          hyperv:
-            relaxed: {}
-            vapic: {}
-            spinlocks:
-              spinlocks: 8191
-            vpindex: {}
-            runtime: {}
-            synic: {}
-            stimer: {}
-            reset: {}
-            frequencies: {}
-            reenlightenment: {}
-            tlbflush: {}
-            ipi: {}
-          smm:
-            enabled: true
-        firmware:
-          bootloader:
-            efi:
-              secureBoot: true
-      networks:
-        - name: default
-          pod: {}
+              cdrom: {}
       volumes:
         - name: rootdisk
           dataVolume:
@@ -271,7 +213,7 @@ Windows のインストールが完了し、デスクトップに到達したら
 * **シリアルドライバー**: 「PCI シンプル通信コントローラー」を更新 → `vioserial\{windows-version}\amd64\`
 * **入力ドライバー**: 「PCI 入力デバイス」を更新 → `vioinput\{windows-version}\amd64\`
 
-. **QEMU guest agent のインストール**:
+. **QEMU Guest Agent のインストール**:
 +
 VirtIO ドライバー CD から `guest-agent\qemu-ga-x86_64.msi` を実行し、インストールウィザードに従います。
 
@@ -280,8 +222,8 @@ VirtIO ドライバー CD から `guest-agent\qemu-ga-x86_64.msi` を実行し�
 すべての VirtIO ドライバーが正しくインストールされていることを確認します。
 
 . **デバイスマネージャーの確認**: すべてのデバイスに警告アイコンが表示されていないことを確認します。
-. **ゲストエージェントの確認**: **サービス** (services.msc) を開き、**QEMU Guest Agent** が実行中であることを確認します。
-. **統合のテスト**: OpenShift から、ゲストエージェントの通信を確認します。
+. **Guest Agent の確認**: **サービス** (services.msc) を開き、**QEMU Guest Agent** が実行中であることを確認します。
+. **統合のテスト**: OpenShift から、Guest Agent の通信を確認します。
 
 [source,bash,role=execute]
 ----
@@ -312,7 +254,7 @@ VirtIO ドライバーをインストールすると、Windows VM で以下の�
 |**バルーン (vioser)**
 |動的なメモリ管理とリソース利用率の向上
 
-|**ゲストエージェント**
+|**Guest Agent**
 |統合の強化、正常なシャットダウン、監視機能
 |===
 
@@ -368,7 +310,7 @@ oc delete dv windows-installation-iso virtio-drivers-iso
 * DataVolume を使用して VirtIO ドライバーと Windows インストール ISO をアップロードする
 * VirtIO デバイスと適切なハードウェア構成を備えた Windows VM を作成する
 * 最適なパフォーマンスを得るために、Windows インストール中に VirtIO ストレージドライバーをインストールする
-* インストール後に残りの VirtIO ドライバーと QEMU guest agent を構成する
+* インストール後に残りの VirtIO ドライバーと QEMU Guest Agent を構成する
 * ドライバーの適切なインストールと、OpenShift Virtualization との VM 統合を確認する
 * 一般的なインストール問題のトラブルシューティングを行う
 
@@ -376,6 +318,6 @@ oc delete dv windows-installation-iso virtio-drivers-iso
 
 == 参照
 
-* link:https://docs.openshift.com/container-platform/latest/virt/vm_networking/virt-installing-virtio-drivers.html[OpenShift VirtIO ドライバーのインストール,window=_blank]
+* link:https://docs.openshift.com/container-platform/{ocp-docs-version}/virt/vm_networking/virt-installing-virtio-drivers.html[OpenShift VirtIO ドライバーのインストール,window=_blank]
 * link:https://kubevirt.io/user-guide/[KubeVirt ユーザーガイド,window=_blank]
 * xref:remote-access-windows-vms.adoc[Windows VM へのリモートアクセス]

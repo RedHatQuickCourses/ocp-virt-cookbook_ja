@@ -13,7 +13,7 @@
 
 == 前提条件
 
-* OpenShift Virtualization Operator がインストールされた OpenShift 4.18 以降
+* OpenShift Virtualization Operator がインストールされた OpenShift {ocp-min-version} 以降
 * インストール済みの CLI ツール: `oc`、`virtctl`
 * Kubernetes Service と DNS に関する基本的な知識
 
@@ -60,6 +60,10 @@ spec:
           resources:
             requests:
               storage: 30Gi
+  instancetype:
+    name: u1.large
+  preference:
+    name: fedora
   template:
     metadata:
       labels:
@@ -69,18 +73,13 @@ spec:
       domain:
         devices:
           disks:
-            - disk:
-                bus: virtio
+            - disk: {}
               name: rootdisk
-            - disk:
-                bus: virtio
+            - disk: {}
               name: cloudinitdisk
           interfaces:
             - name: default
               masquerade: {}
-        resources:
-          requests:
-            memory: 2Gi
       networks:
         - name: default
           pod: {}
@@ -93,7 +92,8 @@ spec:
               #cloud-config
               user: fedora
               password: fedora
-              chpasswd: { expire: false }
+              chpasswd:
+                expire: false
               ssh_pwauth: true
           name: cloudinitdisk
 EOF
@@ -142,7 +142,7 @@ oc get svc myapp-service -n myapp
 oc get endpointslice -n myapp -l kubernetes.io/service-name=myapp-service
 ----
 
-想定される出力:
+出力例:
 
 Service は `TYPE: ClusterIP` で `CLUSTER-IP: None` (headless service) と表示されるはずです。
 
@@ -177,17 +177,17 @@ spec:
   restartPolicy: Never
 EOF
 
-# Podの準備ができるまで待機
+# Pod の準備ができるまで待機
 oc wait --for=condition=Ready pod/debug-dns -n myapp --timeout=60s
 
-# DNS解決をテスト
+# DNS 解決をテスト
 oc exec -n myapp debug-dns -- getent hosts myapp-service.myapp.svc.cluster.local
 
 # クリーンアップ
 oc delete pod debug-dns -n myapp
 ----
 
-想定される結果:
+期待される結果:
 
 * DNS 解決によって VM の Pod IP アドレスが返されます (例: `10.128.0.169 myapp-service.myapp.svc.cluster.local`) 
 
@@ -281,13 +281,13 @@ Service が Headless (`clusterIP: None`) であるため、CoreDNS は EndpointS
 
 [source,bash,role=execute]
 ----
-# Serviceの詳細表示
+# Service の詳細表示
 oc get svc myapp-service -n myapp
 
-# EndpointSliceの確認 (VMのPod IPが表示されるはずです)
+# EndpointSlice の確認 (VM の Pod IP が表示されるはずです)
 oc get endpointslice -n myapp -l kubernetes.io/service-name=myapp-service
 
-# Serviceの全詳細を表示
+# Service の全詳細を表示
 oc describe svc myapp-service -n myapp
 ----
 
@@ -295,7 +295,7 @@ oc describe svc myapp-service -n myapp
 
 [source,bash,role=execute]
 ----
-# デバッグ用Podの作成 (未作成の場合) 
+# デバッグ用 Pod の作成 (未作成の場合) 
 oc apply -f - <<EOF
 apiVersion: v1
 kind: Pod
@@ -319,10 +319,10 @@ spec:
   restartPolicy: Never
 EOF
 
-# Podの準備ができるまで待機
+# Pod の準備ができるまで待機
 oc wait --for=condition=Ready pod/debug-dns -n myapp --timeout=60s
 
-# DNS解決をテスト
+# DNS 解決をテスト
 oc exec -n myapp debug-dns -- getent hosts myapp-service.myapp.svc.cluster.local
 
 # 終了後にクリーンアップ
@@ -333,7 +333,7 @@ oc delete pod debug-dns -n myapp
 
 [source,bash,role=execute]
 ----
-# VMのラベルがServiceのセレクターと一致しているか確認
+# VM のラベルが Service の Selector と一致しているか確認
 oc get vm fedora-app-vm -n myapp -o jsonpath='{.metadata.labels}'
 oc get svc myapp-service -n myapp -o jsonpath='{.spec.selector}'
 ----
@@ -352,13 +352,13 @@ oc get endpointslice -n myapp -l kubernetes.io/service-name=myapp-service
 
 **一般的な原因:**
 
-* Service のセレクターが VM のラベルと一致していない
+* Service の Selector が VM のラベルと一致していない
 * VM が実行されていない (EndpointSlice にエントリがない)
 * namespace が間違っている
 
 **解決策:**
 
-1. Service のセレクターが VM の `kubevirt.io/domain` ラベルと完全に一致しているか確認する
+1. Service の Selector が VM の `kubevirt.io/domain` ラベルと完全に一致しているか確認する
 2. VM が実行中であることを確認する: `oc get vmi -n myapp`
 3. Service と VM の両方が同じ namespace にあることを確認する
 
@@ -368,7 +368,7 @@ oc get endpointslice -n myapp -l kubernetes.io/service-name=myapp-service
 
 [source,bash,role=execute]
 ----
-# 別のnamespaceにデバッグ用Podを作成
+# 別の namespace にデバッグ用 Pod を作成
 oc new-project test-namespace 2>/dev/null || true
 
 oc apply -f - <<EOF
@@ -416,8 +416,8 @@ oc delete pod debug-cross-ns -n test-namespace
 === 追加リソース
 
 * link:https://kubernetes.io/docs/concepts/services-networking/dns-pod-service/[Kubernetes DNS for Services and Pods,window=_blank]
-* link:https://docs.redhat.com/en/documentation/openshift_container_platform/4.20/html/virtualization/networking#virt-accessing-vm-internal-fqdn[内部 FQDN を使用した VM へのアクセス - OpenShift Virtualization,window=_blank]
-* link:https://docs.redhat.com/en/documentation/openshift_container_platform/4.20/html/virtualization/networking#virt-accessing-vm-secondary-network-fqdn[クラスター FQDN を使用したセカンダリーネットワーク上の VM へのアクセス - OpenShift Virtualization,window=_blank]
+* link:https://docs.redhat.com/en/documentation/openshift_container_platform/{ocp-docs-version}/html/virtualization/networking#virt-accessing-vm-internal-fqdn[内部 FQDN を使用した VM へのアクセス - OpenShift Virtualization,window=_blank]
+* link:https://docs.redhat.com/en/documentation/openshift_container_platform/{ocp-docs-version}/html/virtualization/networking#virt-accessing-vm-secondary-network-fqdn[クラスター FQDN を使用したセカンダリーネットワーク上の VM へのアクセス - OpenShift Virtualization,window=_blank]
 
 == まとめ
 

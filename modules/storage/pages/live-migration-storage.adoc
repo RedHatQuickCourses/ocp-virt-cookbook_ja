@@ -1,0 +1,961 @@
+= VM ライブマイグレーションのストレージ要件と設定
+:navtitle: ライブマイグレーションストレージ
+
+== 概要
+
+ライブマイグレーションは、ゲストをシャットダウンせずに、実行中の仮想マシンをあるノードから別のノードへ移動します。この機能はストレージに依存しており、切り替え中、ソースノードとターゲットノードの両方に VM ディスクが同時にアタッチされます。1 つのノードしかマウントできないディスクがあると、マイグレーションは開始前にブロックされます。
+
+このチュートリアルでは、ライブマイグレーションにおけるストレージ面について説明します。OpenShift が公開する Access Mode を確認し、クラスター内のどのバックエンドが `ReadWriteMany` (RWX) ボリュームを提供できるかを調べ、実行中の VM がマイグレーション可能かどうかを確認し、新しい VM ディスクが RWX でプロビジョニングされるように StorageClass と StorageProfile を設定し、既存の `ReadWriteOnce` (RWO) VM を共有ストレージ上に移動する方法を学びます。
+
+== 学習内容
+
+* ライブマイグレーションに RWX ボリュームが必要な理由
+* RWO、ROX、RWX、RWOP Access Mode の違い
+* RWX を提供できるストレージバックエンドと提供できないストレージバックエンド
+* 構築前に StorageClass の RWX サポートを調査する方法
+* VM の `LiveMigratable` 条件の読み方
+* RWX VM ディスク用に StorageClass と StorageProfile を設定する方法
+* 既存の RWO VM ディスクを RWX ストレージに移動する方法
+* 共有ストレージがマイグレーション時間とクラスターネットワーク負荷に与える影響
+
+== 前提条件
+
+* OpenShift Virtualization Operator がインストールされた **OpenShift {ocp-min-version}+**
+* StorageClass の読み取りおよび StorageProfile の編集を行うための **クラスター管理者アクセス**
+* **`oc` CLI** および **`virtctl` CLI** がインストールされ、ログイン済みであること
+* マイグレーション手順用の **2 つ以上のスケジュール可能なノード**
+* ステップ 4 以降で RWX ボリュームを提供できるストレージバックエンド (ODF、NFS、ベンダーの CSI ドライバー)
+* xref:getting-started:create-vm-cli-yaml.adoc[YAML からの VM の作成] で説明されている VM 作成に関する知識
+
+== ライブマイグレーションに共有ストレージが必要な理由
+
+ライブマイグレーションでは、短時間だけ VM の両方のコピーを同時に実行します。メモリページがターゲットノード上の 2 つ目の `virt-launcher` Pod にコピーされている間、ソースの `virt-launcher` Pod はゲストを実行し続けます。最終的な状態転送が完了した後にのみ、ソース Pod が停止します。
+
+両方の Pod は、異なる 2 つのノード上で同じ PersistentVolumeClaim をマウントします。
+
+....
+          +--------------- migration window ---------------+
+          |                                                |
+  node-1  |  virt-launcher (source)                        |
+          |      |                                         |
+          |      |  memory pages over the pod network      |
+          |      +-------------------------------------->  |
+          |                                                |
+  node-2  |                       virt-launcher (target)   |
+          |                              |                 |
+          +------------------------------|-----------------+
+                 |                        |
+                 v                        v
+            +------------------------------------+
+            |   PVC with ReadWriteMany access     |
+            |   attached to node-1 and node-2     |
+            +------------------------------------+
+....
+
+RWO ボリュームを使用する場合、移行元のノードがディスクを保持している間は、移行先の Pod はそのディスクをアタッチできません。スケジューラーはマルチアタッチエラーにより移行先の Pod を `Pending` のままにするか、KubeVirt がマイグレーションを完全に拒否します。KubeVirt は、この問題を事前に VirtualMachineInstance 上で、ステータスが `False`、理由が `DisksNotLiveMigratable` の `LiveMigratable` 条件として報告します。
+
+WARNING: RWO ディスクを `evictionStrategy: LiveMigrate` と組み合わせると、ノードのドレインがブロックされます。VM を移動できないため Eviction が完了せず、VM が削除されるかストラテジーが変更されるまで `oc adm drain` がハングします。
+
+== Access Mode の説明
+
+PersistentVolumeClaim の Access Mode は、いくつのノードがどのモードでボリュームをマウントできるかを宣言します。ストレージドライバーは、どのモードを受け入れることができるかを決定します。
+
+[cols="1,1,3,1",options="header"]
+|===
+|Access Mode |短縮形 |意味 |ライブマイグレーション
+
+|`ReadWriteOnce`
+|RWO
+|単一のノードによって読み取り/書き込み可能としてマウントされます。その 1 つのノード上の複数の Pod で共有できます。
+|いいえ
+
+|`ReadOnlyMany`
+|ROX
+|多くのノードによって読み取り専用としてマウントされます。VM のルートディスクには書き込みアクセスが必要であるため、このモードは共有の読み取り専用データディスクでのみ有用です。
+|書き込み可能なディスクでは不可
+
+|`ReadWriteMany`
+|RWX
+|多くのノードによって同時に読み取り/書き込み可能としてマウントされます。これはライブマイグレーションに必要なモードです。
+|はい
+
+|`ReadWriteOncePod`
+|RWOP
+|クラスター全体で 1 つの Pod のみによって読み取り/書き込み可能としてマウントされます。RWO よりも厳格です。
+|いいえ
+|===
+
+RWOP は RWO のより安全なバージョンのように見え、ポリシーによって適用されることもあるため、特筆に値します。これは CSI ドライバーとスケジューラーによって強制されるため、2 つ目の `virt-launcher` Pod は同じノード上であっても拒否されます。RWOP ディスク上の VM はライブマイグレーションできず、ボリュームのホットプラグ共有も使用できません。RWOP は、メンテナンスのために停止することが許可されている VM にのみ使用してください。
+
+=== Access Mode と Volume Mode の組み合わせ
+
+Access Mode と Volume Mode は別々のフィールドであり、その組み合わせによってバックエンドが VM ディスクに適しているかどうかが決まります。
+
+[cols="1,1,3",options="header"]
+|===
+|Access Mode |Volume Mode |VM ディスクの動作
+
+|RWX
+|`Block`
+|raw ブロックデバイスが複数のノードにアタッチされます。VM ディスクに推奨される組み合わせです。QEMU はパスにファイルシステムを介さず、デバイスに直接書き込みます。
+
+|RWX
+|`Filesystem`
+|共有ファイルシステム (CephFS、NFS) がディスクイメージをファイルとして保持します。ライブマイグレーションは機能しますが、すべての I/O にファイルシステムとネットワークのオーバーヘッドが追加されます。
+
+|RWO
+|`Block` または `Filesystem`
+|単一ノードのみ。移動する必要がない VM には適しています。
+|===
+
+NOTE: `Block` Volume Mode での RWX は、2 つのゲストが同時にディスクに書き込むことを意味するわけではありません。移行中の VM のみがデバイスを使用し、QEMU が切り替え時に書き込みアクセスを引き継ぎます。共有アタッチメントは、この引き継ぎを可能にするために存在します。
+
+== ストレージバックエンドと RWX のサポート
+
+[cols="2,1,2,2",options="header"]
+|===
+|バックエンド |RWX |RWX の Volume Mode |備考
+
+|ODF / Ceph RBD
+|はい
+|`Block`
+|`ocs-storagecluster-ceph-rbd-virtualization` StorageClass は VM ディスク用にチューニングされています。OpenShift Virtualization で最もパフォーマンスの高い RWX オプションです。
+
+|ODF / CephFS
+|はい
+|`Filesystem`
+|共有ファイルシステム。高 I/O の VM ルートディスクではなく、共有データディスクに使用します。
+
+|NFS
+|はい
+|`Filesystem`
+|NFS CSI ドライバーまたはベンダーの NFS アレイで動作します。パフォーマンスはサーバーとネットワークに依存します。
+
+|ベンダー CSI (NetApp Trident NAS、Portworx、Dell、Pure Storage、IBM Storage Scale)
+|通常は対応
+|異なる
+|これに基づいて計画を立てる前に、ドライバーが報告する機能を確認してください。
+
+|クラウドファイルサービス (AWS EFS、Azure Files、Google Filestore)
+|はい
+|`Filesystem`
+|ブロックストレージよりもレイテンシーが高くなります。本番環境で使用する前に、ワークロードでテストしてください。
+
+|LVM Storage (TopoLVM)
+|いいえ
+|該当なし
+|1 つのノード上のローカル Volume Group。シングルノードおよびローカルディスククラスターのみ。
+
+|HostPath Provisioner
+|いいえ
+|該当なし
+|1 つのノード上のディレクトリ。開発用およびテスト用クラスター。
+
+|Local Storage Operator
+|いいえ
+|該当なし
+|1 つのノードに物理的に接続されたディスク。
+
+|クラウドブロックディスク (AWS EBS、Azure Disk、Google PD)
+|いいえ
+|該当なし
+|一度に 1 つのインスタンスにアタッチします。RWX には対応するファイルサービスを使用してください。
+|===
+
+この表は、開発用クラスターが本番環境のクラスターと異なる動作をする理由を示しています。LVM Storage または HostPath 上のシングルノードクラスターは、マイグレーション以外のすべてで機能しますが、ノードのドレイン中も VM が稼働し続けることが期待されるマルチノードクラスターに同じマニフェストをデプロイした場合にのみ、そのギャップが明らかになります。
+
+== ステップ 1: Storage Class と Storage Profile の検査
+
+チュートリアル用の namespace を作成します:
+
+xref:attachment$live-migration-storage/namespace-migration-storage.yaml[namespace-migration-storage.yaml をダウンロード]
+
+[source,bash,role=execute]
+----
+oc create namespace migration-storage
+----
+
+クラスター内の StorageClass を一覧表示します:
+
+[source,bash,role=execute]
+----
+oc get storageclass
+----
+
+[source,text]
+.出力例
+----
+NAME                 PROVISIONER   RECLAIMPOLICY   VOLUMEBINDINGMODE      ALLOWVOLUMEEXPANSION   AGE
+lvms-vg1 (default)   topolvm.io    Delete          WaitForFirstConsumer   true                   104d
+----
+
+StorageClass には Access Mode が記載されません。Containerized Data Importer (CDI) は各 StorageClass に対して StorageProfile を作成し、プロビジョナーがサポートしていると認識しているモードを `status.claimPropertySets` に記録します:
+
+[source,bash,role=execute]
+----
+oc get storageprofile -o custom-columns='NAME:.metadata.name,PROVISIONER:.status.provisioner,ACCESS_MODES:.status.claimPropertySets[*].accessModes,VOLUME_MODE:.status.claimPropertySets[*].volumeMode'
+----
+
+[source,text]
+.出力例
+----
+NAME       PROVISIONER   ACCESS_MODES                      VOLUME_MODE
+lvms-vg1   topolvm.io    [ReadWriteOnce],[ReadWriteOnce]   Block,Filesystem
+----
+
+出力は優先順位付きのリストとして読み取ります。最初のエントリは、DataVolume が Access Mode を指定せずにストレージを要求したときに CDI が選択するものです。このクラスターでは唯一のオプションが RWO であるため、ここでプロビジョニングされるすべての VM ディスクは 1 つのノードに固定されます。
+
+ODF がインストールされたクラスターでは、同じコマンドで Ceph RBD プロファイルの RWX エントリが一覧表示されます。
+
+[source,text]
+.ODF を使用するクラスターの出力例
+----
+NAME                                           PROVISIONER                             ACCESS_MODES                      VOLUME_MODE
+ocs-storagecluster-ceph-rbd                    openshift-storage.rbd.csi.ceph.com      [ReadWriteMany],[ReadWriteOnce]   Block,Block
+ocs-storagecluster-ceph-rbd-virtualization     openshift-storage.rbd.csi.ceph.com      [ReadWriteMany],[ReadWriteOnce]   Block,Block
+ocs-storagecluster-cephfs                      openshift-storage.cephfs.csi.ceph.com   [ReadWriteMany],[ReadWriteOnce]   Filesystem,Filesystem
+----
+
+IMPORTANT: `status.claimPropertySets` が空の StorageProfile は、CDI がプロビジョナーを認識していないことを意味します。その StorageClass に対する DataVolume は、`spec.claimPropertySets` を手動で入力するまで保留状態のままになります。ステップ 5 でその方法を示します。
+
+== ステップ 2: Storage Class の RWX サポートの Probe
+
+StorageProfile は CDI が認識している内容を反映しており、ドライバーが実際にサポートしている内容を反映しているわけではありません。ドライバーに RWX ボリュームを要求して、ドライバーの応答を確認してください。
+
+小さな RWX 要求を作成します。
+
+xref:attachment$live-migration-storage/pvc-rwx-probe.yaml[pvc-rwx-probe.yaml をダウンロード]
+
+[source,yaml]
+----
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: rwx-probe
+  namespace: migration-storage
+spec:
+  accessModes:
+    - ReadWriteMany
+  volumeMode: Block
+  resources:
+    requests:
+      storage: 1Gi
+  storageClassName: lvms-vg1
+----
+
+[source,bash,role=execute]
+----
+oc apply -f pvc-rwx-probe.yaml
+----
+
+クレームを確認します。
+
+[source,bash,role=execute]
+----
+oc get pvc rwx-probe -n migration-storage
+----
+
+StorageClass が `volumeBindingMode: WaitForFirstConsumer` を使用している場合、クレームは `waiting for first consumer to be created before binding` というメッセージが表示されたまま `Pending` 状態になります。まだ何もプロビジョニングされていないため、ドライバーには何も要求されていません。プロビジョニングを強制するには、コンシューマー Pod を作成します。
+
+xref:attachment$live-migration-storage/pod-rwx-probe.yaml[pod-rwx-probe.yaml をダウンロード]
+
+[source,yaml]
+----
+apiVersion: v1
+kind: Pod
+metadata:
+  name: rwx-probe
+  namespace: migration-storage
+spec:
+  containers:
+    - name: probe
+      image: registry.access.redhat.com/ubi9/ubi-minimal:latest
+      command:
+        - sleep
+        - "600"
+      volumeDevices:
+        - name: probe-disk
+          devicePath: /dev/xvda
+  volumes:
+    - name: probe-disk
+      persistentVolumeClaim:
+        claimName: rwx-probe
+----
+
+[source,bash,role=execute]
+----
+oc apply -f pod-rwx-probe.yaml
+----
+
+クレームのイベントを読み取ります。
+
+[source,bash,role=execute]
+----
+oc get events -n migration-storage --field-selector involvedObject.name=rwx-probe --sort-by=.lastTimestamp
+----
+
+[source,text]
+.RWX をサポートしないバックエンドでの出力例
+----
+LAST SEEN   TYPE      REASON               OBJECT                          MESSAGE
+13s         Normal    Provisioning         persistentvolumeclaim/rwx-probe   External provisioner is provisioning volume for claim "migration-storage/rwx-probe"
+13s         Warning   ProvisioningFailed   persistentvolumeclaim/rwx-probe   failed to provision volume with StorageClass "lvms-vg1": rpc error: code = InvalidArgument desc = unsupported access mode: MULTI_NODE_MULTI_WRITER
+----
+
+`MULTI_NODE_MULTI_WRITER` は RWX の CSI 名です。StorageClass の名前が何であれ、これを拒否するドライバーはライブマイグレーションをサポートできません。
+
+RWX 対応のバックエンドでは、クレームは `Bound` に達し、Pod が起動します。結果が確認できたら Probe リソースを削除します。
+
+[source,bash,role=execute]
+----
+oc delete pod rwx-probe -n migration-storage --ignore-not-found
+oc delete pvc rwx-probe -n migration-storage --ignore-not-found
+----
+
+TIP: ドライバーが宣言している機能は `CSIDriver` および `CSIStorageCapacity` オブジェクトから読み取ることもできますが、プロビジョニング Probe の結果が最も重要です。
+
+== ステップ 3: 実行中の VM がマイグレーションできるかの確認
+
+ディスクが Default StorageClass と RWO Access Mode を使用する VM をデプロイします。
+
+xref:attachment$live-migration-storage/vm-rwo-disk.yaml[vm-rwo-disk.yaml をダウンロード]
+
+WARNING: 以下の cloud-init パスワードはデモンストレーション専用です。実際の環境では SSH 鍵を使用してください。
+
+[source,yaml]
+----
+apiVersion: kubevirt.io/v1
+kind: VirtualMachine
+metadata:
+  name: rwo-storage-vm
+  namespace: migration-storage
+spec:
+  runStrategy: Always
+  dataVolumeTemplates:
+    - apiVersion: cdi.kubevirt.io/v1beta1
+      kind: DataVolume
+      metadata:
+        name: rwo-storage-vm-disk
+      spec:
+        sourceRef:
+          kind: DataSource
+          name: fedora
+          namespace: openshift-virtualization-os-images
+        storage:
+          accessModes:
+            - ReadWriteOnce
+          resources:
+            requests:
+              storage: 30Gi
+  template:
+    metadata:
+      labels:
+        kubevirt.io/domain: rwo-storage-vm
+    spec:
+      domain:
+        cpu:
+          cores: 1
+        memory:
+          guest: 2Gi
+        devices:
+          disks:
+            - name: rootdisk
+              disk:
+                bus: virtio
+            - name: cloudinitdisk
+              disk:
+                bus: virtio
+      volumes:
+        - name: rootdisk
+          dataVolume:
+            name: rwo-storage-vm-disk
+        - name: cloudinitdisk
+          cloudInitNoCloud:
+            userData: |-
+              #cloud-config
+              user: fedora
+              password: fedora123
+              chpasswd:
+                expire: false
+              ssh_pwauth: true
+----
+
+NOTE: マニフェストではネットワークが定義されていません。インターフェースが宣言されていない場合、OpenShift Virtualization は masquerade バインディングでデフォルトの Pod ネットワークを接続します。
+
+[source,bash,role=execute]
+----
+oc apply -f vm-rwo-disk.yaml
+----
+
+VM が起動するまで待ちます:
+
+[source,bash,role=execute]
+----
+oc wait vm rwo-storage-vm -n migration-storage --for=condition=Ready --timeout=10m
+----
+
+VirtualMachineInstance の条件を読み取ります:
+
+[source,bash,role=execute]
+----
+oc get vmi rwo-storage-vm -n migration-storage \
+  -o jsonpath='{range .status.conditions[*]}{.type}{"\t"}{.status}{"\t"}{.reason}{"\n"}{end}'
+----
+
+[source,text]
+.出力例
+----
+Ready	True
+LiveMigratable	False	DisksNotLiveMigratable
+----
+
+メッセージ全文には、VM の移行を妨げているボリューム名が記載されています。
+
+[source,bash,role=execute]
+----
+oc get vmi rwo-storage-vm -n migration-storage \
+  -o jsonpath='{.status.conditions[?(@.type=="LiveMigratable")].message}{"\n"}'
+----
+
+[source,text]
+.出力例
+----
+cannot migrate VMI: PVC rwo-storage-vm-disk is not shared, live migration requires that all PVCs must be shared (using ReadWriteMany access mode)
+----
+
+基になるクレームの Access Mode を確認します。
+
+[source,bash,role=execute]
+----
+oc get pvc rwo-storage-vm-disk -n migration-storage \
+  -o jsonpath='{.spec.accessModes}{"\t"}{.spec.volumeMode}{"\n"}'
+----
+
+この確認を VM のレビュープロセスに組み込んでください。ノードのメンテナンス中も稼働し続ける必要がある VM で `LiveMigratable=False` になっているのは設定のバグであり、数か月後のアップグレード時ではなく、VM の起動直後に確認できます。
+
+== ステップ 4: RWX 用の StorageClass の設定
+
+RWX を有効にする方法はバックエンドによって異なります。一般的な 2 つの方法を以下に示します。
+
+=== Ceph RBD を使用した ODF
+
+ODF は `StorageCluster` のデプロイ時に StorageClass を作成するため、手動で作成する必要はありません。VM ディスクには `ocs-storagecluster-ceph-rbd-virtualization` を使用し、DataVolume で `Block` Volume Mode を指定して RWX をリクエストします。インストールについては、xref:odf-ceph-storage.adoc[Ceph ストレージを使用した OpenShift Data Foundation のデプロイ] を参照してください。
+
+=== CSI ドライバーを使用した NFS
+
+既存の NFS サーバーがある場合、NFS CSI ドライバーは分散ストレージ層なしで RWX ボリュームを提供します。最初にドライバーをインストールし、次にエクスポートを指す StorageClass を作成します:
+
+xref:attachment$live-migration-storage/storageclass-nfs-rwx.yaml[storageclass-nfs-rwx.yaml のダウンロード]
+
+[source,yaml]
+----
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: nfs-rwx
+provisioner: nfs.csi.k8s.io
+parameters:
+  server: nfs.example.com
+  share: /exports/vm-disks
+reclaimPolicy: Delete
+volumeBindingMode: Immediate
+allowVolumeExpansion: true
+mountOptions:
+  - nfsvers=4.1
+  - hard
+  - noatime
+----
+
+[source,bash,role=execute]
+----
+oc apply -f storageclass-nfs-rwx.yaml
+----
+
+`server` および `share` を独自の値に置き換えてください。`hard` マウントオプションは VM ディスクにとって重要です。`soft` の場合、NFS タイムアウトが発生するとゲストに I/O エラーが返され、VM 内のファイルシステムが破損する可能性があります。
+
+NOTE: NFS ボリュームは常に `Filesystem` Volume Mode になります。ディスクイメージは共有上のファイルであるため、ゲスト I/O には NFS プロトコルとホストファイルシステムの両方のオーバーヘッドがかかります。汎用 VM には妥当な選択肢ですが、データベースには適していません。
+
+== ステップ 5: StorageProfile で RWX をデフォルトにする
+
+`accessModes` を明示的に指定する DataVolume は、指定したとおりの Access Mode を取得します。サイズのみを要求する DataVolume は、StorageProfile のクレームプロパティセットの最初のエントリを継承します。テンプレート、Web コンソールウィザード、ゴールデンイメージのインポートはすべてこのパスを通るため、プロファイルを正しく設定することで、VM ごとの判断ではなく、クラスターのデフォルトとして RWX を設定できます。
+
+現在のプロファイルを確認します。
+
+[source,bash,role=execute]
+----
+oc get storageprofile nfs-rwx -o jsonpath='{.status.claimPropertySets}{"\n"}'
+----
+
+出力が空の場合、CDI はプロビジョナーを認識していないため、プロパティセットを宣言する必要があります。RWX が最初に来るようにエントリを並べ替えます:
+
+xref:attachment$live-migration-storage/storageprofile-rwx.yaml[storageprofile-rwx.yaml をダウンロード]
+
+[source,yaml]
+----
+apiVersion: cdi.kubevirt.io/v1beta1
+kind: StorageProfile
+metadata:
+  name: nfs-rwx
+spec:
+  claimPropertySets:
+    - accessModes:
+        - ReadWriteMany
+      volumeMode: Filesystem
+    - accessModes:
+        - ReadWriteOnce
+      volumeMode: Filesystem
+  cloneStrategy: copy
+----
+
+[source,bash,role=execute]
+----
+oc apply -f storageprofile-rwx.yaml
+----
+
+Ceph RBD などの認識されたプロビジョナーの場合は、既存のプロファイルを置き換えるのではなく、パッチを適用します:
+
+[source,bash,role=execute]
+----
+oc patch storageprofile ocs-storagecluster-ceph-rbd-virtualization --type merge \
+  -p '{"spec":{"claimPropertySets":[{"accessModes":["ReadWriteMany"],"volumeMode":"Block"}]}}'
+----
+
+spec が検出されたデフォルト値を上書きしていることを確認します:
+
+[source,bash,role=execute]
+----
+oc get storageprofile ocs-storagecluster-ceph-rbd-virtualization \
+  -o jsonpath='{.status.claimPropertySets}{"\n"}'
+----
+
+`spec.claimPropertySets` の値は、CDI が検出する値よりも優先されます。検出されたデフォルト値に戻すには、spec フィールドを削除します:
+
+[source,bash,role=execute]
+----
+oc patch storageprofile ocs-storagecluster-ceph-rbd-virtualization --type json \
+  -p '[{"op": "remove", "path": "/spec/claimPropertySets"}]'
+----
+
+IMPORTANT: RWX を提供できないドライバーの StorageProfile で RWX を宣言しないでください。CDI はバインドされないクレームを作成し、テンプレートから構築されたすべての VM のプロビジョニングが失敗します。
+
+== ステップ 6: RWX ストレージ上に VM をデプロイしてマイグレーションする
+
+RWX StorageClass が利用可能になったので、それを明示的に要求する VM をデプロイします。
+
+xref:attachment$live-migration-storage/vm-rwx-disk.yaml[vm-rwx-disk.yaml をダウンロード]
+
+[source,yaml]
+----
+apiVersion: kubevirt.io/v1
+kind: VirtualMachine
+metadata:
+  name: rwx-storage-vm
+  namespace: migration-storage
+spec:
+  runStrategy: Always
+  dataVolumeTemplates:
+    - apiVersion: cdi.kubevirt.io/v1beta1
+      kind: DataVolume
+      metadata:
+        name: rwx-storage-vm-disk
+      spec:
+        sourceRef:
+          kind: DataSource
+          name: fedora
+          namespace: openshift-virtualization-os-images
+        storage:
+          accessModes:
+            - ReadWriteMany
+          volumeMode: Block
+          storageClassName: ocs-storagecluster-ceph-rbd-virtualization
+          resources:
+            requests:
+              storage: 30Gi
+  template:
+    metadata:
+      labels:
+        kubevirt.io/domain: rwx-storage-vm
+    spec:
+      evictionStrategy: LiveMigrate
+      domain:
+        cpu:
+          cores: 1
+        memory:
+          guest: 2Gi
+        devices:
+          disks:
+            - name: rootdisk
+              disk:
+                bus: virtio
+            - name: cloudinitdisk
+              disk:
+                bus: virtio
+      volumes:
+        - name: rootdisk
+          dataVolume:
+            name: rwx-storage-vm-disk
+        - name: cloudinitdisk
+          cloudInitNoCloud:
+            userData: |-
+              #cloud-config
+              user: fedora
+              password: fedora123
+              chpasswd:
+                expire: false
+              ssh_pwauth: true
+----
+
+[source,bash,role=execute]
+----
+oc apply -f vm-rwx-disk.yaml
+oc wait vm rwx-storage-vm -n migration-storage --for=condition=Ready --timeout=10m
+----
+
+前の VM をブロックしていた条件を確認します。
+
+[source,bash,role=execute]
+----
+oc get vmi rwx-storage-vm -n migration-storage \
+  -o jsonpath='{.status.conditions[?(@.type=="LiveMigratable")].status}{"\n"}'
+----
+
+[source,text]
+.出力例
+----
+True
+----
+
+現在のノードを確認し、マイグレーションを開始します。
+
+[source,bash,role=execute]
+----
+oc get vmi rwx-storage-vm -n migration-storage -o wide
+virtctl migrate rwx-storage-vm -n migration-storage
+----
+
+マイグレーションの実行中は、両方の `virt-launcher` Pod が存在し、両方に同じクレームがマウントされます。
+
+[source,bash,role=execute]
+----
+oc get pods -n migration-storage -o wide -l kubevirt.io=virt-launcher
+----
+
+[source,text]
+.マイグレーション中の出力例
+----
+NAME                                 READY   STATUS    RESTARTS   AGE   NODE
+virt-launcher-rwx-storage-vm-7xk2p   1/1     Running   0          4m    worker-1
+virt-launcher-rwx-storage-vm-q4jvb   0/1     Running   0          12s   worker-2
+----
+
+これが、Access Mode が存在する理由である共有アタッチメントです。クレーム側から確認します。
+
+[source,bash,role=execute]
+----
+oc describe pvc rwx-storage-vm-disk -n migration-storage | grep -A3 "Used By"
+----
+
+マイグレーションオブジェクトが完了するまで監視します。
+
+[source,bash,role=execute]
+----
+oc get vmim -n migration-storage -w
+----
+
+[source,text]
+.出力例
+----
+NAME                      PHASE       VMI
+kubevirt-migrate-vm-xxxxx   Succeeded   rwx-storage-vm
+----
+
+VM が別のノードにあり、ディスクがコピーされていないことを確認します。
+
+[source,bash,role=execute]
+----
+oc get vmi rwx-storage-vm -n migration-storage -o wide
+oc get vmi rwx-storage-vm -n migration-storage \
+  -o jsonpath='{.status.migrationState.mode}{"\n"}'
+----
+
+空のモード、またはブロックマイグレーションを伴わない `PreCopy` モードは、メモリのみがネットワークを経由したことを意味します。ディスクは元の場所に残ります。
+
+== ステップ 7: 既存の RWO VM を RWX ストレージに移動する
+
+RWO ディスク上の既存の VM は、2 つの方法で RWX ストレージに移動できます。
+
+=== オンラインストレージマイグレーション
+
+OpenShift Virtualization は、実行中の VM のディスクを新しいボリュームにコピーし、最後にライブマイグレーションを実行します。VM はその間ずっと実行され続けます。この機能には `vmRolloutStrategy: LiveUpdate` が必要であり、これがデフォルトです。
+
+[source,bash,role=execute]
+----
+oc get kubevirt kubevirt-kubevirt-hyperconverged -n openshift-cnv \
+  -o jsonpath='{.spec.configuration.vmRolloutStrategy}{"\n"}'
+----
+
+[source,text]
+.出力例
+----
+LiveUpdate
+----
+
+RWX StorageClass 上の新しい空の宛先ボリュームを指すように VM を編集し、`updateVolumesStrategy: Migration` を設定します:
+
+xref:attachment$live-migration-storage/vm-storage-migration.yaml[vm-storage-migration.yaml のダウンロード]
+
+[source,yaml]
+----
+apiVersion: kubevirt.io/v1
+kind: VirtualMachine
+metadata:
+  name: rwo-storage-vm
+  namespace: migration-storage
+spec:
+  runStrategy: Always
+  updateVolumesStrategy: Migration
+  dataVolumeTemplates:
+    - apiVersion: cdi.kubevirt.io/v1beta1
+      kind: DataVolume
+      metadata:
+        name: rwo-storage-vm-disk-rwx
+      spec:
+        source:
+          blank:
+            {}
+        storage:
+          accessModes:
+            - ReadWriteMany
+          volumeMode: Block
+          storageClassName: ocs-storagecluster-ceph-rbd-virtualization
+          resources:
+            requests:
+              storage: 30Gi
+  template:
+    metadata:
+      labels:
+        kubevirt.io/domain: rwo-storage-vm
+    spec:
+      evictionStrategy: LiveMigrate
+      domain:
+        cpu:
+          cores: 1
+        memory:
+          guest: 2Gi
+        devices:
+          disks:
+            - name: rootdisk
+              disk:
+                bus: virtio
+            - name: cloudinitdisk
+              disk:
+                bus: virtio
+      volumes:
+        - name: rootdisk
+          dataVolume:
+            name: rwo-storage-vm-disk-rwx
+        - name: cloudinitdisk
+          cloudInitNoCloud:
+            userData: |-
+              #cloud-config
+              user: fedora
+              password: fedora123
+              chpasswd:
+                expire: false
+              ssh_pwauth: true
+----
+
+データのコピーは CDI ではなく KubeVirt が行うため、宛先は空のソースを使用します。宛先のサイズは、少なくともソースと同じ大きさである必要があります。
+
+[source,bash,role=execute]
+----
+oc apply -f vm-storage-migration.yaml
+----
+
+KubeVirt が作成するマイグレーションオブジェクトを通じてコピーを追跡します:
+
+[source,bash,role=execute]
+----
+oc get vmim -n migration-storage -l kubevirt.io/volume-update-in-progress=rwo-storage-vm -w
+----
+
+フェーズが `Succeeded` に達すると、VM は新しいボリューム上で実行されます。現在使用しているクレームを確認します:
+
+[source,bash,role=execute]
+----
+oc get vmi rwo-storage-vm -n migration-storage \
+  -o jsonpath='{.status.volumeStatus[*].persistentVolumeClaimInfo.claimName}{"\n"}'
+----
+
+ストレージマイグレーションには、フリート全体の移動を計画する前に知っておくべき制限事項があります。
+
+* ターゲットノードは別のノードである必要があるため、クラスターには予備のキャパシティが必要です。
+* 共有可能なディスク、`virtiofs` ファイルシステム、LUN ディスクはマイグレーションできません。
+* ホットプラグされたボリュームは VM と一緒にマイグレーションされません。
+* コピーの途中で VMI が消失すると、VM に `ManualRecoveryRequired` 条件が設定され、どのボリュームセットが最新であるかを解決するまで再起動しません。
+
+=== オフラインコピー
+
+ストレージマイグレーションが利用できない場合、または VM がダウンタイムを許容できる場合は、VM を停止した状態でディスクをコピーします。この方法はどのクラスターでも機能し、ノード数の要件はありません。
+
+VM を停止します。
+
+[source,bash,role=execute]
+----
+virtctl stop rwo-storage-vm -n migration-storage
+----
+
+既存のクレームを新しい RWX DataVolume にクローンします。
+
+[source,bash,role=execute]
+----
+oc apply -f - <<'EOF'
+apiVersion: cdi.kubevirt.io/v1beta1
+kind: DataVolume
+metadata:
+  name: rwo-storage-vm-disk-rwx
+  namespace: migration-storage
+spec:
+  source:
+    pvc:
+      name: rwo-storage-vm-disk
+      namespace: migration-storage
+  storage:
+    accessModes:
+      - ReadWriteMany
+    volumeMode: Block
+    storageClassName: ocs-storagecluster-ceph-rbd-virtualization
+    resources:
+      requests:
+        storage: 30Gi
+EOF
+----
+
+クローンを待機します。
+
+[source,bash,role=execute]
+----
+oc wait dv rwo-storage-vm-disk-rwx -n migration-storage --for=condition=Ready --timeout=30m
+----
+
+VM に新しいボリュームを指定して起動します:
+
+[source,bash,role=execute]
+----
+oc patch vm rwo-storage-vm -n migration-storage --type json -p \
+  '[{"op": "replace", "path": "/spec/template/spec/volumes/0/dataVolume/name", "value": "rwo-storage-vm-disk-rwx"}]'
+virtctl start rwo-storage-vm -n migration-storage
+----
+
+その後、古いディスクの `dataVolumeTemplates` エントリを削除してください。そうしないと、VM コントローラーがそれを再作成します。
+
+== 共有ストレージのパフォーマンスへの影響
+
+共有ストレージは、定常状態の I/O パスとマイグレーション自体の両方を変化させます。
+
+[cols="2,3",options="header"]
+|===
+|影響 |想定される動作
+
+|定常状態のゲスト I/O
+|ネットワーク経由の RWX ブロックストレージ (Ceph RBD) は、ローカルディスクと比較してレイテンシーが発生します。RWX ファイルシステムストレージ (NFS、CephFS) ではさらに大きくなります。データベース VM のサイジング時にはこれを考慮に入れてください。
+
+|マイグレーションのネットワーク負荷
+|RWX を使用する場合、ネットワークを通過するのはゲストメモリのみです。16 GiB の VM では、おおよそそのメモリサイズと、コピー中にゲストがダーティにした分のデータが転送されます。
+
+|RWX なしのマイグレーション
+|KubeVirt は可能な場合、メモリと並行してディスクをコピーする方式にフォールバックします。100 GiB のディスクは 16 GiB のメモリよりもはるかに時間がかかり、ストレージネットワークと競合します。
+
+|ストレージマイグレーション
+|ディスク全体を一度コピーします。バルクデータ操作として扱い、ピーク時間外にスケジュールしてください。
+
+|書き込み負荷の高いゲスト
+|コピーされる速度よりも速くページがダーティになると、マイグレーションが停滞します。`allowAutoConverge` はコピーが完了できるようにゲスト vCPU をスロットリングします。
+|===
+
+クラスター全体のマイグレーション帯域幅と並列数は、`HyperConverged` リソースの `spec.virtualization.liveMigrationConfig` で設定します。フィールドとそのデフォルト値については、xref:vm-lifecycle:live-migration.adoc[ノード間での仮想マシンのライブマイグレーション] を参照してください。
+
+ODF と VM ワークロードが同じネットワークを共有するコンバージドクラスターでは、ノードのドレイン中に一斉に行われるマイグレーションによってストレージレプリケーショントラフィックが圧迫されないよう、`bandwidthPerMigration` に上限を設定してください。
+
+== トラブルシューティング
+
+[cols="2,2,3",options="header"]
+|===
+|症状 |原因 |対処法
+
+|`LiveMigratable=False`、理由 `DisksNotLiveMigratable`
+|1 つ以上の VM ディスクが RWO 要求上にある
+|ステップ 7 に示すように、ディスクを RWX StorageClass に移動する
+
+|PVC が `unsupported access mode: MULTI_NODE_MULTI_WRITER` で `Pending` のままになる
+|CSI ドライバーが RWX を提供できない
+|RWX 対応のバックエンドを使用するか、これらの VM がマイグレーションできないことを許容する
+
+|ターゲットの `virt-launcher` Pod が `Multi-Attach error for volume` で `Pending` になる
+|要求が RWO であり、すでにソースノードにアタッチされている
+|上記と同じ。ボリュームが RWX になるまでマイグレーションは進まない
+
+|RWX 対応の StorageClass 上で DataVolume が RWO としてプロビジョニングされる
+|StorageProfile の `claimPropertySets` で RWO が最初にリストされている
+|ステップ 5 に示すように StorageProfile にパッチを適用するか、DataVolume で `accessModes` を設定する
+
+|VM が実行されているノードで `oc adm drain` がハングする
+|VM に `evictionStrategy: LiveMigrate` が設定されているが、マイグレーション不可能なディスクがある
+|ストレージを修正するか、ドレイン前に対象の VM を停止する
+
+|マイグレーションが開始されるが完了しない
+|ゲストがコピー速度よりも速くメモリを変更している
+|`bandwidthPerMigration` を上げるか、`allowAutoConverge` を有効にする
+
+|VM に `ManualRecoveryRequired` 条件がある
+|ストレージマイグレーションが中断された
+|コピーが完了したかどうかを確認し、VM を起動する前にソースまたは宛先のボリュームセットのいずれかを保持する
+|===
+
+== クリーンアップ
+
+このチュートリアルで作成したリソースを削除します。
+
+[source,bash,role=execute]
+----
+oc delete namespace migration-storage
+----
+
+StorageProfile を変更し、検出されたデフォルト値に戻す場合は、次の手順を実行します。
+
+[source,bash,role=execute]
+----
+oc patch storageprofile ocs-storagecluster-ceph-rbd-virtualization --type json \
+  -p '[{"op": "remove", "path": "/spec/claimPropertySets"}]'
+----
+
+このチュートリアル専用に NFS StorageClass を作成した場合は、削除します。
+
+[source,bash,role=execute]
+----
+oc delete storageclass nfs-rwx --ignore-not-found
+----
+
+== まとめ
+
+このチュートリアルでは、以下の方法を学習しました。
+
+* ライブマイグレーションに RWX ボリュームが必要な理由と、それがない場合に何が起こるかを説明する
+* RWO、ROX、RWX、RWOP を区別し、VM ディスクに適したものを選択する
+* どのストレージバックエンドが RWX を提供でき、どれが提供できないかを特定する
+* StorageProfile の `status.claimPropertySets` を読み取り、クラスターの実際のオプションを確認する
+* 使い捨てのクレームとコンシューマー Pod を使用して StorageClass の RWX サポートを調査する
+* `LiveMigratable` 条件を読み取り、マイグレーション不可能な VM を早期に検出する
+* VM ディスクがデフォルトで RWX としてプロビジョニングされるように StorageClass と StorageProfile を設定する
+* 既存の RWO VM ディスクをオンラインまたはオフラインで RWX ストレージに移動する
+* 共有ストレージのネットワークおよびレイテンシーのコストを考慮する
+
+== 参照
+
+* xref:vm-lifecycle:live-migration.adoc[ノード間での仮想マシンのライブマイグレーション]
+* xref:odf-ceph-storage.adoc[Ceph ストレージを使用した OpenShift Data Foundation のデプロイ]
+* xref:creating-managing-storage-class.adoc[Storage Class の作成と管理]
+* xref:disk-io-tuning.adoc[VM ディスク I/O パフォーマンスのチューニング]
+* link:https://kubevirt.io/user-guide/storage/volume_migration/[KubeVirt ボリュームマイグレーション,window=_blank]
+* link:https://kubernetes.io/docs/concepts/storage/persistent-volumes/#access-modes[Kubernetes 永続ボリュームの Access Mode,window=_blank]
+* link:https://docs.redhat.com/en/documentation/openshift_container_platform/{ocp-docs-version}/html/virtualization/storage[OpenShift Virtualization ストレージドキュメント,window=_blank]

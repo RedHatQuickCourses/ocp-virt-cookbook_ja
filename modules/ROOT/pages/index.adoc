@@ -5,7 +5,7 @@
 
 この cookbook は、OpenShift Virtualization でのワークロードを開始、およびデプロイするための実践的なフィールドガイドです。
 
-OpenShift を使い始めたばかりの方に向けて、すぐに役立つレシピ、マニフェストの例、トラブルシューティングに関するメモを提供します。本書は、体系的な学習に代わるものではなく、実際の導入を促進するための、link:https://docs.redhat.com/en/documentation/openshift_container_platform/4.20/html-single/virtualization/index[公式ドキュメント,window=_blank] および link:https://www.redhat.com/en/services/training/do316-managing-virtual-machines-red-hat-openshift-virtualization[トレーニングコース,window=_blank] を補完する __実践的なガイド__ として設計されています。
+OpenShift を使い始めたばかりの方に向けて、すぐに役立つレシピ、マニフェストの例、トラブルシューティングに関するメモを提供します。本書は、体系的な学習に代わるものではなく、実際の導入を促進するための、link:https://docs.redhat.com/en/documentation/openshift_container_platform/{ocp-docs-version}/html-single/virtualization/index[公式ドキュメント,window=_blank] を補完する __実践的なガイド__ として設計されています。
 
 (__最終更新日: {build-date}__)
 
@@ -13,36 +13,71 @@ OpenShift を使い始めたばかりの方に向けて、すぐに役立つレ�
 
 本 cookbook を効果的に活用するには、以下が必要です。
 
-* **クラスター**: OpenShift Virtualization Operator がインストールされた OpenShift 4.18 以降。
+* **クラスター**: OpenShift Virtualization Operator がインストールされた OpenShift {ocp-min-version} 以降。
 * **ツール**: `oc`、`kubectl`、`virtctl`。 (オプション: `kustomize`、`helm`、`ansible`)。
 * **知識**: YAML および CLI ワークフローの習熟 (必須ではありませんが、強く推奨します)。Kubernetes/OpenShift の概念に関する基本的な理解。
 
-環境を準備または検証するために、特にこの技術が初めての場合は、**xref:getting-started:index.adoc[]** の全モジュールを一通り確認してください。
+環境を準備または検証するために、xref:getting-started:index.adoc[スタートガイドのラーニングパス] に従ってください。
 
-== cookbook のモジュール
+== タスク別に選択
 
-左側のメニューからモジュールを 1 つ選択して開始してください。
+最初の VM を作成して使い始める::
+xref:getting-started:vm-quick-start.adoc[5 分間クイックスタート] から始めるか、xref:getting-started:prerequisites.adoc[前提条件]、xref:getting-started:install-openshift-virtualization.adoc[インストール]、xref:getting-started:default-storage-class.adoc[Default Storage]、xref:getting-started:create-vm-web-console.adoc[VM 作成] までの全手順に従ってください。その後、xref:getting-started:virtctl-basics.adoc[virtctl] と xref:getting-started:cloud-init-fundamentals.adoc[cloud-init] を使用します。xref:getting-started:index.adoc[スタートガイドモジュール] を参照してください。
 
-* **xref:getting-started:index.adoc[]** - 必須ツールのセットアップと環境検証
-* **xref:storage:index.adoc[]** - 仮想マシンのストレージ設定
-* **xref:networking:index.adoc[]** - ネットワーク、IP 設定ガイド
-* **xref:vm-configuration:index.adoc[]** - VM アクセス、DNS、ノード配置、テンプレート
-* **xref:performance:index.adoc[]** - CPU ピニング、NUMA、Hugepages、リアルタイム VM
-* **xref:vm-lifecycle:index.adoc[]** - ゴールデンイメージ、クローン作成、スナップショット、ブート設定
-* **xref:manifests:index.adoc[]** - すぐにデプロイ可能なマニフェストの例を集めたライブラリ
-* **xref:api:index.adoc[]** - クローン作成、エクスポート、マシン・トポロジーなどの API コンポーネントのアーキテクチャと機能
+VM の作成とカスタマイズ::
+xref:vm-lifecycle:boot-order-boot-sources.adoc[ブートソースとオプション] を選択するか、xref:vm-lifecycle:import-qcow2-boot-volume.adoc[既存のディスクをインポート] します。次に、xref:vm-configuration:vm-templates.adoc[テンプレート] と xref:vm-configuration:instancetype-preference.adoc[インスタンスタイプとプリファレンス] を使用して、再利用可能な VM を設定します。xref:vm-lifecycle:index.adoc[VM Lifecycle] および xref:vm-configuration:index.adoc[VM Configuration] モジュールを参照してください。
+
+VM とネットワークへの接続::
+xref:vm-configuration:remote-access-linux-vms.adoc[VM アクセス] または xref:vm-configuration:vm-file-transfer.adoc[ファイル転送] から始めてください。xref:vm-configuration:internal-dns-for-vms.adoc[内部 DNS] を設定し、xref:networking:index.adoc[Networking モジュール] からネットワークを選択します。xref:networking:vm-ingress-routes.adoc[Ingress ルート] または xref:networking:metallb-loadbalancer.adoc[LoadBalancer サービス] を使用してサービスを公開します。
+
+VM の運用、移動、リカバリー::
+xref:getting-started:vm-lifecycle-states.adoc[VM ライフサイクル操作] を使用して、電源管理やディスクの保持を行います。xref:vm-configuration:hotplug-volumes-interfaces.adoc[ホットプラグ] を使用して、ログやメモリダンプを収集するためのスクラッチボリュームをアタッチします。続けて、xref:vm-lifecycle:cloning-vms.adoc[クローン作成]、xref:vm-lifecycle:vm-snapshots.adoc[スナップショットとリストア]、xref:vm-lifecycle:live-migration.adoc[ライブマイグレーション]、xref:vm-lifecycle:vm-export-import.adoc[エクスポートとインポート] に進みます。スケジューリングまたは起動の問題については、xref:vm-configuration:scheduling-tolerations-taints.adoc[スケジューリングと Toleration]、xref:storage:lvm-troubleshooting.adoc[ストレージのトラブルシューティング]、xref:vm-lifecycle:golden-images-troubleshooting.adoc[ブートイメージのトラブルシューティング] を参照してください。xref:vm-lifecycle:index.adoc[VM ライフサイクルモジュール] を参照してください。
+
+ストレージの管理とデータの保護::
+xref:storage:index.adoc[ストレージモジュール] を使用して、バックエンドの比較、StorageClass の選択、ディスク容量の管理、共有ストレージの設定を行います。まず、xref:storage:choosing-storage-class.adoc[StorageClass の選択]、xref:storage:multi-disk-configuration.adoc[複数ディスク]、xref:storage:expanding-vm-disk-size.adoc[ディスクの拡張] から始めます。共有ディスクとライブマイグレーションについては、xref:storage:live-migration-storage.adoc[ライブマイグレーション用ストレージ] を参照してください。データの保持については、StorageClass ガイドの Reclaim Policy を参照してください。スナップショット、クラスター外コピー、チェックサム、転送中の暗号化については、xref:vm-lifecycle:vm-export-import.adoc[VM のエクスポートとインポート] を参照してください。ポイントインタイムリカバリーについては、xref:vm-lifecycle:vm-snapshots.adoc[スナップショット] を参照してください。暗号化などの StorageClass の機能は、xref:getting-started:default-storage-class.adoc[Default Storage ガイダンス] で確認してください。
+
+パフォーマンスのチューニングと監視::
+VM のチューニングと監視には、xref:performance:index.adoc[パフォーマンスモジュール] を使用します。まず、xref:performance:resource-limits-qos.adoc[リソース制限と QoS]、xref:performance:vm-monitoring-metrics.adoc[VM 監視]、または xref:storage:disk-io-tuning.adoc[ディスク I/O チューニング] から始めます。
+
+自動化と統合::
+xref:getting-started:create-vm-cli-yaml.adoc[CLI マニフェスト] から VM を作成し、その後 xref:vm-lifecycle:automated-golden-image-pipeline.adoc[自動化されたイメージパイプライン] を確認します。JSONPath クエリー、準備状況チェック、認証済み `curl` リクエストを使用した REST エクスポートエンドポイントについては、xref:vm-lifecycle:vm-export-import.adoc[スクリプト化された VM エクスポートおよびインポートワークフロー] を参照してください。API オブジェクトと関連性については、xref:api:api-component-overview.adoc[API コンポーネントの概要] を参照してください。
+
+AI エージェントによる VM 管理::
+独立した xref:agentic-vm-management:index.adoc[AI エージェントによる VM 管理のラーニングパス] に従って、エージェントをクラスターに接続し、自然言語のワークフローを通じて VM を管理します。
+
+リファレンス::
+すぐにデプロイできる例については xref:manifests:index.adoc[マニフェストライブラリ]、API オブジェクトと関連性については xref:api:index.adoc[API ガイド]、主要な用語については xref:appendix:glossary.adoc[用語集] を参照してください。
+
+== モジュール別に参照
+
+各モジュールのインデックスから、チュートリアルを本来の配置場所で参照できます。
+
+=== チュートリアルモジュール
+
+* xref:getting-started:index.adoc[スタートガイド] - 環境を準備し、最初の VM を作成します。
+* xref:vm-lifecycle:index.adoc[VM ライフサイクル] - ブートソースの準備、クローン作成、復旧、エクスポート、VM の移動を行います。
+* xref:vm-configuration:index.adoc[VM 設定] - アクセス、配置、テンプレート、Day-2 の変更を設定します。
+* xref:networking:index.adoc[ネットワーキング] - VM ネットワーク、アドレスの割り当て、サービスの公開を設定します。
+* xref:storage:index.adoc[ストレージ] - VM ストレージとディスクを選択して設定します。
+* xref:performance:index.adoc[パフォーマンス] - VM ワークロードのチューニングと監視を行います。
+* xref:agentic-vm-management:index.adoc[AI エージェントによる VM 管理] - VM 操作にエージェントワークフローを使用します。
+
+=== リファレンス資料
+
+* xref:manifests:index.adoc[マニフェスト] - すぐにデプロイできる YAML の例。
+* xref:api:index.adoc[API] - API コンポーネントと関係性。
+* xref:appendix:glossary.adoc[用語集] - 主要な用語と定義。
 
 == 追加リソース
 
 * OpenShift Virtualization
-** link:https://docs.redhat.com/en/documentation/openshift_container_platform/4.21/html/virtualization/about[公式ドキュメント,window=_blank]
+** link:https://docs.redhat.com/en/documentation/openshift_container_platform/{ocp-docs-version}/html/virtualization/about[公式ドキュメント,window=_blank]
 ** link:https://www.redhat.com/en/technologies/cloud-computing/openshift/virtualization/learn[ラーニングハブ,window=_blank]
 ** link:https://access.redhat.com/sites/default/files/attachments/openshift_virtualization_reference_implementation_guide.pdf[リファレンス実装ガイド (pdf),window=_blank]
 ** link:https://access.redhat.com/articles/7119411[アーキテクチャガイド,window=_blank]
 ** link:https://access.redhat.com/articles/7067871[アーキテクチャ例,window=_blank]
 * link:https://kubevirt.io/[KubeVirt プロジェクト,window=_blank]
 * link:https://cloudinit.readthedocs.io/[cloud-init ドキュメント,window=_blank]
-* xref:appendix:glossary.adoc[用語集] - 主要な用語と定義
 
 == コントリビューション
 

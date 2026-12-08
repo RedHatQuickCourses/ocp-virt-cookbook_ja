@@ -1,0 +1,162 @@
+= Storage Profile
+:navtitle: Storage Profile
+
+== 概要
+
+このチュートリアルでは、Storage Profile の作成、設定、トラブルシューティングの方法を説明します。通常、Storage Profile は CDI コントローラーによって自動的に管理されますが、手動で作成する必要がある場合や、自動生成されたプロファイルを更新する必要がある場合もあります。
+
+== 前提条件
+
+* OpenShift v4.18 以降
+* OpenShift CLI がインストールされていること
+* OpenShift Virtualization Operator
+* クラスター管理者アクセス
+
+== Storage Profile とその役割について
+
+OpenShift Virtualization では、Storage Profile (StorageProfile) は Containerized Data Importer (CDI) によって管理されるカスタムリソースです。その主な役割は、基盤となる Storage Class に基づいて、仮想マシン用のストレージ (Persistent Volume Claim または PVC) を最適に要求する方法を OpenShift Virtualization に指示することです。
+
+VM を作成したりディスクをクローンしたりする際、OpenShift は以下を把握する必要があります。
+
+* ディスクを Filesystem としてプロビジョニングすべきか、それとも raw Block デバイスとしてプロビジョニングすべきか。
+* ディスクをノード間で共有して (ReadWriteMany) ライブマイグレーションをサポートできるか、それとも単一ノードに制限されるか (ReadWriteOnce)。
+
+開発者が VM をデプロイするたびにこれらの詳細を手動で指定するのではなく、StorageProfile が最適な accessModes と volumeMode を特定の StorageClass にマッピングします。
+
+== Default Storage Profile 設定
+
+一般に、CDI コントローラーはクラスターをアクティブに監視します。新しい StorageClass が作成されるたびに (OpenShift Data Foundation/Ceph などの CSI ドライバーや SAN プラグインによって)、CDI はまったく同じ名前の一致する StorageProfile を自動的に生成します。CDI が Storage Profile を自動的に設定しない場合は、独自に作成する必要があります。
+
+NOTE: CDI がプロビジョナーを認識しない場合、空の文字列でプロファイルが作成され、CDIStorageProfilesIncomplete アラートが表示されて、Storage Profile にパッチを適用するまでディスクの作成ができなくなります。
+
+== Storage Profile のパラメーター [[_storage_profile_parameters]]
+
+Storage Profile をカスタマイズするには、Claim Property Sets (claimPropertySets) を定義します。これらのセットは、VM 用の PVC をプロビジョニングする際の優先設定を表します。
+
+主なパラメーターは次のとおりです。
+
+* volumeMode:
+** *Block*: VM に raw ブロックストレージを提供します (VM に強く推奨)。ファイルシステムのオーバーヘッドを排除し、大幅に優れた I/O パフォーマンスを提供します。
+** *Filesystem*: PVC はファイルシステム (ext4 や xfs など) でフォーマットされます。VM のディスクは、このファイルシステム内に .img ファイルとして保存されます。
+
+* accessModes:
+** *ReadWriteMany (RWX)*: ボリュームは多数のノードから読み取り/書き込み可能としてマウントできます (ライブマイグレーションに必要)。
+** *ReadWriteOnce (RWO)*: ボリュームは単一のノードから読み取り/書き込み可能としてマウントできます。別のノードに移動するには、VM の電源を切る必要があります。
+
+* cloneStrategy
+** *copy*: ソースからターゲット Pod にボリュームをコピーします。最も効率の低いクローン作成方法です。
+** *snapshot*: CDI は一時スナップショットを使用してボリュームをクローンします。これは、CDI がストレージプロバイダーを認識し、そのプロバイダーがスナップショットをサポートしている場合にのみ機能します。
+** *csi-clone*: 一時スナップショットを使用せずにボリュームをクローンします。指定された場合にのみ使用されます。
+
+* dataImportCronSourceFormat
+** *pvc*: ゴールデンイメージは PVC として保存されます
+** *snapshot*: ゴールデンイメージはスナップショットとして保存されます
+
+* snapshotClass
+** VolumeSnapshotClass を指定します。複数のスナップショットクラスがある場合にのみ指定する必要があります。
+
+== StorageProfile リソース定義とカスタマイズ
+
+Default StorageProfile が RWO/Filesystem 用に設定されているものの、バックエンドストレージ (Ceph RBD や NFS 共有など) が RWX/Block をサポートしていることが分かっている場合は、自動生成されたプロファイルにパッチを適用する必要があります。
+
+=== 例: カスタム StorageProfile YAML
+
+カスタマイズされた StorageProfile の例を以下に示します。この例では、ocs-storagecluster-ceph-rbd という名前の Storage Class を、Block および ReadWriteMany を優先するように設定しています。
+
+[source,yaml]
+----
+apiVersion: cdi.kubevirt.io/v1beta1
+kind: StorageProfile
+metadata:
+  name: ocs-storagecluster-ceph-rbd
+spec:
+  claimPropertySets:
+  - accessModes:
+    - ReadWriteMany
+    volumeMode: Block
+  - accessModes:
+    - ReadWriteOnce
+    volumeMode: Filesystem
+  cloneStrategy: csi-clone
+  dataImportCronSourceFormat: snapshot
+----
+
+NOTE: CDI コントローラーは、claimPropertySets リストを上から順に読み取ります。配列内の最初のセットがプライマリの優先設定として扱われます。
+
+=== 既存のプロファイルにパッチを適用する方法:
+
+新しい YAML を適用する代わりに、通常は CDI によって生成された既存のプロファイルにパッチを適用します:
+
+[source,bash,role=execute]
+----
+oc patch storageprofile <storage_class_name> --type='json' -p='[{"op": "replace", "path": "/spec/claimPropertySets", "value": [{"accessModes": ["ReadWriteMany"], "volumeMode": "Block"}]}]'
+----
+
+== 検証コマンドと出力例
+
+クラスター内のすべての Storage Profile を一覧表示します:
+
+[source,bash,role=execute]
+----
+oc get storageprofile
+----
+
+[source,text]
+----
+NAME                          AGE
+hostpath-provisioner          10d
+ocs-storagecluster-ceph-rbd   10d
+ocs-storagecluster-cephfs     10d
+----
+
+特定のプロファイルに設定されたプロパティを確認します:
+
+[source,bash,role=execute]
+----
+oc get storageprofile ocs-storagecluster-ceph-rbd -o yaml
+----
+
+[source, yaml]
+----
+status:
+  claimPropertySets:
+  - accessModes:
+    - ReadWriteMany
+    volumeMode: Block
+  provisioner: openshift-storage.rbd.csi.ceph.com
+  storageClass: ocs-storagecluster-ceph-rbd
+----
+
+== 一般的なトラブルシューティングシナリオ
+
+=== シナリオ A: 仮想マシンのライブマイグレーションが失敗する
+
+* 症状: VM をライブマイグレーションしようとしましたが、「Not migratable」条件で拒否されるか、Paused 状態で停止します。
+* 原因: VM のディスクが ReadWriteOnce としてプロビジョニングされています。ライブマイグレーションでは、移行元ノードがディスクをデタッチする前に移行先ノードがディスクをマウントする必要があるため、ReadWriteMany が必要です。
+* 修正: `oc get storageprofile <storage_class> -o yaml` を確認してください。claimPropertySets で ReadWriteMany がデフォルトになっていることを確認します。必要に応じてパッチを適用し、新しい RWX プロファイルを継承するように VM のディスクを再作成してください。
+
+=== シナリオ B: VM のクローン作成が失敗またはハングする
+
+* 症状: テンプレートから VM をクローンすると、DataVolume が停止し、イベントに「DataVolume.storage spec is missing accessMode and volumeMode, cannot get access mode from StorageProfile」と表示されます。
+* 原因: 宛先の StorageClass 用の StorageProfile に、空の claimPropertySets または誤って設定された claimPropertySets があります。クローン作成機能は、どの Access Mode または Volume Mode を使用すべきかを認識できません。
+* 修正方法: StorageProfile で claimPropertySets を明示的に定義します。詳細は、<<_storage_profile_parameters,Storage Profile のパラメーター>> を参照してください。
+
+=== シナリオ C: CDIStorageProfilesIncomplete アラート
+
+* 症状: CDIStorageProfilesIncomplete アラートが発生し、仮想ディスクが作成されません
+* 原因: CDI は Storage Profile に必要なすべてのフィールドを入力できませんでした
+* 修正: Storage Profile に不足している必要なフィールドを手動で定義する
+
+== クリーンアップ
+
+最初に CDI コントローラーによって作成されたパッチ適用済みの Storage Profile を元に戻す必要がある場合は、プロファイルを削除して、CDI コントローラーに元の設定で自動的に再作成させることができます。それ以外の場合は、プロファイルにパッチを適用して目的の設定に戻すだけで済みます。(これは、自動生成されたプロファイルでも手動で作成されたプロファイルでも、すべてのプロファイルで機能します。)
+
+== まとめ
+
+* Storage Profile は、VM 用のストレージを最適に要求する方法を OpenShift Virtualization に指示するために使用されます。
+* 通常、CDI コントローラーは Storage Profile を自動的に処理します。
+* CDI コントローラーが Storage Profile を正しく作成しない場合は、手動で作成するか、既存の Storage Profile にニーズに合わせてパッチを適用できます。
+
+== 参照
+
+link:https://docs.redhat.com/en/documentation/openshift_container_platform/4.20/html/virtualization/storage#virt-configuring-storage-profile[Storage Profile の設定, window=_blank]。

@@ -32,11 +32,11 @@ Create a Fedora VM named web-server in namespace my-vms
 oc get vm -n my-vms
 ----
 
-想定される出力:
+出力例:
 
 ----
-NAME     AGE  STATUS  READY
-web-server  5m  Running  True
+NAME         AGE   STATUS    READY
+web-server   5m    Running   True
 ----
 
 == 仕組み
@@ -45,7 +45,7 @@ web-server  5m  Running  True
 
 . **ソース情報の収集** — エージェントは、プロンプトからソース VM 名と namespace、ターゲット VM 名と namespace を収集します。パラメーターが不足している場合は質問します。その後、完全なソース VM spec を取得し、関連付けられているすべてのストレージ (DataVolume、PVC) を検出します。
 . **競合のチェック** — エージェントは、ターゲット namespace にターゲット名の VM がすでに存在していないことを確認します。競合が見つかった場合は、別の名前を選択するか、既存の VM を削除するか、キャンセルすることができます。
-. **ストレージ戦略の確認** — エージェントはソース VM のストレージレイアウトを提示し、クローンのストレージをどのように処理するか (full copy、shared reference、new empty disk) の選択を求めます。この選択によって、クローンの独立性、コスト、および速度が決まります。
+. **ストレージ戦略の確認** — エージェントはソース VM のストレージレイアウトを提示し、クローンのストレージをどのように処理するか (full copy、shared reference、new empty disk) の選択を求めます。この選択によって、クローンの独立性、コスト、速度が決まります。
 . **確認のための設定提示** — エージェントは、ソース VM とターゲット VM、ストレージ戦略、リソースへの影響、変更される項目 (IP アドレス、MAC アドレス、ファームウェア UUID) と保持される項目 (インスタンスタイプ、CPU/メモリ、ネットワーク設定、cloud-init) を示すサマリーを表示します。また、namespace の ResourceQuota をチェックし、クローンによっていずれかの制限の使用率が 80% を超える場合は警告します。
 . **実行と検証** — 明示的な確認の後、エージェントはストレージリソースを作成し (該当する場合)、再生成された識別子を持つクローン VirtualMachine を作成し、ストレージクローンの進行状況を監視して結果を報告します。
 
@@ -137,8 +137,8 @@ oc get vm -n qa-environment
 ----
 
 ----
-NAME       AGE  STATUS  READY
-web-server-test  8m  Stopped  False
+NAME              AGE   STATUS    READY
+web-server-test   8m    Stopped   False
 ----
 
 [source,bash,role=execute]
@@ -147,8 +147,8 @@ oc get datavolume -n qa-environment
 ----
 
 ----
-NAME            PHASE    PROGRESS  RESTARTS  AGE
-web-server-test-rootdisk  Succeeded  100.0%        8m
+NAME                       PHASE       PROGRESS   RESTARTS   AGE
+web-server-test-rootdisk   Succeeded   100.0%                8m
 ----
 
 == サンプルシナリオ 2: 新しい空のストレージを使用したクローン作成
@@ -231,11 +231,11 @@ oc get vm -n qa-environment
 ----
 
 ----
-NAME       AGE  STATUS  READY
-app-01      20m  Stopped  False
-app-02      13m  Stopped  False
-app-03      6m  Stopped  False
-web-server-test  30m  Stopped  False
+NAME              AGE   STATUS    READY
+app-01            20m   Stopped   False
+app-02            13m   Stopped   False
+app-03            6m    Stopped   False
+web-server-test   30m   Stopped   False
 ----
 
 NOTE: リソースの枯渇を防ぐため、バッチクローンは 1 回のリクエストにつき 5 クローンに制限されています。さらに多くのコピーが必要な場合は、追加のバッチリクエストを実行してください。
@@ -279,14 +279,14 @@ cancel
 VM cloning cancelled by user. No resources were created.
 ----
 
-== Namespace 間のクローン作成
+== namespace 間のクローン作成
 
-`vm-clone` スキルは、Namespace 間での VM のクローン作成をサポートしています。これは、開発環境からステージング環境や本番環境へ設定を昇格する際に便利です。
+`vm-clone` スキルは、namespace 間での VM のクローン作成をサポートしています。これは、開発環境からステージング環境や本番環境へ設定を昇格する際に便利です。
 
-Namespace 間でクローンを作成する場合は、以下の点に注意してください。
+namespace 間でクローンを作成する場合は、以下の点に注意してください。
 
-* **ストレージ** はターゲット Namespace にクローン作成されます。クローンには移行先 Namespace に独自の PVC が作成されます。
-* **ネットワークポリシー** は namespace 間で異なる場合があるため、クローンが必要なサービスにアクセスできることを確認してください。
+* **ストレージ** はターゲット namespace にクローン作成されます。クローンには移行先 namespace に独自の PVC が作成されます。
+* **Network Policy** は namespace 間で異なる場合があるため、クローンが必要なサービスにアクセスできることを確認してください。
 * **ResourceQuota** は namespace スコープであるため、ターゲット namespace にクローンのリソース用の十分なクォータが必要です。
 * ソース namespace (VM とそのストレージの読み取り用) とターゲット namespace (クローンの作成用) の両方で **RBAC 権限** が必要です。
 
@@ -375,7 +375,7 @@ oc delete namespace qa-environment
 
 == まとめ
 
-* `vm-clone` スキルは既存の VM から新しい VM を作成し、競合を回避するために MAC アドレス、ファームウェア UUID、およびホスト名を自動的に再生成します。
+* `vm-clone` スキルは既存の VM から新しい VM を作成し、競合を回避するために MAC アドレス、ファームウェア UUID、ホスト名を自動的に再生成します。
 * 3 つのストレージ戦略が利用可能です:full copy (独立)、shared reference (危険)、new empty disk。
 * エージェントはターゲット namespace の ResourceQuota を確認し、クローンによって制限に近づく場合に警告します。
 * 一括クローン作成はリクエストあたり最大 5 つのクローンをサポートし、各 VM について個別の確認を行います。

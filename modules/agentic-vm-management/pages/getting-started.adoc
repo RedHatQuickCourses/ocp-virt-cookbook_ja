@@ -3,7 +3,7 @@
 
 == 概要
 
-このチュートリアルでは、`rh-virt` agentic スキルパックのインストールと設定、コンテナ化された MCP サーバーを介した OpenShift クラスターへの接続、および `vm-inventory` スキルを使用した仮想マシンの一覧表示によるセットアップの検証手順を説明します。
+このチュートリアルでは、`rh-virt` agentic スキルパックのインストールと設定、コンテナ化された MCP サーバーを介した OpenShift クラスターへの接続、`vm-inventory` スキルを使用した仮想マシンの一覧表示によるセットアップの検証手順を説明します。
 
 このチュートリアルを完了すると、Claude Code または Cursor IDE で自然言語プロンプトを使用して OpenShift Virtualization VM を管理できる、完全に設定された AI エージェント環境が整います。
 
@@ -89,7 +89,7 @@ lola install -f rh-virt -a claude-code
 lola install -f rh-virt -a cursor
 ----
 
-Lola はスキルファイルと MCP 設定を適切な IDE 設定ディレクトリーにコピーします。
+Lola はスキルファイルと MCP 設定を適切な IDE 設定ディレクトリにコピーします。
 
 == MCP サーバーの設定
 
@@ -104,26 +104,26 @@ xref:attachment$getting-started/mcps.json[mcps.json のダウンロード]
 [source,json,subs="verbatim"]
 ----
 {
- "mcpServers": {
-  "openshift-virtualization": {
-   "command": "podman",
-   "args": [
-    "run",
-    "--rm",
-    "-i",
-    "--network=host",
-    "--userns=keep-id:uid=65532,gid=65532",
-    "-v", "${KUBECONFIG}:/kubeconfig:ro,Z",
-    "--entrypoint", "/openshift-mcp-server",
-    "quay.io/redhat-user-workloads/crt-nshift-lightspeed-tenant/openshift-mcp-server@sha256:2f52c860f91ab3c8a5129b727bdef0d620e733013f073b10355866c45eafd053",
-    "--kubeconfig", "/kubeconfig",
-    "--toolsets", "core,kubevirt"
-   ],
-   "env": {
-    "KUBECONFIG": "${KUBECONFIG}"
-   }
+  "mcpServers": {
+    "openshift-virtualization": {
+      "command": "podman",
+      "args": [
+        "run",
+        "--rm",
+        "-i",
+        "--network=host",
+        "--userns=keep-id:uid=65532,gid=65532",
+        "-v", "${KUBECONFIG}:/kubeconfig:ro,Z",
+        "--entrypoint", "/openshift-mcp-server",
+        "quay.io/redhat-user-workloads/crt-nshift-lightspeed-tenant/openshift-mcp-server@sha256:2f52c860f91ab3c8a5129b727bdef0d620e733013f073b10355866c45eafd053",
+        "--kubeconfig", "/kubeconfig",
+        "--toolsets", "core,kubevirt"
+      ],
+      "env": {
+        "KUBECONFIG": "${KUBECONFIG}"
+      }
+    }
   }
- }
 }
 ----
 
@@ -178,8 +178,8 @@ oc get virtualmachines -A
 出力には、すべての namespace の仮想マシンが一覧表示されます:
 
 ----
-NAMESPACE  NAME        AGE  STATUS  READY
-default   fedora-quickstart 4d7h  Running  True
+NAMESPACE   NAME               AGE    STATUS    READY
+default     fedora-quickstart  4d7h   Running   True
 ----
 
 ユーザーまたは ServiceAccount に必要な RBAC 権限があることを確認します:
@@ -204,9 +204,9 @@ List all VMs
 ----
 ## 仮想マシン (All Namespaces)
 
-| Namespace | VM Name      | Status | Age | Resources  | Node   |
+| Namespace | VM Name           | Status  | Age  | Resources    | Node      |
 |-----------|-------------------|---------|------|--------------|-----------|
-| default  | fedora-quickstart | Running | 4d7h | 2 vCPU, 4Gi | worker-01 |
+| default   | fedora-quickstart | Running | 4d7h | 2 vCPU, 4Gi  | worker-01 |
 
 Summary:
 - Total VMs: 1
@@ -233,7 +233,7 @@ Setup: Add openshift-virtualization to mcps.json, set KUBECONFIG, restart Claude
 
 保護ラベルにより、偶発的な削除を防止します。ラベル `protected: "true"` が設定された VM は、ユーザーの確認に関係なく、`vm-delete` スキルによる削除が拒否されます。
 
-`vm-create` スキルには自動エラー診断機能が含まれています。新しく作成された VM が `ErrorUnschedulable` 状態になると、スキルはトラブルシューティングナレッジベースを読み込み、根本原因 (ノードの taint やリソース制約など) を診断して回避策を提案し、確認を得た後にのみ適用します。
+`vm-create` スキルには自動エラー診断機能が含まれています。新しく作成された VM が `ErrorUnschedulable` 状態になると、スキルはトラブルシューティングナレッジベースを読み込み、根本原因 (ノードの Taint やリソース制約など) を診断して回避策を提案し、確認を得た後にのみ適用します。
 
 == トラブルシューティング
 

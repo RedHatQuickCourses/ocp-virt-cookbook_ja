@@ -12,8 +12,9 @@
 このセクションでは、以下の内容を学習します。
 
 * ローカルディスクストレージ向けの LVM Storage Operator のインストールおよび設定方法
+* 分散ストレージ向けの Ceph を使用した OpenShift Data Foundation (ODF) のデプロイ方法
 * シンプルなローカルストレージ向けの HostPath Provisioner の設定方法
-* 自動プロビジョニングのための default StorageClass の設定方法
+* 自動プロビジョニングのための Default Storage Class の設定方法
 * 一般的なストレージの問題のトラブルシューティング方法
 * OpenShift Virtualization におけるストレージ設定のベストプラクティス
 
@@ -23,11 +24,11 @@ OpenShift Virtualization は、さまざまなストレージバックエンド�
 
 * **LVM Storage**: Logical Volume Manager を使用したローカルディスクストレージ (本モジュールで解説)
 * **HostPath Provisioner**: シンプルなローカルストレージのプロビジョニング (本モジュールで解説)
-* **Ceph/ODF**: 分散ブロックストレージおよびファイルストレージ
+* **OpenShift Data Foundation (ODF)**: Ceph を使用した分散ブロックストレージおよびファイルストレージ (本モジュールで解説)
 * **NFS**: ネットワーク接続ストレージ
 * **外部ストレージプロバイダー**: AWS EBS、Azure Disk など
 
-本モジュールでは、Single Node OpenShift (SNO) やベアメタル環境に最適な、ローカルストレージのシナリオ向けの LVM Storage と HostPath Provisioner について解説します。
+本モジュールでは、シングルノードのデプロイメント向けのローカルストレージオプション (LVM Storage、HostPath Provisioner) と、本番環境のマルチノードクラスター向けの分散ストレージ (ODF/Ceph) について解説します。
 
 == 適切なストレージバックエンドの選択
 
@@ -35,11 +36,11 @@ OpenShift Virtualization は、さまざまなストレージバックエンド�
 
 image::storage-decision-diagram.png[Storage Decision Diagram, align=center]
 
-この決定は、クラスターのトポロジー (シングルノードかマルチノードか)、ライブマイグレーションが必要かどうか (RWX アクセスモードが必要)、およびどのような既存のストレージインフラストラクチャーが利用可能であるかという 3 つの要因に依存します。以下の比較表は、各バックエンドの機能をまとめたものです。
+この決定は、クラスターのトポロジー (シングルノードかマルチノードか)、ライブマイグレーションが必要かどうか (RWX Access Mode が必要)、どのような既存のストレージインフラストラクチャーが利用可能であるかという 3 つの要因に依存します。以下の比較表は、各バックエンドの機能をまとめたものです。
 
 [cols="1,1,1,1,1,1,1,2",options="header"]
 |===
-|ストレージバックエンド |アクセスモード |ボリュームモード |スナップショット |ライブマイグレーション |シンプロビジョニング |パフォーマンス |ユースケース
+|ストレージバックエンド |Access Mode |Volume Mode |スナップショット |ライブマイグレーション |シンプロビジョニング |パフォーマンス |ユースケース
 
 |LVM Storage
 |RWO
@@ -48,7 +49,7 @@ image::storage-decision-diagram.png[Storage Decision Diagram, align=center]
 |いいえ (RWO のみ)
 |はい
 |高 (ローカルディスク)
-|ローカルディスクを備えたシングルノードまたはベアメタル実稼働環境
+|ローカルディスクを備えたシングルノードまたはベアメタルの本番環境
 
 |HostPath Provisioner
 |RWO
@@ -66,7 +67,7 @@ image::storage-decision-diagram.png[Storage Decision Diagram, align=center]
 |はい (RWX マルチアタッチ)
 |はい
 |高 (分散)
-|マルチノード実稼働環境、ライブマイグレーションを伴う VM ワークロードに推奨
+|マルチノード本番環境、ライブマイグレーションを伴う VM ワークロードに推奨
 
 |ODF/Ceph (CephFS)
 |RWO、RWX
@@ -75,7 +76,7 @@ image::storage-decision-diagram.png[Storage Decision Diagram, align=center]
 |はい (RWX)
 |はい
 |高 (分散)
-|ライブマイグレーションを伴うマルチノード実稼働環境
+|ライブマイグレーションを伴うマルチノード本番環境
 
 |NFS
 |RWO、RWX
@@ -96,40 +97,65 @@ image::storage-decision-diagram.png[Storage Decision Diagram, align=center]
 |クラウドデプロイメント (AWS EBS、Azure Disk など)
 |===
 
-NOTE: ライブマイグレーションでは、マイグレーション中に移行元ノードと移行先ノードの両方から VM ディスクにアクセスできる必要があります。ODF はこれを 2 つの方法でサポートしています。複数のノードからの同時アクセスを可能にする Block モードの Ceph RBD (I/O パフォーマンスが高いため、VM ワークロードに推奨される RWX マルチアタッチ) と、共有ファイルシステムアクセスを提供する Filesystem モードの CephFS (RWX) です。NFS も RWX アクセスを提供します。ライブマイグレーションを必要とする実稼働クラスターには、Ceph RBD を備えた ODF が推奨されるソリューションです。
+NOTE: ライブマイグレーションでは、マイグレーション中に移行元ノードと移行先ノードの両方から VM ディスクにアクセスできる必要があります。ODF はこれを 2 つの方法でサポートしています。複数のノードからの同時アクセスを可能にする Block モードの Ceph RBD (I/O パフォーマンスが高いため、VM ワークロードに推奨される RWX マルチアタッチ) と、共有ファイルシステムアクセスを提供する Filesystem モードの CephFS (RWX) です。NFS も RWX アクセスを提供します。ライブマイグレーションを必要とする本番クラスターには、Ceph RBD を備えた ODF が推奨されるソリューションです。
 
 == 前提条件
 
 このセクションのチュートリアルを進める前に、以下が用意されていることを確認してください。
 
-* OpenShift 4.18 以降のクラスター
+* OpenShift {ocp-min-version} 以降のクラスター
 * クラスター管理者権限
 * クラスターノード上の少なくとも 1 つの予備ローカルディスク
 * Linux のストレージ概念 (LVM、ブロックデバイス) に関する基本的な知識
 
 == 各セクション
 
-xref:lvm-operator.adoc[]::
-ローカルディスクを使用して LVM Storage Operator をインストールおよび設定するためのステップバイステップガイドです。
+xref:choosing-storage-class.adoc[]::
+Access Mode、Volume Mode、Reclaim Policy、拡張サポート、バインド動作によって利用可能な StorageClass を比較します。
 
-xref:lvm-troubleshooting.adoc[]::
-LVM ストレージの問題を診断および解決するためのトラブルシューティングガイドです。
+xref:creating-managing-storage-class.adoc[]::
+さまざまなストレージバックエンドおよびプロビジョニングポリシー向けに StorageClass を作成および設定します。
+
+xref:storage-profiles.adoc[]::
+CDI が VM ディスクを作成する際に使用するデフォルト値を制御するように StorageProfile を設定します。
+
+xref:lvm-operator.adoc[]::
+ローカルディスクを使用して LVM Storage Operator をインストールおよび設定します。
+
+xref:odf-ceph-storage.adoc[]::
+分散型でスケーラブルなストレージを必要とする本番環境のマルチノードクラスター向けに、Ceph ストレージを使用した OpenShift Data Foundation をインストールおよび設定します。
 
 xref:hostpath-provisioner.adoc[]::
-開発、テスト、シングルノードクラスターのシナリオ向けに、HostPath Provisioner を使用したローカルストレージの設定ガイドです。
+開発、テスト、単一ノードクラスターのシナリオ向けに、HostPath Provisioner を使用してローカルストレージを設定します。
+
+xref:lvm-troubleshooting.adoc[]::
+LVM ストレージの問題を診断および解決します。
+
 xref:multi-disk-configuration.adoc[]::
-異なる StorageClass を使用して複数のディスクを持つ VM の設定ガイドです。
+ストレージ階層化のために、複数のディスクと異なる StorageClass を持つ VM を設定します。
 
-== デフォルト Storage Class の重要性
+xref:expanding-vm-disk-size.adoc[]::
+オフラインおよびオンラインのシナリオで、PVC ボリューム拡張によって VM ディスクサイズを拡張します。
 
-デフォルト Storage Class の設定は、OpenShift Virtualization にとって非常に重要です。
+xref:cdi-operations.adoc[]::
+Containerized Data Importer (CDI) を使用したディスクイメージのインポート、クローン、アップロードを管理します。
 
-* **ブートソースイメージ**: DataSource OS イメージにはデフォルト Storage Class が必要です
+xref:live-migration-storage.adoc[]::
+ライブマイグレーション用の RWX ストレージを設定し、VM がマイグレーション可能かどうかを確認し、既存の RWO ディスクを共有ストレージに移動します。
+
+xref:disk-io-tuning.adoc[]::
+キャッシュモード、I/O スレッド、キュー設定を使用して、VM ワークロードのディスク I/O パフォーマンスを調整します。
+
+== Default Storage Class の重要性
+
+Default Storage Class の設定は、OpenShift Virtualization にとって非常に重要です。
+
+* **ブートソースイメージ**: DataSource OS イメージには Default Storage Class が必要です
 * **自動プロビジョニング**: ストレージを明示的に指定しなくても VM を作成できます
 * **テンプレートのサポート**: VM テンプレートがすぐに使用できます
 * **運用管理の簡素化**: クラスター全体で一貫したストレージプロビジョニングが可能になります
 
-詳細については、LVM Operator ガイドの xref:lvm-operator.adoc#_step_5_set_default_storageclass[Step 5: Set Default StorageClass] を参照してください。
+詳細については、LVM Operator ガイドの xref:lvm-operator.adoc#_step_5_set_default_storageclass[ステップ 5: Default StorageClass の設定] を参照してください。
 
 == 次のステップ
 
@@ -140,5 +166,7 @@ xref:multi-disk-configuration.adoc[]::
 
 == 参照
 
-* xref:getting-started:default-storage-class.adoc[デフォルト Storage Class の設定]
-* link:https://docs.redhat.com/en/documentation/openshift_container_platform/4.20/html/storage/persistent-storage-using-local-storage#persistent-storage-using-lvms[OpenShift LVM Storage ドキュメント,window=_blank]
+* xref:getting-started:default-storage-class.adoc[Default Storage Class の設定]
+* xref:vm-lifecycle:vm-snapshots.adoc[VM スナップショットの作成とリストア]
+* xref:vm-lifecycle:vm-export-import.adoc[バックアップまたは転送用の VM ディスクのエクスポート]
+* link:https://docs.redhat.com/en/documentation/openshift_container_platform/{ocp-docs-version}/html/storage/persistent-storage-using-local-storage#persistent-storage-using-lvms[OpenShift LVM Storage ドキュメント,window=_blank]
