@@ -588,6 +588,24 @@ class TestTermChecks(unittest.TestCase):
                      "Primary UDN への Network Policy の適用"):
             self.assertEqual(_fix(text), text)
 
+    def test_restore(self):
+        for text, expected in (
+            ("スナップショットから VM を復元します。", "スナップショットから VM をリストアします。"),
+            ("復元を行っても復元元のスナップショットは残ります",
+             "リストアを行ってもリストア元のスナップショットは残ります"),
+            ("復元ポイントが残らないという警告", "リストアポイントが残らないという警告"),
+            ("VM が復元された状態で実行されていることを確認",
+             "VM がリストアされた状態で実行されていることを確認"),
+            ("OADP を使用した VM のバックアップと復元", "OADP を使用した VM のバックアップとリストア"),
+        ):
+            self.assertEqual(_fix(text), expected, text)
+        # すでに正しい表記、リソース種別、ボタン名、別の語の「リストアップ」は直さない
+        for text in ("スナップショットからのリストア",
+                     "VirtualMachineRestore を作成します",
+                     "[Restore] をクリックします",
+                     "NUMA ノードをリストアップします"):
+            self.assertEqual(_fix(text), text)
+
     def test_persistent_volume_claim(self):
         for text, expected in (
             ("LVM ストレージのプロビジョニング、persistent volume claims の問題",

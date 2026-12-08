@@ -286,6 +286,12 @@ _TERM_GLOSSARY: tuple[tuple[str, str], ...] = (
      "クロスクラスターマイグレーション (「クラスター間マイグレーション」にしない)"),
     ("cross-cluster mobility",
      "クラスター間での VM の移動 (「クラスター間モビリティ」「クラスター間の移動性」にしない)"),
+    ("restore / restores / restored / restoring / restoration "
+     "(スナップショットやバックアップから戻す操作)",
+     "リストア (「復元」にしない。例: 「スナップショットからのリストア」「リストア元」「リストアポイント」。"
+     "リソース種別の VirtualMachineRestore と Web コンソールのボタン名 Restore は英語のまま。"
+     "一般的な意味の restore や recover も「復元」にせず、「元に戻す」「再び設ける」「取り出す」など"
+     "文脈に合う言葉で訳す)"),
     ("addressing (IP addressing など)",
      "アドレスの割り当て (「アドレス指定」「アドレッシング」にしない)"),
     ("reconcile / reconciles / reconciled / reconciliation (Operator や controller の動作)",
@@ -523,6 +529,9 @@ _TERM_FIXES: tuple[tuple[str, str], ...] = (
      "クロスクラスターマイグレーション"),
     (rf"(?:(?<=[^\x00-\x7F]) )?{_EN}[Cc]ross[- ][Cc]luster [Mm]igrations?{_EN_END}"
      r"(?: (?=[^\x00-\x7F]))?", "クロスクラスターマイグレーション"),
+    # restore は「リストア」。用語集で一般的な意味の restore や recover も「復元」と
+    # 訳さないことにしているので、「復元」は常に「リストア」にしてよい
+    (r"復元", "リストア"),
     # Expected output は「出力例」と意訳する。「X に期待される出力」は「X の出力例」
     (r"に(?:想定|予想|予期|期待)される出力(?:例)?", "の出力例"),
     (r"(?:想定|予想|予期|期待)される出力(?:例)?|想定出力(?:例)?", "出力例"),
