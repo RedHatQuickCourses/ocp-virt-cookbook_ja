@@ -48,7 +48,7 @@ The `nav:` list in `antora.yml` is the source of truth for which modules are act
 - Commit, push, and open PRs only when asked. Always pass `--repo RedHatQuickCourses/ocp-virt-cookbook_ja` to `gh pr` commands: unless `gh repo set-default` has been run in the clone, `gh` can resolve to the `upstream` remote, which is the English repository.
 - Never push to `upstream`; it is the English source repository and is only fetched from.
 - Write commit messages and PR / issue titles, descriptions, and comments in English. Put any Japanese term you need to quote in backticks (e.g. ``fix: keep `bond` instead of `ボンド` ``). Replies in the conversation can be in any language; this rule covers only text that goes into Git and GitHub.
-- Project hooks in `.claude/settings.json` back these rules up: they block file edits while on `main`, block `git push upstream`, `gh pr create` without `--repo`, and commit messages or `gh pr` / `gh issue` messages that contain Japanese outside backticks, and run the Japanese formatters (see Content Conventions) after each edit to `modules/**/*.adoc`.
+- Project hooks in `.claude/settings.json` back these rules up: they block file edits while on `main`, block `git push upstream`, `gh pr create` without `--repo`, and commit / merge / tag messages and `gh pr` / `gh issue` titles, bodies, and comments that contain kana or kanji outside backticks (paths, branch names, and other heredocs in the same command are not checked), and run the Japanese formatters (see Content Conventions) after each edit to `modules/**/*.adoc`.
 
 ## CI/CD
 

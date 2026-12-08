@@ -23,7 +23,7 @@ def _run_hook(name: str, payload: dict, project: str) -> str | None:
     r = subprocess.run(
         [sys.executable, os.path.join(_HOOKS, name)],
         input=json.dumps(payload), capture_output=True, text=True,
-        env={**os.environ, "CLAUDE_PROJECT_DIR": project},
+        env={**os.environ, "CLAUDE_PROJECT_DIR": project}, timeout=30,
     )
     if r.returncode != 0:
         raise AssertionError(f"{name} failed: {r.stderr}")
@@ -104,9 +104,22 @@ class TestEnglishMessages(unittest.TestCase):
         f"gh pr comment 7 {REPO} --body 'レビューありがとう'",
         f"gh pr edit 7 {REPO} --title 'chore: 用語集'",
         f"gh issue create {REPO} -t t -b '本文'",
+        # -R を先に書いても、サブコマンドを読み違えない
+        "gh -R RedHatQuickCourses/ocp-virt-cookbook_ja issue create -t t -b '本文'",
+        # close / reopen のコメントと、マージコミットのメッセージ
+        f"gh issue close 3 {REPO} --comment '対応済みです'",
+        f"gh pr reopen 3 {REPO} -c '再開します'",
+        f"gh pr merge 13 {REPO} --squash --body '日本語の本文'",
+        f"gh pr merge 13 {REPO} --squash -t 'マージ'",
+        # git のオプションの書き方の違い、merge と tag のメッセージ
+        "git commit --file=- <<'EOF'\n日本語の説明\nEOF",
+        "git commit -am '修正'",
+        "git commit -m修正",
+        "git merge -m 'マージします' origin/main",
+        "git tag -a v1 -m 'リリース'",
     ]
     ALLOW = [
-        'git commit -m "fix: keep `bond` instead of `ボンド`"',
+        "git commit -m 'fix: keep `bond` instead of `ボンド`'",
         "git commit -q -F - <<'EOF'\nfix: sync tool\n\nCo-Authored-By: x\nEOF",
         f"gh pr create {REPO} --title t --body-file - <<'EOF'\n## Summary\n`検証済みバージョン` block\nEOF",
         # メッセージを書かないコマンドの日本語は対象外
@@ -114,6 +127,17 @@ class TestEnglishMessages(unittest.TestCase):
         "cat <<'EOF' > /tmp/x.adoc\n日本語のページ\nEOF",
         "gh pr view 7 --repo RedHatQuickCourses/ocp-virt-cookbook_ja",
         "git log --oneline -3",
+        # メッセージ以外 (パス、ブランチ名) の日本語は対象外
+        "git commit -m 'Update glossary' -- modules/用語.adoc",
+        "git checkout -b fix/用語",
+        # 同じ Bash 呼び出しの、メッセージではないヒアドキュメント
+        "cat <<'EOF' > /tmp/x.adoc\n日本語のページ\nEOF\ngit commit -q -F - <<'EOF'\nfix: english only\nEOF",
+        # かなと漢字のない記号だけ (英文で句読点そのものを指す) は通す
+        f"gh pr edit 13 {REPO} --body 'Spaces before 。 and 、 are removed; 「A」 stays'",
+        # 二重バッククォートの中
+        "git commit -m 'fix: keep `` `a`、`b` `` as is'",
+        # gh pr review の -c はコメントではなくフラグ
+        f"gh pr review 7 {REPO} -c -b 'Looks good'",
     ]
 
     def _decide(self, command: str, cwd: str = _REPO_ROOT) -> str | None:
@@ -142,6 +166,27 @@ class TestEnglishMessages(unittest.TestCase):
                 fh.write("## Summary\n")
             self.assertIsNone(self._decide(
                 f"gh pr create {self.REPO} --title t --body-file body.md", tmp))
+
+    def test_message_file_is_read_from_the_command_directory(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            with open(os.path.join(tmp, "msg.txt"), "w", encoding="utf-8") as fh:
+                fh.write("修正\n")
+            # git -C と cd の後の相対パスは、そのディレクトリから読む
+            self.assertIsNotNone(self._decide(f"git -C {tmp} commit -F msg.txt"))
+            self.assertIsNotNone(self._decide(f"cd {tmp} && git commit -F msg.txt"))
+            # -Fmsg.txt と、標準入力をファイルから渡すもの
+            self.assertIsNotNone(self._decide("git commit -Fmsg.txt", tmp))
+            self.assertIsNotNone(self._decide("git commit -F - < msg.txt", tmp))
+
+    def test_unreadable_message_files_are_skipped(self):
+        # FIFO は開かない (フックが止まる、メッセージを先に読んでしまう)。
+        # UTF-8 でないファイルでフックが落ちない
+        with tempfile.TemporaryDirectory() as tmp:
+            os.mkfifo(os.path.join(tmp, "fifo"))
+            with open(os.path.join(tmp, "bad.txt"), "wb") as fh:
+                fh.write(b"\xff\xfe fix\n")
+            self.assertIsNone(self._decide("git commit -F fifo", tmp))
+            self.assertIsNone(self._decide("git commit -F bad.txt", tmp))
 
 
 class TestGuardMainBranch(unittest.TestCase):
