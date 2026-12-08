@@ -42,6 +42,7 @@ import subprocess
 import sys
 import threading
 import time
+import unicodedata
 import urllib.error
 import urllib.request
 
@@ -79,6 +80,7 @@ from _lib.coverage import (
     stale_refs,
 )
 from _lib.formatting import format_paths
+from _lib.terms import _scan_comment, find_issues, fix_paths
 from _lib.manifest import (
     MANIFEST_PATH,
     add_file_entry,
@@ -98,6 +100,19 @@ ORIGINALS_DIR = "tools/translation/originals"
 UPSTREAM_REF = "upstream/main"
 PROGRESS_FILE = "tools/translation/.translate-progress.json"
 _IMMUTABLE_TYPES = frozenset({"literal_block", "block_attribute"})
+_RE_LITERAL_DELIM = re.compile(r"^\.{4,}\s*$")
+
+
+def _is_literal_block_lines(lines: list[str]) -> bool:
+    """行がリテラルブロック (``....`` で囲んだもの) か。
+
+    同期済みのリテラルブロックで JA を残すときに、照合の取り違えで別の種類の
+    ブロックを入れないための確認。
+    """
+    delims = [i for i, line in enumerate(lines) if _RE_LITERAL_DELIM.match(line)]
+    return len(delims) >= 2 and delims[-1] == len(lines) - 1
+
+
 _RE_COMMENT_LINE = re.compile(r"^(\s*#\s?)(.*)")
 _NO_TRAILING_BLANK = frozenset({"block_attribute", "block_title"})
 _RE_ADMONITION_PREFIX = re.compile(
@@ -126,13 +141,190 @@ _TERM_GLOSSARY: tuple[tuple[str, str], ...] = (
     ("VM", "VM のまま (「仮想マシン」に言い換えない。原文が virtual machine の場合は「仮想マシン」)"),
     ("Operator", "Operator のまま (「オペレーター」にしない)"),
     ("Kubernetes / KubeVirt のリソース種別 (Pod, DataVolume, DataSource, "
-     "StorageClass, PersistentVolumeClaim, VirtualMachine, Namespace など)",
+     "StorageClass, PersistentVolumeClaim, VirtualMachine など)",
      "英語のまま (カタカナにしない)"),
-    ("guest agent / QEMU guest agent", "英語のまま"),
-    ("volume group", "英語のまま"),
+    ("namespace / namespaces / Namespace",
+     "namespace (頭文字は小文字。「名前空間」にしない。コードと `kind: Namespace` などの"
+     "バッククォート内はそのまま。namespace selector も小文字)"),
     ("bond / bonds (ネットワークのボンディング)", "英語のまま (「ボンド」にしない)"),
     ("hosted control plane / hosted control planes / Hosted Control Planes",
-     "英語のまま、原文の表記どおり (「ホストされたコントロールプレーン」にしない)"),
+     "Hosted Control Plane (頭文字を大文字にした単数形。「ホストされたコントロールプレーン」"
+     "にしない。リソース種別の HostedControlPlane はそのまま)"),
+    ("hosted cluster / hosted clusters",
+     "Hosted Cluster (頭文字を大文字にした単数形。「ホストされたクラスター」にしない。"
+     "リソース種別の HostedCluster はそのまま)"),
+    # 次の語は、原文が小文字や複数形でも、頭文字を大文字にした単数形に揃える
+    ("control plane / control planes",
+     "Control Plane (「コントロールプレーン」にしない)"),
+    ("control plane node / control plane nodes",
+     "Control Plane Node (「コントロールプレーンノード」にしない)"),
+    ("worker node / worker nodes",
+     "Worker Node (「ワーカーノード」にしない)"),
+    ("nested virtualization / Nested Virtualization",
+     "Nested Virtualization (「ネストされた仮想化」にしない)"),
+    ("virtualization operator / virtualization operators / Virtualization Operator",
+     "Virtualization Operator (「仮想化 Operator」にしない。"
+     "OpenShift Virtualization Operator はそのまま)"),
+    ("guest agent / guest agents / QEMU guest agent",
+     "Guest Agent (頭文字を大文字にした単数形。QEMU guest agent は「QEMU Guest Agent」。"
+     "「ゲストエージェント」にしない。パッケージ名やサービス名の qemu-guest-agent はそのまま)"),
+    ("access mode / access modes (PVC のモード。フィールド名 accessModes は除く)",
+     "Access Mode (頭文字を大文字にした単数形。「アクセスモード」にしない。"
+     "スイッチポートの access mode は別の語)"),
+    ("volume mode / volume modes (PVC のモード。フィールド名 volumeMode は除く)",
+     "Volume Mode (頭文字を大文字にした単数形。「ボリュームモード」にしない)"),
+    ("volume binding mode / volume binding modes (フィールド名 volumeBindingMode は除く)",
+     "Volume Binding Mode (頭文字を大文字にした単数形。「ボリュームバインディングモード」にしない)"),
+    ("binding mode / binding modes (StorageClass のボリュームのバインディングモード)",
+     "Binding Mode (頭文字を大文字にした単数形。「バインディングモード」にしない)"),
+    ("volume binding",
+     "Volume Binding (頭文字を大文字にする。「ボリュームのバインディング」にしない)"),
+    ("PVC binding",
+     "PVC Binding (頭文字を大文字にする。「PVC バインディング」にしない。"
+     "ネットワークの bridge binding や RBAC の RoleBinding は別の語)"),
+    ("reclaim policy / reclaim policies",
+     "Reclaim Policy (「回収ポリシー」「リクレームポリシー」「リクレイムポリシー」にしない)"),
+    ("eviction policy / eviction policies",
+     "Eviction Policy (頭文字を大文字にする。「退避ポリシー」「エビクションポリシー」にしない)"),
+    ("eviction strategy / eviction strategies",
+     "Eviction Strategy (「エビクション戦略」「退避戦略」にしない)"),
+    ("evict / evicted / eviction",
+     "Evict / Eviction (「エビクト」「エビクション」にしない。例: 「VM が Evict されます」)"),
+    ("StorageClass / StorageClasses / storage class / storage classes",
+     "原文がスペースなしなら StorageClass、スペースありなら Storage Class "
+     "(単数形にする。「ストレージクラス」にしない)"),
+    ("default StorageClass / default storage class / default storage classes",
+     "原文がスペースなしなら Default StorageClass、スペースありなら Default Storage Class "
+     "(頭文字を大文字にした単数形。「デフォルト StorageClass」「デフォルトの Storage Class」にしない)"),
+    ("StorageProfile / StorageProfiles / storage profile / storage profiles",
+     "原文がスペースなしなら StorageProfile、スペースありなら Storage Profile "
+     "(頭文字を大文字にした単数形。「ストレージプロファイル」にしない。"
+     "アラート名の CDIStorageProfilesIncomplete はそのまま)"),
+    ("default StorageProfile / default storage profile / default storage profiles",
+     "原文がスペースなしなら Default StorageProfile、スペースありなら Default Storage Profile "
+     "(頭文字を大文字にした単数形。「デフォルトのストレージプロファイル」「デフォルトの StorageProfile」にしない)"),
+    ("default storage (storage class / storage profile が続かないもの)",
+     "Default Storage (頭文字を大文字にする。「デフォルトストレージ」「デフォルトのストレージ」にしない。"
+     "default storage class / default storage profile は上の項目に従う)"),
+    ("ServiceAccount / ServiceAccounts / service account / service accounts",
+     "原文がスペースなしなら ServiceAccount、スペースありなら Service Account "
+     "(単数形にする。「サービスアカウント」にしない。フィールド名の serviceAccount / "
+     "serviceAccountName と system:serviceaccount はそのまま)"),
+    ("probe / probes (kubelet の probe、確認用に作るリソースなど)",
+     "Probe (「プローブ」にしない。例: 「kubelet Probe」「Probe リソース」)"),
+    ("network policy / network policies",
+     "Network Policy (頭文字を大文字にした単数形。「ネットワークポリシー」にしない。"
+     "リソース種別の NetworkPolicy / AdminNetworkPolicy、ファイル名の network-policies はそのまま。"
+     "multi-network policy は別の語)"),
+    ("role binding / role bindings (RBAC。リソース種別の RoleBinding は除く)",
+     "Role Binding (頭文字を大文字にした単数形。「ロールバインディング」にしない。"
+     "リソース種別の RoleBinding / ClusterRoleBinding とコマンドの rolebinding はそのまま。"
+     "cluster role binding は「Cluster Role Binding」)"),
+    # ここから下は、原文の表記どおりにするもの・訳語を決めたもの
+    ("virtualization API / Virtualization APIs",
+     "英語のまま、原文の表記どおり (「仮想化 API」にしない)"),
+    ("multi-network policy (OVN-Kubernetes の MultiNetworkPolicy)",
+     "英語のまま、原文の表記どおり (「マルチネットワークポリシー」にしない)"),
+    ("Layer 2 / Layer 3 (Layer 1 なども同じ)",
+     "Layer 2 / Layer 3 (頭文字を大文字にする。「レイヤー 2」にしない)"),
+    ("node selector / node selectors / NodeSelector (VM の配置の規則。"
+     "フィールド名 nodeSelector は除く)",
+     "Node Selector (頭文字を大文字にする。「ノードセレクター」「NodeSelector」にしない)"),
+    ("selector / selectors (単独。Service や NetworkPolicy の selector も含む。"
+     "フィールド名 deviceSelector などは除く)",
+     "Selector (頭文字を大文字にする。「セレクター」にしない。例: 「Service の Selector」)"),
+    ("device selector / device selectors (LVM Storage のデバイスの選択。"
+     "フィールド名 deviceSelector は除く)",
+     "Device Selector (頭文字を大文字にする。「デバイスセレクター」にしない)"),
+    ("label selector / label selectors (フィールド名 labelSelector は除く)",
+     "Label Selector (頭文字を大文字にする。「ラベルセレクター」にしない)"),
+    ("pod selector / pod selectors (フィールド名 podSelector は除く)",
+     "Pod Selector (頭文字を大文字にする。「Pod セレクター」にしない)"),
+    ("namespace selector / namespace selectors (フィールド名 namespaceSelector は除く)",
+     "namespace selector (namespace と同じく小文字。「namespace セレクター」"
+     "「Namespace Selector」にしない)"),
+    ("node affinity / NodeAffinity (VM の配置の規則。フィールド名 nodeAffinity は除く)",
+     "Node Affinity (頭文字を大文字にする。「ノードアフィニティー」「NodeAffinity」にしない)"),
+    ("pod affinity / Pod Affinity (VM の配置の規則。フィールド名 podAffinity は除く)",
+     "Pod Affinity (頭文字を大文字にする。「Pod アフィニティー」「PodAffinity」にしない)"),
+    ("pod anti-affinity / Pod Anti-Affinity (VM の配置の規則。"
+     "フィールド名 podAntiAffinity は除く)",
+     "Pod Anti-Affinity (頭文字を大文字にする。「Pod アンチアフィニティー」"
+     "「PodAnti-Affinity」にしない)"),
+    ("anti-affinity (単独。VM の配置の規則)",
+     "Anti-Affinity (頭文字を大文字にする。「アンチアフィニティー」にしない)"),
+    ("affinity (単独。VM の配置の規則。node selectors, affinity など)",
+     "Affinity (頭文字を大文字にする。「アフィニティー」にしない。IRQ affinity mask "
+     "などカーネルの affinity mask は別の語)"),
+    ("toleration / tolerations (Taint に対応する VM の配置の規則。"
+     "フィールド名 tolerations は除く)",
+     "Toleration (頭文字を大文字にした単数形。「容認」「トレレーション」にしない。"
+     "動詞 tolerate の「許容する」はそのまま)"),
+    ("volume group / volume groups (LVM)",
+     "Volume Group (頭文字を大文字にした単数形。「ボリュームグループ」にしない。略称の VG はそのまま)"),
+    ("thin provisioning pool (LVM)",
+     "Thin Provisioning Pool (頭文字を大文字にした単数形。「シンプロビジョニングプール」にしない。"
+     "lvcreate の --type thin-pool や thin-pool-1 のような名前はそのまま)"),
+    ("Linux bridge / Linux bridges / Linux Bridge",
+     "Linux bridge (原文の本文の表記。bridge は小文字の単数形。「Linux ブリッジ」にしない。"
+     "CNI の種類やファイル名の linux-bridge はそのまま)"),
+    ("OVS bridge / OVS bridges / OVS Bridge",
+     "OVS bridge (原文の本文の表記。bridge は小文字の単数形。「OVS ブリッジ」にしない。"
+     "OVS bridge mapping は「OVS bridge mapping」。インターフェースの種類の ovs-bridge はそのまま)"),
+    ("primary UDN / primary UDNs",
+     "Primary UDN (頭文字を大文字にした単数形。「プライマリ UDN」にしない。"
+     "ラベル名の primary-user-defined-network や role: Primary はそのまま)"),
+    ("persistent volume claim / persistent volume claims",
+     "Persistent Volume Claim (頭文字を大文字にした単数形。「永続ボリューム要求」"
+     "「永続ボリュームクレーム」にしない。リソース種別の PersistentVolumeClaim と略称の PVC はそのまま)"),
+    ("thin pool / thin pools (LVM)",
+     "Thin Pool (頭文字を大文字にした単数形。「シンプール」にしない。"
+     "thin provisioning pool とは別の語として原文どおりに書き分ける)"),
+    ("taint / taints (ノードに付ける配置の規則。フィールド名 taints とコマンドの "
+     "oc adm taint は除く)",
+     "Taint (頭文字を大文字にした単数形。Toleration と対にして「Taint と Toleration」。"
+     "「テイント」にしない。tainted node は「Taint が設定されたノード」)"),
+    ("single-worker cluster / single worker cluster",
+     "単一の Worker Node を持つクラスター (「シングルワーカークラスター」にしない)"),
+    ("multi-worker cluster / multi worker cluster",
+     "複数の Worker Node を持つクラスター (「マルチワーカークラスター」にしない)"),
+    ("export pod / export pods (VirtualMachineExport が起動する Pod)",
+     "Export Pod (名詞なので英語にし、頭文字を大文字にする。「エクスポート Pod」にしない)"),
+    ("A, B, and C (3 つ以上の項目を and でつないだ列挙)",
+     "読点でつなぐ: 「A、B、C」(「A、B、および C」にしない。2 つをつなぐ and は"
+     "「A と B」「A および B」のままでよい)"),
+    ("launcher / launcher pod / VM launcher (virt-launcher の略)",
+     "launcher (英語のまま。「ランチャー」にしない。launcher pod は「launcher Pod」、"
+     "VM launcher は「VM launcher」。virt-launcher Pod も英語のまま)"),
+    ("VM spec / VMI spec / VM template spec / pod spec / HyperConverged spec "
+     "(それぞれのリソースの spec)",
+     "VM spec / VMI spec / VM template spec / Pod spec / HyperConverged spec "
+     "(英語のまま、spec は小文字。「VM の仕様」「VMI 仕様」「VM スペック」"
+     "「VM テンプレートスペック」「Pod スペック」「HyperConverged スペック」にしない。"
+     "VM spec を「VM の設定」とも訳さない。VM configuration の訳の「VM の設定」はそのまま)"),
+    ("cross-cluster migration",
+     "クロスクラスターマイグレーション (「クラスター間マイグレーション」にしない)"),
+    ("cross-cluster mobility",
+     "クラスター間での VM の移動 (「クラスター間モビリティ」「クラスター間の移動性」にしない)"),
+    ("restore / restores / restored / restoring / restoration "
+     "(スナップショットやバックアップから戻す操作)",
+     "リストア (「復元」にしない。例: 「スナップショットからのリストア」「リストア元」「リストアポイント」。"
+     "リソース種別の VirtualMachineRestore と Web コンソールのボタン名 Restore は英語のまま。"
+     "一般的な意味の restore や recover も「復元」にせず、「元に戻す」「再び設ける」「取り出す」など"
+     "文脈に合う言葉で訳す)"),
+    ("addressing (IP addressing など)",
+     "アドレスの割り当て (「アドレス指定」「アドレッシング」にしない)"),
+    ("reconcile / reconciles / reconciled / reconciliation (Operator や controller の動作)",
+     "整合性をとる (受け身は「整合性がとられる」、名詞は「整合性をとる処理」。"
+     "「調整」「リコンサイル」「リコンシリエーション」にしない)"),
+    ("carry / carries (トラフィック、VLAN、ルートなどを運ぶ意味)",
+     "伝送する (「運ぶ」「送信する」にしない。carry forward (引き継ぐ)、"
+     "carry annotations (持つ)、carry a risk (伴う) などの別の意味は文脈どおりに訳す)"),
+    ("Expected output (コードブロックのタイトルや「Expected output:」)",
+     "出力例 (意訳する。Example output と同じ訳。「期待される出力」「想定される出力」"
+     "「予想される出力」にしない。「Expected output after X:」は「X の出力例:」、"
+     "「The expected output shows ...」は「出力例には ... が表示されます」)"),
+    ("Expected result / Expected:", "期待される結果 (「想定される結果」にしない)"),
     ("Hugepages", "Hugepages"),
     ("production (environment)", "本番環境 (「実稼働環境」にしない)"),
     ("SSH key", "SSH 鍵 (「SSH キー」にしない)"),
@@ -156,6 +348,284 @@ _TERM_GLOSSARY_RULES = (
     + "".join(f"  - {en} → {ja}\n" for en, ja in _TERM_GLOSSARY)
     + f"  - カタカナ表記: {_KATAKANA_STYLE}\n"
 )
+
+# 用語集のうち、機械的に直せる表記 — ``(正規表現, 置換)``。翻訳の後
+# (step 10) と ``check-terms.py --fix`` で、日本語の本文に当てる (コード、
+# バッククォート、URL、見出しなどは除く。範囲は _lib/terms.py)。上から
+# 順に当てるので、長い語を先に置く。用語集を変えたら、ここも合わせる。
+_EN = r"(?<![A-Za-z0-9_-])"       # 英単語の前の境界 (\b は日本語でも単語扱い)
+_EN_END = r"(?![A-Za-z0-9_-])"
+# 「、および」の規則 (_TERM_FIXES) で使う。読点の前が文の区切り (ひらがなで
+# 終わる。ただし「〜こと」は名詞) でないこと
+_NOT_CLAUSE_END = r"(?:(?<![ぁ-ゖ])|(?<=こと))"
+# 読点の前が文頭の句 (「インストール後、」「この場合、」) でないこと
+_NOT_LEADING_PHRASE = "".join(
+    f"(?<!{w})" for w in ("後", "前", "場合", "際", "時", "中", "以降", "以前", "現在",
+                          "通常", "実際", "今回", "一方", "結果", "本来", "原則", "同様")
+)
+_TERM_FIXES: tuple[tuple[str, str], ...] = (
+    # Hosted Control Plane と Hosted Cluster は Control Plane より先に直す。
+    # リソース種別の HostedControlPlane / HostedCluster と、ハイフンでつないだ
+    # 名前は直さない
+    (r"(?:ホストされた|ホステッド) ?(?:コントロールプレーン|[Cc]ontrol [Pp]lanes?(?![A-Za-z0-9_-]))",
+     "Hosted Control Plane"),
+    (rf"{_EN}[Hh]osted [Cc]ontrol [Pp]lanes?{_EN_END}", "Hosted Control Plane"),
+    (r"(?:ホストされた|ホステッド) ?クラスター?", "Hosted Cluster"),
+    (rf"{_EN}[Hh]osted [Cc]lusters?{_EN_END}", "Hosted Cluster"),
+    (r"(?<!ホストされた)(?<!ホステッド)コントロールプレーンノード", "Control Plane Node"),
+    (r"(?<!ホストされた)(?<!ホステッド)コントロールプレーン", "Control Plane"),
+    (r"ワーカーノード", "Worker Node"),
+    (rf"(?<![Hh]osted ){_EN}[Cc]ontrol [Pp]lane [Nn]odes?{_EN_END}",
+     "Control Plane Node"),
+    (rf"(?<![Hh]osted ){_EN}[Cc]ontrol [Pp]lanes?{_EN_END}(?! [Nn]ode)",
+     "Control Plane"),
+    (rf"{_EN}[Ww]orker [Nn]odes?{_EN_END}", "Worker Node"),
+    (r"仮想化 ?(?:Operator|オペレーター)", "Virtualization Operator"),
+    (rf"(?<!OpenShift ){_EN}[Vv]irtualization [Oo]perators?{_EN_END}",
+     "Virtualization Operator"),
+    (r"ネストされた仮想化", "Nested Virtualization"),
+    (rf"{_EN}[Nn]ested [Vv]irtualization{_EN_END}", "Nested Virtualization"),
+    # フィールド名の nodeSelector / nodeSelectorTerms、nodeAffinity、
+    # podAntiAffinity、podAffinity / podAffinityTerm は直さない (先頭が小文字で
+    # スペースのないもの、後ろに続くもの)。ファイル名などのハイフンでつないだ
+    # 形も直さない
+    (rf"{_EN}(?:NodeSelectors?|[Nn]ode [Ss]electors?){_EN_END}", "Node Selector"),
+    (r"ノード ?セレクター?", "Node Selector"),
+    (rf"{_EN}(?:NodeAffinity|[Nn]ode [Aa]ffinity){_EN_END}", "Node Affinity"),
+    (r"(?:ノード|Node) ?アフィニティー?", "Node Affinity"),
+    (rf"{_EN}(?:Pod ?|pod )[Aa]nti[ -]?[Aa]ffinity{_EN_END}", "Pod Anti-Affinity"),
+    (r"(?:Pod|ポッド) ?アンチ ?アフィニティー?", "Pod Anti-Affinity"),
+    (rf"{_EN}(?:PodAffinity|[Pp]od [Aa]ffinity){_EN_END}", "Pod Affinity"),
+    (r"(?:Pod|ポッド) ?アフィニティー?", "Pod Affinity"),
+    # 単独の anti-affinity と affinity。Node Affinity、Pod Anti-Affinity、
+    # Pod Affinity は上の規則で直す。affinity mask (IRQ affinity mask など)
+    # はカーネルの語
+    (rf"(?<![Pp]od ){_EN}[Aa]nti[ -]?[Aa]ffinity{_EN_END}", "Anti-Affinity"),
+    (r"(?<!Pod)(?<!Pod )(?<!ポッド)(?<!ポッド )アンチ ?アフィニティー?", "Anti-Affinity"),
+    (r"(?<![Nn]ode )(?<![Pp]od )(?<![.A-Za-z0-9_-])affinity(?![A-Za-z0-9_-])(?! mask)",
+     "Affinity"),
+    (r"(?<!アンチ)(?<!ノード)(?<!ノード )(?<!Pod)(?<!Pod )(?<!ポッド)(?<!ポッド )"
+     r"アフィニティー?(?! ?マスク)", "Affinity"),
+    # Toleration。spec.tolerations のようなフィールドのパスは直さない。
+    # 「容認」は一般語でもあるので、_TERM_CHECKS で報告だけする
+    (rf"(?<!\.){_EN}[Tt]olerations?(?!\.\w){_EN_END}", "Toleration"),
+    (r"トレ[レラ]ーション", "Toleration"),
+    # Taint。Toleration と同じく Title Case の単数形にする。spec.taints の
+    # ようなフィールドのパスと、コマンドの oc adm taint / kubectl taint は直さない
+    (rf"(?<!\.)(?<!adm )(?<!kubectl ){_EN}[Tt]aints?(?!\.\w){_EN_END}", "Taint"),
+    (r"テイント", "Taint"),
+    (r"レイヤー ?([1-7])(?![0-9])", r"Layer \1"),
+    # namespace selector は namespace と同じく小文字にする (Node Selector など
+    # とは違う)。フィールド名の namespaceSelector は直さない
+    (rf"{_EN}(?:NamespaceSelectors?|[Nn]amespace [Ss]electors?){_EN_END}", "namespace selector"),
+    (rf"(?:{_EN}[Nn]amespace|名前空間|ネームスペース) ?セレクター?", "namespace selector"),
+    (r"名前空間", "namespace"),
+    # ロール名の Namespace Admin (Cluster Admin と並ぶ) は直さない
+    (rf"{_EN}Namespace(s?){_EN_END}(?! [Aa]dmin)", r"namespace\1"),
+    # label selector と pod selector。フィールド名の labelSelector と
+    # podSelector は直さない
+    (rf"{_EN}(?:LabelSelectors?|[Ll]abel [Ss]electors?){_EN_END}", "Label Selector"),
+    (r"ラベル ?(?:セレクター?|Selector(?![A-Za-z0-9_-]))", "Label Selector"),
+    (rf"{_EN}(?:PodSelectors?|[Pp]od [Ss]electors?){_EN_END}", "Pod Selector"),
+    (r"(?:Pod|ポッド) ?セレクター?", "Pod Selector"),
+    # device selector。単独の selector の規則より前に置く。フィールド名の
+    # deviceSelector と pciDeviceSelector は直さない
+    (rf"{_EN}(?:DeviceSelectors?|[Dd]evice [Ss]electors?){_EN_END}", "Device Selector"),
+    (r"デバイス ?(?:セレクター?|Selector(?![A-Za-z0-9_-]))", "Device Selector"),
+    # 単独の selector。Node Selector、namespace selector、Label Selector、
+    # Pod Selector、Device Selector は上の規則で直す (namespace selector の
+    # 小文字の selector は大文字にしない)。フィールド名 (deviceSelector など) と
+    # --selector などのオプションは直さない
+    (rf"(?<![Ll]abel )(?<![Pp]od )(?<![Nn]amespace )(?<![Dd]evice )"
+     rf"{_EN}(?:selectors?|Selectors){_EN_END}", "Selector"),
+    (r"(?<!ノード)(?<!ノード )(?<!ラベル)(?<!ラベル )(?<![Ll]abel)(?<![Ll]abel )"
+     r"(?<!デバイス)(?<!デバイス )"
+     r"(?<!Pod)(?<!Pod )(?<!ポッド)(?<!ポッド )(?<!namespace)(?<!namespace )"
+     r"セレクター?", "Selector"),
+    # Guest Agent。qemu-guest-agent などのハイフンでつないだ名前は直さない
+    (rf"{_EN}[Gg]uest [Aa]gents?{_EN_END}", "Guest Agent"),
+    (r"ゲスト ?エージェント", "Guest Agent"),
+    # Default Storage Class と Default StorageClass。原文のスペースの有無は
+    # 日本語の Storage Class / StorageClass に引き継がれているので、それに合わせる。
+    # カタカナの「デフォルトのストレージクラス」はどちらか分からないので、
+    # _TERM_CHECKS の「ストレージクラス」で報告する
+    (rf"(?:デフォルト ?の? ?|{_EN}[Dd]efault )[Ss]torage [Cc]lass(?:es)?{_EN_END}",
+     "Default Storage Class"),
+    (rf"(?:デフォルト ?の? ?|{_EN}[Dd]efault )StorageClass(?:es)?{_EN_END}", "Default StorageClass"),
+    # Default Storage。クラスやプロファイルが続くものは直さない (上の
+    # Default Storage Class と下の Default Storage Profile のルールで直し、カタカナの
+    # 「デフォルトストレージクラス」は _TERM_CHECKS の「ストレージクラス」で報告する)
+    (r"デフォルト[・ ]?の? ?ストレージ(?![・ ]?(?:クラス|プロファイル|[Cc]lass|[Pp]rofile))",
+     "Default Storage"),
+    (rf"{_EN}[Dd]efault [Ss]torage(?! ?(?:[Cc]lass|[Pp]rofile)){_EN_END}", "Default Storage"),
+    # Service Account。リソース種別の ServiceAccount は英語のまま残るので、
+    # 「サービスアカウント」は原文の service account から来る
+    (r"サービス[・ ]?アカウント", "Service Account"),
+    (rf"{_EN}[Ss]ervice [Aa]ccounts?{_EN_END}", "Service Account"),
+    (rf"{_EN}ServiceAccounts{_EN_END}", "ServiceAccount"),
+    # Storage Profile と StorageProfile。原文のスペースの有無に合わせる。
+    # リソース種別の StorageProfile は英語のまま残るので、カタカナの
+    # 「ストレージプロファイル」は原文の storage profile から来る。
+    # アラート名の CDIStorageProfilesIncomplete とファイル名 (storageprofile-*.yaml)
+    # は直さない
+    (rf"(?:デフォルト ?の? ?|{_EN}[Dd]efault )"
+     rf"(?:ストレージ[・ ]?プロファイル|[Ss]torage [Pp]rofiles?{_EN_END})", "Default Storage Profile"),
+    (rf"(?:デフォルト ?の? ?|{_EN}[Dd]efault )StorageProfiles?{_EN_END}", "Default StorageProfile"),
+    (r"ストレージ[・ ]?プロファイル", "Storage Profile"),
+    (rf"{_EN}[Ss]torage [Pp]rofiles?{_EN_END}", "Storage Profile"),
+    (rf"{_EN}StorageProfiles{_EN_END}", "StorageProfile"),
+    # PVC の Access Mode と Volume Mode。フィールド名の accessModes /
+    # volumeMode は直さない。スイッチポートの access mode (トランクモードの
+    # 対) も同じ文字列なので、ネットワークのページで直ったら手で戻す
+    (r"アクセス ?モード", "Access Mode"),
+    (rf"{_EN}[Aa]ccess [Mm]odes?{_EN_END}", "Access Mode"),
+    (r"ボリューム ?モード", "Volume Mode"),
+    (rf"{_EN}[Vv]olume [Mm]odes?{_EN_END}", "Volume Mode"),
+    # LVM の Volume Group、Thin Provisioning Pool、Thin Pool。略称の VG、thin-pool
+    # (lvcreate の --type や thin-pool-1 のような名前)、VolumeGroupSnapshot は直さない
+    (rf"{_EN}[Vv]olume [Gg]roups?{_EN_END}", "Volume Group"),
+    (r"ボリューム ?グループ", "Volume Group"),
+    (rf"{_EN}[Tt]hin[ -][Pp]rovisioning [Pp]ools?{_EN_END}", "Thin Provisioning Pool"),
+    (r"シン ?プロビジョニング ?プール", "Thin Provisioning Pool"),
+    (rf"{_EN}[Tt]hin [Pp]ools?{_EN_END}", "Thin Pool"),
+    (r"シン ?プール", "Thin Pool"),
+    # Linux bridge と OVS bridge。原文の本文の表記 (bridge は小文字) にそろえる。
+    # CNI やインターフェースの種類、ファイル名の linux-bridge / ovs-bridge は直さない
+    (rf"{_EN}[Ll]inux [Bb]ridges?{_EN_END}", "Linux bridge"),
+    (r"Linux ?ブリッジ", "Linux bridge"),
+    (r"OVS ?ブリッジ ?マッピング", "OVS bridge mapping"),
+    (rf"{_EN}(?:OVS|[Oo]vs) [Bb]ridges?{_EN_END}", "OVS bridge"),
+    (r"OVS ?ブリッジ", "OVS bridge"),
+    # Primary UDN。ラベル名の primary-user-defined-network、role: Primary、
+    # プライマリネットワークのように UDN が続かない語は直さない
+    (r"プライマリー? ?UDN", "Primary UDN"),
+    (rf"{_EN}[Pp]rimary UDNs?{_EN_END}", "Primary UDN"),
+    # Network Policy。リソース種別の NetworkPolicy / AdminNetworkPolicy、
+    # ファイル名の network-policies、別の語の multi-network policy は直さない
+    (r"(?<!マルチ)(?<!マルチ )ネットワーク ?ポリシー", "Network Policy"),
+    (rf"{_EN}[Nn]etwork [Pp]olic(?:y|ies){_EN_END}", "Network Policy"),
+    # Role Binding (RBAC)。スペースのないリソース種別の RoleBinding /
+    # ClusterRoleBinding とコマンドの rolebinding は直さない。
+    # Cluster Role Binding を先に直す (「クラスターRole Binding」にしないため)
+    (r"クラスター ?ロール ?バインディング", "Cluster Role Binding"),
+    (rf"{_EN}[Cc]luster [Rr]ole [Bb]indings?{_EN_END}", "Cluster Role Binding"),
+    (r"ロール ?バインディング", "Role Binding"),
+    (rf"{_EN}[Rr]ole [Bb]indings?{_EN_END}", "Role Binding"),
+    # Persistent Volume Claim。リソース種別の PersistentVolumeClaim は英語のまま
+    # 残るので、日本語の訳は原文の persistent volume claim から来る。
+    # PersistentVolumeClaim、PVC、フィールド名の persistentVolumeClaim は直さない
+    (rf"{_EN}[Pp]ersistent [Vv]olume [Cc]laims?{_EN_END}", "Persistent Volume Claim"),
+    (r"永続 ?ボリューム ?(?:の ?)?(?:要求|クレーム)|パーシステント ?ボリューム ?クレーム",
+     "Persistent Volume Claim"),
+    # StorageClass のボリュームのバインディング。ネットワークのブリッジバインディング、
+    # volumeBindingMode などのフィールド名は直さない (RBAC のロールバインディングは
+    # 上の Role Binding で直す)
+    (r"(?:ボリューム|Volume) ?バインディング ?モード", "Volume Binding Mode"),
+    (rf"{_EN}[Vv]olume [Bb]inding [Mm]odes?{_EN_END}", "Volume Binding Mode"),
+    (r"バインディング ?モード", "Binding Mode"),
+    (rf"{_EN}[Bb]inding [Mm]odes?{_EN_END}", "Binding Mode"),
+    (r"ボリューム ?の? ?バインディング", "Volume Binding"),
+    (rf"{_EN}[Vv]olume [Bb]inding(?! [Mm]ode){_EN_END}", "Volume Binding"),
+    (r"PVC ?の? ?バインディング", "PVC Binding"),
+    (rf"{_EN}PVC [Bb]inding{_EN_END}", "PVC Binding"),
+    (r"回収ポリシー|リクレー?ムポリシー|リクレイムポリシー", "Reclaim Policy"),
+    (rf"{_EN}[Rr]eclaim [Pp]olic(?:y|ies){_EN_END}", "Reclaim Policy"),
+    (r"エビクション戦略|退避戦略", "Eviction Strategy"),
+    (rf"{_EN}[Ee]viction [Ss]trateg(?:y|ies){_EN_END}", "Eviction Strategy"),
+    # エビクション → Eviction の規則より前に置く
+    (r"(?:退避|エビクション|Eviction) ?ポリシー", "Eviction Policy"),
+    (rf"{_EN}[Ee]viction [Pp]olic(?:y|ies){_EN_END}", "Eviction Policy"),
+    (r"エビクト", "Evict"),
+    (r"エビクション", "Eviction"),
+    (r"プローブ", "Probe"),
+    (r"オペレーター", "Operator"),
+    (r"ランチャー", "launcher"),
+    # 3 つ以上の列挙の and は読点でつなぐ (A、B、および C → A、B、C)。前に読点で
+    # 区切られた項目が 2 つ以上あるときだけ直す。読点の前がひらがなで終わる
+    # もの (「〜では、」「〜し、」などの文の区切り) は、最初の読点でも
+    # 「、および」の前でも除く。「〜こと」は名詞として扱う。文頭の句
+    # (「インストール後、」「この場合、」「通常、」) は項目とみなさない。括弧の
+    # 中の読点は項目の区切りとみなさない
+    (rf"{_NOT_CLAUSE_END}{_NOT_LEADING_PHRASE}"
+     rf"(、(?:[^、。()]|\([^()]*\)){{1,80}}?){_NOT_CLAUSE_END}、 ?および ?",
+     r"\1、"),
+    # VM spec、VMI spec、VM template spec、Pod spec、HyperConverged spec。
+    # 英語の見出しは「VM Spec」と書くので、英語の表記は pod spec のほかは
+    # 直さない。リソースの specification などほかの「仕様」は決めていない
+    (rf"{_EN}VM ?テンプレート ?の? ?(?:仕様(?!書)|スペック)", "VM template spec"),
+    (rf"{_EN}(VMI?) ?の? ?(?:仕様(?!書)|スペック)", r"\1 spec"),
+    (rf"(?:{_EN}Pod|ポッド) ?の? ?(?:仕様(?!書)|スペック)", "Pod spec"),
+    (rf"{_EN}pod spec{_EN_END}", "Pod spec"),
+    (rf"{_EN}HyperConverged ?の? ?(?:仕様(?!書)|スペック)", "HyperConverged spec"),
+    # virt-export-pod などのハイフンでつないだ名前は直さない
+    (r"エクスポート ?(?:Pods?|ポッド)(?![A-Za-z0-9_-])", "Export Pod"),
+    (rf"{_EN}[Ee]xport [Pp]ods?{_EN_END}", "Export Pod"),
+    (r"シングル ?ワーカー ?クラスター?", "単一の Worker Node を持つクラスター"),
+    (r"マルチ ?ワーカー ?クラスター?", "複数の Worker Node を持つクラスター"),
+    (r"実稼働環境", "本番環境"),
+    (r"SSH ?キー", "SSH 鍵"),
+    # cross-cluster mobility は「クラスター間での VM の移動」と訳す
+    (r"クラスター?間 ?の? ?(?:モビリティー?|移動性)|クロス ?クラスター? ?モビリティー?",
+     "クラスター間での VM の移動"),
+    # 英語のまま残ったもの。日本語との間のスペースも取る
+    (rf"(?:(?<=[^\x00-\x7F]) )?{_EN}[Cc]ross[- ][Cc]luster [Mm]obility{_EN_END}"
+     r"(?: (?=[^\x00-\x7F]))?", "クラスター間での VM の移動"),
+    # cross-cluster migration は「クロスクラスターマイグレーション」と訳す
+    (r"クラスター?間 ?(?:での|の)? ?マイグレーション|クロス ?クラスター? ?マイグレーション",
+     "クロスクラスターマイグレーション"),
+    (rf"(?:(?<=[^\x00-\x7F]) )?{_EN}[Cc]ross[- ][Cc]luster [Mm]igrations?{_EN_END}"
+     r"(?: (?=[^\x00-\x7F]))?", "クロスクラスターマイグレーション"),
+    # restore は「リストア」。用語集で一般的な意味の restore や recover も「復元」と
+    # 訳さないことにしているので、「復元」は常に「リストア」にしてよい
+    (r"復元", "リストア"),
+    # Expected output は「出力例」と意訳する。「X に期待される出力」は「X の出力例」
+    (r"に(?:想定|予想|予期|期待)される出力(?:例)?", "の出力例"),
+    (r"(?:想定|予想|予期|期待)される出力(?:例)?|想定出力(?:例)?", "出力例"),
+    # 長音符の有無 (_KATAKANA_STYLE)。後ろにカタカナが続くもの
+    # (「クラスタリング」など) は別の語なので直さない
+    (r"(サーバ|ユーザ|ドライバ|パラメータ|コントローラ|アダプタ|クラスタ|セカンダリ)"
+     r"(?![ァ-ヿ])", r"\1ー"),
+    (r"(メモリ|コンテナ|ディレクトリ|リポジトリ|レジストリ|プロキシ|エントリ|プライマリ)ー",
+     r"\1"),
+    (r"インタフェース|インターフェイス", "インターフェース"),
+)
+# 用語集のうち、文脈や原文によって直し方が変わるため報告だけする表記 —
+# ``(正規表現, 正しい表記)``
+_TERM_CHECKS: tuple[tuple[str, str], ...] = (
+    (r"ボンド", "bond"),
+    (r"マルチ ?ネットワーク ?ポリシー", "multi-network policy (原文の表記どおり)"),
+    (rf"仮想化 ?APIs?{_EN_END}", "virtualization API (原文の表記どおり)"),
+    (r"アドレス指定|アドレッシング", "アドレスの割り当て"),
+    (r"リコンサイル|リコンシル|リコンシリエーション", "整合性をとる"),
+    (r"(?:トラフィック|VLAN|ルート|パケット) ?を運", "伝送する"),
+    (r"ストレージクラス", "原文に合わせて StorageClass または Storage Class"),
+    (r"(?:想定|予想|予期)される結果", "期待される結果 (Expected result の場合)"),
+    (r"容認", "Toleration (toleration の訳の場合)"),
+)
+
+
+def _report_term_issues(paths: list[str]) -> int:
+    """自動修正の後に残った、用語集に反する表記を ``TERMCHECK`` で表示する。
+
+    残るのは、見出しの中のもの (直すと自動 ID が変わるため) と
+    ``_TERM_CHECKS`` に当たるもの。件数を返す。
+    """
+    total = 0
+    for path in paths:
+        with open(path, encoding="utf-8") as fh:
+            text = fh.read()
+        for issue in find_issues(text, _TERM_FIXES, _TERM_CHECKS, _COMMENT_LANGS):
+            total += 1
+            print(
+                f"TERMCHECK   {path}:{issue.line} "
+                f"「{issue.found}」→ {issue.expected} ({issue.kind})"
+            )
+    if total:
+        print(
+            f"TERMCHECK   {total} term issue(s) left; fix them by hand "
+            "(python3 tools/translation/check-terms.py lists them again)"
+        )
+    return total
 
 # ---------------------------------------------------------------------------
 # Progress file for --resume
@@ -608,11 +1078,11 @@ def _build_new_file_prompt(en_text: str) -> str:
 def _build_code_comment_prompt(en_code: str, current_ja: str | None = None) -> str:
     base = (
         "あなたは技術文書の翻訳者です。以下のコードブロック内の"
-        "コメント行 (# で始まる行) のみを日本語に翻訳してください。\n\n"
+        "コメント (# で始まる行と、行末の # 以降) のみを日本語に翻訳してください。\n\n"
         "## ルール\n"
-        "- コメント行 (# で始まる行) のみを翻訳すること\n"
-        "- コメント行以外のすべての行 (コマンド、YAML、変数、空行等) は"
-        "一切変更せず、そのまま出力すること\n"
+        "- コメント (# で始まる行と、行末の # 以降) のみを翻訳すること\n"
+        "- コメント以外の部分 (コマンド、YAML、変数、空行、行末のコメントの"
+        "前のコード等) は一切変更せず、そのまま出力すること\n"
         "- コメント内の技術用語 (CLI コマンド、YAML キー、API 名、製品名) は"
         "英語のまま残すこと\n"
         + _TERM_GLOSSARY_RULES +
@@ -1046,15 +1516,30 @@ def _is_code_comment(line: str) -> bool:
     return bool(_RE_COMMENT_LINE.match(line)) and not _RE_NOT_COMMENT.match(line)
 
 
+def _has_inline_comment(line: str) -> bool:
+    """``code  # comment`` の形の行末コメントがあるか (コールアウトは除く)。"""
+    _, tail = _split_inline_comment(line)
+    if not tail or _RE_CALLOUT.search(tail):
+        return False
+    return bool(re.search(r"[^\W\d_]", tail.lstrip().lstrip("#")))
+
+
 def _comments_translatable(lines: list[str]) -> bool:
-    """コメントを訳すべきコードブロックか (言語が対象で、コメント行がある)。"""
+    """コメントを訳すべきコードブロックか。
+
+    言語がコメントを持つもの (``_COMMENT_LANGS``) で、コメント行か行末の
+    コメントがある場合。行末のコメントだけのブロック (``enp1s0:  # Not eth0``)
+    も対象にする。対象にしないと、JA のコメント訳が EN に戻される。
+    """
     parts = _split_code_block(lines)
     if parts is None:
         return False
     header, body, _ = parts
     if _code_block_lang(header) not in _COMMENT_LANGS:
         return False
-    return any(_is_code_comment(line) for line in body)
+    return any(
+        _is_code_comment(line) or _has_inline_comment(line) for line in body
+    )
 
 
 def _has_comments(lines: list[str]) -> bool:
@@ -1069,8 +1554,19 @@ def _norm_code(line: str) -> str:
 
 
 def _split_inline_comment(line: str) -> tuple[str, str]:
-    """``code  # comment`` を ``("code ", " # comment")`` に分ける。"""
-    idx = line.find(" #")
+    """``code  # comment`` を ``("code ", " # comment")`` に分ける。
+
+    行末のコメントは、空白かタブの後にあり、引用符の外にある ``#`` から
+    始まる (``echo "Ticket #1"`` の ``#`` はコマンドの引数。
+    ``_lib.terms._comment_start``)。引用符を閉じないまま終わる行 (YAML の
+    ``Don't`` など) は引用符を当てにできないので、最初の ``" #"`` で分ける。
+    """
+    if not line.strip() or line.lstrip().startswith("#"):
+        return line, ""
+    c, unclosed = _scan_comment(line)
+    if c is not None:
+        return line[: c - 1], line[c - 1 :]
+    idx = line.find(" #") if unclosed else -1
     if idx <= 0 or not line[:idx].strip():
         return line, ""
     return line[:idx], line[idx:]
@@ -1176,6 +1672,17 @@ def _merge_code_block(
     else:
         ja_head, ja_body, _ = ja
 
+    head = _with_ja_title(en_head, ja_head, keep_title)
+    body = _merge_code_body(en_body, ja_body, translate_comments)
+    if body is None:
+        return None
+    return head + body + en_foot
+
+
+def _with_ja_title(
+    en_head: list[str], ja_head: list[str], keep_title: bool
+) -> list[str]:
+    """EN のヘッダー行のタイトルを、JA のタイトル訳に置き換える。"""
     head = list(en_head)
     ja_title = next((ln for ln in ja_head if _RE_TITLE_LINE.match(ln)), None)
     if keep_title and ja_title is not None:
@@ -1183,11 +1690,366 @@ def _merge_code_block(
             if _RE_TITLE_LINE.match(line):
                 head[i] = ja_title
                 break
+    return head
 
-    body = _merge_code_body(en_body, ja_body, translate_comments)
-    if body is None:
+
+# 出力例や図を書くコードブロックの言語 (言語の指定なしを含む)。本文の一部を
+# 日本語に訳したもの (判断ツリーの説明、エージェントの出力の見出しなど) は、
+# check-code.py で EN とのずれとして報告しない (_keep_ja_text_code)。
+_TEXT_LANGS = frozenset({None, "text", "txt", "plaintext", "markdown", "md"})
+_RE_JA_CHAR = re.compile(r"[぀-ヿ㐀-鿿]")
+
+
+def _split_ja_code(ja_lines: list[str]):
+    return _split_code_block(
+        [line for line in ja_lines if not _RE_MD_FENCE.match(line)]
+    )
+
+
+def _keep_ja_text_code(
+    en_lines: list[str], ja_lines: list[str], keep_title: bool = True
+) -> list[str] | None:
+    """text 系のコードブロックで、JA が本文を訳していれば、その本文を残す。
+
+    ``_merge_code_block`` は本文に EN の行を使うため、判断ツリーや
+    エージェントの出力のように本文の一部を日本語に訳したブロックは、
+    組み立て直すと EN に戻ってしまう。次の条件をすべて満たすものは、意図
+    して訳したものとみなす (``check-code.py`` はずれとして報告しない)。
+
+    - 言語が ``_TEXT_LANGS`` のもの (コードではなく、出力例や図)
+    - JA の本文に日本語がある
+    - JA の本文のうち、日本語を含まない行はすべて EN の本文にある (空白の
+      違いは無視)。訳していない行が崩れていないことの確認。JA で省いた行
+      (訳に含めた説明の行など) があってもよい
+
+    Returns:
+        EN の属性行とデリミタに、JA のタイトルと本文を入れた行。条件を
+        満たさなければ None。
+    """
+    en = _split_code_block(en_lines)
+    if en is None:
         return None
-    return head + body + en_foot
+    en_head, en_body, en_foot = en
+    # Markdown のフェンス (```) は、EN の本文にあれば例の一部なので外さない
+    if any(_RE_MD_FENCE.match(line) for line in en_body):
+        ja = _split_code_block(ja_lines)
+    else:
+        ja = _split_ja_code(ja_lines)
+    if ja is None:
+        return None
+    ja_head, ja_body, _ = ja
+    if _code_block_lang(en_head) not in _TEXT_LANGS:
+        return None
+    if not any(_RE_JA_CHAR.search(line) for line in ja_body):
+        return None
+    en_set = {_norm_code(line) for line in en_body}
+    if any(
+        not _RE_JA_CHAR.search(line) and _norm_code(line) not in en_set
+        for line in ja_body
+    ):
+        return None
+    return _with_ja_title(en_head, ja_head, keep_title) + list(ja_body) + list(en_foot)
+
+
+def _drops_ja_text(en_lines: list[str], ja_lines: list[str]) -> bool:
+    """text 系のコードブロックで、JA の本文にある日本語の訳が EN に戻るか。"""
+    en = _split_code_block(en_lines)
+    ja = _split_ja_code(ja_lines)
+    if en is None or ja is None or _code_block_lang(en[0]) not in _TEXT_LANGS:
+        return False
+    return any(_RE_JA_CHAR.search(line) for line in ja[1])
+
+
+def _restore_code_segment(
+    en_lines: list[str], ja_lines: list[str]
+) -> list[str] | None:
+    """コードを EN の行に戻し、JA のタイトルとコメントの訳だけを残す。
+
+    コメントを訳す言語で JA のコードが EN とほとんど対応しないときは、
+    コメントの訳も捨てる。EN がコードブロックでなければ None。
+    """
+    merged = None
+    if _comments_translatable(en_lines):
+        merged = _merge_code_block(en_lines, ja_lines, True)
+    if merged is None:
+        merged = _merge_code_block(en_lines, ja_lines, False)
+    return merged
+
+
+_RE_BLOCK_ATTR_LINE = re.compile(r"^\[[^\]]*\]\s*$")
+
+
+def _embedded_code_ranges(lines: list[str]) -> list[tuple[int, int]]:
+    """ブロックの中にあるコードブロック (リスト継続 ``+`` の後など) の範囲。
+
+    Returns:
+        ``(start, end)`` のリスト。``lines[start:end]`` が、直前の属性行
+        (``[source,yaml]``)・タイトル行と、開始・終了デリミタを含む
+        コードブロック全体。
+    """
+    ranges: list[tuple[int, int]] = []
+    i = 0
+    while i < len(lines):
+        if not _RE_DELIM_LINE.match(lines[i]):
+            i += 1
+            continue
+        delim = lines[i].strip()
+        end = next(
+            (k for k in range(i + 1, len(lines)) if lines[k].strip() == delim),
+            None,
+        )
+        if end is None:
+            break
+        start = i
+        floor = ranges[-1][1] if ranges else 0
+        while start > floor and (
+            _RE_BLOCK_ATTR_LINE.match(lines[start - 1])
+            or _RE_TITLE_LINE.match(lines[start - 1])
+        ):
+            start -= 1
+        ranges.append((start, end + 1))
+        i = end + 1
+    return ranges
+
+
+# ---------------------------------------------------------------------------
+# setext 形式の見出しを防ぐ (SYNC-SPEC 9.36)
+# ---------------------------------------------------------------------------
+
+# Asciidoctor の setext 形式 (2 行) の見出しの下線に使える記号
+# (SETEXT_SECTION_LEVELS)
+_SETEXT_CHARS = frozenset("=-~^+")
+# Asciidoctor の英数字 (CG_ALNUM: 文字、字母数字、10 進数字)
+_ALNUM_CATEGORIES = frozenset({"Lu", "Ll", "Lt", "Lm", "Lo", "Nl", "Nd"})
+_RE_SECTION_TITLE_LINE = re.compile(r"^=+\s")
+_RE_BLOCK_MACRO_LINE = re.compile(r"^[A-Za-z][\w-]*::[^\s\[]*\[.*\]$")
+# setext の見出しを防ぐために、JA のコードブロックに補う属性行
+SETEXT_GUARD_ATTR = "[source,text]"
+
+
+def _js_len(text: str) -> int:
+    """JavaScript の文字列の長さ (UTF-16 の単位数)。
+
+    サイトをビルドする Asciidoctor.js は、行の長さをこれで比べる。
+    """
+    return len(text.encode("utf-16-le")) // 2
+
+
+def _is_setext_title(line1: str, line2: str) -> bool:
+    """Asciidoctor が ``line1`` を、下線 ``line2`` の見出しとして読むか。
+
+    Asciidoctor の ``setext_section_title?`` と同じ条件。``line2`` が
+    ``_SETEXT_CHARS`` の 1 文字だけでできていて、``line1`` が ``.`` で
+    始まらず英数字を含み、2 行の長さの差が 2 未満。コードブロックの開始
+    デリミタ ``----`` も下線になるため、「出力例:」のような短い日本語の
+    行の直後に ``----`` があると、その行が見出しになる (英語の
+    「Example output:」は長いため見出しにならない)。
+    """
+    line1 = line1.rstrip()
+    line2 = line2.rstrip()
+    if not line1 or not line2 or line1.startswith("."):
+        return False
+    if line2[0] not in _SETEXT_CHARS or line2.count(line2[0]) != len(line2):
+        return False
+    if not any(unicodedata.category(c) in _ALNUM_CATEGORIES for c in line1):
+        return False
+    return abs(_js_len(line1) - _js_len(line2)) < 2
+
+
+def _is_text_line(line: str) -> bool:
+    """段落の行 (本文、リスト項目、アドモニションの行) か。
+
+    空行、属性行、タイトル行、アンカー、コメント、見出し、属性の定義、
+    ブロックマクロ (``image::``)、リスト継続 (``+``)、デリミタは段落の
+    行ではない。
+    """
+    s = line.rstrip()
+    if not s.strip():
+        return False
+    if (_RE_BLOCK_ATTR_LINE.match(s) or _RE_TITLE_LINE.match(s)
+            or (s.startswith("[[") and s.endswith("]]"))
+            or s.startswith("//") or s == "+"
+            or _RE_SECTION_TITLE_LINE.match(s) or _RE_ATTR_LINE.match(s)
+            or _RE_BLOCK_MACRO_LINE.match(s) or s.startswith("|===")):
+        return False
+    # デリミタ (----、....、====、****、____、++++ など)
+    return not (len(s) >= 4 and s.count(s[0]) == len(s) and not s[0].isalnum())
+
+
+def _makes_setext_title(lines: list[str], i: int, delim: str) -> bool:
+    """``lines[i]`` の位置に開始デリミタ ``delim`` があると、直前の行が
+    setext 形式の見出しになるか。
+
+    Asciidoctor は、ブロックの始まり (空行、見出し、属性行、閉じた
+    ブロックの後など) で、次の 2 行が見出しかどうかを調べる。段落の 1 行
+    目の直後に開始デリミタがあり、2 行が ``_is_setext_title`` を満たすと、
+    その行を見出しとして読む。見出しの後のデリミタがずれて対応するため、
+    コードの ``# ...`` の行がレベル 0 の見出しとして読まれてビルドが
+    エラーになるか、エラーなしでページに余分な節ができる。段落の 2 行目
+    以降の直後にあるデリミタは段落を閉じるだけで、見出しにはならない。
+
+    リスト継続 (``+``) の後と、デリミタ付きブロック (``====``) の中では
+    見出しにならないが、区別せずに含める (属性行を補っても害はない)。
+    """
+    if i < 1 or not _is_text_line(lines[i - 1]):
+        return False
+    if i >= 2 and _is_text_line(lines[i - 2]):
+        return False        # 段落の 2 行目以降
+    return _is_setext_title(lines[i - 1], delim)
+
+
+def _setext_title_delims(lines: list[str]) -> list[int]:
+    """直前の行が setext 形式の見出しになる、コードブロックの開始デリミタ。
+
+    Returns:
+        ``lines`` での開始デリミタの位置 (0 始まり)。
+    """
+    return [
+        start for start, _end in _embedded_code_ranges(lines)
+        # 属性行かタイトル行があるものは見出しにならない
+        if _RE_DELIM_LINE.match(lines[start])
+        and _makes_setext_title(lines, start, lines[start])
+    ]
+
+
+def _guard_setext_titles(
+    text: str, en_text: str | None = None
+) -> tuple[str, list[int], list[int]]:
+    """setext 形式の見出しになる行の後に、``[source,text]`` を補う。
+
+    ``en_text`` (EN の原文) を渡すと、EN でも同じ位置のコードブロックの
+    直前の行が見出しになるものは補わない。``----`` を下線にした本物の
+    見出しが 2 つあると、2 つの下線をコードブロックの開始と終了と取り
+    違えるため。EN と JA でコードブロックの数が違い、位置を対応づけられ
+    ないときは、EN に見出しになる形が 1 つもなければすべて補い (JA の
+    ものはどれも偶然できたもの)、あれば補わずに判断できないものとして
+    返す。
+
+    CRLF の行 (行末に ``\r`` が残る) も扱う。補う行の改行コードは、
+    直後のデリミタの行に合わせる (ほかの行は変えない)。
+
+    Returns:
+        ``(補った本文, 補った属性行の行番号, 判断できなかった行の行番号)``。
+        行番号は 1 始まり。判断できなかった行は、見出しになるかもしれない
+        JA の行 (``text`` での位置)。
+    """
+    lines = text.split("\n")
+    delims = _setext_title_delims(lines)
+    unsure: list[int] = []
+    if delims and en_text is not None:
+        en_lines = en_text.split("\n")
+        en_titles = set(_setext_title_delims(en_lines))
+        en_ranges = _embedded_code_ranges(en_lines)
+        ja_ranges = _embedded_code_ranges(lines)
+        if len(en_ranges) == len(ja_ranges):
+            same_in_en = {
+                js for (js, _), (es, _) in zip(ja_ranges, en_ranges)
+                if es in en_titles
+            }
+            delims = [i for i in delims if i not in same_in_en]
+        elif en_titles:
+            unsure = list(delims)
+            delims = []
+    for i in reversed(delims):
+        cr = "\r" if lines[i].endswith("\r") else ""
+        lines.insert(i, SETEXT_GUARD_ATTR + cr)
+    return (
+        "\n".join(lines),
+        [i + 1 + k for k, i in enumerate(delims)],
+        unsure,
+    )
+
+
+def _guard_setext_titles_in_file(
+    path: str, en_text: str | None = None
+) -> list[int]:
+    """``_guard_setext_titles`` をファイルに当て、補った行を表示する。"""
+    with open(path, encoding="utf-8", newline="") as fh:
+        raw = fh.read()
+    text, added, unsure = _guard_setext_titles(raw, en_text)
+    for n in unsure:
+        print(f"WARNING     {path}:{n} (this line may be read as a heading; "
+              "the English page has a heading of the same shape and its code "
+              f"blocks could not be matched, so {SETEXT_GUARD_ATTR} was not "
+              "added. Check it by hand)")
+    if not added:
+        return []
+    with open(path, "w", encoding="utf-8", newline="") as fh:
+        fh.write(text)
+    for n in added:
+        print(f"SETEXT      {path}:{n} ({SETEXT_GUARD_ATTR} added so that "
+              "the line above the code block is not read as a heading)")
+    return added
+
+
+def _code_attr_lines(lines: list[str]) -> list[str]:
+    """コードブロックの開始デリミタより前にある属性行 (``[source,yaml]`` など)。"""
+    start = next(
+        (i for i, line in enumerate(lines) if _RE_DELIM_LINE.match(line)),
+        len(lines),
+    )
+    return [line for line in lines[:start] if _RE_BLOCK_ATTR_LINE.match(line)]
+
+
+def _has_ja_guard(en_lines: list[str], ja_lines: list[str]) -> bool:
+    """EN のコードブロックに属性行がなく、JA に ``[source,text]`` があるか。
+
+    ほかの属性行は対象にしない。EN で消えた古い属性行
+    (``[source,bash,role=execute]`` など) を残さないため。
+    """
+    return not _code_attr_lines(en_lines) and any(
+        line.strip() == SETEXT_GUARD_ATTR for line in _code_attr_lines(ja_lines)
+    )
+
+
+def _keeps_ja_attrs(
+    en_lines: list[str], ja_lines: list[str], prev_line: str | None
+) -> list[str]:
+    """EN の行で組み立て直したコードブロックに残す、JA の属性行。
+
+    EN のコードブロックに属性行がなく、JA に ``[source,text]`` があり、
+    JA の直前の行 (``prev_line``) が段落の行なら、``[source,text]`` を
+    残す。ないと、その行が見出しになることがある
+    (``_makes_setext_title``)。それ以外は空のリスト。
+    """
+    if prev_line is None or not _is_text_line(prev_line):
+        return []
+    return [SETEXT_GUARD_ATTR] if _has_ja_guard(en_lines, ja_lines) else []
+
+
+def _restore_embedded_code(
+    en_lines: list[str], ja_lines: list[str]
+) -> list[str] | None:
+    """ブロックの中にあるコードブロックのコードを EN に戻す。
+
+    リスト項目の中のコードブロックは、リスト項目ごと AI に渡して訳すため、
+    表の空白が詰まる、インデントが崩れる、コードが訳されるといったことが
+    起きる。単独のコードブロック (``_merge_code_block``) と同じく、コードは
+    EN の行を使い、タイトルとコメントの訳だけを JA から取り込む。
+
+    Returns:
+        コードを戻した行。EN にも JA にもコードブロックがなければ
+        ``ja_lines`` のコピー。EN と JA でコードブロックの数が異なり、
+        対応づけられない場合は None (EN にはなく JA にだけあるもの、つまり
+        EN で消えたコードや AI が足したコードも含む)。
+    """
+    en_ranges = _embedded_code_ranges(en_lines)
+    ja_ranges = _embedded_code_ranges(ja_lines)
+    if len(en_ranges) != len(ja_ranges):
+        return None
+    if not en_ranges:
+        return list(ja_lines)
+    out: list[str] = []
+    pos = 0
+    for (es, ee), (js, je) in zip(en_ranges, ja_ranges):
+        out.extend(ja_lines[pos:js])
+        en_seg = list(en_lines[es:ee])
+        ja_seg = list(ja_lines[js:je])
+        merged = _restore_code_segment(en_seg, ja_seg)
+        out.extend(merged if merged is not None else en_seg)
+        pos = je
+    out.extend(ja_lines[pos:])
+    return out
 
 
 def _set_code_title(lines: list[str], title_text: str) -> list[str]:
@@ -1920,8 +2782,14 @@ def _finalize_translation(
     translated: str,
     prefix: str,
     ja_ref: list[str] | None = None,
+    warnings: list[str] | None = None,
 ) -> list[str]:
-    """AI の訳文を、ブロック種別ごとの規則で整えて行のリストにする。"""
+    """AI の訳文を、ブロック種別ごとの規則で整えて行のリストにする。
+
+    Args:
+        warnings: 指定した場合、警告をすぐに表示せずにこのリストへ追加する
+            (進捗の ``.`` を表示している間に割り込まないようにするため)。
+    """
     result_lines = translated.strip().split("\n")
     result_lines = _strip_inner_blank_lines(list(block.lines), result_lines)
     bt = block.block_type
@@ -1943,7 +2811,53 @@ def _finalize_translation(
         result_lines = _ensure_dash_list(list(block.lines), result_lines)
     elif bt == "document_header":
         result_lines = _ensure_doc_header_attrs(list(block.lines), result_lines)
+    if bt != "code_block":
+        msgs: list[str] = []
+        restored = _restore_embedded_code(list(block.lines), result_lines)
+        if restored is None:
+            msgs.append(f"  WARNING     {block.block_id}  (code inside the "
+                        "block did not match EN; review needed)")
+        else:
+            result_lines = restored
+            if ja_ref is not None and _has_embedded_ja_text(ja_ref):
+                msgs.append(f"  WARNING     {block.block_id}  (EN changed, so "
+                            "the Japanese text in a code block inside the "
+                            "block was replaced with EN; translate it again "
+                            "by hand if needed)")
+        for msg in msgs:
+            if warnings is not None:
+                warnings.append(msg)
+            else:
+                print(msg)
     return result_lines
+
+
+def _has_embedded_ja_text(lines: list[str]) -> bool:
+    """ブロックの中に、本文を日本語に訳した text 系のコードブロックがあるか。"""
+    return any(
+        _drops_ja_text(lines[s:e], lines[s:e])
+        for s, e in _embedded_code_ranges(lines)
+    )
+
+
+def _restore_kept_code(block: Block, ja_lines: list[str]) -> list[str]:
+    """AI を通さずに引き継ぐ JA の訳で、ブロック内のコードを EN に戻す。
+
+    セクション名が変わったブロックで、旧セクションの訳を引き継ぐときに使う
+    (EN の内容も変わっている可能性がある)。EN が前回の同期から変わって
+    いない ``synced`` のブロックには使わない (JA をそのまま残す)。
+    """
+    if block.block_type in ("code_block", "section_header"):
+        return ja_lines
+    restored = _restore_embedded_code(list(block.lines), ja_lines)
+    if restored is None:
+        print(f"  WARNING     {block.block_id}  (code inside the block "
+              "did not match EN; review needed)")
+        return ja_lines
+    if restored != list(ja_lines):
+        print(f"  CODEFIX     {block.block_id}  "
+              "(code inside the block restored from EN)")
+    return restored
 
 
 def _strip_prefix_for_prompt(block: Block) -> tuple[str, list[str]]:
@@ -2066,6 +2980,8 @@ def _process_file(
     # コードブロックのタイトル: (idx_in_new_contents, EN のタイトル)
     pending_titles: list[tuple[int, str]] = []
     stale_nc: set[int] = set()     # 古い訳を更新する new_contents の位置
+    # JA にだけ属性行があるコードブロック: new_contents の位置 -> (EN, JA)
+    nc_code_ref: dict[int, tuple[list[str], list[str]]] = {}
 
     def emit(up_idx: int, entry: tuple[str, list[str]] | None,
              gap: int | None = None) -> int:
@@ -2107,11 +3023,20 @@ def _process_file(
             up_gaps[up_idx] = 0     # ブロック本体はアンカー行の直後に続ける
 
         # ---- immutable types (literal_block, block_attribute) ----
+        # literal_block も code_block と同じく、EN が前回の同期から変わって
+        # いなければ JA をそのまま残す (図で訳した本文や、JA で直した桁揃え。
+        # 9.33)。EN が変わったものは EN の行にする (訳し直しは手で行う)
         if up_block.block_type in _IMMUTABLE_TYPES:
-            emit(up_idx, (up_block.block_type, list(up_block.lines)))
+            lines = list(up_block.lines)
+            if up_block.block_type == "literal_block" and status == "synced":
+                ja_ref = ja_for(snap_idx)
+                if ja_ref is not None and _is_literal_block_lines(ja_ref):
+                    lines = ja_ref
+            emit(up_idx, (up_block.block_type, lines))
             continue
 
-        # ---- code_block: code from EN, title and comments from JA / AI ----
+        # ---- code_block: synced keeps JA; otherwise code from EN, ----
+        # ---- title and comments from JA / AI                     ----
         if up_block.block_type == "code_block":
             en_lines = list(up_block.lines)
             ja_ref = ja_for(snap_idx) if status != "new" else None
@@ -2121,7 +3046,18 @@ def _process_file(
             )
             translatable = _comments_translatable(en_lines)
             result = None
-            if ja_ref is not None and (status == "synced" or not translatable):
+            if (ja_ref is not None and status == "synced"
+                    and _split_code_block(ja_ref) is not None):
+                # EN が前回の同期から変わっていないため、JA をそのまま残す
+                # (EN の行に戻さない。EN とのずれは check-code.py で調べる)
+                result = list(ja_ref)
+            elif (ja_ref is not None and status != "synced"
+                    and _drops_ja_text(en_lines, ja_ref)):
+                print(f"  WARNING     {up_id}  (EN changed, so the Japanese "
+                      "text in the code block was replaced with EN; "
+                      "translate it again by hand if needed)")
+            if (result is None and ja_ref is not None
+                    and (status == "synced" or not translatable)):
                 result = _merge_code_block(
                     en_lines, ja_ref, translatable, keep_title
                 )
@@ -2155,6 +3091,9 @@ def _process_file(
             if result is None:
                 result = en_lines
             nc_idx = emit(up_idx, ("code_block", result))
+            if ja_ref is not None and _has_ja_guard(en_lines, ja_ref):
+                # 直前の行が決まってから、JA の属性行を残すか決める
+                nc_code_ref[nc_idx] = (en_lines, ja_ref)
             en_title = _code_title(en_lines)
             if (en_title is not None and _code_title(result) == en_title
                     and _title_needs_translation(en_title)):
@@ -2264,6 +3203,8 @@ def _process_file(
                                     "(synced heading was mismatched)"
                                 )
                                 stats["blocks_translated"] += 1
+                    # ブロックの中のコードも、EN が変わっていないため
+                    # EN の行に戻さない
                     emit(up_idx, (up_block.block_type, kept_lines))
                 elif snap_idx in absorbed:
                     # 隣の JA ブロックに統合済み → 何も出力しない (重複防止)
@@ -2313,6 +3254,7 @@ def _process_file(
                 old_id = old_sec + suffix
                 old_lines = ja_for(snap_id_to_idx.get(old_id))
                 if old_lines is not None:
+                    old_lines = _restore_kept_code(up_block, old_lines)
                     emit(up_idx, (up_block.block_type, old_lines))
                 else:
                     prompt, prefix = new_prompt(up_idx, up_block)
@@ -2390,6 +3332,17 @@ def _process_file(
                   "(same translation as a different EN block)")
             retry.append((i, block, prompt, prefix))
         run_batches(retry)
+
+    # ---- JA にだけある属性行を、組み立て直したコードブロックに残す ----
+    # EN の行で組み立て直すと JA の [source,text] が消え、直前の短い行が
+    # setext 形式の見出しになることがある (SYNC-SPEC 9.36)
+    for i, (en_lines, ja_ref) in nc_code_ref.items():
+        btype, lines = new_contents[i]
+        prev = new_contents[i - 1][1] if i > 0 else []
+        prev_line = prev[-1] if prev and nc_gaps[i] == 0 else None
+        attrs = _keeps_ja_attrs(en_lines, ja_ref, prev_line)
+        if attrs and not _code_attr_lines(lines):
+            new_contents[i] = (btype, attrs + lines)
 
     # report removed blocks
     for bid, bi in file_entry["blocks"].items():
@@ -2566,7 +3519,9 @@ def _translate_new_file(
             if translated:
                 new_contents[idx] = (
                     block.block_type,
-                    _finalize_translation(block, translated, prefix),
+                    _finalize_translation(
+                        block, translated, prefix, warnings=warnings
+                    ),
                 )
                 translated_count += 1
             else:
@@ -2637,79 +3592,6 @@ def _fix_translated_admonition(lines: list[str]) -> list[str] | None:
 _RE_CALLOUT = re.compile(r"\s<(\d+)>$")
 
 
-def _verify_code_block_content(
-    ja_lines: list[str], en_lines: list[str]
-) -> list[str]:
-    """Restore non-comment code block content to match EN original.
-
-    Skips lines that are delimiters, comments, block attributes, titles,
-    or where only the inline comment portion differs (translated comments).
-    Callout markers (# <N>) are always restored.
-    Other code content is restored only if <=30% of code lines differ.
-    """
-    if len(ja_lines) != len(en_lines):
-        return ja_lines
-
-    callout_fixes: list[int] = []
-    code_diffs: list[int] = []
-    total_code = 0
-
-    for idx, (ja_line, en_line) in enumerate(zip(ja_lines, en_lines)):
-        is_delim = ja_line.rstrip() == "----"
-        is_comment = ja_line.lstrip().startswith("#")
-        is_attr = ja_line.startswith("[")
-        is_title = ja_line.startswith(".")
-        if is_delim or is_comment or is_attr or is_title:
-            continue
-
-        en_callout = _RE_CALLOUT.search(en_line)
-        ja_callout = _RE_CALLOUT.search(ja_line)
-        if en_callout and " #" in en_line:
-            en_before = en_line[:en_line.rfind(" #")]
-            ja_before = (
-                ja_line[:ja_callout.start()]
-                if ja_callout
-                else ja_line
-            )
-            if en_before.rstrip() == ja_before.rstrip():
-                if ja_line != en_line:
-                    callout_fixes.append(idx)
-                continue
-
-        if " #" in en_line:
-            en_code = en_line.split(" #")[0]
-            ja_code = ja_line.split(" #")[0]
-            if en_code == ja_code:
-                continue
-        elif " //" in en_line:
-            en_code = en_line.split(" //")[0]
-            ja_code = ja_line.split(" //")[0]
-            if en_code == ja_code:
-                continue
-
-        total_code += 1
-        if ja_line != en_line:
-            code_diffs.append(idx)
-
-    result = list(ja_lines)
-    modified = False
-
-    for idx in callout_fixes:
-        result[idx] = en_lines[idx]
-        modified = True
-
-    if (
-        code_diffs
-        and total_code > 0
-        and len(code_diffs) / total_code <= 0.3
-    ):
-        for idx in code_diffs:
-            result[idx] = en_lines[idx]
-            modified = True
-
-    return result if modified else ja_lines
-
-
 def _postprocess_admonitions_and_headings(
     upstream_ref: str | None = None,
     current_files: dict[str, str] | None = None,
@@ -2726,9 +3608,11 @@ def _postprocess_admonitions_and_headings(
       ``NOTE`` (アドモニション) と ``Note`` (通常の段落) の表記は EN の同じ
       位置のものに合わせる
     - 見出し: EN のレベルと見出し用語集に合わせる
-    - コードブロック: コードを EN に戻す (処理したファイルではコメント・
-      タイトルの訳以外をすべて EN にする)
     - 内容を失わない重複セクションを除去する
+
+    コードブロックは変えない。EN が変わったコードブロックは step 7 で EN の
+    行に組み立て直してあり、変わっていないものは JA をそのまま残す
+    (SYNC-SPEC 9.19)。EN とのずれは ``check-code.py`` で調べる。
 
     ブロック間の空行は JA ファイルのものをそのまま使う。
 
@@ -2756,9 +3640,6 @@ def _postprocess_admonitions_and_headings(
         en_headers = [
             list(b.lines) for b in en_blocks if b.block_type == "section_header"
         ]
-        en_code_blocks = [
-            list(b.lines) for b in en_blocks if b.block_type == "code_block"
-        ]
         en_doc_header = next(
             (list(b.lines) for b in en_blocks
              if b.block_type == "document_header"),
@@ -2770,13 +3651,10 @@ def _postprocess_admonitions_and_headings(
             1 for b in blocks if b.block_type == "section_header"
         )
         headers_aligned = ja_header_count == len(en_headers)
-        ja_code_count = sum(1 for b in blocks if b.block_type == "code_block")
-        code_aligned = ja_code_count == len(en_code_blocks)
 
         new_contents: list[tuple[str, list[str]]] = []
         sources: list[int] = []          # new_contents[i] の元の JA ブロック
         header_idx = 0
-        code_block_idx = 0
         doc_header_attrs: set[str] = set()
 
         def add(src: int, btype: str, lines: list[str]) -> None:
@@ -2836,21 +3714,6 @@ def _postprocess_admonitions_and_headings(
                 m = _RE_ATTR_LINE.match(block.lines[0])
                 if not (m and m.group(1) in doc_header_attrs):
                     add(bi, block.block_type, original)
-            elif block.block_type == "code_block":
-                fixed = original
-                if is_current and code_aligned:
-                    en_lines = en_code_blocks[code_block_idx]
-                    merged = _merge_code_block(
-                        en_lines, original, _comments_translatable(en_lines)
-                    )
-                    if merged is not None:
-                        fixed = merged
-                elif code_block_idx < len(en_code_blocks):
-                    fixed = _verify_code_block_content(
-                        original, en_code_blocks[code_block_idx]
-                    )
-                add(bi, "code_block", fixed)
-                code_block_idx += 1
             else:
                 add(bi, block.block_type, original)
 
@@ -3120,33 +3983,56 @@ def _sync_nav(
     skipped: list,
     dry_run: bool,
 ) -> None:
-    """Sync a module's nav.adoc with upstream (step 8)."""
+    """Sync a module's nav.adoc with upstream (step 8).
+
+    行の順序と構成 (リスト記号の階層を含む) は upstream に合わせ、項目の
+    追加・削除がなくても、内容が違えば書き直す。
+
+    - xref の行: JA で同じ参照先を持つ行の表示名 (訳) を、EN の行に入れる。
+      同じページを 2 か所から参照する nav があるため、参照先ごとに出現順で
+      対応させる。JA より多い分は、新しい xref として表示名を訳す
+    - xref でない見出しの行 (``*`` のリスト項目、``.`` のタイトル): 行頭の
+      記号と、その後の最初の xref の参照先が同じ JA の行を使う。順番では
+      対応させない (upstream でセクションを入れ替えると、見出しが別の
+      セクションに付くため)。この手がかりが EN か JA で重複している場合や、
+      対応する JA の行がない場合は、EN の行を使って警告する
+    - それ以外の行 (``ifdef::`` などの指示、コメント) は EN の行をそのまま使う
+    """
     nav_path = os.path.join(module_path, "nav.adoc")
     up_nav = git_show(upstream_ref, nav_path)
     if up_nav is None:
         return
 
-    # build JA xref-target -> line mapping
-    ja_by_target: dict[str, str] = {}
+    # JA の xref 行を、参照先ごとに出現順で持つ
+    ja_by_target: dict[str, list[str]] = {}
+    ja_lines: list[str] = []
     if os.path.exists(nav_path):
         with open(nav_path, encoding="utf-8") as fh:
-            for line in fh.read().rstrip("\n").split("\n"):
-                t = _extract_xref_target(line)
-                if t:
-                    ja_by_target[t] = line
+            ja_lines = fh.read().rstrip("\n").split("\n")
+        for line in ja_lines:
+            t = _extract_xref_target(line)
+            if t:
+                ja_by_target.setdefault(t, []).append(line)
+    ja_labels = _nav_labels_by_key(ja_lines)
 
     up_lines = up_nav.rstrip("\n").split("\n")
-    up_targets: set[str] = set()
+    up_labels = _nav_labels_by_key(up_lines)
+    up_seen: dict[str, int] = {}
     new_lines: list[str] = []
     added = 0
+    untranslated_labels = 0
 
-    for up_line in up_lines:
+    for i, up_line in enumerate(up_lines):
         t = _extract_xref_target(up_line)
+        k = up_seen.get(t, 0) if t else 0
         if t:
-            up_targets.add(t)
-        if t and t in ja_by_target:
-            new_lines.append(ja_by_target[t])
+            up_seen[t] = k + 1
+        if t and k < len(ja_by_target.get(t, [])):
+            new_lines.append(
+                _nav_line_with_ja_label(up_line, ja_by_target[t][k])
+            )
         elif t:
+            # JA にない xref (同じ参照先の 2 つ目以降が増えた場合を含む)
             # new xref — translate display text
             display = _extract_xref_display(up_line)
             if display:
@@ -3165,12 +4051,25 @@ def _sync_nav(
             else:
                 new_lines.append(up_line)
             added += 1
+        elif _RE_NAV_LABEL.match(up_line):
+            key = _nav_label_key(up_lines, i)
+            ja_label = ja_labels.get(key) if key in up_labels else None
+            if ja_label is None:
+                untranslated_labels += 1
+                new_lines.append(up_line)
+            else:
+                new_lines.append(ja_label)
         else:
             new_lines.append(up_line)
 
-    removed = sum(1 for t in ja_by_target if t not in up_targets)
+    if untranslated_labels:
+        print(f"  WARNING     {nav_path}  ({untranslated_labels} non-xref "
+              "line(s) had no matching JA line and were left in EN)")
+    removed = sum(
+        max(0, len(occ) - up_seen.get(t, 0)) for t, occ in ja_by_target.items()
+    )
 
-    if added or removed:
+    if new_lines != ja_lines:
         if not dry_run:
             with open(nav_path, "w", encoding="utf-8") as fh:
                 fh.write("\n".join(new_lines) + "\n")
@@ -3179,8 +4078,49 @@ def _sync_nav(
             parts.append(f"+{added} xref lines added")
         if removed:
             parts.append(f"-{removed} removed")
+        if not parts:
+            parts.append("reordered to match upstream")
         print(f"NAV SYNC    {nav_path}: {', '.join(parts)}")
         stats["nav_synced"] += 1
+
+
+_RE_XREF_LABEL = re.compile(r"(xref:[^\[]+\[)([^\]]*)(\])")
+_RE_NAV_MARKER = re.compile(r"^\s*([*.]*)")
+# 訳した表示を持つ、xref でない nav の行 (リスト項目とブロックタイトル)
+_RE_NAV_LABEL = re.compile(r"^\s*(\*+\s+|\.(?!\.)\S)")
+
+
+def _nav_line_with_ja_label(up_line: str, ja_line: str) -> str:
+    """EN の nav の xref 行に、JA の行の表示名 (``[]`` の中) を入れる。"""
+    um = _RE_XREF_LABEL.search(up_line)
+    jm = _RE_XREF_LABEL.search(ja_line)
+    if not um or not jm:
+        return ja_line
+    return up_line[:um.start(2)] + jm.group(2) + up_line[um.end(2):]
+
+
+def _nav_label_key(lines: list[str], i: int) -> tuple[str, str] | None:
+    """xref でない nav の行を、JA の行と対応させるための手がかり。
+
+    行頭の記号 (``*`` や ``.``) と、その後の最初の xref の参照先の組。
+    後ろに xref がなければ None。
+    """
+    for line in lines[i + 1:]:
+        t = _extract_xref_target(line)
+        if t:
+            return _RE_NAV_MARKER.match(lines[i]).group(1), t
+    return None
+
+
+def _nav_labels_by_key(lines: list[str]) -> dict[tuple[str, str], str]:
+    """xref でない見出しの行を ``_nav_label_key`` ごとに返す (重複する手がかりは除く)。"""
+    found: dict[tuple[str, str], list[str]] = {}
+    for i, line in enumerate(lines):
+        if _RE_NAV_LABEL.match(line) and not _extract_xref_target(line):
+            key = _nav_label_key(lines, i)
+            if key is not None:
+                found.setdefault(key, []).append(line)
+    return {k: v[0] for k, v in found.items() if len(v) == 1}
 
 
 # ---------------------------------------------------------------------------
@@ -3742,13 +4682,23 @@ def main() -> None:
     # ---- step 9a: antora-playbook.yml sync ----
     _sync_antora_playbook_yml(UPSTREAM_REF, stats, args.dry_run)
 
-    # ---- step 10: format (順序は _lib/formatting.py で定義) ----
+    # ---- step 10: 用語の自動修正と format (順序は _lib/formatting.py で定義) ----
+    # 用語の自動修正 (_TERM_FIXES) は今回翻訳したファイルだけに当てる。
+    # 置き換えた英語の前後のスペースは、続く format で入る。
     if not args.dry_run:
+        term_targets = sorted(
+            p for p in (completed_files | processed_files)
+            if os.path.exists(p)
+        )
+        term_fixed = fix_paths(term_targets, _TERM_FIXES, _COMMENT_LANGS)
+        for path, count in sorted(term_fixed.items()):
+            print(f"TERMFIX     {path} ({count} replaced)")
         formatted = format_paths(["modules"])
         print(
             f"FORMATTED   {len(formatted)} files "
             "(fullwidth parens, JA/Latin spacing)"
         )
+        _report_term_issues(term_targets)
 
     # ---- step 10a: postprocess admonition/heading fixes ----
     if not args.dry_run:
@@ -3765,6 +4715,14 @@ def main() -> None:
                 f"POSTFIX     {fixed_count} files corrected "
                 "(admonition/heading glossary)"
             )
+
+    # ---- step 10b: setext 形式の見出しになる行の後に [source,text] を補う ----
+    # 行の長さで決まるため、書式整形と見出しの補正の後に行う (SYNC-SPEC 9.36)
+    if not args.dry_run:
+        for path in sorted(completed_files | processed_files):
+            if os.path.exists(path):
+                up_path = manifest["files"].get(path, {}).get("upstream_path", path)
+                _guard_setext_titles_in_file(path, git_show(UPSTREAM_REF, up_path))
 
     # ---- step 11: sync-mark ----
     # 今回 (と --resume 前の実行) で翻訳を完了したファイルだけを synced にする。

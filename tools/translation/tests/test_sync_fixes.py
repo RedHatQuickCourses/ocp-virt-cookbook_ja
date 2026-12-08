@@ -312,6 +312,25 @@ class TestMergeCodeBlock(unittest.TestCase):
         self.assertFalse(st._comments_translatable(en))
         self.assertEqual(st._merge_code_block(en, ja, False), en)
 
+    def test_hash_inside_quotes_is_not_a_comment(self):
+        # 引用符の中の # はコマンドの引数。訳した JA を取り込まない
+        en = ["[source,bash]", "----", 'echo "Ticket #old"', "----"]
+        self.assertEqual(st._split_inline_comment(en[2]), (en[2], ""))
+        self.assertFalse(st._comments_translatable(en))
+        ja = ["[source,bash]", "----", 'echo "Ticket #訳"', "----"]
+        self.assertEqual(st._merge_code_block(en, ja, st._comments_translatable(en)), en)
+
+    def test_inline_comment_boundaries(self):
+        for line, expected in (
+            ("oc get vm  # list VMs", ("oc get vm ", " # list VMs")),
+            ('echo "a # b"  # print', ('echo "a # b" ', " # print")),
+            ("oc get vm\t# list VMs", ("oc get vm", "\t# list VMs")),
+            # 引用符を閉じない行 (YAML の Don't など) は、最初の " #" で分ける
+            ("msg: Don't panic  # note", ("msg: Don't panic ", " # note")),
+            ("  # whole-line comment", ("  # whole-line comment", "")),
+        ):
+            self.assertEqual(st._split_inline_comment(line), expected, line)
+
     def test_cloud_config_header_is_not_a_comment(self):
         en = ["[source,yaml]", "----", "#cloud-config", "user: fedora", "----"]
         self.assertFalse(st._comments_translatable(en))
@@ -336,6 +355,211 @@ class TestMergeCodeBlock(unittest.TestCase):
 # ---------------------------------------------------------------------------
 # 空行: EN の入れ方を再現する
 # ---------------------------------------------------------------------------
+
+
+class TestEmbeddedCode(unittest.TestCase):
+    """リスト項目の中のコードブロックを EN に戻す。"""
+
+    EN = [
+        ". Check the `DataVolume` status:",
+        "+",
+        "[source,text]",
+        ".Example output",
+        "----",
+        "┌──────┬───────┐",
+        "│ Name │ Value │",
+        "└──────┴───────┘",
+        "----",
+        "+",
+        "[source,bash]",
+        "----",
+        "# Show the status",
+        "oc get dv -n vms",
+        "----",
+    ]
+
+    def test_ranges_include_attribute_and_title_lines(self):
+        self.assertEqual(st._embedded_code_ranges(self.EN), [(2, 9), (10, 15)])
+        self.assertEqual(st._embedded_code_ranges(["* text", "more text"]), [])
+
+    def test_restores_code_and_keeps_translations(self):
+        ja = [
+            ". `DataVolume` の状態を確認します:",
+            "+",
+            "[source,text]",
+            ".出力例",
+            "----",
+            "┌──┬──┐",
+            "│ 名前 │ 値 │",
+            "└──┴──┘",
+            "----",
+            "+",
+            "[source,bash]",
+            "----",
+            "# 状態を表示します",
+            "oc get dv   -n vms",
+            "----",
+        ]
+        self.assertEqual(
+            st._restore_embedded_code(self.EN, ja),
+            [". `DataVolume` の状態を確認します:", "+",
+             "[source,text]", ".出力例", "----", *self.EN[5:8], "----",
+             "+", "[source,bash]", "----", "# 状態を表示します",
+             "oc get dv -n vms", "----"],
+        )
+
+    def test_block_count_mismatch_returns_none(self):
+        ja = [". `DataVolume` の状態を確認します:", "+", "```", "x", "```"]
+        self.assertIsNone(st._restore_embedded_code(self.EN, ja))
+
+    def test_block_without_code_is_unchanged(self):
+        self.assertEqual(
+            st._restore_embedded_code(["* text"], ["* 訳文"]), ["* 訳文"]
+        )
+
+    def test_code_only_in_ja_returns_none(self):
+        # EN で消えたコード、または AI が足したコードは、対応しないものとして
+        # 警告させる (EN にコードがないからといって JA をそのまま通さない)
+        ja = ["* 訳文", "+", "[source,bash]", "----", "oc get vm", "----"]
+        self.assertIsNone(st._restore_embedded_code(["* text"], ja))
+
+    def test_inline_comment_only_block_keeps_translation(self):
+        en = [". Update networkData:", "+", "[source,yaml]", "----",
+              "ethernets:", "  enp1s0:  # Not eth0", "    dhcp4: true", "----"]
+        ja = [". networkData を更新します:", "+", "[source,yaml]", "----",
+              "ethernets:", "  enp1s0:  # eth0 ではなく", "  dhcp4: true", "----"]
+        self.assertEqual(
+            st._restore_embedded_code(en, ja),
+            [". networkData を更新します:", "+", "[source,yaml]", "----",
+             "ethernets:", "  enp1s0:  # eth0 ではなく", "    dhcp4: true",
+             "----"],
+        )
+
+    def test_comments_translatable_counts_inline_comments(self):
+        inline = ["[source,yaml]", "----", "a: 1  # Note", "----"]
+        callout = ["[source,yaml]", "----", "a: 1 # <1>", "----"]
+        output = ["[source,text]", "----", "a: 1  # Note", "----"]
+        self.assertTrue(st._comments_translatable(inline))
+        self.assertFalse(st._comments_translatable(callout))
+        self.assertFalse(st._comments_translatable(output))
+
+    def test_finalize_translation_restores_code(self):
+        block = _blocks("\n".join(self.EN) + "\n")[0]
+        translated = "\n".join([
+            "`DataVolume` の状態を確認します:", "+", "[source,text]", ".出力例",
+            "----", "│ Name │ Value │", "----", "+", "[source,bash]", "----",
+            "# 状態を表示します", "oc get dv -n vms", "----",
+        ])
+        result = st._finalize_translation(block, translated, ". ")
+        self.assertEqual(result[0], ". `DataVolume` の状態を確認します:")
+        self.assertEqual(result[5:8], self.EN[5:8])
+        self.assertIn("# 状態を表示します", result)
+
+    def test_finalize_translation_collects_warning(self):
+        block = _blocks("\n".join(self.EN) + "\n")[0]
+        warnings: list[str] = []
+        result = st._finalize_translation(
+            block, "`DataVolume` の状態を確認します。", ". ", warnings=warnings
+        )
+        self.assertEqual(result, [". `DataVolume` の状態を確認します。"])
+        self.assertEqual(len(warnings), 1)
+        self.assertIn("code inside the block did not match EN", warnings[0])
+
+
+# ---------------------------------------------------------------------------
+# setext 形式の見出し: 短い行の直後の ---- (SYNC-SPEC 9.36)
+# ---------------------------------------------------------------------------
+
+class TestSetextGuard(unittest.TestCase):
+    def test_setext_title_rule(self):
+        """Asciidoctor の setext_section_title? と同じ条件で判定する。"""
+        cases = [
+            ("出力例:", "----", True),           # 4 文字と 4 文字
+            ("出力:", "----", True),             # 差が 1
+            ("例:", "----", False),              # 差が 2
+            ("次のように表示されます:", "----", False),
+            ("Example output:", "----", False),
+            ("出力例:", "-----", True),
+            ("出力例:", "....", False),          # . は見出しの下線にならない
+            ("出力例:", "~~~~", True),
+            ("出力例:", "--=-", False),          # 1 文字の繰り返しではない
+            (".出力", "----", False),            # . で始まる行 (タイトル行)
+            ("-->", "---", False),               # 英数字がない
+            ("出力例:  ", "----", True),         # 行末の空白は数えない
+            # Asciidoctor.js は UTF-16 の単位で数える (絵文字は 2)
+            ("a😀😀😀", "----", False),
+        ]
+        for line1, line2, expected in cases:
+            with self.subTest(line1=line1, line2=line2):
+                self.assertIs(st._is_setext_title(line1, line2), expected)
+
+    def test_only_the_first_line_of_a_paragraph_becomes_a_title(self):
+        code = "----\nx\n----"
+        cases = {
+            "本文。\n\n出力:\n" + code: [3],            # 空行の後
+            "== 節\n出力:\n" + code: [2],                # 見出しの直後
+            "[[a]]\n出力:\n" + code: [2],                # アンカーの後
+            "----\ny\n----\n出力:\n" + code: [4],       # 閉じたブロックの後
+            "// コメント\n出力:\n" + code: [2],
+            "前の行です。\n出力:\n" + code: [],          # 段落の 2 行目
+            "NOTE: 注意。\n出力:\n" + code: [],
+            "出力:\n[source,text]\n" + code: [],         # 属性行がある
+            "出力:\n.タイトル\n" + code: [],
+            "本文。\n\n[source,text]\n----\nabc\n----": [],  # 閉じるデリミタは見ない
+        }
+        for text, expected in cases.items():
+            with self.subTest(text=text):
+                self.assertEqual(st._setext_title_delims(text.split("\n")), expected)
+
+    def test_guard_inserts_source_text(self):
+        text = "= T\n\n出力:\n----\nNAME\n----\n\n事象:\n----\nx\n----\n"
+        guarded, added, _ = st._guard_setext_titles(text)
+        self.assertEqual(guarded, (
+            "= T\n\n出力:\n[source,text]\n----\nNAME\n----\n\n"
+            "事象:\n[source,text]\n----\nx\n----\n"
+        ))
+        self.assertEqual(added, [4, 10])
+        self.assertEqual(st._guard_setext_titles(guarded), (guarded, [], []))
+
+    def test_keeps_ja_only_attrs_after_paragraph_line(self):
+        en = ["----", "x", "----"]
+        ja = ["[source,text]", "----", "x", "----"]
+        self.assertEqual(st._keeps_ja_attrs(en, ja, "次のように表示されます:"), ["[source,text]"])
+        self.assertEqual(st._keeps_ja_attrs(en, ja, ""), [])
+        self.assertEqual(st._keeps_ja_attrs(en, ja, None), [])
+        self.assertEqual(st._keeps_ja_attrs(en, ja, "+"), [])
+        # EN に属性行があれば、EN の属性行を使う
+        self.assertEqual(st._keeps_ja_attrs(["[source,bash]"] + en, ja, "出力:"), [])
+        # [source,text] 以外の属性行は残さない (EN で消えた古い属性行など)
+        stale = ["[source,bash,role=execute]"] + en
+        self.assertEqual(st._keeps_ja_attrs(en, stale, "次のように表示されます:"), [])
+
+    def test_real_setext_headings_in_en_are_not_guarded(self):
+        """EN でも ---- が見出しの下線なら補わない (2 つの下線をコードブロック
+        の開始と終了と取り違えるため)。"""
+        en = "= T\n\nUsage\n-----\n\nText.\n\nSetup\n-----\n\nMore.\n"
+        ja = "= T\n\n使用方法\n-----\n\n本文。\n\n設定手順\n-----\n\n続き。\n"
+        self.assertEqual(st._guard_setext_titles(ja, en), (ja, [], []))
+        # EN がコードブロックなら補う
+        en_code = "= T\n\nExample output:\n-----\nText.\n-----\n"
+        ja_code = "= T\n\n使用方法\n-----\nText.\n-----\n"
+        self.assertEqual(st._guard_setext_titles(ja_code, en_code)[1], [4])
+
+    def test_unmatched_page_with_real_headings_is_reported_not_guarded(self):
+        """コードブロックの数が違い、EN に見出しになる形があれば、補わずに報告する。"""
+        en = "= T\n\nUsage\n-----\n\nText.\n\nSetup\n-----\n\nMore.\n"
+        ja = ("= T\n\n使用方法\n-----\n\n本文。\n\n設定手順\n-----\n\n続き。\n\n"
+              "[source,bash]\n----\noc get vm\n----\n")
+        self.assertEqual(st._guard_setext_titles(ja, en), (ja, [], [3]))
+        # EN に見出しになる形がなければ、数が違っても補う
+        en_plain = "= T\n\nExample output:\n-----\nText.\n-----\n"
+        self.assertEqual(st._guard_setext_titles(ja, en_plain)[1], [4])
+
+    def test_guard_keeps_crlf_line_endings(self):
+        text = "= T\r\n\r\n出力:\r\n----\r\nx\r\n----\r\n\nLF の行\n"
+        guarded, added, _ = st._guard_setext_titles(text)
+        self.assertEqual(guarded, text.replace("出力:\r\n", "出力:\r\n[source,text]\r\n"))
+        self.assertEqual(added, [4])
 
 
 class TestBlockGaps(unittest.TestCase):
@@ -551,33 +775,258 @@ class TestSyncTranslateFixes(unittest.TestCase):
             self.assertIn("OpenShift {ocp-min-version} の訳文", r.read(PAGE))
             self.assertEqual(set(r.statuses().values()), {"synced"})
 
-    def test_code_block_restored_and_comments_translated(self):
-        en = CHANGED_EN.rstrip("\n") + (
-            "\n\n[source,bash]\n.Create the VM\n----\n# Create the VM\n"
-            "oc apply -f vm.yaml\n----\n"
-        )
-        en_old = EN.rstrip("\n") + (
-            "\n\n[source,bash]\n.Create the VM\n----\n# Create the VM\n"
-            "oc apply -f vm.yaml\n----\n"
-        )
-        # JA のコードは崩れている (Markdown のフェンス、余分な空白)
-        ja = JA.rstrip("\n") + (
-            "\n\n[source,bash]\n.VM を作成する\n----\n```bash\n# VM を作成します\n"
-            "oc apply -f  vm.yaml\n```\n----\n"
-        )
+    CODE_EN = (
+        "\n\n[source,bash]\n.Create the VM\n----\n# Create the VM\n"
+        "oc apply -f {0}\n----\n"
+    )
+    # JA のコードは崩れている (Markdown のフェンス、余分な空白)
+    CODE_JA = (
+        "\n\n[source,bash]\n.VM を作成する\n----\n```bash\n# VM を作成します\n"
+        "oc apply -f  vm.yaml\n```\n----\n"
+    )
+
+    def test_synced_code_block_is_kept_as_is(self):
+        """EN が変わっていないコードブロックは、崩れていても JA のまま残す。"""
+        en_old = EN.rstrip("\n") + self.CODE_EN.format("vm.yaml")
+        en_new = CHANGED_EN.rstrip("\n") + self.CODE_EN.format("vm.yaml")
+        ja = JA.rstrip("\n") + self.CODE_JA
         with tempfile.TemporaryDirectory() as tmp:
             r = _Repos(tmp)
             _init(r, en_old, ja)
-            r.commit(r.up, {PAGE: en})
+            r.commit(r.up, {PAGE: en_new})
+            out = _run_main(r, "--branch", "translate/test", fake=_FakeAI())
+            result = r.read(PAGE)
+
+        self.assertIn("訳文 1。", result)         # ページは処理した
+        self.assertIn(self.CODE_JA.strip("\n"), result)
+        self.assertNotIn("POSTFIX", out)
+
+    LITERAL_EN = "\n\n....\n1  Base VM  — cloned from {0}\n│\n2  Customize\n....\n"
+    # JA は図の本文を訳し、継続行の桁を直している
+    LITERAL_JA = "\n\n....\n1  ベース VM  — fedora からクローン\n│\n2  カスタマイズ\n....\n"
+
+    def test_synced_literal_block_is_kept_as_is(self):
+        """EN が変わっていないリテラルブロック (図など) は、JA のまま残す。
+
+        旧実装は literal_block を常に EN の行にしていたため、同じページの
+        別のブロックが変わっただけで、訳した図が EN に戻っていた。
+        """
+        en_old = EN.rstrip("\n") + self.LITERAL_EN.format("fedora")
+        en_new = CHANGED_EN.rstrip("\n") + self.LITERAL_EN.format("fedora")
+        ja = JA.rstrip("\n") + self.LITERAL_JA
+        with tempfile.TemporaryDirectory() as tmp:
+            r = _Repos(tmp)
+            _init(r, en_old, ja)
+            r.commit(r.up, {PAGE: en_new})
             _run_main(r, "--branch", "translate/test", fake=_FakeAI())
+            result = r.read(PAGE)
+
+        self.assertIn("訳文 1。", result)         # ページは処理した
+        self.assertIn(self.LITERAL_JA.strip("\n"), result)
+
+    def test_changed_literal_block_uses_en(self):
+        """EN が変わったリテラルブロックは EN の行にする (訳し直しは手で行う)。"""
+        en_old = EN.rstrip("\n") + self.LITERAL_EN.format("fedora")
+        en_new = EN.rstrip("\n") + self.LITERAL_EN.format("rhel")
+        ja = JA.rstrip("\n") + self.LITERAL_JA
+        with tempfile.TemporaryDirectory() as tmp:
+            r = _Repos(tmp)
+            _init(r, en_old, ja)
+            r.commit(r.up, {PAGE: en_new})
+            _run_main(r, "--branch", "translate/test", fake=_FakeAI())
+            result = r.read(PAGE)
+
+        self.assertIn(self.LITERAL_EN.format("rhel").strip("\n"), result)
+        self.assertNotIn("ベース VM", result)
+
+    CODE_A = "\n\n[source,bash]\n----\n# Create the VM\noc apply -f vm.yaml\noc get vm\n----\n"
+    CODE_B = ("\n\n[source,yaml]\n----\n# Service definition\napiVersion: v1\n"
+              "kind: Service\nmetadata:\n  name: svc\n----\n")
+    # コメントを訳した JA (内容が EN と同じでないため、位置で対応づく)
+    CODE_A_JA = CODE_A.replace("# Create the VM", "# VM を作成します")
+    CODE_B_JA = CODE_B.replace("# Service definition", "# Service の定義")
+
+    def test_code_block_dropped_by_hand_is_not_paired_with_its_neighbour(self):
+        """同期の後に JA のコードブロックを手で消しても、隣のブロックと組にしない。
+
+        JA のコードが崩れていて内容で対応づかないとき、位置で対応づけると
+        消したブロックの位置に隣のブロックが来るおそれがある。sync-check が
+        JA にないブロックを new にする (MISSING) ため、同期済みとして残される
+        ことはなく、A は EN から作り直し、B は重複しない。
+        """
+        drift = lambda block: block.replace("vm.yaml", "vm.yaml ").replace(
+            "kind: Service", "kind:  Service")
+        en_old = EN.rstrip("\n") + self.CODE_A + self.CODE_B
+        en_new = CHANGED_EN.rstrip("\n") + self.CODE_A + self.CODE_B
+        ja = JA.rstrip("\n") + drift(self.CODE_A_JA) + drift(self.CODE_B_JA)
+        with tempfile.TemporaryDirectory() as tmp:
+            r = _Repos(tmp)
+            _init(r, en_old, ja)
+            r.commit(r.ja, {PAGE: JA.rstrip("\n") + drift(self.CODE_B_JA)}, "drop A")
+            r.commit(r.up, {PAGE: en_new})
+            out = _run_main(r, "--branch", "translate/test", fake=_FakeAI())
+            result = r.read(PAGE)
+
+        self.assertIn("1 blocks not found in JA -> new", out)
+        self.assertIn("oc apply -f vm.yaml", result)
+        self.assertEqual(result.count("kind:"), 1)
+
+    def test_changed_code_block_restored_and_comments_translated(self):
+        """EN が変わったコードブロックは、コードを EN の行で組み立て直す。"""
+        en_old = EN.rstrip("\n") + self.CODE_EN.format("vm.yaml")
+        en_new = EN.rstrip("\n") + self.CODE_EN.format("vm-new.yaml")
+        ja = JA.rstrip("\n") + self.CODE_JA
+        fake = _FakeAI()
+        fake.translate = lambda text: "# VM を作成します\noc apply -f vm-new.yaml"
+        with tempfile.TemporaryDirectory() as tmp:
+            r = _Repos(tmp)
+            _init(r, en_old, ja)
+            r.commit(r.up, {PAGE: en_new})
+            _run_main(r, "--branch", "translate/test", fake=fake)
             result = r.read(PAGE)
 
         self.assertIn(
             "[source,bash]\n.VM を作成する\n----\n# VM を作成します\n"
-            "oc apply -f vm.yaml\n----\n",
+            "oc apply -f vm-new.yaml\n----\n",
             result,
         )
         self.assertNotIn("```", result)
+
+    def test_rebuilt_code_block_keeps_ja_only_attribute(self):
+        """EN の行で組み立て直しても、直前が段落の行なら JA の属性行を残す。"""
+        out_en = "\n\nExpected output:\n----\nNAME   STATUS\nvm1    {0}\n----\n"
+        out_ja = ("\n\n次のように表示されます:\n[source,text]\n----\nNAME   STATUS\n"
+                  "vm1    Running\n----\n")
+        with tempfile.TemporaryDirectory() as tmp:
+            r = _Repos(tmp)
+            _init(r, EN.rstrip("\n") + out_en.format("Running"),
+                  JA.rstrip("\n") + out_ja)
+            r.commit(r.up, {PAGE: EN.rstrip("\n") + out_en.format("Stopped")})
+            out = _run_main(r, "--branch", "translate/test", fake=_FakeAI())
+            result = r.read(PAGE)
+        self.assertTrue(result.endswith(
+            "次のように表示されます:\n[source,text]\n----\nNAME   STATUS\n"
+            "vm1    Stopped\n----\n"
+        ), result)
+        self.assertNotIn("SETEXT", out)     # 見出しにならない長さの行
+
+    def test_attribute_removed_upstream_is_not_kept(self):
+        """EN で消えた属性行は、直前が段落の行でも残さない ([source,text] 以外)。"""
+        out_en = "\n\nExpected output:\n{0}----\nNAME   STATUS\nvm1    {1}\n----\n"
+        out_ja = ("\n\n次のように表示されます:\n[source,bash,role=execute]\n----\n"
+                  "NAME   STATUS\nvm1    Running\n----\n")
+        with tempfile.TemporaryDirectory() as tmp:
+            r = _Repos(tmp)
+            _init(r, EN.rstrip("\n") + out_en.format("[source,bash,role=execute]\n", "Running"),
+                  JA.rstrip("\n") + out_ja)
+            r.commit(r.up, {PAGE: EN.rstrip("\n") + out_en.format("", "Stopped")})
+            _run_main(r, "--branch", "translate/test", fake=_FakeAI())
+            result = r.read(PAGE)
+        self.assertTrue(result.endswith(
+            "次のように表示されます:\n----\nNAME   STATUS\nvm1    Stopped\n----\n"
+        ), result)
+
+    def test_expected_output_label_becomes_output_example_without_a_heading(self):
+        """TERMFIX で「期待される出力:」が「出力例:」(4 文字) になっても、
+        step 10b が [source,text] を補うため見出しにならない。"""
+        out = "\n{0}\n----\nNAME   STATUS\n----\n"
+        with tempfile.TemporaryDirectory() as tmp:
+            r = _Repos(tmp)
+            _init(r, EN + out.format("Expected output:"), JA + out.format("期待される出力:"))
+            r.commit(r.up, {PAGE: CHANGED_EN + out.format("Expected output:")})
+            log = _run_main(r, "--branch", "translate/test", fake=_FakeAI())
+            result = r.read(PAGE)
+        self.assertTrue(result.endswith(
+            "\n出力例:\n[source,text]\n----\nNAME   STATUS\n----\n"), result)
+        self.assertIn(f"TERMFIX     {PAGE}", log)
+        self.assertIn(f"SETEXT      {PAGE}:", log)
+
+    def test_source_text_added_where_a_new_line_becomes_a_title(self):
+        """新しく訳した短い行の直後に ---- があれば、[source,text] を補う。
+
+        訳文「例1」(2 文字) は、書式整形で「例 1」(3 文字) になってから見出しに
+        なる長さになる。そのため書式整形の後に調べる。
+        """
+        new_en = EN + "\nExample output:\n----\nNAME   STATUS\n----\n"
+        with tempfile.TemporaryDirectory() as tmp:
+            r = _Repos(tmp)
+            _init(r, EN, JA)
+            r.commit(r.up, {PAGE: new_en})
+            out = _run_main(r, "--branch", "translate/test",
+                            fake=_FakeAI(template="例{n}"))
+            result = r.read(PAGE)
+        self.assertTrue(result.endswith(
+            "\n例 1\n[source,text]\n----\nNAME   STATUS\n----\n"
+        ), result)
+        self.assertIn(f"SETEXT      {PAGE}:", out)
+
+    def test_code_in_unprocessed_page_is_left_alone(self):
+        """処理しないページのコードも、EN の行に戻さない (以前は step 10a で戻していた)。"""
+        other = "modules/m/pages/other.adoc"
+        code_en = "\n[source,bash]\n----\noc get vm\noc get vmi\noc get pods\noc get nodes\n----\n"
+        code_ja = code_en.replace("oc get pods", "oc get  pods")
+        with tempfile.TemporaryDirectory() as tmp:
+            r = _Repos(tmp)
+            r.commit(r.up, {PAGE: EN, other: EN + code_en})
+            r.commit(r.ja, {PAGE: JA, other: JA + code_ja})
+            r.run_script("sync-init.py", PAGE, other)
+            r.commit(r.ja, {}, "init manifest")
+            r.commit(r.up, {PAGE: CHANGED_EN})
+            _run_main(r, "--branch", "translate/test", fake=_FakeAI())
+            result = r.read(other)
+        self.assertEqual(result, JA + code_ja)
+
+    def test_list_item_code_restored_after_translation(self):
+        """AI がリスト項目の中の表の空白を詰めても、コードは EN に戻す。"""
+        item = (
+            "\n. Check the `DataVolume` status{0}:\n+\n[source,text]\n----\n"
+            "┌──────┬───────┐\n│ Name │ Value │\n└──────┴───────┘\n----\n"
+        )
+        en_old = EN + item.format("")
+        en_new = EN + item.format(" again")
+        ja = JA + (
+            "\n. `DataVolume` の状態を確認します:\n+\n[source,text]\n----\n"
+            "┌──────┬───────┐\n│ Name │ Value │\n└──────┴───────┘\n----\n"
+        )
+        fake = _FakeAI()
+        broken = (
+            "`DataVolume` の状態を再確認します:\n+\n[source,text]\n----\n"
+            "┌──┬──┐\n│ Name │ Value │\n└──┴──┘\n----"
+        )
+        fake.translate = lambda text: broken
+        with tempfile.TemporaryDirectory() as tmp:
+            r = _Repos(tmp)
+            _init(r, en_old, ja)
+            r.commit(r.up, {PAGE: en_new})
+            out = _run_main(r, "--branch", "translate/test", fake=fake)
+            result = r.read(PAGE)
+
+        self.assertIn(
+            ". `DataVolume` の状態を再確認します:\n+\n[source,text]\n----\n"
+            "┌──────┬───────┐\n│ Name │ Value │\n└──────┴───────┘\n----\n",
+            result,
+        )
+        self.assertNotIn("WARNING", out)
+
+    def test_broken_code_in_synced_list_item_is_kept(self):
+        """EN が変わっていないリスト項目は、中のコードも JA のまま残す。"""
+        item = (
+            "\n. Check the `DataVolume` status:\n+\n[source,text]\n----\n"
+            "┌──────┬───────┐\n│ Name │ Value │\n└──────┴───────┘\n----\n"
+        )
+        ja_item = (
+            "\n. `DataVolume` の状態を確認します:\n+\n[source,text]\n----\n"
+            "┌──┬──┐\n│ Name │ Value │\n└──┴──┘\n----\n"
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            r = _Repos(tmp)
+            _init(r, EN + item, JA + ja_item)
+            r.commit(r.up, {PAGE: CHANGED_EN + item})
+            out = _run_main(r, "--branch", "translate/test", fake=_FakeAI())
+            result = r.read(PAGE)
+
+        self.assertNotIn("CODEFIX", out)
+        self.assertIn(ja_item.strip("\n"), result)
 
     def test_ja_only_anchor_is_kept(self):
         ja = JA.replace("== はじめに", "[[intro]]\n== はじめに").replace(
