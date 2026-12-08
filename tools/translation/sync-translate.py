@@ -243,6 +243,9 @@ _TERM_GLOSSARY: tuple[tuple[str, str], ...] = (
     ("thin provisioning pool (LVM)",
      "Thin Provisioning Pool (頭文字を大文字にした単数形。「シンプロビジョニングプール」にしない。"
      "lvcreate の --type thin-pool や thin-pool-1 のような名前はそのまま)"),
+    ("persistent volume claim / persistent volume claims",
+     "Persistent Volume Claim (頭文字を大文字にした単数形。「永続ボリューム要求」"
+     "「永続ボリュームクレーム」にしない。リソース種別の PersistentVolumeClaim と略称の PVC はそのまま)"),
     ("thin pool / thin pools (LVM)",
      "Thin Pool (頭文字を大文字にした単数形。「シンプール」にしない。"
      "thin provisioning pool とは別の語として原文どおりに書き分ける)"),
@@ -434,6 +437,12 @@ _TERM_FIXES: tuple[tuple[str, str], ...] = (
     (r"シン ?プロビジョニング ?プール", "Thin Provisioning Pool"),
     (rf"{_EN}[Tt]hin [Pp]ools?{_EN_END}", "Thin Pool"),
     (r"シン ?プール", "Thin Pool"),
+    # Persistent Volume Claim。リソース種別の PersistentVolumeClaim は英語のまま
+    # 残るので、日本語の訳は原文の persistent volume claim から来る。
+    # PersistentVolumeClaim、PVC、フィールド名の persistentVolumeClaim は直さない
+    (rf"{_EN}[Pp]ersistent [Vv]olume [Cc]laims?{_EN_END}", "Persistent Volume Claim"),
+    (r"永続 ?ボリューム ?(?:の ?)?(?:要求|クレーム)|パーシステント ?ボリューム ?クレーム",
+     "Persistent Volume Claim"),
     # StorageClass のボリュームのバインディング。ネットワークのブリッジバインディング、
     # RBAC のロールバインディング、volumeBindingMode などのフィールド名は直さない
     (r"(?:ボリューム|Volume) ?バインディング ?モード", "Volume Binding Mode"),

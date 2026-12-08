@@ -517,6 +517,24 @@ class TestTermChecks(unittest.TestCase):
                      "Volume Group、Thin Provisioning Pool、Thin Pool を確認します"):
             self.assertEqual(_fix(text), text)
 
+    def test_persistent_volume_claim(self):
+        for text, expected in (
+            ("LVM ストレージのプロビジョニング、persistent volume claims の問題",
+             "LVM ストレージのプロビジョニング、Persistent Volume Claim の問題"),
+            ("Persistent Volume Claims (PVC) を作成します", "Persistent Volume Claim (PVC) を作成します"),
+            ("永続ボリューム要求を作成します", "Persistent Volume Claim を作成します"),
+            ("永続ボリュームクレームを削除します", "Persistent Volume Claim を削除します"),
+            ("パーシステントボリュームクレームを確認します", "Persistent Volume Claim を確認します"),
+        ):
+            self.assertEqual(_fix(text), expected, text)
+        # リソース種別、略称、フィールド名、PV、すでに正しい表記は直さない
+        for text in ("PersistentVolumeClaim を作成します",
+                     "PersistentVolumeClaims および DataVolumes に関する基本的な理解",
+                     "`persistentVolumeClaim` フィールドに指定します",
+                     "PVC を作成します", "永続ボリュームを作成します",
+                     "Persistent Volume Claim を確認します"):
+            self.assertEqual(_fix(text), text)
+
     def test_taint(self):
         for text, expected in (
             ("ノードに taint を追加します", "ノードに Taint を追加します"),
