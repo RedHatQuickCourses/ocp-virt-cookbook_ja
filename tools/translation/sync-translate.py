@@ -184,6 +184,13 @@ _TERM_GLOSSARY: tuple[tuple[str, str], ...] = (
     ("default StorageClass / default storage class / default storage classes",
      "原文がスペースなしなら Default StorageClass、スペースありなら Default Storage Class "
      "(頭文字を大文字にした単数形。「デフォルト StorageClass」「デフォルトの Storage Class」にしない)"),
+    ("StorageProfile / StorageProfiles / storage profile / storage profiles",
+     "原文がスペースなしなら StorageProfile、スペースありなら Storage Profile "
+     "(頭文字を大文字にした単数形。「ストレージプロファイル」にしない。"
+     "アラート名の CDIStorageProfilesIncomplete はそのまま)"),
+    ("default StorageProfile / default storage profile / default storage profiles",
+     "原文がスペースなしなら Default StorageProfile、スペースありなら Default Storage Profile "
+     "(頭文字を大文字にした単数形。「デフォルトのストレージプロファイル」「デフォルトの StorageProfile」にしない)"),
     ("ServiceAccount / ServiceAccounts / service account / service accounts",
      "原文がスペースなしなら ServiceAccount、スペースありなら Service Account "
      "(単数形にする。「サービスアカウント」にしない。フィールド名の serviceAccount / "
@@ -385,6 +392,17 @@ _TERM_FIXES: tuple[tuple[str, str], ...] = (
     (r"サービス[・ ]?アカウント", "Service Account"),
     (rf"{_EN}[Ss]ervice [Aa]ccounts?{_EN_END}", "Service Account"),
     (rf"{_EN}ServiceAccounts{_EN_END}", "ServiceAccount"),
+    # Storage Profile と StorageProfile。原文のスペースの有無に合わせる。
+    # リソース種別の StorageProfile は英語のまま残るので、カタカナの
+    # 「ストレージプロファイル」は原文の storage profile から来る。
+    # アラート名の CDIStorageProfilesIncomplete とファイル名 (storageprofile-*.yaml)
+    # は直さない
+    (rf"(?:デフォルト ?の? ?|{_EN}[Dd]efault )"
+     rf"(?:ストレージ[・ ]?プロファイル|[Ss]torage [Pp]rofiles?{_EN_END})", "Default Storage Profile"),
+    (rf"(?:デフォルト ?の? ?|{_EN}[Dd]efault )StorageProfiles?{_EN_END}", "Default StorageProfile"),
+    (r"ストレージ[・ ]?プロファイル", "Storage Profile"),
+    (rf"{_EN}[Ss]torage [Pp]rofiles?{_EN_END}", "Storage Profile"),
+    (rf"{_EN}StorageProfiles{_EN_END}", "StorageProfile"),
     # PVC の Access Mode と Volume Mode。フィールド名の accessModes /
     # volumeMode は直さない。スイッチポートの access mode (トランクモードの
     # 対) も同じ文字列なので、ネットワークのページで直ったら手で戻す

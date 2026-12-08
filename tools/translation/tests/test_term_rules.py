@@ -517,6 +517,29 @@ class TestTermChecks(unittest.TestCase):
         self.assertEqual([(i.found, i.kind) for i in _issues("デフォルトのストレージクラスを使います。")],
                          [("ストレージクラス", "check")])
 
+    def test_storage_profile(self):
+        for text, expected in (
+            ("ストレージプロファイルを作成します", "Storage Profile を作成します"),
+            ("既存のストレージ プロファイルにパッチを適用します", "既存の Storage Profile にパッチを適用します"),
+            ("storage profiles を一覧表示します", "Storage Profile を一覧表示します"),
+            ("Storage Classes と Storage Profiles の確認", "Storage Classes と Storage Profile の確認"),
+            ("クローン戦略と StorageProfiles", "クローン戦略と StorageProfile"),
+            ("デフォルトのストレージプロファイル設定", "Default Storage Profile 設定"),
+            ("default storage profile を確認します", "Default Storage Profile を確認します"),
+            ("デフォルトの StorageProfile が RWO 用に設定されている",
+             "Default StorageProfile が RWO 用に設定されている"),
+            ("default StorageProfile を使用します", "Default StorageProfile を使用します"),
+        ):
+            self.assertEqual(_fix(text), expected, text)
+        # アラート名、ファイル名、インラインコード、デフォルトが後ろにあるもの、
+        # すでに正しい表記は直さない
+        for text in ("CDIStorageProfilesIncomplete アラートが発生します",
+                     "`oc get storageprofile` を実行します",
+                     "xref:attachment$a/storageprofile-rwx.yaml[storageprofile-rwx.yaml をダウンロード]",
+                     "StorageProfile のデフォルト値に依存します",
+                     "StorageProfile、Storage Profile、Default StorageProfile、Default Storage Profile"):
+            self.assertEqual(_fix(text), text)
+
     def test_volume_binding(self):
         for text, expected in (
             ("`WaitForFirstConsumer` ボリュームバインディングモードが使用されています",
