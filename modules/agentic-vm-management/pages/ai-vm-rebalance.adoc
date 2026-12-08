@@ -11,7 +11,7 @@
 * スケジューリング可能な Worker Node が少なくとも 2 つあるマルチノードクラスター
 * 複数のノードに分散して実行されている少なくとも 2 つの VM (作成方法については xref:natural-language-vm-create.adoc[自然言語による仮想マシンの作成] を参照)
 * ハードウェア仮想化 (KVM) をサポートする Worker Node、またはベアメタル以外の環境では HyperConverged CR でソフトウェアエミュレーションが有効になっていること
-* ライブマイグレーションの場合: `ReadWriteMany` (RWX) アクセスモードをサポートする StorageClass (例: Ceph RBD、ODF、CephFS)。`ReadWriteOnce` (RWO) ストレージはコールドマイグレーションのみをサポートします
+* ライブマイグレーションの場合: `ReadWriteMany` (RWX) Access Mode をサポートする StorageClass (例: Ceph RBD、ODF、CephFS)。`ReadWriteOnce` (RWO) ストレージはコールドマイグレーションのみをサポートします
 * ノード間のコールドマイグレーションの場合: Worker Node が同じ永続ストレージへのアクセスを共有している必要があります。ゾーンバインドストレージまたはノードローカルストレージでは、コールドマイグレーションが同じゾーン内のノードに制限されます
 
 このチュートリアルで使用する namespace が存在しない場合は、作成します。
@@ -45,10 +45,10 @@ oc get vm -n my-vms
 出力例:
 
 ----
-NAME   AGE  STATUS  READY
-db-01  3m  Running  True
-web-01  5m  Running  True
-web-02  4m  Running  True
+NAME     AGE   STATUS    READY
+db-01    3m    Running   True
+web-01   5m    Running   True
+web-02   4m    Running   True
 ----
 
 VM が現在どのノードにスケジュールされているかを確認します。
@@ -58,13 +58,13 @@ VM が現在どのノードにスケジュールされているかを確認し�
 oc get vmi -n my-vms -o custom-columns="NAME:.metadata.name,NODE:.status.nodeName,PHASE:.status.phase"
 ----
 
-想定される出力:
+出力例:
 
 ----
-NAME   NODE    PHASE
-db-01  worker-02  Running
-web-01  worker-01  Running
-web-02  worker-01  Running
+NAME     NODE        PHASE
+db-01    worker-02   Running
+web-01   worker-01   Running
+web-02   worker-01   Running
 ----
 
 == 動作の仕組み
@@ -75,7 +75,7 @@ web-02  worker-01  Running
 
 手動モードでは、移動する VM とその移動先を指定します。エージェントは 4 つのステップからなるワークフローに従います:
 
-. **ソースとターゲットの検証** -- エージェントは VM が存在し稼働していることを確認し、ターゲットノードがスケジュール可能であること (cordon や taint が設定されていないこと) をチェックし、ターゲットノードに十分な CPU、メモリ、ストレージリソースがあることを確認します。
+. **ソースとターゲットの検証** -- エージェントは VM が存在し稼働していることを確認し、ターゲットノードがスケジュール可能であること (cordon や Taint が設定されていないこと) をチェックし、ターゲットノードに十分な CPU、メモリ、ストレージリソースがあることを確認します。
 . **ストレージ互換性の確認** -- エージェントは VM のストレージ設定を検査し、ライブマイグレーションが可能かどうかを判断します。ReadWriteMany (RWX) ストレージを使用する VM はライブマイグレーションをサポートします。ReadWriteOnce (RWO) ストレージを使用する VM はコールドマイグレーション (停止、ストレージの移行、起動) が必要です。
 . **マイグレーション計画の提示** -- エージェントはマイグレーションタイプ (ライブまたはコールド)、ソースノードおよびターゲットノード、予想される影響、推定所要時間を表示します。明示的な確認を待ちます。
 . **実行と監視** -- 確認後、エージェントはマイグレーションを開始し、状態の遷移を監視して、結果を報告します。
@@ -85,7 +85,7 @@ web-02  worker-01  Running
 自動モードでは、エージェントはクラスター全体のリソース使用率を分析し、VM をより均等に分散するための移行計画を提案します。このワークフローには分析ステップが追加されます。
 
 . **クラスターメトリクスの収集** -- エージェントはすべての Worker Node の CPU およびメモリ使用率データを収集し、不均衡を特定します。
-. **移行計画の生成** -- メトリクスに基づいて、エージェントはどの VM をどこに移動すべきかを決定します。ストレージの互換性、ノードのキャパシティー、アンチアフィニティールールを考慮します。
+. **移行計画の生成** -- メトリクスに基づいて、エージェントはどの VM をどこに移動すべきかを決定します。ストレージの互換性、ノードのキャパシティー、Anti-Affinity ルールを考慮します。
 . **レビュー用の計画の提示** -- エージェントは、提案された各移行、移行タイプ、各ノードへの予想されるリソースへの影響を示す表として、完全な移行計画を表示します。
 . **VM ごとの確認を伴う実行** -- 計画を承認すると、エージェントは各移行を個別に実行し、進捗状況を報告します。残りの移行はいつでもキャンセルできます。
 
@@ -96,7 +96,7 @@ web-02  worker-01  Running
 [cols="1,2,2",options="header"]
 |===
 | 基準 | ライブマイグレーション | コールドマイグレーション
-| ストレージアクセスモード | ReadWriteMany (RWX) | ReadWriteOnce (RWO)
+| ストレージ Access Mode | ReadWriteMany (RWX) | ReadWriteOnce (RWO)
 | VM のダウンタイム | ゼロ -- マイグレーション中も VM は稼働を継続 | 短時間 -- VM が停止され、ストレージが移行され、VM が再起動される
 | 一般的な所要時間 | 30 秒から 5 分 (メモリサイズおよびダーティーページ率に依存) | 2 から 15 分 (ディスクサイズに依存)
 | ネットワーク接続 | 保持 -- アクティブな TCP 接続は維持される | 切断 -- クライアントは再起動後に再接続が必要
@@ -124,7 +124,7 @@ oc get vmim -n my-vms -w
 
 コールドマイグレーションは、VM のストレージがノード間での共有アクセスをサポートしていない場合に使用されます。一般的なシナリオには以下が含まれます:
 
-* VM が一度に 1 つのノードにのみマウントできる `ReadWriteOnce` (RWO) アクセスモードの PVC を使用している。
+* VM が一度に 1 つのノードにのみマウントできる `ReadWriteOnce` (RWO) Access Mode の PVC を使用している。
 * 基盤となる StorageClass がボリュームのクローン作成またはマルチアタッチをサポートしていない。
 * VM には共有できないローカルストレージ (hostPath または local-volume) があります。
 
@@ -139,20 +139,20 @@ oc get vmim -n my-vms -w
 ----
 Migrate VM web-01 from worker-01 to worker-02 in namespace my-vms
 ----
-. エージェントは VM を検証し、ターゲットノードの準備状態と容量を確認し、ストレージのアクセスモードを検査して、移行計画を提示します。
+. エージェントは VM を検証し、ターゲットノードの準備状態と容量を確認し、ストレージの Access Mode を検査して、移行計画を提示します。
 +
 ----
 ## VM Migration Plan
 
-| Parameter  | Value                  |
+| Parameter    | Value                                    |
 |--------------|------------------------------------------|
-| VM Name   | `web-01`                 |
-| Namespace  | `my-vms`                 |
-| Source Node | `worker-01`               |
-| Target Node | `worker-02`               |
-| Migration  | Live (zero downtime)           |
-| Storage   | web-01-rootdisk (30Gi, RWX) - compatible |
-| Est. Duration| ~1-2 minutes               |
+| VM Name      | `web-01`                                 |
+| Namespace    | `my-vms`                                 |
+| Source Node  | `worker-01`                              |
+| Target Node  | `worker-02`                              |
+| Migration    | Live (zero downtime)                     |
+| Storage      | web-01-rootdisk (30Gi, RWX) - compatible |
+| Est. Duration| ~1-2 minutes                             |
 
 **Impact**: No downtime. Active connections preserved.
 
@@ -169,12 +169,12 @@ yes
 ## VM Migration Progress
 
 Scheduling... Target pod created on worker-02
-Pre-copy...  Memory transfer in progress (2.1 GiB)
-Iterative... Round 1: 45 MiB dirty pages
-Iterative... Round 2: 8 MiB dirty pages
+Pre-copy...   Memory transfer in progress (2.1 GiB)
+Iterative...  Round 1: 45 MiB dirty pages
+Iterative...  Round 2: 8 MiB dirty pages
 Switchover... VM paused on source, final pages transferred
-Running...  VM resumed on worker-02
-Cleanup...  Source pod terminated on worker-01
+Running...    VM resumed on worker-02
+Cleanup...    Source pod terminated on worker-01
 
 ## VM Migration Successful
 
@@ -197,27 +197,27 @@ worker-02
 
 == シナリオ例 2: コールドマイグレーション (RWO ストレージ)
 
-この例では、ストレージが `ReadWriteOnce` アクセスモードを使用しているためライブマイグレーションができない VM に対するコールドマイグレーションを示します。
+この例では、ストレージが `ReadWriteOnce` Access Mode を使用しているためライブマイグレーションができない VM に対するコールドマイグレーションを示します。
 
 . IDE チャットで次のように入力します。
 +
 ----
 Move VM db-01 to worker-01 in namespace my-vms
 ----
-. エージェントは VM の PVC が RWO アクセスモードを使用していることを検出し、必要なダウンタイムについて警告します。
+. エージェントは VM の PVC が RWO Access Mode を使用していることを検出し、必要なダウンタイムについて警告します。
 +
 ----
 ## VM Migration Plan
 
-| Parameter  | Value                     |
+| Parameter    | Value                                          |
 |--------------|------------------------------------------------|
-| VM Name   | `db-01`                    |
-| Namespace  | `my-vms`                    |
-| Source Node | `worker-02`                  |
-| Target Node | `worker-01`                  |
-| Migration  | Cold (brief downtime required)         |
-| Storage   | db-01-rootdisk (30Gi, RWO) - live incompatible |
-| Est. Duration| ~3-5 minutes                  |
+| VM Name      | `db-01`                                        |
+| Namespace    | `my-vms`                                       |
+| Source Node  | `worker-02`                                    |
+| Target Node  | `worker-01`                                    |
+| Migration    | Cold (brief downtime required)                 |
+| Storage      | db-01-rootdisk (30Gi, RWO) - live incompatible |
+| Est. Duration| ~3-5 minutes                                   |
 
 WARNING: Cold migration requires stopping the VM. The VM will be
 unavailable for approximately 3-5 minutes. Active network connections
@@ -269,10 +269,10 @@ Drain all VMs from worker-01 for maintenance in namespace my-vms
 
 VMs on worker-01: 2
 
-| VM   | Storage Access | Migration Type | Target Node | Est. Duration |
+| VM     | Storage Access | Migration Type | Target Node | Est. Duration |
 |--------|----------------|----------------|-------------|---------------|
-| web-01 | RWX      | Live      | worker-02  | ~1-2 min   |
-| web-02 | RWX      | Live      | worker-02  | ~1-2 min   |
+| web-01 | RWX            | Live           | worker-02   | ~1-2 min      |
+| web-02 | RWX            | Live           | worker-02   | ~1-2 min      |
 
 **Target node capacity check**:
 - worker-02: 4/8 vCPU used, 12Gi/32Gi memory used - sufficient for 2 additional VMs
@@ -334,19 +334,19 @@ Rebalance VMs across nodes in namespace my-vms
 ----
 ## Cluster Analysis
 
-| Node   | vCPU Used | vCPU Total | Mem Used | Mem Total | VMs | Load |
+| Node      | vCPU Used | vCPU Total | Mem Used | Mem Total | VMs | Load  |
 |-----------|-----------|------------|----------|-----------|-----|-------|
-| worker-01 | 1/8    | 12.5%   | 4Gi   | 32Gi   | 1  | Low  |
-| worker-02 | 3/8    | 37.5%   | 12Gi   | 32Gi   | 3  | High |
+| worker-01 | 1/8       | 12.5%      | 4Gi      | 32Gi      | 1   | Low   |
+| worker-02 | 3/8       | 37.5%      | 12Gi     | 32Gi      | 3   | High  |
 
 **Imbalance detected**: worker-02 hosts 75% of VMs with 3x the resource
 utilization of worker-01.
 
 ## Proposed Migration Plan
 
-| VM   | From   | To    | Type | Reason             |
+| VM     | From      | To        | Type | Reason                          |
 |--------|-----------|-----------|------|---------------------------------|
-| web-02 | worker-02 | worker-01 | Live | Balance CPU/memory utilization |
+| web-02 | worker-02 | worker-01 | Live | Balance CPU/memory utilization  |
 
 **After rebalancing**:
 - worker-01: 2 VMs, ~25% CPU, ~25% memory
@@ -370,7 +370,7 @@ yes
 
 ## Rebalancing Complete
 
-| Node   | Before     | After     |
+| Node      | Before         | After          |
 |-----------|----------------|----------------|
 | worker-01 | 1 VM, 12.5% CPU | 2 VMs, 25% CPU |
 | worker-02 | 3 VMs, 37.5% CPU | 2 VMs, 25% CPU |
@@ -388,29 +388,29 @@ oc get vmi -n my-vms -o custom-columns="NAME:.metadata.name,NODE:.status.nodeNam
 ----
 
 ----
-NAME   NODE    PHASE
-db-01  worker-01  Running
-web-01  worker-02  Running
-web-02  worker-01  Running
+NAME     NODE        PHASE
+db-01    worker-01   Running
+web-01   worker-02   Running
+web-02   worker-01   Running
 ----
 
 == ストレージ互換性の検証
 
 移行を開始する前に、`vm-rebalance` スキルは VM のストレージ設定が要求された移行タイプをサポートしているかどうかを検証します。エージェントは以下のチェックを実行します:
 
-=== アクセスモードのチェック
+=== Access Mode のチェック
 
-エージェントは PVC のアクセスモードを検査して、移行の適格性を判断します:
+エージェントは PVC の Access Mode を検査して、移行の適格性を判断します:
 
 [cols="1,2,2",options="header"]
 |===
-| アクセスモード | ライブマイグレーション | コールドマイグレーション
+| Access Mode | ライブマイグレーション | コールドマイグレーション
 | ReadWriteMany (RWX) | サポート対象 | サポート対象
 | ReadWriteOnce (RWO) | サポート対象外 | サポート対象
 | ReadOnlyMany (ROX) | サポート対象 (読み取り専用ディスク) | サポート対象
 |===
 
-VM の PVC アクセスモードを確認できます:
+VM の PVC Access Mode を確認できます:
 
 [source,bash,role=execute]
 ----
@@ -418,10 +418,10 @@ oc get pvc -n my-vms -o custom-columns="NAME:.metadata.name,ACCESS:.status.acces
 ----
 
 ----
-NAME         ACCESS     CAPACITY
-db-01-rootdisk    ReadWriteOnce  30Gi
-web-01-rootdisk   ReadWriteMany  30Gi
-web-02-rootdisk   ReadWriteMany  30Gi
+NAME                 ACCESS          CAPACITY
+db-01-rootdisk       ReadWriteOnce   30Gi
+web-01-rootdisk      ReadWriteMany   30Gi
+web-02-rootdisk      ReadWriteMany   30Gi
 ----
 
 === StorageClass の機能チェック
@@ -433,7 +433,7 @@ web-02-rootdisk   ReadWriteMany  30Gi
 oc get storageclass -o custom-columns="NAME:.metadata.name,PROVISIONER:.provisioner,BINDING:.volumeBindingMode"
 ----
 
-マルチアタッチをサポートする CSI ドライバーを使用する StorageClass (RWX を備えた Ceph RBD や CephFS など) は、ライブマイグレーションを可能にします。単一ノードへのアタッチに制限されている StorageClass (local-volume や特定の LVM 実装など) では、コールドマイグレーションが必要です。
+マルチアタッチをサポートする CSI ドライバーを使用する Storage Class (RWX を備えた Ceph RBD や CephFS など) は、ライブマイグレーションを可能にします。単一ノードへのアタッチに制限されている Storage Class (local-volume や特定の LVM 実装など) では、コールドマイグレーションが必要です。
 
 == ノード準備状況チェック
 
@@ -449,14 +449,14 @@ oc get nodes -o custom-columns="NAME:.metadata.name,STATUS:.status.conditions[-1
 ----
 
 ----
-NAME    STATUS  SCHEDULABLE
-worker-01  Ready  <none>
-worker-02  Ready  <none>
+NAME        STATUS   SCHEDULABLE
+worker-01   Ready    <none>
+worker-02   Ready    <none>
 ----
 
 `SCHEDULABLE: true` (unschedulable フラグが設定されている) のノードは cordon されており、移行ターゲットから除外されます。
 
-=== taint の検証
+=== Taint の検証
 
 エージェントは、ターゲットノードに VM の Pod が許容 (tolerate) していない Taint があるかどうかを確認します。許容されない Taint が存在する場合、エージェントは別のターゲットノードを選択するか、適切なターゲットが利用できないことを通知します。
 
@@ -482,7 +482,7 @@ oc describe node worker-01 | grep -A 5 "Allocated resources"
 
 **手動移行**:
 
-* エージェントは、続行する前に移行タイプ (ライブまたはコールド)、移行元ノード、移行先ノード、および予想される影響を提示します。
+* エージェントは、続行する前に移行タイプ (ライブまたはコールド)、移行元ノード、移行先ノード、予想される影響を提示します。
 * コールド移行には、ダウンタイムに関する明示的な警告が含まれます。
 * 移行を実行する前に、「yes」で確認する必要があります。
 
@@ -532,7 +532,7 @@ oc delete namespace my-vms
 * コールドマイグレーションは、ReadWriteOnce (RWO) ストレージを使用する VM に使用され、短時間のダウンタイムを伴う停止、再スケジュール、起動のシーケンスが行われます。
 * ノードドレイン操作は、メンテナンス前にノードからすべての VM を移行し、ストレージ設定に基づいて各 VM に適したマイグレーションタイプを選択します。
 * 自動リバランスは、クラスターの CPU およびメモリ使用率を分析し、VM を均等に分散するためのマイグレーションプランを提案します。
-* エージェントは、マイグレーションを提案する前に、ターゲットノードの準備状態 (スケジューリング可能性、taint、リソース容量) およびストレージの互換性を検証します。
+* エージェントは、マイグレーションを提案する前に、ターゲットノードの準備状態 (スケジューリング可能性、Taint、リソース容量) およびストレージの互換性を検証します。
 * すべてのマイグレーション操作には、ユーザーによる明示的な確認が必要です。コールドマイグレーションにはダウンタイムの警告が含まれます。
 
 == 参照

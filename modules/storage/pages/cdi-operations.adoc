@@ -1,4 +1,4 @@
-= CDI の操作: DataVolume、インポート、およびアップロード
+= CDI の操作: DataVolume、インポート、アップロード
 :navtitle: CDI Operations
 
 == 概要
@@ -21,7 +21,7 @@ Containerized Data Importer (CDI) は、OpenShift Virtualization におけるす
 * OpenShift Virtualization Operator がインストールされた **OpenShift {ocp-min-version}+**
 * **クラスター管理者アクセス権** (`system:admin` または同等の権限)
 * インストール済みの **`oc` CLI** および **`virtctl` CLI**
-* 設定済みの**デフォルト StorageClass** (例: `lvms-vg1`)
+* 設定済みの**Default StorageClass** (例: `lvms-vg1`)
 
 == ステップ 1: CDI アーキテクチャーの理解
 
@@ -42,13 +42,13 @@ oc get pods -n openshift-cnv -l app.kubernetes.io/component=storage
 ----
 
 [source,text]
-.想定される出力
+.出力例
 ----
-NAME                READY  STATUS  RESTARTS  AGE
-cdi-apiserver-7f9c7b5b4-xk2lm   1/1   Running  0     5d
-cdi-deployment-6b8c5d8f9-r4tnp   1/1   Running  0     5d
-cdi-operator-5f4c7d8b6-jh9wz    1/1   Running  0     5d
-cdi-uploadproxy-7d9f8c6b5-m3kpq  1/1   Running  0     5d
+NAME                               READY   STATUS    RESTARTS   AGE
+cdi-apiserver-7f9c7b5b4-xk2lm     1/1     Running   0          5d
+cdi-deployment-6b8c5d8f9-r4tnp     1/1     Running   0          5d
+cdi-operator-5f4c7d8b6-jh9wz       1/1     Running   0          5d
+cdi-uploadproxy-7d9f8c6b5-m3kpq    1/1     Running   0          5d
 ----
 
 現在の設定について CDI カスタムリソースを確認します。
@@ -64,7 +64,7 @@ CDI リソースは、リソース制限、スクラッチスペースのオー�
 
 DataVolume は、PVC へのデータ投入手順で PVC をラップする CDI カスタムリソースです。DataVolume を作成すると、CDI は以下を実行します。
 
-. 要求されたサイズとアクセスモードで PVC を作成します。
+. 要求されたサイズと Access Mode で PVC を作成します。
 . PVC をマウントする importer (または cloner/uploader) pod を起動します。
 . 必要に応じてフォーマットを変換しながら (qcow2 から raw への変換、gzip 解凍など)、ソースからデータをストリーミングします。
 . DataVolume のステータスを通じて進捗状況を報告します。
@@ -81,7 +81,7 @@ DataVolume は以下のフェーズを経過します:
 | PVC の作成中であるか、ストレージのプロビジョニングを待機しています。
 
 | WaitForFirstConsumer
-| PVC が `WaitForFirstConsumer` バインディングモードを使用しており、まだどの Pod にも要求されていません。
+| PVC が `WaitForFirstConsumer` Binding Mode を使用しており、まだどの Pod にも要求されていません。
 
 | ImportScheduled
 | CDI がインポートをスケジュールしましたが、worker pod はまだ実行されていません。
@@ -121,22 +121,22 @@ oc apply -f - <<EOF
 apiVersion: cdi.kubevirt.io/v1beta1
 kind: DataVolume
 metadata:
- name: fedora-http
- namespace: cdi-operations-demo
- annotations:
-  cdi.kubevirt.io/storage.bind.immediate.requested: "true"
+  name: fedora-http
+  namespace: cdi-operations-demo
+  annotations:
+    cdi.kubevirt.io/storage.bind.immediate.requested: "true"
 spec:
- source:
-  http:
-   url: "https://download.fedoraproject.org/pub/fedora/linux/releases/43/Cloud/x86_64/images/Fedora-Cloud-Base-Generic-43-1.6.x86_64.qcow2"
- storage:
-  resources:
-   requests:
-    storage: 10Gi
+  source:
+    http:
+      url: "https://download.fedoraproject.org/pub/fedora/linux/releases/43/Cloud/x86_64/images/Fedora-Cloud-Base-Generic-43-1.6.x86_64.qcow2"
+  storage:
+    resources:
+      requests:
+        storage: 10Gi
 EOF
 ----
 
-NOTE: アノテーション `cdi.kubevirt.io/storage.bind.immediate.requested: "true"` は、PVC を即時にバインドするように強制します。これがない場合、`WaitForFirstConsumer` binding mode を使用する StorageClass では、Pod がノードにスケジュールされるまで PVC が Pending 状態のままになります。
+NOTE: アノテーション `cdi.kubevirt.io/storage.bind.immediate.requested: "true"` は、PVC を即時にバインドするように強制します。これがない場合、`WaitForFirstConsumer` Binding Mode を使用する StorageClass では、Pod がノードにスケジュールされるまで PVC が Pending 状態のままになります。
 
 インポートの進捗を監視します。
 
@@ -146,14 +146,14 @@ oc get dv fedora-http -n cdi-operations-demo -w
 ----
 
 [source,text]
-.想定される出力
+.出力例
 ----
-NAME     PHASE       PROGRESS  RESTARTS  AGE
-fedora-http ImportScheduled  N/A          5s
-fedora-http ImportInProgress  0.00%         15s
-fedora-http ImportInProgress  22.45%         30s
-fedora-http ImportInProgress  67.89%         60s
-fedora-http Succeeded     100.0%         90s
+NAME         PHASE              PROGRESS   RESTARTS   AGE
+fedora-http  ImportScheduled    N/A                    5s
+fedora-http  ImportInProgress   0.00%                  15s
+fedora-http  ImportInProgress   22.45%                 30s
+fedora-http  ImportInProgress   67.89%                 60s
+fedora-http  Succeeded          100.0%                 90s
 ----
 
 DataVolume が `Succeeded` と表示されたら、`Ctrl+C` を押します。
@@ -178,10 +178,10 @@ oc get pvc fedora-http -n cdi-operations-demo
 ----
 
 [source,text]
-.想定される出力
+.出力例
 ----
-NAME     STATUS  VOLUME    CAPACITY  ACCESS MODES  STORAGECLASS  AGE
-fedora-http Bound  pvc-xxxx   10Gi    RWO      lvms-vg1    2m
+NAME         STATUS   VOLUME       CAPACITY   ACCESS MODES   STORAGECLASS   AGE
+fedora-http  Bound    pvc-xxxx     10Gi       RWO            lvms-vg1       2m
 ----
 
 === 認証を伴う HTTP インポート
@@ -191,9 +191,9 @@ fedora-http Bound  pvc-xxxx   10Gi    RWO      lvms-vg1    2m
 [source,bash,role=execute]
 ----
 oc create secret generic http-auth-secret \
- --from-literal=username=myuser \
- --from-literal=password=mypassword \
- -n cdi-operations-demo
+  --from-literal=username=myuser \
+  --from-literal=password=mypassword \
+  -n cdi-operations-demo
 ----
 
 次に、DataVolume spec で Secret を参照します:
@@ -201,10 +201,10 @@ oc create secret generic http-auth-secret \
 [source,yaml]
 ----
 spec:
- source:
-  http:
-   url: "https://private-server.example.com/images/rhel9.qcow2"
-   secretRef: http-auth-secret
+  source:
+    http:
+      url: "https://private-server.example.com/images/rhel9.qcow2"
+      secretRef: http-auth-secret
 ----
 
 === カスタム証明書を使用した HTTP インポート
@@ -214,8 +214,8 @@ HTTP サーバーが自己署名証明書または内部 CA 証明書を使用�
 [source,bash,role=execute]
 ----
 oc create configmap http-ca-cert \
- --from-file=ca-bundle.crt=/path/to/ca-bundle.crt \
- -n cdi-operations-demo
+  --from-file=ca-bundle.crt=/path/to/ca-bundle.crt \
+  -n cdi-operations-demo
 ----
 
 次に、それを DataVolume に追加します。
@@ -223,10 +223,10 @@ oc create configmap http-ca-cert \
 [source,yaml]
 ----
 spec:
- source:
-  http:
-   url: "https://internal-server.example.com/images/rhel9.qcow2"
-   certConfigMap: http-ca-cert
+  source:
+    http:
+      url: "https://internal-server.example.com/images/rhel9.qcow2"
+      certConfigMap: http-ca-cert
 ----
 
 == ステップ 4: コンテナレジストリからのインポート
@@ -241,19 +241,19 @@ oc apply -f - <<EOF
 apiVersion: cdi.kubevirt.io/v1beta1
 kind: DataVolume
 metadata:
- name: fedora-registry
- namespace: cdi-operations-demo
- annotations:
-  cdi.kubevirt.io/storage.bind.immediate.requested: "true"
+  name: fedora-registry
+  namespace: cdi-operations-demo
+  annotations:
+    cdi.kubevirt.io/storage.bind.immediate.requested: "true"
 spec:
- source:
-  registry:
-   url: "docker://quay.io/containerdisks/fedora:latest"
-   pullMethod: node
- storage:
-  resources:
-   requests:
-    storage: 10Gi
+  source:
+    registry:
+      url: "docker://quay.io/containerdisks/fedora:latest"
+      pullMethod: node
+  storage:
+    resources:
+      requests:
+        storage: 10Gi
 EOF
 ----
 
@@ -287,11 +287,11 @@ curl -LO https://download.fedoraproject.org/pub/fedora/linux/releases/43/Cloud/x
 [source,bash,role=execute]
 ----
 virtctl image-upload dv fedora-upload \
- --image-path=./Fedora-Cloud-Base-Generic-43-1.6.x86_64.qcow2 \
- --size=10Gi \
- --namespace=cdi-operations-demo \
- --insecure \
- --force-bind
+  --image-path=./Fedora-Cloud-Base-Generic-43-1.6.x86_64.qcow2 \
+  --size=10Gi \
+  --namespace=cdi-operations-demo \
+  --insecure \
+  --force-bind
 ----
 
 主要なフラグ:
@@ -299,10 +299,10 @@ virtctl image-upload dv fedora-upload \
 * **`dv fedora-upload`** -- `fedora-upload` という名前の DataVolume を作成します (`dv` の代わりに `pvc` を使用してベア PVC を作成することもできます)
 * **`--size`** -- PVC のサイズ。イメージの仮想サイズ以上である必要があります
 * **`--insecure`** -- アップロードプロキシエンドポイントの TLS 検証をスキップします (自己署名証明書を使用している場合に必要です)
-* **`--force-bind`** -- `WaitForFirstConsumer` StorageClass の PVC バインディングを即時に強制します
+* **`--force-bind`** -- `WaitForFirstConsumer` StorageClass の PVC Binding を即時に強制します
 
 [source,text]
-.想定される出力
+.出力例
 ----
 PVC cdi-operations-demo/fedora-upload created
 Uploading data to https://cdi-uploadproxy-openshift-cnv.apps...
@@ -337,19 +337,19 @@ oc apply -f - <<EOF
 apiVersion: cdi.kubevirt.io/v1beta1
 kind: DataVolume
 metadata:
- name: fedora-clone
- namespace: cdi-operations-demo
- annotations:
-  cdi.kubevirt.io/storage.bind.immediate.requested: "true"
+  name: fedora-clone
+  namespace: cdi-operations-demo
+  annotations:
+    cdi.kubevirt.io/storage.bind.immediate.requested: "true"
 spec:
- source:
-  pvc:
-   name: fedora-http
-   namespace: cdi-operations-demo
- storage:
-  resources:
-   requests:
-    storage: 10Gi
+  source:
+    pvc:
+      name: fedora-http
+      namespace: cdi-operations-demo
+  storage:
+    resources:
+      requests:
+        storage: 10Gi
 EOF
 ----
 
@@ -361,19 +361,19 @@ oc get dv fedora-clone -n cdi-operations-demo -w
 ----
 
 [source,text]
-.想定される出力
+.出力例
 ----
-NAME      PHASE       PROGRESS  RESTARTS  AGE
-fedora-clone  CloneScheduled   N/A          5s
-fedora-clone  CloneInProgress  10.00%         15s
-fedora-clone  Succeeded     100.0%         45s
+NAME           PHASE              PROGRESS   RESTARTS   AGE
+fedora-clone   CloneScheduled     N/A                    5s
+fedora-clone   CloneInProgress    10.00%                 15s
+fedora-clone   Succeeded          100.0%                 45s
 ----
 
 クローンが `Succeeded` になったら `Ctrl+C` を押します。
 
 === namespace 間のクローン作成
 
-異なる namespace から PVC をクローンするには、`spec.source.pvc.namespace` にソース namespace を指定します。CDI サービスアカウントには、ソース namespace 内の PVC を読み取る権限が必要です。要求元のユーザーがソース namespace 内の PVC に対する `get` および `list` 権限を持っている場合、CDI は必要な RBAC を自動的に作成します。
+異なる namespace から PVC をクローンするには、`spec.source.pvc.namespace` にソース namespace を指定します。CDI Service Account には、ソース namespace 内の PVC を読み取る権限が必要です。要求元のユーザーがソース namespace 内の PVC に対する `get` および `list` 権限を持っている場合、CDI は必要な RBAC を自動的に作成します。
 
 == ステップ 7: DataVolume の進行状況の監視と再試行の処理
 
@@ -427,23 +427,23 @@ oc apply -f - <<EOF
 apiVersion: cdi.kubevirt.io/v1beta1
 kind: DataImportCron
 metadata:
- name: fedora-image-cron
- namespace: cdi-operations-demo
+  name: fedora-image-cron
+  namespace: cdi-operations-demo
 spec:
- schedule: "0 3 * * 1"
- managedDataSource: fedora-latest
- garbageCollect: Outdated
- importsToKeep: 2
- template:
- spec:
-   source:
-    registry:
-     url: "docker://quay.io/containerdisks/fedora:latest"
-     pullMethod: node
-   storage:
-    resources:
-     requests:
-      storage: 10Gi
+  schedule: "0 3 * * 1"
+  managedDataSource: fedora-latest
+  garbageCollect: Outdated
+  importsToKeep: 2
+  template:
+    spec:
+      source:
+        registry:
+          url: "docker://quay.io/containerdisks/fedora:latest"
+          pullMethod: node
+      storage:
+        resources:
+          requests:
+            storage: 10Gi
 EOF
 ----
 
@@ -462,10 +462,10 @@ oc get dataimportcron -n cdi-operations-demo
 ----
 
 [source,text]
-.想定される出力
+.出力例
 ----
-NAME        LASTIMPORT  NEXTIMPORT      LASTIMPORTNAMESPACE
-fedora-image-cron        Mon, 21 Jul 03:00  cdi-operations-demo
+NAME                LASTIMPORT   NEXTIMPORT           LASTIMPORTNAMESPACE
+fedora-image-cron                Mon, 21 Jul 03:00    cdi-operations-demo
 ----
 
 DataImportCron は、インポートされた最新の PVC を常に参照する DataSource を作成します。この DataSource を参照する VM は、作成時に最新のイメージを自動的に取得します。
@@ -473,16 +473,16 @@ DataImportCron は、インポートされた最新の PVC を常に参照する
 [source,yaml]
 ----
 spec:
- dataVolumeTemplates:
-  - spec:
-    sourceRef:
-     kind: DataSource
-     name: fedora-latest
-     namespace: cdi-operations-demo
-    storage:
-     resources:
-      requests:
-       storage: 10Gi
+  dataVolumeTemplates:
+    - spec:
+        sourceRef:
+          kind: DataSource
+          name: fedora-latest
+          namespace: cdi-operations-demo
+        storage:
+          resources:
+            requests:
+              storage: 10Gi
 ----
 
 === システムブートソース Cron の表示
@@ -507,7 +507,7 @@ CDI は、フォーマット変換中にスクラッチスペース (一時 PVC)
 oc patch cdi cdi-kubevirt-hyperconverged --type merge -p '{"spec":{"config":{"scratchSpaceStorageClass":"lvms-vg1"}}}'
 ----
 
-これを設定しない場合、CDI はスクラッチ PVC にデフォルト StorageClass を使用します。
+これを設定しない場合、CDI はスクラッチ PVC に Default StorageClass を使用します。
 
 現在のスクラッチスペース設定を確認します。
 
@@ -563,20 +563,20 @@ CDI worker pod のリソース制限を設定します。
 [source,bash,role=execute]
 ----
 oc patch cdi cdi-kubevirt-hyperconverged --type merge -p '{
- "spec": {
-  "config": {
-   "podResourceRequirements": {
-    "limits": {
-     "cpu": "2",
-     "memory": "1Gi"
-    },
-    "requests": {
-     "cpu": "100m",
-     "memory": "60Mi"
+  "spec": {
+    "config": {
+      "podResourceRequirements": {
+        "limits": {
+          "cpu": "2",
+          "memory": "1Gi"
+        },
+        "requests": {
+          "cpu": "100m",
+          "memory": "60Mi"
+        }
+      }
     }
-   }
   }
- }
 }'
 ----
 
@@ -604,7 +604,7 @@ oc describe pvc <pvc-name> -n cdi-operations-demo
 
 一般的な原因:
 
-* **デフォルト StorageClass がない** -- `oc patch storageclass <name> -p '{"metadata":{"annotations":{"storageclass.kubernetes.io/is-default-class":"true"}}}'` で設定します
+* **Default StorageClass がない** -- `oc patch storageclass <name> -p '{"metadata":{"annotations":{"storageclass.kubernetes.io/is-default-class":"true"}}}'` で設定します
 * **WaitForFirstConsumer** -- DataVolume に `cdi.kubevirt.io/storage.bind.immediate.requested: "true"` アノテーションを追加します
 * **ストレージ容量不足** -- `oc get pv` で空き容量を確認します
 
@@ -679,7 +679,7 @@ oc logs -n openshift-cnv -l name=cdi-operator
 
 == クリーンアップ
 
-Namespace を削除して、このチュートリアルで作成されたすべてのリソースを削除します。
+namespace を削除して、このチュートリアルで作成されたすべてのリソースを削除します。
 
 [source,bash,role=execute]
 ----
@@ -694,7 +694,7 @@ oc get namespace cdi-operations-demo
 ----
 
 [source,text]
-.想定される出力
+.出力例
 ----
 Error from server (NotFound): namespaces "cdi-operations-demo" not found
 ----
@@ -704,8 +704,8 @@ CDI のグローバル設定 (スクラッチ領域、リソース制限、フ�
 [source,bash,role=execute]
 ----
 oc patch cdi cdi-kubevirt-hyperconverged --type json -p '[
- {"op": "remove", "path": "/spec/config/scratchSpaceStorageClass"},
- {"op": "remove", "path": "/spec/config/podResourceRequirements"}
+  {"op": "remove", "path": "/spec/config/scratchSpaceStorageClass"},
+  {"op": "remove", "path": "/spec/config/podResourceRequirements"}
 ]'
 ----
 
@@ -726,7 +726,7 @@ NOTE: CDI 設定をデフォルトに戻したい場合にのみ、上記のク�
 == 参照
 
 * link:https://github.com/kubevirt/containerized-data-importer[Containerized Data Importer (CDI) プロジェクト,window=_blank]
-* link:https://docs.redhat.com/en/documentation/openshift_container_platform/{ocp-docs-version}/html/virtualization/storage#virt-configuring-storage-profile[ストレージプロファイルの設定 - OpenShift ドキュメント,window=_blank]
+* link:https://docs.redhat.com/en/documentation/openshift_container_platform/{ocp-docs-version}/html/virtualization/storage#virt-configuring-storage-profile[Storage Profile の設定 - OpenShift ドキュメント,window=_blank]
 * xref:vm-lifecycle:import-qcow2-boot-volume.adoc[qcow2 ブートボリュームのインポート]
 * xref:vm-lifecycle:custom-golden-images.adoc[カスタムゴールデンイメージ]
 * xref:multi-disk-configuration.adoc[マルチディスク VM 構成]

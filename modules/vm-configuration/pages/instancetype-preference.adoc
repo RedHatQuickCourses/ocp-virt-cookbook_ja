@@ -26,7 +26,7 @@ Instancetype と Preference は、設定を再利用可能な名前付きオブ�
 
 * OpenShift Virtualization Operator がインストールされた OpenShift {ocp-min-version}+ クラスター
 * `oc` CLI および `virtctl` CLI がインストールされていること
-* デフォルトの StorageClass が設定されていること
+* Default StorageClass が設定されていること
 * `openshift-virtualization-os-images` namespace で利用可能な Fedora または RHEL ブートソース (DataSource)
 
 ブートソースが利用可能であることを確認します。
@@ -40,7 +40,7 @@ oc get datasources -n openshift-virtualization-os-images
 
 === インスタンスタイプとは
 
-インスタンスタイプとは、コンピュートリソースの再利用可能な定義です。すべての VM マニフェストで CPU 数、メモリ、GPU 割り当て、および関連設定を指定する代わりに、インスタンスタイプを名前で参照します。
+インスタンスタイプとは、コンピュートリソースの再利用可能な定義です。すべての VM マニフェストで CPU 数、メモリ、GPU 割り当て、関連設定を指定する代わりに、インスタンスタイプを名前で参照します。
 
 OpenShift Virtualization には、ワークロードカテゴリおよびサイズごとに整理された、事前定義済みのインスタンスタイプのセットが同梱されています。命名規則は次のパターンに従います。
 
@@ -48,9 +48,9 @@ OpenShift Virtualization には、ワークロードカテゴリおよびサイ�
 <letter><generation>.<size>
 
 Examples:
- u1.medium   — General Purpose, generation 1, medium size
- cx1.xlarge  — Compute Exclusive, generation 1, extra-large size
- m1.2xlarge  — Memory Intensive, generation 1, 2x extra-large size
+  u1.medium     — General Purpose, generation 1, medium size
+  cx1.xlarge    — Compute Exclusive, generation 1, extra-large size
+  m1.2xlarge    — Memory Intensive, generation 1, 2x extra-large size
 ....
 
 利用可能なカテゴリは以下のとおりです。
@@ -84,7 +84,7 @@ OpenShift Virtualization には、対象となる OS にちなんで命名され
 
 Preference の値は「推奨される」デフォルト値であり、必須要件ではありません。VM マニフェストで直接競合する値を設定した場合、明示的に設定された値が優先されます。
 
-=== クラスタースコープ vs. Namespace スコープの Preferences
+=== クラスタースコープ vs. namespace スコープの Preferences
 
 instancetype と同様に、preference にも 2 つのスコープがあります。
 
@@ -97,9 +97,9 @@ instancetype は「サイズ」 (コンピュートリソースの量) を定義
 
 ....
 VirtualMachine manifest
-├── spec.instancetype     → u1.medium (1 vCPU, 4Gi RAM)
-├── spec.preference      → fedora (EFI firmware, virtio bus, prefer-cores topology)
-└── spec.template.spec   → disks, networks, volumes (your workload-specific config)
+├── spec.instancetype         → u1.medium (1 vCPU, 4Gi RAM)
+├── spec.preference           → fedora (EFI firmware, virtio bus, prefer-cores topology)
+└── spec.template.spec        → disks, networks, volumes (your workload-specific config)
 ....
 
 VM が起動すると、OpenShift Virtualization は instancetype と preference の設定を VirtualMachineInstance にマージし、完全に解決された domain spec を生成します。この解決された spec は、実行中の VMI で確認できます。
@@ -167,61 +167,61 @@ xref:attachment$instancetype-preference/vm-with-instancetype.yaml[vm-with-instan
 apiVersion: kubevirt.io/v1
 kind: VirtualMachine
 metadata:
- name: fedora-instancetype-demo
- namespace: instancetype-demo
+  name: fedora-instancetype-demo
+  namespace: instancetype-demo
 spec:
- instancetype:
-  name: u1.medium
-  kind: VirtualMachineClusterInstancetype
- preference:
-  name: fedora
-  kind: VirtualMachineClusterPreference
- runStrategy: Always
- dataVolumeTemplates:
-  - metadata:
-    name: fedora-instancetype-demo
-  spec:
-    sourceRef:
-     kind: DataSource
-     name: fedora
-     namespace: openshift-virtualization-os-images
-    storage:
-     resources:
-      requests:
-       storage: 30Gi
- template:
-  metadata:
-   labels:
-    kubevirt.io/domain: fedora-instancetype-demo
- spec:
-   domain:
-    devices:
-     disks:
-      - name: rootdisk
-       disk:
-        bus: virtio
-      - name: cloudinitdisk
-       disk:
-        bus: virtio
-     interfaces:
-      - name: default
-       masquerade: {}
-   networks:
-    - name: default
-     pod: {}
-   volumes:
-    - name: rootdisk
-     dataVolume:
-      name: fedora-instancetype-demo
-    - name: cloudinitdisk
-     cloudInitNoCloud:
-      userData: |
-       #cloud-config
-       user: fedora
-       password: changeme123
-       chpasswd:
-        expire: false
-       ssh_pwauth: true
+  instancetype:
+    name: u1.medium
+    kind: VirtualMachineClusterInstancetype
+  preference:
+    name: fedora
+    kind: VirtualMachineClusterPreference
+  runStrategy: Always
+  dataVolumeTemplates:
+    - metadata:
+        name: fedora-instancetype-demo
+      spec:
+        sourceRef:
+          kind: DataSource
+          name: fedora
+          namespace: openshift-virtualization-os-images
+        storage:
+          resources:
+            requests:
+              storage: 30Gi
+  template:
+    metadata:
+      labels:
+        kubevirt.io/domain: fedora-instancetype-demo
+    spec:
+      domain:
+        devices:
+          disks:
+            - name: rootdisk
+              disk:
+                bus: virtio
+            - name: cloudinitdisk
+              disk:
+                bus: virtio
+          interfaces:
+            - name: default
+              masquerade: {}
+      networks:
+        - name: default
+          pod: {}
+      volumes:
+        - name: rootdisk
+          dataVolume:
+            name: fedora-instancetype-demo
+        - name: cloudinitdisk
+          cloudInitNoCloud:
+            userData: |
+              #cloud-config
+              user: fedora
+              password: changeme123
+              chpasswd:
+                expire: false
+              ssh_pwauth: true
 ----
 
 WARNING: この例の cloud-init パスワードはデモ目的のみに使用されます。本番環境では SSH 鍵認証を使用してください。
@@ -282,73 +282,73 @@ xref:attachment$instancetype-preference/vm-with-explicit-domain.yaml[vm-with-exp
 apiVersion: kubevirt.io/v1
 kind: VirtualMachine
 metadata:
- name: fedora-explicit-demo
- namespace: instancetype-demo
+  name: fedora-explicit-demo
+  namespace: instancetype-demo
 spec:
- runStrategy: Always
- dataVolumeTemplates:
-  - metadata:
-    name: fedora-explicit-demo
-  spec:
-    sourceRef:
-     kind: DataSource
-     name: fedora
-     namespace: openshift-virtualization-os-images
-    storage:
-     resources:
-      requests:
-       storage: 30Gi
- template:
-  metadata:
-   labels:
-    kubevirt.io/domain: fedora-explicit-demo
- spec:
-   domain:
-    cpu:
-     sockets: 1
-     cores: 1
-     threads: 1
-    memory:
-     guest: 4Gi
-    devices:
-     disks:
-      - name: rootdisk
-       disk:
-        bus: virtio
-      - name: cloudinitdisk
-       disk:
-        bus: virtio
-     interfaces:
-      - name: default
-       masquerade: {}
-     rng: {}
-    features:
-     smm:
-      enabled: true
-    firmware:
-     bootloader:
-      efi: {}
-    machine:
-     type: pc-q35-rhel9.4.0
-    resources:
-     requests:
-      memory: 4Gi
-   networks:
-    - name: default
-     pod: {}
-   volumes:
-    - name: rootdisk
-     dataVolume:
-      name: fedora-explicit-demo
-    - name: cloudinitdisk
-     cloudInitNoCloud:
-      userData: |
-       #cloud-config
-       user: fedora
-       password: changeme123
-       chpasswd:
-        expire: false
-       ssh_pwauth: true
+  runStrategy: Always
+  dataVolumeTemplates:
+    - metadata:
+        name: fedora-explicit-demo
+      spec:
+        sourceRef:
+          kind: DataSource
+          name: fedora
+          namespace: openshift-virtualization-os-images
+        storage:
+          resources:
+            requests:
+              storage: 30Gi
+  template:
+    metadata:
+      labels:
+        kubevirt.io/domain: fedora-explicit-demo
+    spec:
+      domain:
+        cpu:
+          sockets: 1
+          cores: 1
+          threads: 1
+        memory:
+          guest: 4Gi
+        devices:
+          disks:
+            - name: rootdisk
+              disk:
+                bus: virtio
+            - name: cloudinitdisk
+              disk:
+                bus: virtio
+          interfaces:
+            - name: default
+              masquerade: {}
+          rng: {}
+        features:
+          smm:
+            enabled: true
+        firmware:
+          bootloader:
+            efi: {}
+        machine:
+          type: pc-q35-rhel9.4.0
+        resources:
+          requests:
+            memory: 4Gi
+      networks:
+        - name: default
+          pod: {}
+      volumes:
+        - name: rootdisk
+          dataVolume:
+            name: fedora-explicit-demo
+        - name: cloudinitdisk
+          cloudInitNoCloud:
+            userData: |
+              #cloud-config
+              user: fedora
+              password: changeme123
+              chpasswd:
+                expire: false
+              ssh_pwauth: true
 ----
 
 明示的なバージョンにおいて、instancetype と preference が置き換える内容は以下のとおりです。
@@ -409,13 +409,13 @@ xref:attachment$instancetype-preference/custom-instancetype.yaml[custom-instance
 apiVersion: instancetype.kubevirt.io/v1beta1
 kind: VirtualMachineInstancetype
 metadata:
- name: app-server-4c8g
- namespace: instancetype-demo
+  name: app-server-4c8g
+  namespace: instancetype-demo
 spec:
- cpu:
-  guest: 4
- memory:
-  guest: 8Gi
+  cpu:
+    guest: 4
+  memory:
+    guest: 8Gi
 ----
 
 カスタム instancetype を適用します。
@@ -443,17 +443,17 @@ xref:attachment$instancetype-preference/custom-preference.yaml[custom-preference
 apiVersion: instancetype.kubevirt.io/v1beta1
 kind: VirtualMachinePreference
 metadata:
- name: my-linux-server
- namespace: instancetype-demo
+  name: my-linux-server
+  namespace: instancetype-demo
 spec:
- cpu:
-  preferredCPUTopology: cores
- firmware:
-  preferredUseEfi: true
-  preferredUseSecureBoot: false
- devices:
-  preferredDiskBus: virtio
-  preferredInterfaceModel: virtio
+  cpu:
+    preferredCPUTopology: cores
+  firmware:
+    preferredUseEfi: true
+    preferredUseSecureBoot: false
+  devices:
+    preferredDiskBus: virtio
+    preferredInterfaceModel: virtio
 ----
 
 カスタム preference を適用します:
@@ -481,61 +481,61 @@ xref:attachment$instancetype-preference/vm-with-custom-instancetype.yaml[vm-with
 apiVersion: kubevirt.io/v1
 kind: VirtualMachine
 metadata:
- name: custom-instancetype-demo
- namespace: instancetype-demo
+  name: custom-instancetype-demo
+  namespace: instancetype-demo
 spec:
- instancetype:
-  name: app-server-4c8g
-  kind: VirtualMachineInstancetype
- preference:
-  name: my-linux-server
-  kind: VirtualMachinePreference
- runStrategy: Always
- dataVolumeTemplates:
-  - metadata:
-    name: custom-instancetype-demo
-  spec:
-    sourceRef:
-     kind: DataSource
-     name: fedora
-     namespace: openshift-virtualization-os-images
-    storage:
-     resources:
-      requests:
-       storage: 30Gi
- template:
-  metadata:
-   labels:
-    kubevirt.io/domain: custom-instancetype-demo
- spec:
-   domain:
-    devices:
-     disks:
-      - name: rootdisk
-       disk:
-        bus: virtio
-      - name: cloudinitdisk
-       disk:
-        bus: virtio
-     interfaces:
-      - name: default
-       masquerade: {}
-   networks:
-    - name: default
-     pod: {}
-   volumes:
-    - name: rootdisk
-     dataVolume:
-      name: custom-instancetype-demo
-    - name: cloudinitdisk
-     cloudInitNoCloud:
-      userData: |
-       #cloud-config
-       user: fedora
-       password: changeme123
-       chpasswd:
-        expire: false
-       ssh_pwauth: true
+  instancetype:
+    name: app-server-4c8g
+    kind: VirtualMachineInstancetype
+  preference:
+    name: my-linux-server
+    kind: VirtualMachinePreference
+  runStrategy: Always
+  dataVolumeTemplates:
+    - metadata:
+        name: custom-instancetype-demo
+      spec:
+        sourceRef:
+          kind: DataSource
+          name: fedora
+          namespace: openshift-virtualization-os-images
+        storage:
+          resources:
+            requests:
+              storage: 30Gi
+  template:
+    metadata:
+      labels:
+        kubevirt.io/domain: custom-instancetype-demo
+    spec:
+      domain:
+        devices:
+          disks:
+            - name: rootdisk
+              disk:
+                bus: virtio
+            - name: cloudinitdisk
+              disk:
+                bus: virtio
+          interfaces:
+            - name: default
+              masquerade: {}
+      networks:
+        - name: default
+          pod: {}
+      volumes:
+        - name: rootdisk
+          dataVolume:
+            name: custom-instancetype-demo
+        - name: cloudinitdisk
+          cloudInitNoCloud:
+            userData: |
+              #cloud-config
+              user: fedora
+              password: changeme123
+              chpasswd:
+                expire: false
+              ssh_pwauth: true
 ----
 
 マニフェストを適用します。
@@ -587,7 +587,7 @@ oc delete project instancetype-demo
 * VM マニフェストで instancetype と preference を使用すると、インラインの domain spec フィールドが置き換えられ、マニフェストがより短く、一貫性のあるものになります。
 * `spec.instancetype` フィールドと `spec.template.spec.domain.cpu` / `memory` フィールドは相互排他的です。
 * 実行中の VirtualMachineInstance を確認することで、完全に解決された domain spec を確認できます。
-* 明示的な domain spec は、専用の CPU ピニング、HugePages、リアルタイムワークロード、および一度限りのコンピュート構成に適しています。
+* 明示的な domain spec は、専用の CPU ピニング、HugePages、リアルタイムワークロード、一度限りのコンピュート構成に適しています。
 * カスタムの namespace スコープの instancetype および preference を使用すると、組織固有またはワークロード固有の構成を定義できます。
 
 == 参照

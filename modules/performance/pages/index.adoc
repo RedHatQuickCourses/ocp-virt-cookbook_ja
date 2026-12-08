@@ -11,12 +11,13 @@
 * レイテンシーに敏感なワークロード向けに、仮想マシンの vCPU を物理 CPU に固定 (pinning) する方法
 * Hugepage を使用したメモリおよび NUMA トポロジーパススルーの設定方法
 * 最悪値の遅延を一定範囲に抑えたリアルタイム仮想マシンの実行方法
+* OpenShift の組み込みモニタリングスタックを使用して VM のパフォーマンスと健全性を監視する方法
 
 == 前提条件
 
 VM パフォーマンスチューニングに取り組む前に、以下が準備されていることを確認してください。
 
-* OpenShift 4.18+ および OpenShift Virtualization Operator がインストールされていること
+* OpenShift {ocp-min-version}+ および OpenShift Virtualization Operator がインストールされていること
 * Kubernetes のリソース管理の概念を理解していること
 * 必要な CLI ツール (`oc`, `virtctl`, `kubectl`) がインストールされていること
 * ノードレベルの設定 (CPU Manager、hugepages) を行うためのクラスター管理者権限があること
@@ -36,7 +37,10 @@ xref:realtime-vms.adoc[]::
 最悪値の遅延を一定範囲に抑えるために、専用 CPU、NUMA パススルー、Hugepages、RT (リアルタイム) カーネル、SCHED_FIFO スケジューリングを使用してリアルタイム仮想マシンを設定します。
 
 xref:vm-monitoring-metrics.adoc[]::
-OpenShift の Prometheus および Grafana モニタリングスタックを使用して仮想マシンのパフォーマンスと健全性を監視します。これには、VM メトリクス収集、カスタムダッシュボード、アラート、QEMU guest agent を介したゲスト OS 監視が含まれます。
+OpenShift の Prometheus および Grafana モニタリングスタックを使用して仮想マシンのパフォーマンスと健全性を監視します。これには、VM メトリクス収集、カスタムダッシュボード、アラート、QEMU Guest Agent を介したゲスト OS 監視が含まれます。
+
+xref:windows-vm-optimization.adoc[]::
+Windows ゲストを最適化します。これには、VirtIO ドライバーのライフサイクル、QEMU Guest Agent、Hyper-V enlightenment、クロックとタイマーの設定、マルチキューデバイス、Windows の電源とレジストリのチューニング、ゲスト内ベンチマーク、BSOD トリアージが含まれます。
 
 == 推奨される学習順序
 
@@ -57,12 +61,12 @@ image::performance-tuning-ladder.svg[Performance Tuning Ladder - which level do 
 **通信 / 産業 / 金融**:: 4 つのステップすべて -- 最悪ケースのレイテンシーを制限します。
 **汎用 VM**:: ステップ 1 のみ -- 過度なチューニングは行わず、Kubernetes に効率的なスケジューリングを任せます。
 
-== 参照
+== 関連トピック
 
 * xref:vm-configuration:index.adoc[VM Configuration] - 仮想マシンの一般的な設定とアクセス
 * xref:storage:index.adoc[Storage Configuration] - 仮想マシン用の永続ストレージ
 
 == 追加リソース
 
-* link:https://docs.redhat.com/en/documentation/openshift_container_platform/4.20/html/virtualization/about#about-virt[OpenShift Virtualization ドキュメント,window=_blank]
+* link:https://docs.redhat.com/en/documentation/openshift_container_platform/{ocp-docs-version}/html/virtualization/about#about-virt[OpenShift Virtualization ドキュメント,window=_blank]
 * link:https://kubevirt.io/user-guide/[KubeVirt ユーザーガイド,window=_blank]

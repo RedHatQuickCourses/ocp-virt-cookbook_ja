@@ -1,9 +1,9 @@
-= 仮想マシンのネットワークポリシー
-:navtitle: VM のネットワークポリシー
+= 仮想マシンの Network Policy
+:navtitle: VM の Network Policy
 
 == 概要
 
-このチュートリアルでは、OpenShift Virtualization の仮想マシンワークロードに Kubernetes NetworkPolicy および AdminNetworkPolicy を適用する方法を説明します。VM は virt-launcher Pod 内で実行されるため、ネットワークポリシーは VM の `spec.template.metadata.labels` で定義されたラベルを使用して Pod レベルで適用されます。このガイドでは、VM 向けのゼロトラストネットワークモデルの構築手順を順を追って説明します。まずすべてを拒否するベースラインから開始し、フロントエンド/バックエンドアーキテクチャに対して選択的にトラフィックを許可します。
+このチュートリアルでは、OpenShift Virtualization の仮想マシンワークロードに Kubernetes NetworkPolicy および AdminNetworkPolicy を適用する方法を説明します。VM は virt-launcher Pod 内で実行されるため、Network Policy は VM の `spec.template.metadata.labels` で定義されたラベルを使用して Pod レベルで適用されます。このガイドでは、VM 向けのゼロトラストネットワークモデルの構築手順を順を追って説明します。まずすべてを拒否するベースラインから開始し、フロントエンド/バックエンドアーキテクチャに対して選択的にトラフィックを許可します。
 
 VM トラフィックを分離し、VM ティア間で特定のポートアクセスを許可し、テナントユーザーがオーバーライドできないクラスター全体のガードレールとして AdminNetworkPolicy を使用する方法を学びます。
 
@@ -14,7 +14,7 @@ VM トラフィックを分離し、VM ティア間で特定のポートアク�
 * AdminNetworkPolicy リソース用のクラスター管理者アクセス権
 * `oc` CLI がインストールされていること
 
-== ネットワークポリシーが VM Pod を選択する方法
+== Network Policy が VM Pod を選択する方法
 
 OpenShift Virtualization が実行中の VM を作成すると、virt-launcher Pod が生成されます。VirtualMachine リソースの `spec.template.metadata.labels` で定義したラベルは、この Pod に適用されます。NetworkPolicy オブジェクトは、他のワークロードと同様に `podSelector` を使用してこれらの Pod を選択します。
 
@@ -23,26 +23,26 @@ OpenShift Virtualization が実行中の VM を作成すると、virt-launcher P
 apiVersion: kubevirt.io/v1
 kind: VirtualMachine
 metadata:
- name: web-vm
- labels:
-  app: web
+  name: web-vm
+  labels:
+    app: web
 spec:
- template:
-  metadata:
-   labels:
-    app: web    # <1>
-    role: frontend # <1>
-  spec:
-   # ...
+  template:
+    metadata:
+      labels:
+        app: web        # <1>
+        role: frontend  # <1>
+    spec:
+      # ...
 ----
 
 <1> これらのラベルは virt-launcher Pod に伝播され、NetworkPolicy の `podSelector` フィールドで使用できます。
 
 IMPORTANT: VirtualMachine リソース自体の `metadata.labels` にあるラベルは、virt-launcher Pod に影響を与えません。ポリシーに関連するラベルは、必ず `spec.template.metadata.labels` に配置してください。
 
-== ステップ 1: Namespace の作成と VM のデプロイ
+== ステップ 1: namespace の作成と VM のデプロイ
 
-デモ用の Namespace を作成し、フロントエンドの Web サーバーとバックエンドのデータベースリスナーという 2 つの VM をデプロイします。
+デモ用の namespace を作成し、フロントエンドの Web サーバーとバックエンドのデータベースリスナーという 2 つの VM をデプロイします。
 
 [source,bash,role=execute]
 ----
@@ -59,51 +59,51 @@ oc apply -f - <<EOF
 apiVersion: kubevirt.io/v1
 kind: VirtualMachine
 metadata:
- name: web-vm
- namespace: netpol-demo
- labels:
-  app: web
-  role: frontend
-spec:
- runStrategy: Always
- instancetype:
-  name: u1.small
- preference:
-  name: fedora
- template:
-  metadata:
-   labels:
+  name: web-vm
+  namespace: netpol-demo
+  labels:
     app: web
     role: frontend
-  spec:
-   domain:
-    devices:
-     disks:
-      - name: containerdisk
-       disk: {}
-      - name: cloudinitdisk
-       disk: {}
-     interfaces:
-      - name: default
-       masquerade: {}
-   networks:
-    - name: default
-     pod: {}
-   volumes:
-    - name: containerdisk
-     containerDisk:
-      image: quay.io/containerdisks/fedora:40
-    - name: cloudinitdisk
-     cloudInitNoCloud:
-      userData: |
-       #cloud-config
-       password: changeme
-       chpasswd:
-        expire: false
-       packages:
-        - nginx
-       runcmd:
-        - systemctl enable --now nginx
+spec:
+  runStrategy: Always
+  instancetype:
+    name: u1.small
+  preference:
+    name: fedora
+  template:
+    metadata:
+      labels:
+        app: web
+        role: frontend
+    spec:
+      domain:
+        devices:
+          disks:
+            - name: containerdisk
+              disk: {}
+            - name: cloudinitdisk
+              disk: {}
+          interfaces:
+            - name: default
+              masquerade: {}
+      networks:
+        - name: default
+          pod: {}
+      volumes:
+        - name: containerdisk
+          containerDisk:
+            image: quay.io/containerdisks/fedora:40
+        - name: cloudinitdisk
+          cloudInitNoCloud:
+            userData: |
+              #cloud-config
+              password: changeme
+              chpasswd:
+                expire: false
+              packages:
+                - nginx
+              runcmd:
+                - systemctl enable --now nginx
 EOF
 ----
 
@@ -117,51 +117,51 @@ oc apply -f - <<EOF
 apiVersion: kubevirt.io/v1
 kind: VirtualMachine
 metadata:
- name: db-vm
- namespace: netpol-demo
- labels:
-  app: database
-  role: backend
-spec:
- runStrategy: Always
- instancetype:
-  name: u1.small
- preference:
-  name: fedora
- template:
-  metadata:
-   labels:
+  name: db-vm
+  namespace: netpol-demo
+  labels:
     app: database
     role: backend
-  spec:
-   domain:
-    devices:
-     disks:
-      - name: containerdisk
-       disk: {}
-      - name: cloudinitdisk
-       disk: {}
-     interfaces:
-      - name: default
-       masquerade: {}
-   networks:
-    - name: default
-     pod: {}
-   volumes:
-    - name: containerdisk
-     containerDisk:
-      image: quay.io/containerdisks/fedora:40
-    - name: cloudinitdisk
-     cloudInitNoCloud:
-      userData: |
-       #cloud-config
-       password: changeme
-       chpasswd:
-        expire: false
-       packages:
-        - nmap-ncat
-       runcmd:
-        - ncat -l -k -p 5432 -e /usr/bin/echo &
+spec:
+  runStrategy: Always
+  instancetype:
+    name: u1.small
+  preference:
+    name: fedora
+  template:
+    metadata:
+      labels:
+        app: database
+        role: backend
+    spec:
+      domain:
+        devices:
+          disks:
+            - name: containerdisk
+              disk: {}
+            - name: cloudinitdisk
+              disk: {}
+          interfaces:
+            - name: default
+              masquerade: {}
+      networks:
+        - name: default
+          pod: {}
+      volumes:
+        - name: containerdisk
+          containerDisk:
+            image: quay.io/containerdisks/fedora:40
+        - name: cloudinitdisk
+          cloudInitNoCloud:
+            userData: |
+              #cloud-config
+              password: changeme
+              chpasswd:
+                expire: false
+              packages:
+                - nmap-ncat
+              runcmd:
+                - ncat -l -k -p 5432 -e /usr/bin/echo &
 EOF
 ----
 
@@ -223,13 +223,13 @@ oc apply -f - <<EOF
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
- name: deny-all
- namespace: netpol-demo
+  name: deny-all
+  namespace: netpol-demo
 spec:
- podSelector: {}
- policyTypes:
-  - Ingress
-  - Egress
+  podSelector: {}
+  policyTypes:
+    - Ingress
+    - Egress
 EOF
 ----
 
@@ -241,7 +241,7 @@ oc exec -n default curl-test -- curl -s --connect-timeout 5 http://<web-vm-ip>:8
 ----
 
 [source,text]
-.想定される出力
+.出力例
 ----
 command terminated with exit code 28
 ----
@@ -260,22 +260,22 @@ oc apply -f - <<EOF
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
- name: allow-dns-egress
- namespace: netpol-demo
+  name: allow-dns-egress
+  namespace: netpol-demo
 spec:
- podSelector: {}
- policyTypes:
-  - Egress
- egress:
-  - to:
-    - namespaceSelector:
-      matchLabels:
-       kubernetes.io/metadata.name: openshift-dns
-   ports:
-    - protocol: UDP
-     port: 5353
-    - protocol: TCP
-     port: 5353
+  podSelector: {}
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: openshift-dns
+      ports:
+        - protocol: UDP
+          port: 5353
+        - protocol: TCP
+          port: 5353
 EOF
 ----
 
@@ -291,18 +291,18 @@ oc apply -f - <<EOF
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
- name: allow-web-ingress
- namespace: netpol-demo
+  name: allow-web-ingress
+  namespace: netpol-demo
 spec:
- podSelector:
-  matchLabels:
-   app: web
- policyTypes:
-  - Ingress
- ingress:
-  - ports:
-    - protocol: TCP
-     port: 80
+  podSelector:
+    matchLabels:
+      app: web
+  policyTypes:
+    - Ingress
+  ingress:
+    - ports:
+        - protocol: TCP
+          port: 80
 EOF
 ----
 
@@ -327,22 +327,22 @@ oc apply -f - <<EOF
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
- name: allow-web-to-db-egress
- namespace: netpol-demo
+  name: allow-web-to-db-egress
+  namespace: netpol-demo
 spec:
- podSelector:
-  matchLabels:
-   app: web
- policyTypes:
-  - Egress
- egress:
-  - to:
-    - podSelector:
-      matchLabels:
-       app: database
-   ports:
-    - protocol: TCP
-     port: 5432
+  podSelector:
+    matchLabels:
+      app: web
+  policyTypes:
+    - Egress
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              app: database
+      ports:
+        - protocol: TCP
+          port: 5432
 EOF
 ----
 
@@ -354,22 +354,22 @@ oc apply -f - <<EOF
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
- name: allow-db-from-web
- namespace: netpol-demo
+  name: allow-db-from-web
+  namespace: netpol-demo
 spec:
- podSelector:
-  matchLabels:
-   app: database
- policyTypes:
-  - Ingress
- ingress:
-  - from:
-    - podSelector:
-      matchLabels:
-       app: web
-   ports:
-    - protocol: TCP
-     port: 5432
+  podSelector:
+    matchLabels:
+      app: database
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: web
+      ports:
+        - protocol: TCP
+          port: 5432
 EOF
 ----
 
@@ -383,7 +383,7 @@ oc exec -n default curl-test -- curl -s --connect-timeout 5 http://<db-vm-ip>:54
 `<db-vm-ip>` をステップ 2 のデータベース VM の IP に置き換えます。
 
 [source,text]
-.想定される出力
+.出力例
 ----
 command terminated with exit code 28
 ----
@@ -402,14 +402,14 @@ oc get networkpolicy -n netpol-demo
 ----
 
 [source,text]
-.想定される出力
+.出力例
 ----
-NAME           POD-SELECTOR  AGE
-allow-db-from-web    app=database  ...
-allow-dns-egress     <none>     ...
-allow-web-ingress    app=web    ...
-allow-web-to-db-egress  app=web    ...
-deny-all         <none>     ...
+NAME                     POD-SELECTOR   AGE
+allow-db-from-web        app=database   ...
+allow-dns-egress         <none>         ...
+allow-web-ingress        app=web        ...
+allow-web-to-db-egress   app=web        ...
+deny-all                 <none>         ...
 ----
 
 == クラスター全体のガードレール用の AdminNetworkPolicy
@@ -429,33 +429,33 @@ xref:attachment$network-policies-vms/admin-network-policy.yaml[admin-network-pol
 apiVersion: policy.networking.k8s.io/v1alpha1
 kind: AdminNetworkPolicy
 metadata:
- name: cluster-deny-to-virt-infra
+  name: cluster-deny-to-virt-infra
 spec:
- priority: 50
- subject:
-  namespaces:
-   matchExpressions:
-    - key: kubernetes.io/metadata.name
-     operator: NotIn
-     values:
-      - openshift-cnv
-      - openshift-virtualization-os-images
- ingress:
-  - name: deny-ingress-to-virt-infra
-   action: Deny
-   from:
-    - namespaces:
+  priority: 50
+  subject:
+    namespaces:
       matchExpressions:
-       - key: kubernetes.io/metadata.name
-        operator: NotIn
-        values:
-         - openshift-cnv
-         - openshift-virtualization-os-images
-   ports:
-    - portRange:
-      start: 1
-      end: 65535
-      protocol: TCP
+        - key: kubernetes.io/metadata.name
+          operator: NotIn
+          values:
+            - openshift-cnv
+            - openshift-virtualization-os-images
+  ingress:
+    - name: deny-ingress-to-virt-infra
+      action: Deny
+      from:
+        - namespaces:
+            matchExpressions:
+              - key: kubernetes.io/metadata.name
+                operator: NotIn
+                values:
+                  - openshift-cnv
+                  - openshift-virtualization-os-images
+      ports:
+        - portRange:
+            start: 1
+            end: 65535
+            protocol: TCP
 ----
 
 NOTE: AdminNetworkPolicy は `v1alpha1` API バージョンです。この API は安定しており、OpenShift 4.14 以降の OVN-Kubernetes クラスターでデフォルトで有効になっていますが、`v1` に達する前に変更される可能性があります。
@@ -464,7 +464,7 @@ NOTE: AdminNetworkPolicy は `v1alpha1` API バージョンです。この API �
 
 === セカンダリーネットワーク
 
-NetworkPolicy は、**プライマリー Pod ネットワーク** (デフォルトのクラスターネットワークまたは Primary UDN) 上のトラフィックにのみ適用されます。NetworkAttachmentDefinition、localnet、Linux ブリッジインターフェース経由で接続されたセカンダリーネットワーク上のトラフィックは、NetworkPolicy によって管理され**ません**。セカンダリーネットワーク上のトラフィックを制御するには、VM ゲスト内のファイアウォールルールまたは外部ネットワークインフラストラクチャーの制御を使用してください。
+NetworkPolicy は、**プライマリ Pod ネットワーク** (デフォルトのクラスターネットワークまたは Primary UDN) 上のトラフィックにのみ適用されます。NetworkAttachmentDefinition、localnet、Linux bridge インターフェース経由で接続されたセカンダリーネットワーク上のトラフィックは、NetworkPolicy によって管理され**ません**。セカンダリーネットワーク上のトラフィックを制御するには、VM ゲスト内のファイアウォールルールまたは外部ネットワークインフラストラクチャーの制御を使用してください。
 
 === ライブマイグレーション
 
@@ -478,7 +478,7 @@ NetworkPolicy は、**プライマリー Pod ネットワーク** (デフォル�
 
 === ポリシーが有効にならない
 
-virt-launcher Pod のラベルがポリシーセレクターと一致していることを確認します。
+virt-launcher Pod のラベルがポリシー Selector と一致していることを確認します。
 
 [source,bash,role=execute]
 ----
@@ -525,12 +525,12 @@ oc delete adminnetworkpolicy cluster-deny-to-virt-infra
 * きめ細かな Ingress および Egress ルールにより、VM 階層間の制御された通信が可能になります
 * すべて拒否のベースラインを使用する場合は、DNS Egress を明示的に許可する必要があります
 * AdminNetworkPolicy は、テナントユーザーがオーバーライドできないクラスター全体のガードレールを提供します
-* NetworkPolicy はプライマリーネットワークのトラフィックのみを制御します。セカンダリーネットワークインターフェースには個別の制御が必要です
+* NetworkPolicy はプライマリネットワークのトラフィックのみを制御します。セカンダリーネットワークインターフェースには個別の制御が必要です
 * Pod ラベルが保持されるため、ポリシーはライブマイグレーションをまたいで維持されます
 
 == 参照
 
 * xref:vm-ingress-routes.adoc[VM Ingress および Routes] -- VM HTTP サービスを外部に公開する
-* xref:udn-primary-networks.adoc[UDN プライマリーネットワーク] -- 組み込みの分離機能を備えたレイヤー 2 プライマリーネットワークを設定する
+* xref:udn-primary-networks.adoc[UDN プライマリネットワーク] -- 組み込みの分離機能を備えた Layer 2 プライマリネットワークを設定する
 * link:https://docs.redhat.com/en/documentation/openshift_container_platform/{ocp-docs-version}/html/network_security/network-policy-apis[OpenShift ネットワークセキュリティードキュメント,window=_blank]
 * link:https://kubernetes.io/docs/concepts/services-networking/network-policies/[Kubernetes NetworkPolicy リファレンス,window=_blank]

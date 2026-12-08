@@ -7,20 +7,22 @@
 
 qcow2 (QEMU Copy-On-Write version 2) は、KVM やその他の QEMU ベースの仮想化プラットフォームで一般的に使用されるディスクイメージ形式です。これらのイメージをインポートすることで、既存のワークロードを OpenShift Virtualization へ迅速に移行できます。
 
-NOTE: このチュートリアルは、OpenShift Virtualization を導入した OpenShift 4.18.33 環境で、AWS EBS gp3-csi StorageClass を使用してテストされています。
+NOTE: このチュートリアルは、OpenShift Virtualization を導入した OpenShift 4.18.33 環境で、AWS EBS gp3-csi Storage Class を使用してテストされています。
 
 == 前提条件
 
-* OpenShift 4.18 以降と xref:getting-started:install-openshift-virtualization.adoc[OpenShift Virtualization Operator のインストール]
+* OpenShift {ocp-min-version} 以降と xref:getting-started:install-openshift-virtualization.adoc[OpenShift Virtualization Operator のインストール]
 * CLI ツール: `oc`, xref:getting-started:virtctl-basics.adoc[`virtctl`]
 * `qemu-img` (オプション) - qcow2 イメージの詳細をローカルで調査するために使用
 * ローカルで利用可能な (または HTTP/S3 経由でアクセス可能な) qcow2 イメージファイル
-* xref:getting-started:default-storage-class.adoc[StorageClass の設定] - 動的なボリュームプロビジョニング用
+* xref:getting-started:default-storage-class.adoc[Storage Class の設定] - 動的なボリュームプロビジョニング用
 * namespace 内の十分なストレージクォータ
 
 == インポート方法の概要
 
-qcow2 イメージを OpenShift Virtualization にインポートする主な方法は 4 つあります。
+qcow2 イメージを OpenShift Virtualization にインポートする主な方法は 4 つあります。次の図は、各方法のデータパスと、PVC に書き込む前に CDI が qcow2 から raw へ形式を変換する流れを示しています。
+
+image::import-qcow2-data-paths.svg[qcow2 インポート方法とデータパス]
 
 [cols="1,2,2",options="header"]
 |===
@@ -42,6 +44,35 @@ qcow2 イメージを OpenShift Virtualization にインポートする主な方
 |アップロードを伴う VM 作成
 |VM spec にアップロードソースを含む DataVolumeTemplate を組み込む
 |===
+
+ニーズに最適なインポート方法を選択する際は、以下の要素を考慮してください。
+
+[cols="2,1,3",options="header"]
+|===
+|シナリオ |推奨される方法 |理由
+
+|**小規模な移行 (10 VM 未満)**
+|virtctl アップロード
+|追加のインフラストラクチャが不要な最もシンプルなアプローチです。qcow2 ファイルをワークステーションからクラスターへ直接アップロードします。
+
+|**中規模な移行 (10〜50 VM)**
+|HTTP インポート
+|ステージング用の Web サーバーでイメージをホストし、DataVolume インポートを並列実行します。ローカルのワークステーションを占有せず、ローカル帯域幅がボトルネックになるのを防ぎます。
+
+|**大規模な移行 (50 VM 以上)**
+|S3 インポート
+|オブジェクトストレージは、スケーラブルで一元化されたイメージリポジトリを提供します。S3 インポートは失敗時に再開でき、複数のクラスターが同じバケットから同時にプルできます。
+
+|**コンテナネイティブなワークフロー**
+|レジストリインポート
+|ディスクイメージを OCI アーティファクトとしてコンテナレジストリ (Quay、Docker Hub、Artifactory) に保存します。イメージはアプリケーションコンテナと同じパイプラインを通じてバージョン管理、タグ付け、配布されます。
+
+|**エアギャップ環境**
+|virtctl アップロードまたは内部レジストリ
+|外部ネットワークへのアクセスは不要です。ネットワーク内のローカルワークステーションから virtctl を使用してアップロードするか、クラスターが到達可能な内部レジストリにイメージをプッシュします。
+|===
+
+TIP: これらの方法は相互に排他的なものではありません。たとえば、大規模な移行の一般的なパターンとして、一括インポートのために S3 にイメージをステージングし、その後の単発の追加には virtctl アップロードに切り替えるという方法があります。
 
 このチュートリアルでは、導入として最も分かりやすい **virtctl image-upload** メソッドに焦点を当てます。その他の方法は後のセクションで扱います。
 
@@ -72,6 +103,7 @@ qemu-img info Fedora-Cloud-Base-Generic-43-1.6.x86_64.qcow2
 ----
 
 出力例:
+
 [source,text]
 ----
 image: Fedora-Cloud-Base-Generic-43-1.6.x86_64.qcow2
@@ -117,6 +149,7 @@ virtctl image-upload pvc fedora-imported-disk \
 IMPORTANT: `--force-bind` フラグは、`volumeBindingMode: WaitForFirstConsumer` を使用する StorageClass (AWS EBS、Azure Disk、その他のクラウドプロバイダーで一般的) を使用する場合に必須です。このフラグがないと、PVC が保留 (pending) 状態のままとなり、アップロードが開始されません。
 
 アップロードの進行状況の出力:
+
 [source,text]
 ----
 PVC imported-vms/fedora-imported-disk created
@@ -140,6 +173,7 @@ oc get pvc fedora-imported-disk -n imported-vms --watch
 ----
 
 アップロード中、PVC が Pending から Bound へ移行するのがわかります。
+
 [source,text]
 ----
 NAME                   STATUS    VOLUME                                     CAPACITY   ACCESS MODES
@@ -211,7 +245,8 @@ spec:
               #cloud-config
               user: fedora
               password: fedora123
-              chpasswd: { expire: false }
+              chpasswd:
+                expire: false
               ssh_pwauth: true
 ----
 
@@ -239,6 +274,7 @@ oc get vmi -n imported-vms --watch
 ----
 
 VM が起動し、実行中であることを示す出力:
+
 [source,text]
 ----
 NAME                 AGE   PHASE       IP             NODENAME    READY
@@ -311,6 +347,7 @@ oc get dv -n imported-vms --watch
 ----
 
 ダウンロードの進行状況を監視します。
+
 [source,text]
 ----
 NAME                   PHASE              PROGRESS   RESTARTS   AGE
@@ -369,6 +406,7 @@ NOTE: ContainerDisk は一時的なものです。変更は VM 停止時に失�
 この方法は、DataVolumeTemplate を使用して、VM 作成とアップロード機能を組み合わせます。DataVolume は VM spec 内にインラインで定義され、VM 作成時に自動的に作成されます。
 
 **用途:**
+
 - VM とそのストレージを単一のマニフェストで定義したい
 - GitOps や宣言的なワークフローを使用している
 - DataVolume のライフサイクルを VM に連動させたい
@@ -453,11 +491,13 @@ virtctl start vm-with-upload -n imported-vms
 ----
 
 **メリット:**
+
 - 単一マニフェストで VM とストレージの両方を定義できる
 - DataVolume のライフサイクルが VM とともに管理される
 - Infrastructure-as-Code ワークフローに適している
 
 **デメリット:**
+
 - PVC を個別に作成するよりも複雑
 - VM 作成後にアップロードを行う必要がある
 - DataVolume/virtctl の互換性問題の影響を受ける可能性がある
@@ -465,23 +505,27 @@ virtctl start vm-with-upload -n imported-vms
 == ベストプラクティス
 
 === イメージの準備
+
 * **イメージ整合性の検証** - アップロード前にチェックサムを確認
 * **イメージサイズの最適化** - `virt-sparsify` を使用して qcow2 ファイルサイズを削減
 * **機密データの削除** - 資格情報やマシン固有の設定をクリーンアップ
 * **cloud-init のインストール** - 適切な初期化のために cloud-init がインストールされていることを確認
 
 === ストレージのサイジング
+
 * **拡張性を考慮** - VM 操作を見越して、Virtual size よりも多くのストレージを割り当て
-* **シンプロビジョニング** - 利用可能な場合、シンプロビジョニングをサポートする StorageClass を使用
+* **シンプロビジョニング** - 利用可能な場合、シンプロビジョニングをサポートする Storage Class を使用
 * **使用状況の監視** - 定期的に PVC の使用状況を追跡
 
 === セキュリティ
+
 * **イメージスキャン** - インポート前に qcow2 イメージの脆弱性をスキャン
 * **TLS の利用** - 可能であれば `--insecure` フラグを外し、適切な証明書を設定
 * **アクセス制御** - RBAC を使用してイメージアップロード権限を制御
-* **暗号化ストレージ** - 保存時の暗号化をサポートする StorageClass を検討
+* **暗号化ストレージ** - 保存時の暗号化をサポートする Storage Class を検討
 
 === パフォーマンス
+
 * **ローカルアップロード** - 速度を向上させるため、クラスターネットワーク内からアップロード
 * **並列インポート** - 帯域幅が許す限り、複数のイメージを同時にインポート
 * **ネットワーク配置** - 最適な転送速度のため、アップロード元とクラスターを近接させる
@@ -490,7 +534,7 @@ virtctl start vm-with-upload -n imported-vms
 
 === アップロードが "Waiting for PVC upload pod to be ready" で停止する
 
-アップロードが Pod を待機したままになり、PVC が "WaitForFirstConsumer" ステータスになる場合は、StorageClass の binding mode の問題です。
+アップロードが Pod を待機したままになり、PVC が "WaitForFirstConsumer" ステータスになる場合は、StorageClass の Binding Mode の問題です。
 
 PVC のステータスを確認します。
 
@@ -525,7 +569,7 @@ oc delete pvc fedora-imported-disk -n imported-vms
 
 === アップロードが "Unable to get PVC Prime name from PVC" で失敗する
 
-このエラーは、DataVolume ベースのアップロードを使用する特定の CDI バージョンで発生する可能性があります。解決策は、代わりに PVC メソッドを使用することです (このチュートリアルで採用している方法です) 。
+このエラーは、DataVolume ベースのアップロードを使用する特定の CDI バージョンで発生する可能性があります。解決策は、代わりに PVC メソッドを使用することです (このチュートリアルで採用している方法です)。
 
 [source,bash,role=execute]
 ----
@@ -538,6 +582,7 @@ virtctl image-upload pvc <pvc-name> \
 ----
 
 一般的な原因:
+
 * **CDI Operator の問題**: `cdi-deployment` と `cdi-operator` Pod が実行されているか確認
 * **Storage Class の問題**: StorageClass がボリュームをプロビジョニングできることを確認
 
@@ -562,7 +607,7 @@ oc logs -n openshift-cnv <cdi-uploadproxy-pod>
 
 === PVC サイズ不足エラー
 
-`--size` パラメーターは、qcow2 イメージの Virtual size よりも大きくする必要があります。
+`--size` パラメーターは、qcow2 イメージの Virtual size 以上である必要があります。
 
 [source,bash]
 ----
@@ -575,7 +620,7 @@ qemu-img info image.qcow2 | grep "virtual size"
 ----
 oc delete pvc fedora-imported-disk -n imported-vms
 
-# より大きな --size パラメーターで再試行
+# より大きな --size パラメーターでアップロードを再試行
 virtctl image-upload pvc fedora-imported-disk \
   --image-path=./image.qcow2 \
   --size=20Gi \
@@ -601,6 +646,7 @@ virtctl console fedora-imported-vm -n imported-vms
 ----
 
 一般的な原因:
+
 * イメージが破損している - チェックサムを確認
 * マシンの種類が誤っている - VM spec で `machine.type` を調整
 * ブートローダーがない - イメージに適切なブート設定があるか確認

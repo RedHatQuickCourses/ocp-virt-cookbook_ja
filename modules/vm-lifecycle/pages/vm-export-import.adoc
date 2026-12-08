@@ -1,0 +1,1192 @@
+= クラスター間での VM の移動のためのエクスポートとインポート
+:navtitle: VM のエクスポートとインポート
+
+== 概要
+
+このチュートリアルでは、OpenShift Virtualization クラスターから仮想マシンをエクスポートし、別のクラスターまたは同じクラスターにインポートする方法を説明します。VM エクスポートでは、コンテナレジストリ、オブジェクトストレージ、またはクラスター間の直接接続を通じて移動できるポータブルなディスクイメージと VM マニフェストが生成されます。
+
+クローン作成とスナップショットは単一のクラスター内で動作します。エクスポートとインポートは、宛先が別のクラスター、バックアップシステム、または別のチームである場合に使用するツールです。
+
+== ユースケース
+
+* **開発から本番環境への段階的な展開**: 検証済みの VM を最初から再構築することなく、開発クラスターからステージングクラスター、本番環境のクラスターへと移動します。
+* **オフラインバックアップ**: VM ディスクを S3 互換ストレージにエクスポートし、クラスター外で長期間保持します
+* **ディザスターリカバリー**: リカバリークラスターにインポートできる重要な VM のエクスポート済みコピーを保持します
+* **VM の共有**: 他のチームやクラスターが利用できるように、VM イメージをコンテナイメージとして公開します
+* **環境間の移行**: オンプレミス、ホスト型、エッジの各クラスター間で VM を移動します
+
+== VM エクスポートの仕組み
+
+VM のエクスポートは、`VirtualMachineExport` カスタムリソースによって制御されます。このリソースを作成すると、エクスポートコントローラーが Export Pod を起動し、認証された HTTP エンドポイント経由で VM のディスクとマニフェストを提供します。
+
+....
+ソースクラスター
+│
+└─ VirtualMachineExport  ──  VirtualMachine、VirtualMachineSnapshot、PVC のいずれかを参照
+   │
+   ├─ token secret  ──  すべてのダウンロードリクエストに Bearer トークンが必要
+   │
+   ├─ Export Pod + Service  ──  /volumes/<name>/disk.img でディスクを提供
+   │
+   └─ OpenShift Route  ──  エンドポイントを HTTPS でクラスター外部に公開
+....
+
+VirtualMachineExport の `status` ブロックには、ダウンロード URL が含まれます。以下の 2 種類の URL ファミリーが提供されます。
+
+* **内部 URL**: クラスター内部からのみアクセス可能
+* **外部 URL**: OpenShift Route 経由でアクセス可能で、クラスター間やワークステーションでのダウンロードに使用されます
+
+すべてのダウンロードリクエストでは、`x-kubevirt-export-token` HTTP ヘッダーにトークンを含める必要があります。`virtctl vmexport` コマンドファミリーを使用すると、リソースの作成、トークンの読み取り、ダウンロードが自動的に実行されます。
+
+サポートされているソースタイプ:
+
+[cols="1,1,1"]
+|===
+|ソースタイプ |ディスクデータ |VM マニフェスト
+
+|VirtualMachine
+|VM にアタッチされているすべての PVC および DataVolume ディスク
+|含まれる
+
+|VirtualMachineSnapshot
+|スナップショットにキャプチャされたすべてのディスク
+|含まれる
+
+|PersistentVolumeClaim
+|単一の PVC
+|含まれない
+
+|===
+
+KubeVirt ディスクの場合、エクスポートサーバーは次の 2 つの形式を提供します:
+
+* **raw** (`disk.img`): 保存されているままのディスクイメージ
+* **gzip** (`disk.img.gz`): 転送用に圧縮されたディスクイメージ (`virtctl vmexport download` のデフォルト)
+
+=== VirtualMachineExport の有効期間
+
+VirtualMachineExport は短命なリソースです。デフォルトでは 2 時間である有効期間 (TTL) が切れると自動的に削除されます。エクスポートをより長く維持する必要がある場合は、作成時に長い TTL を設定し、有効期限が切れたらエクスポートを再作成してください。
+
+== 前提条件
+
+* ソースクラスターに OpenShift Virtualization Operator がインストールされた OpenShift {ocp-min-version}+
+* ハードウェア仮想化が利用可能な Worker Node: ベアメタルホストまたは AWS `.metal` インスタンス。Nested Virtualization のない通常のクラウド VM は `/dev/kvm` を公開しないため、このチュートリアルの VM はそれらのノードにスケジュールできません
+* クラスター間ワークフローの場合は、OpenShift Virtualization がインストールされた 2 つ目の OpenShift クラスター
+* インストール済みの CLI ツール: `oc`、`virtctl`
+* コンテナレジストリのセクション用に、`podman` または `docker` がインストールされていること
+* コンテナレジストリのセクション用に、quay.io アカウントまたは内部コンテナレジストリへのアクセス権があること
+* オプション: オフラインバックアップのセクション用に、`aws` CLI および S3 互換オブジェクトストア
+* 事前に推奨されるチュートリアル: xref:import-qcow2-boot-volume.adoc[qcow2 ブートボリュームのインポート]、xref:cloning-vms.adoc[VM のクローン作成]、xref:vm-snapshots.adoc[VM スナップショット]
+
+TIP: このチュートリアル全体は、単一のクラスターで実行できます。`vm-export-demo` namespace をソース環境、`vm-import-demo` をターゲット環境として扱います。実際のクラスター間ワークフローに移行する場合は、`oc` コンテキストまたは `KUBECONFIG` を切り替えて、ソース側のコマンドを一方のクラスターに対して実行し、ターゲット側のコマンドをもう一方のクラスターに対して実行します。
+
+== デモ環境の準備
+
+=== ステップ 1: namespace の作成
+
+このチュートリアルで使用する 2 つの namespace を作成します。2 つのクラスターを使用する場合は、ソースクラスターに `vm-export-demo` を作成し、ターゲットクラスターに `vm-import-demo` を作成します。
+
+xref:attachment$vm-export-import/namespace-vm-export-demo.yaml[namespace-vm-export-demo.yaml をダウンロード]
+
+[source,yaml]
+----
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: vm-export-demo
+----
+
+xref:attachment$vm-export-import/namespace-vm-import-demo.yaml[namespace-vm-import-demo.yaml をダウンロード]
+
+[source,yaml]
+----
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: vm-import-demo
+----
+
+両方の namespace を適用します:
+
+[source,bash,role=execute]
+----
+oc apply -f namespace-vm-export-demo.yaml
+oc apply -f namespace-vm-import-demo.yaml
+----
+
+=== ステップ 2: デモ VM の作成
+
+ソース namespace にデモ VM を作成します。この VM は、DataVolume にインポートされたコンテナイメージから Fedora を起動し、エクスポート対象となる実際の PVC バッキングディスクを備えています:
+
+xref:attachment$vm-export-import/vm-app-server.yaml[vm-app-server.yaml をダウンロード]
+
+[source,yaml]
+----
+apiVersion: kubevirt.io/v1
+kind: VirtualMachine
+metadata:
+  name: app-server
+  namespace: vm-export-demo
+  labels:
+    app: app-server
+spec:
+  runStrategy: Always
+  template:
+    metadata:
+      labels:
+        kubevirt.io/vm: app-server
+    spec:
+      domain:
+        cpu:
+          cores: 1
+        devices:
+          disks:
+            - name: rootdisk
+              disk:
+                bus: virtio
+            - name: cloudinitdisk
+              disk:
+                bus: virtio
+          interfaces:
+            - name: default
+              masquerade: {}
+          rng: {}
+        memory:
+          guest: 2Gi
+      networks:
+        - name: default
+          pod: {}
+      volumes:
+        - name: rootdisk
+          dataVolume:
+            name: app-server-root
+        - name: cloudinitdisk
+          cloudInitNoCloud:
+            userData: |-
+              #cloud-config
+              user: fedora
+              password: fedora123
+              chpasswd:
+                expire: false
+              ssh_pwauth: true
+  dataVolumeTemplates:
+    - metadata:
+        name: app-server-root
+      spec:
+        source:
+          registry:
+            url: "docker://quay.io/containerdisks/fedora:latest"
+        storage:
+          resources:
+            requests:
+              storage: 10Gi
+----
+
+VM を適用します。
+
+[source,bash,role=execute]
+----
+oc apply -f vm-app-server.yaml
+----
+
+=== ステップ 3: ソース VM の確認
+
+DataVolume のインポートが完了し、VM が起動するまで待ちます。
+
+[source,bash,role=execute]
+----
+oc get dv app-server-root -n vm-export-demo -w
+----
+
+出力例:
+
+[source,text]
+----
+NAME              PHASE        PROGRESS   RESTARTS   AGE
+app-server-root   Succeeded    100.0%     0          2m
+----
+
+フェーズが `Succeeded` になったら、Ctrl+C を押して監視を停止します。VM が実行中であることを確認します。
+
+[source,bash,role=execute]
+----
+oc get vm app-server -n vm-export-demo
+----
+
+出力例:
+
+[source,text]
+----
+NAME         AGE   STATUS    READY
+app-server   3m    Running   True
+----
+
+VirtualMachineInstance がアクティブであり、ノードにスケジュールされていることを確認します。
+
+[source,bash,role=execute]
+----
+oc get vmi app-server -n vm-export-demo
+----
+
+出力例:
+
+[source,text]
+----
+NAME         AGE   PHASE     IP           NODENAME   READY
+app-server   3m    Running   10.244.1.5   worker-1   True
+----
+
+[[exporting-a-vm-from-the-source-cluster]]
+== ソースクラスターからの VM のエクスポート
+
+このセクションでは、エクスポートの作成、ダウンロードリンクの読み取り、ディスクイメージおよび VM マニフェストの取得について説明します。
+
+[[_preparing_the_vm_for_a_consistent_export]]
+=== ステップ 1: 一貫性のあるエクスポートに向けた VM の準備
+
+エクスポートする前に VM を停止します。停止した VM は、電源がオフのサーバーがクリーンにイメージ化されるのと同様に、一貫性のあるクリーンなディスクのコピーを保証します。VM を稼働させたままにする必要がある場合は、xref:vm-snapshots.adoc[VM スナップショット] で説明されているように、代わりに VirtualMachineSnapshot をエクスポートし、クラッシュ整合性のあるコピーとして受け入れてください。
+
+[source,bash,role=execute]
+----
+virtctl stop app-server -n vm-export-demo
+----
+
+VM が停止したことを確認します。
+
+[source,bash,role=execute]
+----
+oc get vm app-server -n vm-export-demo
+----
+
+出力例:
+
+[source,text]
+----
+NAME         AGE   STATUS    READY
+app-server   5m    Stopped   False
+----
+
+[[_creating_the_virtualmachineexport]]
+=== ステップ 2: VirtualMachineExport の作成
+
+最も簡単な方法は `virtctl vmexport create` を使用することです。これにより、VirtualMachineExport が作成され、token secret が自動的に生成されます。
+
+[source,bash,role=execute]
+----
+virtctl vmexport create app-server-export --vm=app-server -n vm-export-demo
+----
+
+最初の引数は VirtualMachineExport オブジェクトの名前であり、`--vm` にはソース VM の名前を指定します。`--snapshot=<snapshot-name>` を使用してスナップショットをエクスポートしたり、`--pvc=<pvc-name>` を使用して単一の PVC をエクスポートしたりすることもできます。
+
+デフォルトの 2 時間よりも長くエクスポートを利用できるようにするには、明示的な TTL を設定します。
+
+[source,bash,role=execute]
+----
+virtctl vmexport create app-server-export --vm=app-server --ttl=24h \
+  -n vm-export-demo
+----
+
+GitOps で管理されている環境では、マニフェストから同じリソースを作成します。まず、トークン値を生成します。
+
+[source,bash,role=execute]
+----
+openssl rand -hex 32
+----
+
+生成された値をシークレットに保存します。
+
+xref:attachment$vm-export-import/export-token-secret.yaml[export-token-secret.yaml のダウンロード]
+
+[source,yaml]
+----
+apiVersion: v1
+kind: Secret
+metadata:
+  name: app-server-export-token
+  namespace: vm-export-demo
+stringData:
+  token: <generated-token>
+----
+
+次に、エクスポートオブジェクトからシークレットを参照します。
+
+xref:attachment$vm-export-import/virtualmachineexport-app-server.yaml[virtualmachineexport-app-server.yaml のダウンロード]
+
+[source,yaml]
+----
+apiVersion: export.kubevirt.io/v1beta1
+kind: VirtualMachineExport
+metadata:
+  name: app-server-export
+  namespace: vm-export-demo
+spec:
+  tokenSecretRef: app-server-export-token
+  source:
+    apiGroup: kubevirt.io
+    kind: VirtualMachine
+    name: app-server
+----
+
+両方のマニフェストを適用します。
+
+[source,bash,role=execute]
+----
+oc apply -f export-token-secret.yaml
+oc apply -f virtualmachineexport-app-server.yaml
+----
+
+[[_waiting_for_the_export_to_become_ready]]
+=== ステップ 3: エクスポートの準備完了を待つ
+
+エクスポートコントローラーは Export Pod を起動し、Route を介して公開します。ディスクの提供準備が完了したことをエクスポートが報告するまで待機します。
+
+[source,bash,role=execute]
+----
+oc wait vmexport app-server-export --for=condition=Ready --timeout=5m \
+  -n vm-export-demo
+----
+
+出力例:
+
+[source,text]
+----
+virtualmachineexport.export.kubevirt.io/app-server-export condition met
+----
+
+[[reading-the-download-links]]
+=== ステップ 4: ダウンロードリンクの読み取り
+
+ダウンロード URL は `status` ブロックにあります。
+
+[source,bash,role=execute]
+----
+oc get vmexport app-server-export -n vm-export-demo -o yaml
+----
+
+出力の中で重要なのは `status.links` セクションです。ダウンロード URL は、外部アクセス (Route) 用と内部アクセス (クラスター内) 用に分けて、それぞれ `status.links.external.volumes` と `status.links.internal.volumes` の下に一覧表示されます。
+
+[source,yaml]
+----
+status:
+  links:
+    external:
+      volumes:
+        - name: app-server-root
+          formats:
+            - format: raw
+              url: https://virt-exportproxy-openshift-cnv.apps.example.com/api/export.kubevirt.io/v1beta1/namespaces/vm-export-demo/virtualmachineexports/app-server-export/volumes/app-server-root/disk.img
+            - format: gzip
+              url: https://virt-exportproxy-openshift-cnv.apps.example.com/api/export.kubevirt.io/v1beta1/namespaces/vm-export-demo/virtualmachineexports/app-server-export/volumes/app-server-root/disk.img.gz
+----
+
+各ボリュームエントリには、その形式と URL が一覧表示されます。ボリュームには、VM テンプレート内で使用されるディスクデバイス名 (`rootdisk`) ではなく、それをバッキングする DataVolume の名前 (`app-server-root`) が付けられます。外部 URL は OpenShift Route を経由し、`status.links.internal` の下にある内部 URL はクラスター内でのみ解決されます。
+
+ボリューム名と URL を直接抽出するには:
+
+[source,bash,role=execute]
+----
+oc get vmexport app-server-export -n vm-export-demo \
+  -o jsonpath='{.status.links.external.volumes[*].name}'
+----
+
+[source,bash,role=execute]
+----
+oc get vmexport app-server-export -n vm-export-demo \
+  -o jsonpath='{.status.links.external.volumes[*].formats[*].url}'
+----
+
+[[_downloading_the_exported_disk]]
+=== ステップ 5: エクスポートされたディスクのダウンロード
+
+`virtctl vmexport download` を使用してルートディスクをダウンロードします。デフォルトは gzip 形式で、ダウンロード中に透過的に解凍されます:
+
+[source,bash,role=execute]
+----
+virtctl vmexport download app-server-export --volume=app-server-root \
+  --output=app-server-root.img --insecure --keep-vme -n vm-export-demo
+----
+
+`--insecure` フラグは Route 証明書の検証をスキップします。これは自己署名証明書を使用するラボ環境で必要です。TLS 検証に関する本番環境のガイダンスについては、<<verifying-data-integrity>> を参照してください。
+
+ダウンロードしたファイルが有効な raw ディスクイメージであることを確認します。KubeVirt はディスクの元のソースに関係なく PVC の内容を raw イメージとしてエクスポートするため、ソース VM がコンテナレジストリイメージから構築された場合でもファイルは raw 形式になります。
+
+[source,bash,role=execute]
+----
+qemu-img info app-server-root.img
+----
+
+出力例:
+
+[source,text]
+----
+image: app-server-root.img
+file format: raw
+virtual size: 5.5 GiB (5962612224 bytes)
+disk size: 5.5 GiB
+----
+
+[[_accessing_the_export_with_token_authenticated_urls]]
+=== ステップ 6: トークン認証 URL を使用したエクスポートへのアクセス
+
+`virtctl` ラッパーは基盤となるメカニズムを隠蔽しますが、すべてのエクスポートダウンロードはヘッダーにトークンを含む HTTP GET です。これを理解することで、エクスポートを任意の HTTP クライアントやパイプラインと統合できるようになります。
+
+トークンを取得します。
+
+[source,bash,role=execute]
+----
+virtctl vmexport get-token app-server-export -n vm-export-demo
+----
+
+`curl` を使用して、<<reading-the-download-links>> のエクスポートステータスから読み取ったトークンと完全な外部 URL を指定し、gzip 形式のディスクを直接ダウンロードします。
+
+[source,bash,role=execute]
+----
+curl --insecure -H "x-kubevirt-export-token: <export-token>" \
+  -o app-server-root.img.gz "<external-gzip-url>"
+----
+
+アーカイブを解凍します。
+
+[source,bash,role=execute]
+----
+gunzip app-server-root.img.gz
+----
+
+TIP: ワークステーションがクラスターの Route に到達できない場合は、`virtctl vmexport download` コマンドに `--port-forward` を追加します。これにより、エクスポートサービスに転送されたローカルポート経由でダウンロードがトンネリングされるため、外部 ingress のないクラスターで便利です。
+
+[[downloading-the-vm-manifest]]
+=== ステップ 7: VM マニフェストのダウンロード
+
+VirtualMachine エクスポートは VM マニフェストも公開するため、VM spec を手動で書き直す代わりに、ターゲットクラスターで再適用できます。
+
+[source,bash,role=execute]
+----
+virtctl vmexport download app-server-export --manifest \
+  --output=app-server-manifest.yaml --insecure -n vm-export-demo
+----
+
+マニフェストは別のクラスターに直接適用することはできません。ソース PVC を参照し、クラスター固有のメタデータが含まれ、ソースディスクを作成した DataVolume テンプレートが含まれているためです。<<_recreating_the_vm>> に必要な編集内容と、そのまま使用できるターゲットマニフェストを示します。
+
+== VM ディスクのコンテナイメージとしてのパッケージ化
+
+コンテナレジストリは、VM ディスクの便利な転送手段です。認証、バージョニング、レプリケーションを提供し、すべてのクラスターはそこからプルする方法をすでに認識しています。この方法でパッケージ化された VM ディスクは *containerDisk* と呼ばれます。
+
+=== ステップ 1: Containerfile の作成
+
+ダウンロードしたディスクの隣に `Containerfile` を作成します。ディスクイメージは、コンテナイメージの `/disk/` ディレクトリに配置する必要があります。
+
+[source,dockerfile]
+----
+FROM scratch
+COPY app-server-root.img /disk/
+----
+
+=== ステップ 2: イメージのビルドとプッシュ
+
+クラスターの Worker Node のアーキテクチャを明示的に指定して、イメージをビルドします。`FROM scratch` にはプラットフォームを推測するためのベースイメージがないため、`--platform` を指定しないと、ビルドは `podman build` を実行しているマシンのアーキテクチャで、警告なしにイメージにタグ付けします。これは、Apple Silicon やその他の arm64 ワークステーションでビルドし、クラスターが amd64 で実行されている場合に問題となります。
+
+[source,bash,role=execute]
+----
+podman build --platform linux/amd64 \
+  -t quay.io/<quay-username>/vm-images:app-server .
+----
+
+プッシュする前にアーキテクチャを確認します。
+
+[source,bash,role=execute]
+----
+podman image inspect quay.io/<quay-username>/vm-images:app-server \
+  --format '{{.Architecture}}'
+----
+
+レジストリにログインします。
+
+[source,bash,role=execute]
+----
+podman login quay.io
+----
+
+イメージをプッシュします。
+
+[source,bash,role=execute]
+----
+podman push quay.io/<quay-username>/vm-images:app-server
+----
+
+quay.io 上のリポジトリは公開されているか、ターゲットクラスターが <<importing-from-a-container-registry>> で説明されているように認証を行う必要があります。
+
+NOTE: コンテナイメージには、ほとんどのレジストリで 20 GiB のレイヤーサイズ制限があります。これより大きいディスクの場合は、代わりに <<offline-backup-to-s3-compatible-storage>> で説明されているオブジェクトストレージパスを使用してください。
+
+[[importing-a-vm-into-the-target-cluster]]
+== ターゲットクラスターへの VM のインポート
+
+ターゲットクラスターには、DataVolume にインポートされたディスクと、VM 定義の 2 つが必要です。このセクションでは 3 つのインポートパスを紹介します。いずれか 1 つを選択してください。どれを選んでも同じ結果になります。
+
+このセクションのすべてのコマンドはターゲットクラスターに対して実行されます。2 つのクラスターを使用している場合は、続行する前に `oc` コンテキストまたは `KUBECONFIG` を切り替えてください。
+
+=== ステップ 1: インポート方法の選択
+
+[[_uploading_a_local_disk_with_virtctl_image_upload]]
+==== オプション 1: virtctl image-upload を使用したローカルディスクのアップロード
+
+エクスポートされたディスクファイルがワークステーション上にある場合は、直接アップロードします。これは、xref:import-qcow2-boot-volume.adoc[qcow2 ブートボリュームのインポート] で説明されているメカニズムと同じです。
+
+[source,bash,role=execute]
+----
+virtctl image-upload dv app-server-root \
+  --image-path=app-server-root.img \
+  --size=10Gi \
+  --insecure \
+  -n vm-import-demo
+----
+
+インポートの進行状況を監視します:
+
+[source,bash,role=execute]
+----
+oc get dv app-server-root -n vm-import-demo -w
+----
+
+出力例:
+
+[source,text]
+----
+NAME              PHASE        PROGRESS   RESTARTS   AGE
+app-server-root   Succeeded    100.0%     0          3m
+----
+
+[[importing-from-a-container-registry]]
+==== オプション 2: コンテナレジストリからのインポート
+
+前のセクションでディスクをレジストリにプッシュした場合は、DataVolume としてインポートします。CDI がイメージをプルし、`/disk/` からディスクを抽出して、新しい PVC に書き込みます。
+
+xref:attachment$vm-export-import/dv-registry-import.yaml[dv-registry-import.yaml のダウンロード]
+
+[source,yaml]
+----
+apiVersion: cdi.kubevirt.io/v1beta1
+kind: DataVolume
+metadata:
+  name: app-server-root
+  namespace: vm-import-demo
+  annotations:
+    cdi.kubevirt.io/storage.bind.immediate.requested: "true"
+spec:
+  source:
+    registry:
+      url: "docker://quay.io/<quay-username>/vm-images:app-server"
+  storage:
+    resources:
+      requests:
+        storage: 10Gi
+----
+
+DataVolume を適用します。
+
+[source,bash,role=execute]
+----
+oc apply -f dv-registry-import.yaml
+----
+
+プライベートリポジトリの場合は、まずターゲットクラスターにレジストリ認証情報のシークレットを作成します。
+
+[source,bash,role=execute]
+----
+oc create secret docker-registry quay-credentials --docker-server=quay.io \
+  --docker-username=<quay-username> --docker-password=<registry-token> \
+  -n vm-import-demo
+----
+
+次に、`spec.source.registry.secretRef: quay-credentials` を使用して DataVolume からそれを参照します。
+
+インポートを監視します。
+
+[source,bash,role=execute]
+----
+oc get dv app-server-root -n vm-import-demo -w
+----
+
+[[importing-over-http]]
+==== オプション 3: HTTP 経由でのインポート
+
+エクスポートされたディスクが Web サーバーまたはオブジェクトストレージでホストされている場合は、HTTP 経由でインポートします。これは S3 互換ストレージからのリストアに使用されるパスであり、URL は署名付きオブジェクト URL になります。
+
+xref:attachment$vm-export-import/dv-http-import.yaml[dv-http-import.yaml をダウンロード]
+
+[source,yaml]
+----
+apiVersion: cdi.kubevirt.io/v1beta1
+kind: DataVolume
+metadata:
+  name: app-server-root
+  namespace: vm-import-demo
+  annotations:
+    cdi.kubevirt.io/storage.bind.immediate.requested: "true"
+spec:
+  source:
+    http:
+      url: "<http-url-to-disk>"
+  storage:
+    resources:
+      requests:
+        storage: 10Gi
+----
+
+NOTE: URL がパブリックに信頼されていない証明書を使用して HTTPS 経由で提供されている場合 (セルフホスト型の S3 互換ストアでよく見られます)、インポートは証明書検証に失敗します。サーバーの CA 証明書を保持する ConfigMap を作成します。
+
+[source,bash,role=execute]
+----
+oc create configmap s3-backup-ca --from-file=ca.pem=<ca-certificate-file> \
+  -n vm-import-demo
+----
+
+次に、上記のマニフェストの `url` の横に `certConfigMap: s3-backup-ca` を追加します。AWS S3 やその他のパブリックに信頼されているエンドポイントからのインポートでは、このような設定は不要です。
+
+DataVolume を適用します。
+
+[source,bash,role=execute]
+----
+oc apply -f dv-http-import.yaml
+----
+
+インポートを監視します。
+
+[source,bash,role=execute]
+----
+oc get dv app-server-root -n vm-import-demo -w
+----
+
+[[_recreating_the_vm]]
+=== ステップ 2: VM の再作成
+
+[[recreating-the-vm]]
+<<downloading-the-vm-manifest>> でダウンロードしたマニフェストから開始し、以下の編集を行います:
+
+. `status: {}` および `metadata` 配下の不要なアノテーション (`kubectl.kubernetes.io/last-applied-configuration`、`kubemacpool.io/transaction-timestamp`、`kubevirt.io/latest-observed-api-version`、`kubevirt.io/storage-observed-api-version`) を削除します。これらはいずれもターゲットクラスターには適用されず、クラスター側で独自に生成されます。
+. namespace を `vm-import-demo` に変更します
+. `dataVolumeTemplates` セクションを削除します。virtctl はその `source` を書き換え、エクスポートサーバー自身の内部 Kubernetes Service URL からプルするようにします。この際、このダウンロードには含まれていない `certConfigMap` と `secretExtraHeaders` シークレットで認証されます。これはここでは使用できません。ディスクはすでにインポート済みの DataVolume として存在しています。
+. ボリュームがインポート済みの DataVolume を指すようにし、`volumes` エントリが `name: rootdisk` および `dataVolume.name: app-server-root` となるようにします
+
+結果は以下のようになります。
+
+xref:attachment$vm-export-import/vm-app-server-imported.yaml[vm-app-server-imported.yaml をダウンロード]
+
+[source,yaml]
+----
+apiVersion: kubevirt.io/v1
+kind: VirtualMachine
+metadata:
+  name: app-server
+  namespace: vm-import-demo
+  labels:
+    app: app-server
+spec:
+  runStrategy: Halted
+  template:
+    metadata:
+      labels:
+        kubevirt.io/vm: app-server
+    spec:
+      domain:
+        cpu:
+          cores: 1
+        devices:
+          disks:
+            - name: rootdisk
+              disk:
+                bus: virtio
+            - name: cloudinitdisk
+              disk:
+                bus: virtio
+          interfaces:
+            - name: default
+              masquerade: {}
+          rng: {}
+        memory:
+          guest: 2Gi
+      networks:
+        - name: default
+          pod: {}
+      volumes:
+        - name: rootdisk
+          dataVolume:
+            name: app-server-root
+        - name: cloudinitdisk
+          cloudInitNoCloud:
+            userData: |-
+              #cloud-config
+              user: fedora
+              password: fedora123
+              chpasswd:
+                expire: false
+              ssh_pwauth: true
+----
+
+VM を適用します。
+
+[source,bash,role=execute]
+----
+oc apply -f vm-app-server-imported.yaml
+----
+
+[[_verifying_the_imported_vm]]
+=== ステップ 3: インポートした VM の検証
+
+VM を起動します。
+
+[source,bash,role=execute]
+----
+virtctl start app-server -n vm-import-demo
+----
+
+`Running` 状態になることを確認します。
+
+[source,bash,role=execute]
+----
+oc get vm app-server -n vm-import-demo
+----
+
+出力例:
+
+[source,text]
+----
+NAME         AGE   STATUS    READY
+app-server   1m    Running   True
+----
+
+VirtualMachineInstance がアクティブであることを確認します。
+
+[source,bash,role=execute]
+----
+oc get vmi app-server -n vm-import-demo
+----
+
+起動し、Guest Agent を報告し、トラフィックを処理する VM は、移行を完了しています。コンソールからログインして、オペレーティングシステム自体が正常であることを確認します。
+
+[source,bash,role=execute]
+----
+virtctl console app-server -n vm-import-demo
+----
+
+ユーザー `fedora`、パスワード `fedora123` でログインします。切断するには `exit` と入力します。より厳密な確認については、<<verifying-data-integrity>> を参照してください。
+
+[[cross-cluster-migration-workflow]]
+== クロスクラスターマイグレーションのワークフロー
+
+全体のワークフローは、前のセクションの内容を反復可能な手順として連結し、クラスター間の転送手段としてコンテナレジストリまたはオブジェクトストレージを使用します。両方のクラスターは共有レジストリまたはバケットにアクセスできるだけでよく、互いに直接アクセスする必要はありません。これは、開発環境から本番環境への展開、共有、バックアップのパターンです。
+
+....
+Source cluster                 Transport                    Target cluster
+──────────────                 ─────────                    ──────────────
+Stop the VM            ┌─────────────────────────┐        Create DataVolume
+       │               │  Container registry     │        (registry or HTTP import)
+       ▼               │  or object storage      │              │
+VirtualMachineExport ─►│                         │◄─────────────┘
+       │               └─────────────────────────┘              ▼
+Download disk                                             Apply VM manifest
+and manifest                                                    │
+                                                                ▼
+                                                          Start and verify
+....
+
+NOTE: `virtctl vmexport download --manifest --include-secret` は、Export Pod とターゲット DataVolume 間でストレージを使用しない直接転送を行うために、VM マニフェストと認証シークレットをバンドルできます。実際には、これは同じクラスター内でのみ機能します。バンドルされたマニフェストのディスクソースは常にエクスポートサービスの内部 Kubernetes Service DNS 名であり、他のクラスターからは解決できません。また、マニフェスト自体の `namespace` フィールドはソース namespace であるため、別のターゲット namespace に適用しようとすると競合します。実際のクラスター間移動には、以下のレジストリまたはオブジェクトストレージのパスを使用してください。
+
+[[offline-backup-to-s3-compatible-storage]]
+== S3 互換ストレージへのオフラインバックアップ
+
+オブジェクトストレージはバックアップに適した転送手段です。安価で耐久性が高く、どのクラスターからも独立しています。AWS S3、MinIO、オブジェクトストレージを備えた Red Hat OpenShift Data Foundation など、あらゆる S3 互換ストアが機能します。
+
+=== ステップ 1: ディスクのエクスポートとチェックサムの計算
+
+<<exporting-a-vm-from-the-source-cluster>> に示すようにディスクをエクスポートしてダウンロードし、チェックサムを計算して、チェックサムファイルの横にアップロードします。
+
+[source,bash,role=execute]
+----
+sha256sum app-server-root.img > app-server-root.sha256
+----
+
+NOTE: macOS の場合は、代わりに `shasum -a 256 app-server-root.img > app-server-root.sha256` を使用します。
+
+=== ステップ 2: バックアップファイルのアップロード
+
+両方のファイルをバックアップバケットにアップロードします。
+
+[source,bash,role=execute]
+----
+aws s3 cp app-server-root.img \
+  s3://<backup-bucket>/vm-backups/app-server/app-server-root.img
+----
+
+[source,bash,role=execute]
+----
+aws s3 cp app-server-root.sha256 \
+  s3://<backup-bucket>/vm-backups/app-server/app-server-root.sha256
+----
+
+MinIO やその他の S3 互換ストアの場合、`mc cp` コマンドは `aws s3 cp` と同等の代替手段になります。
+
+リストアが自己完結するように、ディスクと一緒に VM マニフェストを保存します。
+
+[source,bash,role=execute]
+----
+aws s3 cp app-server-manifest.yaml \
+  s3://<backup-bucket>/vm-backups/app-server/app-server-manifest.yaml
+----
+
+[[_restoring_from_backup]]
+=== ステップ 3: バックアップからのリストア
+
+リストアは、署名付き URL を使用した HTTP インポートです。インポートに十分な有効期限を持つ URL を生成します。
+
+[source,bash,role=execute]
+----
+aws s3 presign s3://<backup-bucket>/vm-backups/app-server/app-server-root.img \
+  --expires-in 43200
+----
+
+<<importing-over-http>> とまったく同じように署名付き URL を使用して DataVolume を作成し、<<_recreating_the_vm>> の編集を加えた保存済みの VM マニフェストを適用して、VM を起動します。
+
+保持はクラスター内ではなくストレージ層で適用します。バケットのライフサイクルルールを設定して古いバックアッププレフィックスを期限切れにし、誤削除防止にはオブジェクトストレージのバージョニングを利用します。バックアップの合間にクラスター内で何も実行する必要がないため、これがオフラインバックアップ戦略となります。
+
+== 共有用の VM イメージの公開
+
+ディスクがコンテナレジストリに格納されると、その共有は利用側の問題になります。他のチームは、イメージを手動でコピーすることなく、クローン元となる安定した名前付きの参照を必要とします。CDI は `DataImportCron` を使用してこれを提供します。`DataImportCron` はレジストリイメージを namespace に定期的にインポートし、その結果を指す最新の `DataSource` を維持します。
+
+=== ステップ 1: DataImportCron の作成
+
+利用側の namespace に DataImportCron を作成します。
+
+xref:attachment$vm-export-import/dataimportcron-shared-image.yaml[dataimportcron-shared-image.yaml をダウンロード]
+
+[source,yaml]
+----
+apiVersion: cdi.kubevirt.io/v1beta1
+kind: DataImportCron
+metadata:
+  name: app-server-image
+  namespace: vm-import-demo
+spec:
+  schedule: "0 2 * * *"
+  managedDataSource: app-server-image
+  template:
+    spec:
+      source:
+        registry:
+          url: "docker://quay.io/<quay-username>/vm-images:app-server"
+      storage:
+        resources:
+          requests:
+            storage: 10Gi
+----
+
+適用します:
+
+[source,bash,role=execute]
+----
+oc apply -f dataimportcron-shared-image.yaml
+----
+
+=== ステップ 2: DataSource の準備状態の確認
+
+管理対象の DataSource が準備完了になることを確認します:
+
+[source,bash,role=execute]
+----
+oc wait datasource app-server-image --for=condition=Ready --timeout=10m \
+  -n vm-import-demo
+----
+
+出力例:
+
+[source,text]
+----
+datasource.cdi.kubevirt.io/app-server-image condition met
+----
+
+=== ステップ 3: DataSource からのクローン
+
+その namespace 内の VM は、参照によって DataSource からクローンされ、作成時にディスクの新しいコピーを受け取ります。
+
+[source,yaml]
+----
+apiVersion: kubevirt.io/v1
+kind: VirtualMachine
+metadata:
+  name: app-server-clone
+  namespace: vm-import-demo
+spec:
+  runStrategy: Halted
+  template:
+    metadata:
+      labels:
+        kubevirt.io/vm: app-server-clone
+    spec:
+      domain:
+        cpu:
+          cores: 1
+        devices:
+          disks:
+            - name: rootdisk
+              disk:
+                bus: virtio
+          rng: {}
+        memory:
+          guest: 2Gi
+  dataVolumeTemplates:
+    - metadata:
+        name: app-server-clone-root
+      spec:
+        sourceRef:
+          kind: DataSource
+          name: app-server-image
+          namespace: vm-import-demo
+        storage:
+          resources:
+            requests:
+              storage: 10Gi
+  volumes:
+    - name: rootdisk
+      dataVolume:
+        name: app-server-clone-root
+----
+
+利用側の各 namespace には、独自の DataImportCron、または中央の namespace にある共有 DataSource へのアクセスを許可する RBAC ルールが必要です。これは、ゴールデンイメージのチュートリアル xref:custom-golden-images.adoc[カスタムゴールデンイメージ] で使用されているのと同じパターンです。
+
+[[verifying-data-integrity]]
+== データの整合性の検証
+
+エクスポートとインポートのチェーンにおけるすべてのホップはファイル転送であり、すべての転送でデータがサイレントに破損する可能性があります。検証を行うことで、動作するデモが信頼できる手順へと変わります。
+
+[[_checksums]]
+=== ステップ 1: チェックサム
+
+ダウンロード直後にソース側でチェックサムを計算します。
+
+[source,bash,role=execute]
+----
+sha256sum app-server-root.img
+----
+
+レジストリへのアップロード後、ターゲット側でのレジストリからのダウンロード後、バックアップストレージからの取得後など、下流の各保存ポイントで再度計算します。値は完全に一致する必要があります。バックアップのセクションで行っているように、チェックサムをアーティファクトの横に保存し、検証が値を記憶していることに依存しないようにします。
+
+[[_image_validation]]
+=== ステップ 2: イメージの検証
+
+`qemu-img check` は、qcow2 などの形式に見られる内部整合性構造を検証します。KubeVirt が常にエクスポートする形式である raw イメージはサポートしていないため、ここでは使用できません。
+
+raw イメージの場合、`qemu-img info` が利用可能な検証方法です。ファイルがディスクイメージとして解析できることを確認し、実際のサイズを報告することで、途中で切れたダウンロード、ゼロ長のファイル、または実際にはディスクイメージではないファイルを検出します。
+
+[source,bash,role=execute]
+----
+qemu-img info app-server-root.img
+----
+
+解析に失敗したファイル、またはエクスポート時に生成されたサイズと一致しないサイズを報告するファイルは、転送中に破損しています。インポートするのではなく、再ダウンロードしてください。このチェックでは、形式自体は整っているファイル内部の微細なビットレベルの破損は検出できません。上記のチェックサム比較こそが、すべてのホップにわたるバイト単位の整合性を証明するものです。
+
+[[_post_import_validation]]
+=== ステップ 3: インポート後の検証
+
+DataVolume が `Succeeded` を報告したら、CDI が書き込んだサイズとフォーマットを確認します。
+
+[source,bash,role=execute]
+----
+oc get dv app-server-root -n vm-import-demo \
+  -o jsonpath='{.status.phase}{"\n"}{.status.progress}'
+----
+
+決定的なテストは機能テストです。つまり、VM が起動し、`Ready True` の状態で `Running` を報告し、コンソールで応答することです。サイレント破損があるディスクでもインポート自体は成功することがよくありますが、起動時に失敗します。重要な VM の場合は、切り替える前に、データベースの整合性チェックなどのアプリケーションレベルのチェックをインポート後に実行してください。
+
+[[_encryption_in_transit]]
+=== ステップ 4: 転送中の暗号化
+
+* エクスポート Route は HTTPS 経由で提供されるため、クラスターとワークステーション間のダウンロードはデフォルトで暗号化されます。`--insecure` フラグは証明書の検証のみを無効にし、暗号化は無効にしません。自己署名証明書を使用するラボ環境では許容されますが、本番環境では代わりにダウンロード側でクラスター CA を信頼するか、`--port-forward` を使用して API サーバー経由でトンネリングしてください。
+* レジストリへのプッシュおよびプルは HTTPS 経由で暗号化され、レジストリの認証情報またはプルシークレットを使用して認証されます。
+* オブジェクトストレージの転送には HTTPS エンドポイントが使用され、署名付き URL によってスコープが限定された期間限定の認可が追加されます。
+* 内部エクスポート URL は平文の HTTP です。クラスターネットワーク外に出ることはありませんが、信頼できないパス経由で内部トラフィックをルーティングするのではなく、外部 URL または `--port-forward` を使用してください。
+
+== エクスポートおよびインポートワークフローの自動化
+
+上記の手動手順は、VM の停止、エクスポートの作成、準備完了の待機、ディスクとマニフェストのダウンロード、任意のトランスポートへの転送、ターゲットへのインポートという 6 つのステップで構成されています。各ステップは単一の CLI コマンドであるため、ワークフロー全体を簡単にスクリプト化できます。
+
+=== ステップ 1: エクスポートのダウンロードの自動化
+
+`virtctl vmexport` には、無人実行向けに設計されたフラグが含まれています。
+
+* `--ttl` はエクスポートが存在する期間を制限するため、パイプラインが失敗しても、残ったエクスポートは自動的に削除されます
+* `--readiness-timeout` は、エクスポートが準備完了にならない場合にハングするのではなく、コマンドを失敗させます
+* `--retry` は、一時的なダウンロードエラーを再試行します
+* `--delete-vme` は、ダウンロードが成功した後にエクスポートオブジェクトを削除します
+
+たとえば、無人ダウンロードは次のようになります。
+
+[source,bash,role=execute]
+----
+virtctl vmexport download app-server-export --volume=app-server-root \
+  --output=app-server-root.img --insecure --retry=3 --readiness-timeout=10m \
+  --delete-vme -n vm-export-demo
+----
+
+=== ステップ 2: ターゲットインポートの自動化
+
+自動実行のターゲット側は、<<importing-a-vm-into-the-target-cluster>> のインポートシーケンスであり、VM が起動される前に DataVolume が準備完了状態になることを条件とします。
+
+xref:attachment$vm-export-import/dv-registry-import.yaml[dv-registry-import.yaml のダウンロード]
+
+[source,bash,role=execute]
+----
+oc apply -f dv-registry-import.yaml
+----
+
+[source,bash,role=execute]
+----
+oc wait dv app-server-root --for=condition=Ready --timeout=10m -n vm-import-demo
+----
+
+xref:attachment$vm-export-import/vm-app-server-imported.yaml[vm-app-server-imported.yaml のダウンロード]
+
+[source,bash,role=execute]
+----
+oc apply -f vm-app-server-imported.yaml
+----
+
+[source,bash,role=execute]
+----
+virtctl start app-server -n vm-import-demo
+----
+
+`oc wait` コマンドはインポートが完了するまでブロックするため、スクリプト内でステップが直接連鎖します。インポートが失敗するかタイムアウトを超えて停止すると、ゼロ以外の終了コードが返され、不完全なディスクに対して VM が起動される前にパイプラインが停止します。
+
+プラットフォームがすでに提供している任意のスケジューラーでコマンドシーケンスをラップします。一般的なパターンは次のとおりです。
+
+* **CI パイプライン**: Jenkins または GitLab CI ジョブでエクスポート、ダウンロード、プッシュのシーケンスを実行し、チェックサム検証ステップをゲートとして設けることで、破損した転送データがレジストリに到達するのを防ぎます
+* **スケジュールされたバックアップ**: `oc` と `virtctl` を含むコンテナを実行する OpenShift CronJob または外部スケジューラーにより、選択した VM に対して S3 へのエクスポート手順を毎晩実行します
+* **ディザスターリカバリーレプリケーション**: 同じスケジュールされたジョブを 2 つ目のクラスターに向け、レジストリまたは HTTP DataVolume を使用してインポートすることで、DR クラスターが常に最新のコピーを保持するようにします
+
+どのスケジューラーを選択する場合でも、自動化フロー内にチェックサムの比較を組み込んでください。転送を検証しないバックアップパイプラインは、破損したディスクをそのまま静かにバックアップしてしまいます。
+
+自動エクスポートにおける 2 つの安全ルール: コピーの一貫性を常に保つために停止中またはスナップショットベースの VM に対してスケジュールすること、そしてパイプラインがクラッシュした場合に認証済みのエクスポートエンドポイントが必要以上に長く公開され続けないよう、短い TTL を使用することです。
+
+== トラブルシューティング
+
+=== VirtualMachineExport が Ready にならない
+
+条件とイベントを確認します。
+
+[source,bash,role=execute]
+----
+oc describe vmexport app-server-export -n vm-export-demo
+----
+
+一般的な原因としては、ソース VM がディスクを使用中のまま実行されている、`tokenSecretRef` で参照されている token secret が存在しない、または Export Pod の起動に失敗したなどが挙げられます。Export Pod を直接確認します。
+
+[source,bash,role=execute]
+----
+oc get pods -n vm-export-demo
+----
+
+=== ダウンロード時の証明書エラー
+
+`x509: certificate signed by unknown authority` のようなエラーは、ワークステーションで Route の証明書が信頼されていないことを意味します。ラボ環境では `--insecure` を使用してください。本番環境では、ダウンロードするシステムにクラスター CA 証明書をインストールするか、`--port-forward` を使用してください。
+
+=== ダウンロード時の 401 Unauthorized
+
+トークンが欠落しているか、誤っているか、別のエクスポートに属しています。現在のトークンを取得し、シークレット名が `spec.tokenSecretRef` と一致することを確認します:
+
+[source,bash,role=execute]
+----
+virtctl vmexport get-token app-server-export -n vm-export-demo
+----
+
+=== VirtualMachineExport が消失した
+
+エクスポートは TTL (デフォルトでは 2 時間) が切れると削除されます。長時間の転送の場合は、エクスポートを再作成し、`--ttl` を使用して期間を延長してください。
+
+=== インポート DataVolume が ImportInProgress のまま停止している
+
+実際の転送は importer Pod が実行します。実際のエラーを確認するには、この Pod を調査してください:
+
+[source,bash,role=execute]
+----
+oc get pods -n vm-import-demo
+----
+
+[source,bash,role=execute]
+----
+oc logs <importer-pod-name> -n vm-import-demo
+----
+
+一般的な原因としては、レジストリリポジトリがプライベートであり `secretRef` が設定されていないこと、ターゲットクラスターがレジストリまたは HTTP URL を名前解決できないか到達できないこと、あるいは URL が有効期限切れの署名付き URL であることなどが挙げられます。
+
+=== インポートした VM が起動しない
+
+インポートは完了したものの起動に失敗する VM は、通常ディスクが破損しています。ソースファイルに対して `qemu-img info` を実行し、引き続き解析可能で想定どおりのサイズが報告されることを確認し、転送前後のチェックサムを比較してから再インポートしてください。イメージが破損していない場合は、インポートした VM の Volume Mode と Access Mode をソース PVC と比較してください。
+
+== クリーンアップ
+
+=== ステップ 1: ソースリソースの削除
+
+ソースクラスターで、エクスポート、VM、namespace を削除します。
+
+[source,bash,role=execute]
+----
+virtctl vmexport delete app-server-export -n vm-export-demo
+----
+
+[source,bash,role=execute]
+----
+oc delete vm app-server -n vm-export-demo
+oc delete namespace vm-export-demo
+----
+
+=== ステップ 2: ターゲットリソースの削除
+
+ターゲットクラスターで、VM、インポートされたディスク、共有リソース、namespace を削除します。
+
+[source,bash,role=execute]
+----
+oc delete vm app-server app-server-clone -n vm-import-demo
+oc delete dataimportcron app-server-image -n vm-import-demo
+oc delete dv --all -n vm-import-demo
+oc delete secret quay-credentials -n vm-import-demo
+oc delete namespace vm-import-demo
+----
+
+=== ステップ 3: ワークステーションアーティファクトの削除
+
+ワークステーションのアーティファクトを削除します。
+
+[source,bash,role=execute]
+----
+rm -f app-server-root.img app-server-root.sha256 app-server-manifest.yaml \
+  Containerfile
+----
+
+quay.io のコンテナイメージおよび S3 にアップロードされたオブジェクトはクラスター外にあります。不要になった場合は、レジストリコンソールおよびストレージコンソールから削除してください。
+
+== まとめ
+
+このチュートリアルでは、以下の内容を学習しました。
+
+* VirtualMachineExport リソースとは何か、またトークン認証されたダウンロードエンドポイントがどのように機能するか
+* `virtctl vmexport create` またはマニフェストからエクスポートを作成する方法、および `virtctl vmexport download` または通常の `curl` を使用してディスクを取得する方法
+* VM ディスクを containerDisk イメージとしてパッケージ化し、コンテナレジストリにプッシュする方法
+* ターゲットクラスターにディスクをインポートする 3 つの方法: `virtctl image-upload`、レジストリ DataVolume、HTTP DataVolume
+* エクスポートした VM マニフェストをターゲットクラスターに適応させて再適用する方法
+* レジストリまたはオブジェクトストレージをトランスポートとして使用し、これらの手順を反復可能なクロスクラスターマイグレーションに連結する方法
+* オフラインバックアップのために VM ディスクを S3 互換ストレージにエクスポートする方法、および署名付き URL を使用してそれらをリストアする方法
+* DataImportCron および DataSource リソースを使用して、共有用の VM イメージを公開する方法
+* チェックサム、`qemu-img info`、インポート後の検証を使用して整合性を確認する方法と、転送がどのように暗号化されるか
+* スクリプト向けの vmexport フラグ、スケジューラー、CI パイプラインを使用してワークフローを自動化する方法
+
+エクスポートとインポートによって VM ライフサイクルのツールボックスが完成します。クローン作成とスナップショットはクラスター内で VM を移動させますが、エクスポートとインポートはクラスター間、バックアップ、他のチームへ VM を移動させます。
+
+== 参照
+
+* xref:import-qcow2-boot-volume.adoc[qcow2 ブートボリュームのインポート] - クラスターへのディスクイメージのアップロード
+* xref:cloning-vms.adoc[VM のクローン作成] - エクスポートおよびインポートに代わる同一クラスター内の手段
+* xref:vm-snapshots.adoc[VM スナップショット] - エクスポートも可能なポイントインタイムコピー
+* xref:custom-golden-images.adoc[カスタムゴールデンイメージ] - DataSource 共有パターンの詳細
+* xref:storage:cdi-operations.adoc[CDI の操作] - CDI のインポート、クローン、アップロードの仕組み
+* link:https://docs.redhat.com/en/documentation/openshift_container_platform/{ocp-docs-version}/html/virtualization/managing-vms#virt-exporting-vms[仮想マシンのエクスポート,window=_blank]
+* link:https://kubevirt.io/user-guide/storage/export_api/[KubeVirt VM エクスポートドキュメント,window=_blank]
+* link:https://kubevirt.io/user-guide/storage/disks_and_volumes/#containerdisk[KubeVirt containerDisks,window=_blank]

@@ -7,15 +7,10 @@
 
 == 前提条件
 
-* **OpenShift 4.18 以上**
+* **OpenShift {ocp-min-version} 以上**
 * **利用可能なローカルディスク**: クラスターノード上に少なくとも 1 台の未使用ディスクが必要です
-* **クラスター管理者権限**: Operator のインストールおよび StorageClass の作成に必要です
+* **クラスター管理者権限**: Operator のインストールおよび Storage Class の作成に必要です
 * **ディスク内の既存データ**: Operator は `forceWipeDevicesAndDestroyAllData` パラメーターを使用してディスクを強制的に初期化できます
-
-検証済みバージョン:
-----
-OpenShift 4.19, 4.20
-----
 
 == 重要な警告
 
@@ -150,7 +145,7 @@ oc get csv -n openshift-lvm-storage
 oc get pods -n openshift-lvm-storage
 ----
 
-想定される出力 (Operator インストール後、LVMCluster 作成前):
+出力例 (Operator インストール後、LVMCluster 作成前):
 [source,text]
 ----
 NAME                             READY   STATUS    RESTARTS   AGE
@@ -159,7 +154,7 @@ lvms-operator-864b6975bb-kxt4t   1/1     Running   0          2m
 
 NOTE: この段階では `lvms-operator` pod のみが表示されるはずです。`vg-manager` pod は、ステップ 3 で LVMCluster リソースを作成した後に自動的に作成されます。
 
-想定される出力 (ステップ 3 で LVMCluster を作成した後):
+出力例 (ステップ 3 で LVMCluster を作成した後):
 [source,text]
 ----
 NAME                                  READY   STATUS    RESTARTS   AGE
@@ -248,18 +243,18 @@ EOF
 
 === 設定パラメーターの解説
 
-* **`name: vg1`**: ボリュームグループ名 (ディスク上に作成されます)
+* **`name: vg1`**: Volume Group 名 (ディスク上に作成されます)
 * **`default: true`**: deviceClass をクラスターのデフォルトに設定
-  ** **目的**: デフォルトの deviceClass がないという警告を防止
+  ** **目的**: Default deviceClass がないという警告を防止
   ** **効果**: PVC で明示的に指定しなくても、生成された StorageClass を利用可能に設定
   ** **注意**: 複数の deviceClass を持つ場合、デフォルトに設定できるのは 1 つのみ
 * **`thinPoolConfig`**: 効率的なストレージ使用のためのシンプロビジョニングを設定
-  ** `sizePercent: 90`: thin pool にディスク領域の 90%を使用
+  ** `sizePercent: 90`: Thin Pool にディスク領域の 90%を使用
   ** `overprovisionRatio: 10`: 10 倍のオーバープロビジョニングを許可 (物理的に利用可能な容量以上のストレージをプロビジョニング)
 * **`nodeSelector`**: 設定するノード (この例では Worker Node)
 * **`deviceSelector.paths`**: 使用する特定のディスクデバイスパス
   ** `/dev/sda`、`/dev/disk/by-path/...`、`/dev/disk/by-id/...` などが使用可能
-* **`forceWipeDevicesAndDestroyAllData: true`**: 重要なパラメータ
+* **`forceWipeDevicesAndDestroyAllData: true`**: 重要なパラメーター
   ** **目的**: ディスク上のすべての既存データとパーティションを消去
   ** **使用条件**: ディスクに既存のファイルシステム、パーティション、LVM 設定がある場合
   ** **効果**: 完全なデータ破棄 - 回復は不可
@@ -274,10 +269,10 @@ LVMCluster の準備ができているか、簡単なヘルスチェックを実
 # LVMCluster ステータスを確認
 oc get lvmcluster -n openshift-lvm-storage
 
-# volume group が作成されたことを確認
+# Volume Group が作成されたことを確認
 oc debug node/<node-name> -- chroot /host vgs
 
-# thin pool が作成されたことを確認
+# Thin Pool が作成されたことを確認
 oc debug node/<node-name> -- chroot /host lvs
 ----
 
@@ -285,14 +280,14 @@ oc debug node/<node-name> -- chroot /host lvs
 
 * LVMCluster が `STATUS: Ready` と表示される
 * VG `vg1` が適切なサイズで表示される
-* シンプール `thin-pool-1` がアクティブであり、データ/メタデータの使用量が少ない
+* Thin Pool `thin-pool-1` がアクティブであり、データ/メタデータの使用量が少ない
 
-詳細な確認手順、想定される出力、トラブルシューティングについては、xref:lvm-troubleshooting.adoc[LVM Storage トラブルシューティングガイド]を参照してください。
+詳細な確認手順、出力例、トラブルシューティングについては、xref:lvm-troubleshooting.adoc[LVM Storage トラブルシューティングガイド]を参照してください。
 
 [[_step_5_set_default_storageclass]]
-== ステップ 5: デフォルト StorageClass の設定
+== ステップ 5: Default StorageClass の設定
 
-LVM Operator は `lvms-vg1` という名前の StorageClass を自動的に作成しますが、デフォルトには設定しません。OpenShift Virtualization が VM ディスクおよび DataVolume 用のストレージを自動的にプロビジョニングするためには、`lvms-vg1` をデフォルト StorageClass に設定することが不可欠です。
+LVM Operator は `lvms-vg1` という名前の StorageClass を自動的に作成しますが、デフォルトには設定しません。OpenShift Virtualization が VM ディスクおよび DataVolume 用のストレージを自動的にプロビジョニングするためには、`lvms-vg1` を Default StorageClass に設定することが不可欠です。
 
 === StorageClass が存在することの確認
 
@@ -301,7 +296,7 @@ LVM Operator は `lvms-vg1` という名前の StorageClass を自動的に作�
 oc get storageclass
 ----
 
-想定される出力:
+出力例:
 [source,text]
 ----
 NAME       PROVISIONER   RECLAIMPOLICY   VOLUMEBINDINGMODE      ALLOWVOLUMEEXPANSION   AGE
@@ -310,7 +305,7 @@ lvms-vg1   topolvm.io    Delete          WaitForFirstConsumer   true            
 
 NOTE: `(default)` アノテーションが表示されていません。この StorageClass はまだデフォルトではありません。
 
-=== デフォルト StorageClass の設定
+=== Default StorageClass の設定
 
 LVM StorageClass をクラスターのデフォルトに設定します。
 
@@ -326,22 +321,22 @@ oc patch storageclass lvms-vg1 -p '{"metadata": {"annotations":{"storageclass.ku
 oc describe sc | grep IsDefaultClass
 ----
 
-デフォルト設定後の想定される出力:
+デフォルト設定後の出力例:
 [source,text]
 ----
 NAME                 PROVISIONER   RECLAIMPOLICY   VOLUMEBINDINGMODE      ALLOWVOLUMEEXPANSION   AGE
 lvms-vg1 (default)   topolvm.io    Delete          WaitForFirstConsumer   true                   6m
 ----
 
-`(default)` アノテーションにより、これがデフォルト StorageClass であることが確認できます。
+`(default)` アノテーションにより、これが Default StorageClass であることが確認できます。
 
 === OpenShift Virtualization にとって重要な理由
 
-デフォルト StorageClass の設定は、OpenShift Virtualization にとって非常に重要です。
+Default StorageClass の設定は、OpenShift Virtualization にとって非常に重要です。
 
-==== DataSource OS イメージはデフォルトストレージが必要
+==== DataSource OS イメージは Default Storage が必要
 
-OpenShift Virtualization の DataSource OS イメージ (Fedora、RHEL、CentOS Stream、Windows) は、ブートソースボリュームを自動的に作成するためにデフォルト StorageClass を必要とします。
+OpenShift Virtualization の DataSource OS イメージ (Fedora、RHEL、CentOS Stream、Windows) は、ブートソースボリュームを自動的に作成するために Default StorageClass を必要とします。
 
 [source,bash,role=execute]
 ----
@@ -349,11 +344,11 @@ OpenShift Virtualization の DataSource OS イメージ (Fedora、RHEL、CentOS 
 oc get datasources -n openshift-virtualization-os-images
 ----
 
-デフォルト StorageClass がない場合、これらの DataSource は保留状態のままとなり、VM 作成に使用できません。
+Default StorageClass がない場合、これらの DataSource は保留状態のままとなり、VM 作成に使用できません。
 
 ==== VM 用の自動 PVC 作成
 
-`dataVolumeTemplates` を使用して VM を作成する際、`storageClassName` が指定されていない場合は、デフォルト StorageClass が使用されます。
+`dataVolumeTemplates` を使用して VM を作成する際、`storageClassName` が指定されていない場合は、Default StorageClass が使用されます。
 
 [source,yaml]
 ----
@@ -373,11 +368,11 @@ dataVolumeTemplates:
       namespace: openshift-virtualization-os-images
 ----
 
-これにより、明示的に指定しなくても、デフォルト StorageClass (`lvms-vg1`) が自動的に使用されます。
+これにより、明示的に指定しなくても、Default StorageClass (`lvms-vg1`) が自動的に使用されます。
 
 ==== VM 作成の簡素化
 
-デフォルト StorageClass があれば、以下のメリットがあります。
+Default StorageClass があれば、以下のメリットがあります。
 
 * VM テンプレートがそのまま動作する
 * DataSource のクローンが自動的に行われる
@@ -386,7 +381,7 @@ dataVolumeTemplates:
 
 ==== ブートソースの準備
 
-デフォルト StorageClass が利用可能な場合、OpenShift Virtualization Operator は一般的な OS イメージのブートソースを自動的に準備できます。
+Default StorageClass が利用可能な場合、OpenShift Virtualization Operator は一般的な OS イメージのブートソースを自動的に準備できます。
 
 [source,bash,role=execute]
 ----
@@ -396,7 +391,7 @@ oc get DataImportCron -n openshift-virtualization-os-images
 
 === 代替手段：VM 内での StorageClass の明示的指定
 
-デフォルト StorageClass を設定しない場合は、すべての VM 定義で明示的に指定する必要があります。
+Default StorageClass を設定しない場合は、すべての VM 定義で明示的に指定する必要があります。
 
 [source,yaml]
 ----
@@ -417,7 +412,7 @@ dataVolumeTemplates:
       namespace: openshift-virtualization-os-images
 ----
 
-NOTE: 運用を簡素化し、ブートソースの自動プロビジョニングを有効にするため、OpenShift Virtualization クラスターには必ずデフォルト StorageClass を設定してください。
+NOTE: 運用を簡素化し、ブートソースの自動プロビジョニングを有効にするため、OpenShift Virtualization クラスターには必ず Default StorageClass を設定してください。
 
 == ステップ 6: ストレージプロビジョニングのテスト
 
@@ -489,7 +484,7 @@ oc wait --for=condition=Ready pod/lvms-test-pod --timeout=120s
 # ボリュームへの書き込みをテスト
 oc exec lvms-test-pod -- sh -c "echo 'LVM Storage Test' > /data/test.txt && cat /data/test.txt"
 
-# 想定される出力: LVM Storage Test
+# 出力例: LVM Storage Test
 ----
 
 テストリソースをクリーンアップします。
@@ -506,11 +501,11 @@ LVM ストレージのインストールや運用中に問題が発生した場�
 
 トラブルシューティングガイドでは以下を扱っています。
 
-* 想定される出力を含む完全な確認コマンド
+* 出力例を含む完全な確認コマンド
 * 一般的な問題とその解決策
 * デバイスの検出と消去の問題
 * PVC プロビジョニングの問題
-* thin pool の管理
+* Thin Pool の管理
 * 診断手順
 
 == forceWipeDevicesAndDestroyAllData の理解
@@ -519,9 +514,9 @@ LVM ストレージのインストールや運用中に問題が発生した場�
 
 `forceWipeDevicesAndDestroyAllData: true` パラメーターは以下の動作を行います。
 
-. **パーティションテーブルの削除**: GPT、MBR、およびすべてのパーティション情報を消去します
-. **ファイルシステムの破壊**: ext4、xfs、btrfs、およびその他のファイルシステムの署名を削除します
-. **LVM メタデータの消去**: 既存の物理ボリューム、ボリュームグループ、論理ボリュームを削除します
+. **パーティションテーブルの削除**: GPT、MBR、すべてのパーティション情報を消去します
+. **ファイルシステムの破壊**: ext4、xfs、btrfs、その他のファイルシステムの署名を削除します
+. **LVM メタデータの消去**: 既存の物理ボリューム、Volume Group、論理ボリュームを削除します
 . **ディスク先頭のゼロ埋め**: ディスクの最初の数メガバイトをゼロで埋め、クリーンな状態を確保します
 . **再利用の強制**: LVM Operator がディスクの所有権を取得できるようにします
 
@@ -571,5 +566,5 @@ oc debug node/<node-name> -- chroot /host lsblk -d -o NAME,SERIAL /dev/sda
 
 == 参照
 
-* link:https://docs.redhat.com/en/documentation/openshift_container_platform/4.20/html/storage/persistent-storage-using-local-storage#persistent-storage-using-lvms[LVM ストレージを使用した永続ストレージ,window=_blank]
-* link:https://docs.redhat.com/en/documentation/openshift_container_platform/4.20/html/storage/understanding-persistent-storage#storage-classes_understanding-persistent-storage[永続ストレージの理解,window=_blank]
+* link:https://docs.redhat.com/en/documentation/openshift_container_platform/{ocp-docs-version}/html/storage/persistent-storage-using-local-storage#persistent-storage-using-lvms[LVM ストレージを使用した永続ストレージ,window=_blank]
+* link:https://docs.redhat.com/en/documentation/openshift_container_platform/{ocp-docs-version}/html/storage/understanding-persistent-storage#storage-classes_understanding-persistent-storage[永続ストレージの理解,window=_blank]

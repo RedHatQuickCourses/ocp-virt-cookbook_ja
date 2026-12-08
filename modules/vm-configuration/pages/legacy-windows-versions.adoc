@@ -25,7 +25,7 @@ WARNING: Windows XP および Server 2003 はそれぞれ 2014 年と 2015 年�
 * インストールおよび設定済みの `oc` および `virtctl` CLI ツール
 * ワークステーションにインストールされた `qemu-img` (RHEL/Fedora では `qemu-img` パッケージ、macOS では Homebrew 経由の `qemu` によって提供)
 * 既存のインストール環境からのレガシー Windows ディスクイメージ (VMDK、VHD、VHDX、raw)、または SATA ドライバーを含む Windows XP/Server 2003 インストール ISO
-* ディスクイメージに対して十分な利用可能容量を持つデフォルトの StorageClass
+* ディスクイメージに対して十分な利用可能容量を持つ Default StorageClass
 
 == ステップ 1: ディスクイメージの変換
 
@@ -62,7 +62,7 @@ qemu-img info windows-legacy.qcow2
 ----
 
 [source,text]
-.想定される出力
+.出力例
 ----
 image: windows-legacy.qcow2
 file format: qcow2
@@ -105,7 +105,7 @@ virtctl image-upload pvc windowsxp-dv \
   --insecure
 ----
 
-NOTE: このコマンドは、PersistentVolumeClaim に直接アップロードするために `dv` ではなく `pvc` を使用します。これにより、`WaitForFirstConsumer` binding mode を使用する Storage Class での CDI volume populator フローに関する問題を回避できます。`--force-bind` フラグにより、PVC が即座にバインドされます。
+NOTE: このコマンドは、PersistentVolumeClaim に直接アップロードするために `dv` ではなく `pvc` を使用します。これにより、`WaitForFirstConsumer` Binding Mode を使用する Storage Class での CDI volume populator フローに関する問題を回避できます。`--force-bind` フラグにより、PVC が即座にバインドされます。
 
 IMPORTANT: `--insecure` フラグは、CDI アップロードプロキシが自己署名証明書を使用する開発環境で必要になることがよくあります。本番環境では、代わりに適切な TLS 証明書を設定してください。
 
@@ -117,7 +117,7 @@ oc get pvc windowsxp-dv
 ----
 
 [source,text]
-.想定される出力
+.出力例
 ----
 NAME           STATUS   VOLUME                                     CAPACITY   ACCESS MODES   STORAGECLASS   AGE
 windowsxp-dv   Bound    pvc-xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx   130Gi      RWO            lvms-vg1       5m
@@ -161,7 +161,7 @@ oc get vm windowsxp -w
 ----
 
 [source,text]
-.想定される出力
+.出力例
 ----
 NAME        AGE   STATUS    READY
 windowsxp   10s   Running   True

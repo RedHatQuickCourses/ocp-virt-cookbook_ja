@@ -9,15 +9,67 @@
 
 Red Hat OpenShift Virtualization 上でホストされている Windows VM に、Microsoft リモートデスクトップを使用してアクセスする必要があるユーザー向けです。
 
+== ユースケース
+
+[cols="1,2"]
+|===
+|ユースケース |説明
+
+|開発者デスクトップ
+|場所を問わずアクセス可能な、Visual Studio や .NET ワークロード向けのクラウドホスト型開発環境としての Windows VM
+
+|CI/CD Windows エージェント
+|失敗したパイプライン実行のデバッグ用に RDP 経由でアクセス可能な、.NET アプリケーション向け Windows ビルドエージェント
+
+|レガシーアプリケーションのホスティング
+|OpenShift 上でホストされ、エンドユーザーがリモートでアクセスする SAP GUI や社内ツールなどの Windows GUI アプリケーション
+
+|トレーニングとラボ
+|トレーニングセッション向けに受講者ごとにプロビジョニングされ、それぞれが一意の RDP エンドポイントで公開される Windows VM
+|===
+
 == ネットワークトポロジー
 
-=== ネットワークアーキテクチャの理解
+次の図は、RDP クライアントが OpenShift Virtualization で実行されている Windows VM に到達する仕組みを示しています。2 つのサービス公開オプションがサポートされています。
 
-表示される IP アドレスの差異は予期される動作です。
+----
+┌─────────────────────────────────────────────────────────────────┐
+│ RDP Client (Windows Workstation)                                │
+│   Remote Desktop Connection on port 3389                        │
+└────────────────────────┬────────────────────────────────────────┘
+                         │
+             ┌───────────┴───────────┐
+             │                       │
+             ▼                       ▼
+┌─────────────────────┐   ┌──────────────────────────────────────┐
+│ Option A:           │   │ Option B:                            │
+│ MetalLB LoadBalancer│   │ NodePort Service                     │
+│ Dedicated VIP       │   │ Worker Node IP + port (30000-32767)  │
+│ port 3389           │   │ mapped to port 3389                  │
+└──────────┬──────────┘   └───────────────┬──────────────────────┘
+           │                              │
+           └──────────────┬───────────────┘
+                          │
+                          ▼
+┌─────────────────────────────────────────────────────────────────┐
+│ Kubernetes Service (port 3389)                                  │
+│   selector: vm.kubevirt.io/name: <your-vm-name>                 │
+└────────────────────────┬────────────────────────────────────────┘
+                         │
+                         ▼
+┌─────────────────────────────────────────────────────────────────┐
+│ virt-launcher Pod (OpenShift Virtualization runtime)            │
+└────────────────────────┬────────────────────────────────────────┘
+                         │
+                         ▼
+┌─────────────────────────────────────────────────────────────────┐
+│ Windows 11 VM                                                   │
+│   RDP Server on port 3389                                       │
+│   Internal IPs: 10.0.2.2 (guest NIC) / 10.128.x.x (pod)         │
+└─────────────────────────────────────────────────────────────────┘
+----
 
-* **10.0.2.2**: Windows OS 内の VM の内部ネットワークインターフェース IP
-* **10.128.1.132**: OpenShift クラスター内の内部 Pod IP
-* **いずれも外部から直接ルーティング不可** - サービスによる公開が必要
+NOTE: VM の内部 IP (10.0.2.2 および 10.128.x.x) は外部からルーティングできません。Kubernetes Service が外部エンドポイントから VM へのマッピングを処理します。
 
 == 前提条件
 
@@ -106,9 +158,9 @@ NodePort を使用する場合は、割り当てられたポートを記録し�
 
 ===== オプション B: コマンドラインインターフェース (CLI)
 
-. **Service 定義を作成**
+. **Service 定義をダウンロード**
 +
-`rdp-service.yaml` を作成します。
+xref:attachment$remote-access-windows-vms/rdp-service.yaml[rdp-service.yaml をダウンロード]
 +
 [source,yaml]
 ----
@@ -187,7 +239,84 @@ oc get nodes -o wide
 
 == セキュリティ上の考慮事項
 
-NOTE: RDP をインターネットに公開するとセキュリティ上のリスクが生じます。本番環境では VPN や踏み台ホストの使用を検討してください。可能であれば、Windows でネットワークレベル認証 (NLA) を有効にしてください。強力なパスワードを使用し、証明書ベースの認証も検討してください。アクセスログを定期的に監視してください。
+RDP をインターネットに直接公開すると、重大なセキュリティリスクが生じます。
+これらのアクセス制御は、誰がどのように RDP サービスに到達できるかを制御することで、RDP サービスの公開範囲を制限します。
+
+*アクセス制御のために次のいずれかを選択してください:*
+
+* *NetworkPolicy* — 外部サービスが公開されている場合に適用されます。ポート 3389 に到達できる送信元 IP を制限します。
+* *SSH トンネル経由の RDP* — 外部への公開を完全に回避したい場合に適用されます。
+
+*さらに、接続自体を保護するために以下を適用してください:*
+
+* *信頼された RDP リスナー証明書* — クライアントが VM の ID を検証するために使用できる証明書を設定することで、接続自体を保護します。
+* *ネットワークレベル認証* — セッションが確立される前に認証を要求することで RDP サービスを強化する、Windows 側の設定です。
+
+=== NetworkPolicy を使用したアクセスの制限
+
+RDP の Ingress を特定の送信元 IP 範囲からに制限する NetworkPolicy を作成します:
+
+xref:attachment$remote-access-windows-vms/restrict-rdp-networkpolicy.yaml[restrict-rdp-networkpolicy.yaml のダウンロード]
+
+[source,yaml]
+----
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: restrict-rdp-access
+  namespace: <your-namespace>
+spec:
+  podSelector:
+    matchLabels:
+      vm.kubevirt.io/name: <your-vm-name>
+  policyTypes:
+  - Ingress
+  ingress:
+  - from:
+    - ipBlock:
+        cidr: 203.0.113.0/24
+    ports:
+    - protocol: TCP
+      port: 3389
+----
+
+`203.0.113.0/24` を、組織で許可されている IP 範囲に置き換えます。
+
+WARNING: このポリシーを使用して RDP クライアント IP を許可リストに登録する場合は、RDP Service に
+`spec.externalTrafficPolicy: Local` を設定します。これにより、サポートされている `NodePort` および `LoadBalancer` 構成でクライアントの送信元 IP が保持されます。
+詳細は、
+link:https://kubernetes.io/docs/tutorials/services/source-ip/[Using Source IP,window=_blank] を参照してください。
+
+次のコマンドを使用して、RDP Service にこのフィールドを設定します。
+
+[source,bash,role=execute]
+----
+oc patch service <your-rdp-service-name> --type merge -p '{"spec":{"externalTrafficPolicy":"Local"}}'
+----
+
+NOTE: このポリシーは、指定された送信元範囲からの TCP ポート 3389 を許可し、選択された VM Pod へのその他の Ingress をブロックします。VM が追加のポートでトラフィックを受信する必要がある場合は、それらのポートをこのポリシーに追加します。NetworkPolicy は加算的です。同じ VM Pod を選択する別のポリシーがより広い Ingress を許可している場合、そのトラフィックは引き続き許可されます。この許可リストに依存する前に、重複するポリシーがないか確認してください。詳細は、
+link:https://kubernetes.io/docs/concepts/services-networking/network-policies/[Kubernetes NetworkPolicies,window=_blank] を参照してください。
+
+=== SSH トンネル経由の RDP
+
+ポート 3389 を直接公開する代わりに、SSH 接続経由で RDP トラフィックをトンネリングします。SSH トンネルはセッションを暗号化し、外部からアクセス可能なサービスの作成を回避します。正確な手順は、ネットワークトポロジーおよびクラスターへのアクセス方法によって異なります。ポートフォワーディングの手順については、SSH クライアントのドキュメントを参照してください。
+
+=== 信頼された RDP リスナー証明書の設定
+
+デフォルトでは、Windows は RDP リスナー用に自己署名証明書を生成するため、クライアントに信頼されない証明書の警告が表示されます。本番環境では、RDP クライアントが信頼する CA によって署名された証明書に置き換えてください。リスナー証明書はサーバーの ID を検証するものであり、ユーザーを認証するものではありません。中間者攻撃を防ぐため、クライアントは発行元の CA を信頼し、接続に使用されるサーバー ID を検証する必要があります。
+
+詳細な手順については、link:https://learn.microsoft.com/en-us/troubleshoot/windows-server/remote/remote-desktop-listener-certificate-configurations[Remote Desktop リスナー証明書の構成に関する Microsoft ドキュメント,window=_blank] を参照してください。
+
+=== ネットワークレベル認証の有効化
+
+ネットワークレベル認証 (NLA) では、完全な RDP セッションが確立される前にユーザーに認証を要求します。これにより、デスクトップがレンダリングされる前に未認証の接続試行を拒否することで、攻撃対象領域を縮小できます。
+
+Windows 11 VM で:
+
+. **System Settings** を開き、**Remote Desktop** に移動します。
+. **Require devices to use Network Level Authentication to connect** を有効にします。
+
+NOTE: どの制御を適用する場合でも、強力なパスワードを使用し、RDP アクセスログを定期的に監視してください。
 
 == 検証とトラブルシューティング
 
@@ -232,6 +361,6 @@ NOTE: RDP をインターネットに公開するとセキュリティ上のリ�
 
 == 参照
 
-* link:https://docs.openshift.com/container-platform/latest/virt/about-virt.html[OpenShift Virtualization Documentation,window=_blank]
+* link:https://docs.openshift.com/container-platform/{ocp-docs-version}/virt/about-virt.html[OpenShift Virtualization Documentation,window=_blank]
 * link:https://kubevirt.io/user-guide/[KubeVirt User Guide,window=_blank]
 * link:https://learn.microsoft.com/en-us/windows-server/remote/remote-desktop-services/[Windows Remote Desktop Best Practices,window=_blank]

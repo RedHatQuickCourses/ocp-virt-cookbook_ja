@@ -9,15 +9,16 @@
 
 このセクションでは、以下の内容を学習します。
 
-* cloud-init、DHCP 予約、guest agent を使用した静的 IP アドレスの構成方法
+* cloud-init、DHCP 予約、Guest Agent を使用した静的 IP アドレスの構成方法
 * cloud-init の IP 構成に関する問題のトラブルシューティング方法
 * User Defined Networks (UDN) を使用した Layer2 プライマリネットワークの構成方法
+* UDN の内部動作と、トポロジー、IPAM モード、ネットワークロールの選択方法
 * 外部接続のための localnet セカンダリーネットワークのセットアップ方法
 * ネットワーク分離のための VLAN タグ付けの構成方法
 * 物理ネットワークの抽象化のための Layer2 セカンダリーネットワークの作成および使用方法
 * VM ネットワークのための Linux bridge の使用方法
-* PCI パススルーによるハードウェアアクセラレーションを活用した VM ネットワーク用の SR-IOV の構成方法
-* OVS ブリッジ構成の検証方法
+* PCI パススルーによるハードウェアアクセラレーション VM ネットワーキング用の SR-IOV の設定方法
+* OVS bridge 構成の検証方法
 * ネットワークトポロジーのパターンとユースケース
 
 == ネットワークトポロジーのオプション
@@ -27,7 +28,7 @@ OpenShift Virtualization は、以下のネットワークトポロジーのオ�
 * **User Defined Networks (UDN)**: namespace 分離を備えたカスタム Layer2 ネットワーク
 * **Localnet**: 物理ネットワークインフラストラクチャへの直接アクセス
 * **Layer2**: 物理ネットワークから抽象化されたクラスター全体の Layer2 オーバーレイネットワーク
-* **Linux Bridge**: VM 向けの従来のブリッジネットワーク
+* **Linux bridge**: VM 向けの従来のブリッジネットワーク
 * **SR-IOV**: 高パフォーマンスワークロード向けの PCI パススルーによるハードウェアアクセラレーションネットワーク
 * **OVN-Kubernetes Overlay**: Pod 接続を備えたクラスターのデフォルトネットワーク
 
@@ -35,35 +36,65 @@ OpenShift Virtualization は、以下のネットワークトポロジーのオ�
 
 このセクションのチュートリアルを進める前に、以下が準備されていることを確認してください。
 
-* OpenShift Virtualization がインストールされた OpenShift 4.19+ クラスター
+* OpenShift Virtualization がインストールされた OpenShift {ocp-min-version}+ クラスター
 * 物理ネットワーク構成用にインストールされた NMState Operator
 * 基本的なネットワーク概念 (サブネット、VLAN、ブリッジ) の理解
 * ネットワーク構成を行うためのクラスター管理者アクセス権
 
 == セクション
 
+=== アドレスの割り当てと IP 構成
+
 xref:static-ip-configuration.adoc[]::
-cloud-init、DHCP 予約、QEMU guest agent、または Windows VM 用の Sysprep を使用して、仮想マシンの静的 IP アドレスを構成します。
+cloud-init、DHCP 予約、QEMU Guest Agent、または Windows VM 用の Sysprep を使用して、VM に静的 IP アドレスを設定します。
+
+xref:dual-stack-vms.adoc[]::
+masquerade モードと User Defined Network を使用して、デュアルスタック IPv4 および IPv6 ネットワーキングで VM をデプロイします。
+
 xref:cloud-init-troubleshooting.adoc[]::
-診断コマンドや一般的な問題の解決策など、cloud-init の IP 構成に関する問題のトラブルシューティングガイドです。
+診断コマンドと一般的な解決策を使用して、cloud-init の IP 設定の問題をトラブルシューティングします。
+
+=== ネットワークの選択
+
 xref:udn-primary-networks.adoc[]::
-User Defined Networks を使用して、完全なネットワーク制御を実現する Layer2 プライマリネットワークを構成します。
-xref:localnet-secondary.adoc[]::
-外部接続のために、ClusterUserDefinedNetwork を使用して localnet セカンダリーネットワークをセットアップします。
-xref:localnet-vlan.adoc[]::
-NetworkAttachmentDefinition を使用して、VLAN タグ付けを伴う localnet セカンダリーネットワークを構成します。
-xref:cudn-localnet-vlan.adoc[]::
-namespace をまたいだ可用性を実現するために、ClusterUserDefinedNetwork を使用して VLAN タグ付けを伴う localnet セカンダリーネットワークを構成します。
+User Defined Network を使用して Layer 2 プライマリネットワークを設定します。
+
+xref:udn-deep-dive.adoc[]::
+UDN トポロジーと IPAM の選択肢、CUDN、Network Policy、ライブマイグレーションの動作、NAD ベースのネットワークからの移行について説明します。
+
 xref:layer2-secondary.adoc[]::
-物理ネットワークから抽象化された、クラスター全体での VM 接続用の Layer2 セカンダリーネットワークをセットアップします。
+物理ネットワークから抽象化されたクラスター全体の VM 接続用に、Layer 2 セカンダリーネットワークを設定します。
+
+xref:localnet-secondary.adoc[]::
+外部接続用に ClusterUserDefinedNetwork を使用して localnet セカンダリーネットワークを設定します。
+
+xref:localnet-vlan.adoc[]::
+NetworkAttachmentDefinition を使用して、VLAN タグ付けを伴う localnet セカンダリーネットワークを設定します。
+
+xref:cudn-localnet-vlan.adoc[]::
+namespace をまたいだ可用性を実現するために、ClusterUserDefinedNetwork を使用して VLAN タグ付けを伴う localnet セカンダリーネットワークを設定します。
+
 xref:linux-bridges.adoc[]::
-物理ネットワークインフラストラクチャへの直接的な VM 接続のために、Linux bridge セカンダリーネットワークを作成します。
+物理ネットワークインフラストラクチャへの直接的な VM 接続用に、Linux bridge セカンダリーネットワークを作成します。
+
 xref:sriov-secondary.adoc[]::
-仮想関数 (Virtual Functions) を直接 VM に PCI パススルーすることで、ネイティブに近いネットワークパフォーマンスを実現する SR-IOV セカンダリーネットワークを構成します。
-xref:ovs-bridge-troubleshooting.adoc[]::
-localnet ネットワークにおける OVS ブリッジ作成の問題を診断および解決します。
+仮想ファンクション (Virtual Function) の PCI パススルーを VM に直接行うことで、ネイティブに近いネットワークパフォーマンスを実現する SR-IOV セカンダリーネットワークを設定します。
+
+=== ポリシーの適用とサービスの公開
+
+xref:network-policies-vms.adoc[]::
+ゼロトラストのマイクロセグメンテーションを実現するために、NetworkPolicy および AdminNetworkPolicy を VM ワークロードに適用します。
+
+xref:metallb-loadbalancer.adoc[]::
+非 HTTP プロトコル向けに、LoadBalancer タイプの Service 経由で VM サービスを公開するように MetalLB を設定します。
+
 xref:vm-ingress-routes.adoc[]::
-OpenShift Ingress ルートを通じて、VM の HTTP および HTTPS サービスを公開します。
+OpenShift Ingress ルート経由で VM の HTTP および HTTPS サービスを公開します。
+
+=== ネットワーク設定のトラブルシューティング
+
+xref:ovs-bridge-troubleshooting.adoc[]::
+localnet ネットワークの OVS bridge 作成に関する問題を診断および解決します。
 
 === プライマリネットワークとセカンダリーネットワーク
 
@@ -88,4 +119,4 @@ localnet および Linux bridge トポロジーの場合：
 == 参照
 
 * xref:vm-configuration:internal-dns-for-vms.adoc[VM の内部 DNS] - VM の内部クラスター DNS 解決の構成
-* link:https://docs.redhat.com/en/documentation/openshift_container_platform/4.20/html/virtualization/networking[OpenShift Virtualization Networking,window=_blank]
+* link:https://docs.redhat.com/en/documentation/openshift_container_platform/{ocp-docs-version}/html/virtualization/networking[OpenShift Virtualization Networking,window=_blank]

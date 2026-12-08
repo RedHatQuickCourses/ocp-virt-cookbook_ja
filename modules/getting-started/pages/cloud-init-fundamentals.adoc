@@ -16,16 +16,9 @@ OpenShift Virtualization では、ほぼすべての VM が cloud-init を使用
 * VirtualMachine マニフェストに cloud-init を埋め込む 2 つのパターン (インライン記述と Secret 参照)
 * cloud-init が正常に実行されたことを確認する方法
 
-検証済みバージョン：
-
-[source,text]
-----
-OpenShift 4.18+
-----
-
 == 前提条件
 
-* OpenShift Virtualization がインストールされた OpenShift 4.18 以上
+* OpenShift Virtualization がインストールされた OpenShift {ocp-min-version} 以上
 * `oc` および `virtctl` CLI ツールがインストールされていること (xref:virtctl-basics.adoc[]を参照)
 * YAML 構文の基礎知識
 * VM 作成の経験 (xref:create-vm-web-console.adoc[]を参照)
@@ -205,10 +198,10 @@ cloud-init は起動プロセス中に 5 つのステージで実行されます
 
 |Final
 |起動の終了付近
-|`runcmd` コマンドの実行、パッケージのインストール、最終スクリプトの実行
+|パッケージのインストールやユーザースクリプトを含む最終モジュールを、ゲストで設定された順序で実行
 |===
 
-この順序により、ネットワーク設定 (networkData) はユーザー設定 (userData モジュール) よりも先に適用されます。`runcmd` で指定されたコマンドは、他のすべてのモジュールが完了した後に最後に実行されます。
+この順序により、ネットワーク設定 (networkData) はユーザー設定 (userData モジュール) よりも先に適用されます。`runcmd` は config ステージの後の final ステージで実行されますが、パッケージのインストールやユーザースクリプトなど、final ステージのモジュール間の順序はゲストの cloud-init 設定によって異なります。
 
 == 一般的な Cloud-config モジュール
 
@@ -359,7 +352,7 @@ spec:
                 - vim
                 - git
               runcmd:
-                - echo "cloud-init complete" > /tmp/cloud-init-done
+                - echo "Cloud-init complete" > /tmp/cloud-init-done
           name: cloudinitdisk
   dataVolumeTemplates:
     - metadata:
@@ -425,6 +418,23 @@ volumes:
 
 <1> KubeVirt は Secret から `userdata` キーを読み取り、それを cloud-init の userData として提供します。
 
+networkData の場合、ネットワーク設定を含む Secret を参照するには、`secretRef` ではなく `networkDataSecretRef` を使用します。
+
+link:https://kubevirt.io/user-guide/user_workloads/startup_scripts/#cloud-init-network-config-as-k8s-secret[Cloud-init ネットワーク設定,window=_blank]
+
+例:
+
+[source, yaml]
+----
+volumes:
+  - cloudInitNoCloud:
+      secretRef:
+        name: my-vm-userdata
+      networkDataSecretRef:
+        name: my-vm-networkdata
+    name: cloudinitdisk
+----
+
 == cloud-init の実行確認
 
 VM が起動した後、cloud-init の設定処理が成功したかを確認します。
@@ -443,7 +453,7 @@ cloud-init の状態を確認します。
 cloud-init status --long
 ----
 
-成功した場合に想定される出力：
+成功した場合の出力例：
 
 [source,text]
 ----
@@ -467,12 +477,16 @@ cat /var/log/cloud-init.log | tail -50
 
 *`#cloud-config` ヘッダーの欠落*::
 userData の 1 行目は、正確に `#cloud-config` である必要があります。これがないと、cloud-init はエラーメッセージを出さずに userData ブロック全体を無視します。
+
 *YAML のインデントエラー*::
 Cloud-config は YAML です。インデントの不整合 (タブとスペースの混在、ネストの深さ間違い) は解析失敗の原因となります。VM 内で `cloud-init devel schema --config-file /path/to/config.yaml` を使用して構文を検証してください。
+
 *ネットワーク設定を userData に記述*::
 ネットワークインターフェースの設定は `userData` ではなく `networkData` に記述します。userData 内に network-config v2 の YAML を配置しても反映されません。
+
 *再起動時に cloud-init が再実行されるという期待*::
 cloud-init は初回起動時に一度だけ実行されます。再実行させるには、`cloud-init clean` を実行してから再起動する必要があります。
+
 *Secret キー名の間違い*::
 `secretRef` を使用する場合、Secret は `userdata` という名前のキー (すべて小文字) を持つ必要があります。`userData` や `user-data` という名前のキーは検出されません。
 
@@ -510,6 +524,7 @@ oc delete namespace demo
 * xref:networking:static-ip-configuration.adoc[] - cloud-init による静的 IP、DHCP、マルチインターフェース、VLAN の詳細解説
 * xref:networking:cloud-init-troubleshooting.adoc[] - cloud-init の問題に対する診断手順と解決策
 * xref:vm-configuration:remote-access-windows-vms.adoc[] - Sysprep による Windows VM の設定
+* xref:cloud-init-deep-dive.adoc[] - 高度な cloud-config、network-config v2、Kustomize、トラブルシューティングパターン
 * link:https://cloudinit.readthedocs.io/en/latest/[cloud-init 公式ドキュメント,window=_blank]
 * link:https://cloudinit.readthedocs.io/en/latest/reference/modules.html[cloud-init モジュールリファレンス,window=_blank]
 * link:https://kubevirt.io/user-guide/virtual_machines/disks_and_volumes/#cloudinitnocloud[KubeVirt cloudInitNoCloud ドキュメント,window=_blank]

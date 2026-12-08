@@ -1,15 +1,9 @@
-= デフォルト Storage Class の設定
+= Default Storage Class の設定
 :navtitle: ストレージ設定
 
 == 概要
 
-このチュートリアルでは、OpenShift Virtualization 用のデフォルト Storage Class を設定する方法を学習します。組み込みの DataSource イメージ (Fedora、RHEL、CentOS Stream、Windows) からブートソースを自動的にプロビジョニングするには、デフォルト Storage Class が必要です。これがない場合、DataSource は保留状態のままとなり、仮想マシン (VM) を作成できません。デフォルト Storage Class を設定すると、明示的な指定がない場合でも、仮想マシンやデータボリュームが指定したストレージを自動的に使用するようになるため、デプロイメントと管理が簡素化されます。
-
-テスト済みのバージョン:
-
-----
-OpenShift 4.19、 4.20
-----
+このチュートリアルでは、OpenShift Virtualization 用の Default Storage Class を設定する方法を学習します。組み込みの DataSource イメージ (Fedora、RHEL、CentOS Stream、Windows) からブートソースを自動的にプロビジョニングするには、Default Storage Class が必要です。これがない場合、DataSource は保留状態のままとなり、仮想マシン (VM) を作成できません。Default Storage Class を設定すると、明示的な指定がない場合でも、仮想マシンやデータボリュームが指定したストレージを自動的に使用するようになるため、デプロイメントと管理が簡素化されます。
 
 == 前提条件
 
@@ -17,7 +11,7 @@ OpenShift 4.19、 4.20
 
 * **OpenShift クラスター**: OpenShift Virtualization がインストールされた OpenShift クラスター
 * **クラスター管理者のアクセス権**: cluster-admin 権限を持つクラスターへのアクセス権
-* **Storage Class**: クラスター内に設定済みの Storage Class が少なくとも 1 つあること
+* **Storage Class**: クラスター内に設定済みの StorageClass が少なくとも 1 つあること
 * **ストレージプロビジョナー**: 動的プロビジョニングをサポートするストレージプロビジョナー
 
 == ステップ 1: 利用可能な Storage Class の確認
@@ -31,16 +25,16 @@ oc get sc
 
 このコマンドを実行すると、すべての Storage Class が名前とプロビジョナーとともに一覧表示されます。名前の横に `(default)` と表示されている Storage Class があれば、それが現在デフォルトとして設定されています。
 
-デフォルト Storage Class が存在しない場合の出力例:
+Default Storage Class が存在しない場合の出力例:
 
 ----
 NAME                    PROVISIONER                             RECLAIMPOLICY   VOLUMEBINDINGMODE      ALLOWVOLUMEEXPANSION   AGE
-ceph-rbd-sc (default)   rbd.csi.ceph.com                        Delete          Immediate              true                   2d
+ceph-rbd-sc             rbd.csi.ceph.com                        Delete          Immediate              true                   2d
 hostpath-provisioner    kubevirt.io/hostpath-provisioner        Delete          WaitForFirstConsumer   false                  1d
 local-storage           kubernetes.io/no-provisioner            Delete          WaitForFirstConsumer   false                  1d
 ----
 
-既存のデフォルト Storage Class が存在する場合の出力例:
+既存の Default Storage Class が存在する場合の出力例:
 
 ----
 NAME                    PROVISIONER                             RECLAIMPOLICY   VOLUMEBINDINGMODE      ALLOWVOLUMEEXPANSION   AGE
@@ -52,11 +46,11 @@ local-storage           kubernetes.io/no-provisioner            Delete          
 以下の点を確認してください。
 
 . デフォルトとして設定したい Storage Class の名前
-. 既にデフォルト Storage Class が設定されているかどうか
+. 既に Default Storage Class が設定されているかどうか
 
 == ステップ 2: 既存のデフォルトの削除 (必要な場合)
 
-別の Storage Class が既にデフォルトとして設定されている場合は、新しいデフォルトを設定する前にそのアノテーションを削除する必要があります。1 つのクラスターには、デフォルト Storage Class を 1 つしか設定できません。
+別の Storage Class が既にデフォルトとして設定されている場合は、新しいデフォルトを設定する前にそのアノテーションを削除する必要があります。1 つのクラスターには、Default Storage Class を 1 つしか設定できません。
 
 Storage Class からデフォルトのアノテーションを削除するには、以下を実行します。
 
@@ -85,7 +79,7 @@ oc annotate sc <your-storage-class-name> storageclass.kubernetes.io/is-default-c
 oc annotate sc ceph-rbd-sc storageclass.kubernetes.io/is-default-class="true"
 ----
 
-== ステップ 4: デフォルト Storage Class の確認
+== ステップ 4: Default Storage Class の確認
 
 アノテーションを適用した後、変更が反映されたことを確認します。
 
@@ -105,9 +99,9 @@ local-storage           kubernetes.io/no-provisioner            Delete          
 
 選択した Storage Class 名の横に `(default)` と表示されていることを確認してください。
 
-== ステップ 5: デフォルト Storage Class のテスト
+== ステップ 5: Default Storage Class のテスト
 
-デフォルト Storage Class が正しく機能しているかを確認するためのテストを行います。Storage Class を指定せずに PVC を作成します。
+Default Storage Class が正しく機能しているかを確認するためのテストを行います。Storage Class を指定せずに PVC を作成します。
 
 [source,bash,role=execute]
 ----
@@ -140,15 +134,15 @@ NAME                   STATUS    VOLUME   CAPACITY   ACCESS MODES   STORAGECLASS
 test-default-storage   Pending                                      lvms-vg1       0s
 ----
 
-PVC のステータスが `Pending` になっていますが、デフォルト Storage Class (この例では `lvms-vg1`) が自動的に割り当てられています。
+PVC のステータスが `Pending` になっていますが、Default Storage Class (この例では `lvms-vg1`) が自動的に割り当てられています。
 
-=== ボリュームバインディングモードの理解
+=== Volume Binding Mode の理解
 
-PVC が `Pending` ステータスのままになるのは、ほとんどの Storage Class で `WaitForFirstConsumer` ボリュームバインディングモードが使用されているためであり、想定動作です。
+PVC が `Pending` ステータスのままになるのは、ほとんどの Storage Class で `WaitForFirstConsumer` Volume Binding Mode が使用されているためであり、想定動作です。
 
 [cols="1,2,2"]
 |===
-|バインディングモード |動作 |使用ケース
+|Binding Mode |動作 |使用ケース
 
 |`WaitForFirstConsumer`
 |PVC を使用する Pod がスケジュールされた時点で PV がプロビジョニングされる
@@ -159,16 +153,16 @@ PVC が `Pending` ステータスのままになるのは、ほとんどの Stor
 |どのノードからでもアクセス可能なネットワーク接続ストレージ (NFS、Ceph、クラウドストレージ) に適している
 |===
 
-Storage Class のバインディングモードを確認するには、以下を実行します。
+Storage Class の Binding Mode を確認するには、以下を実行します。
 
 [source,bash,role=execute]
 ----
 oc get sc <storage-class-name> -o jsonpath='{.volumeBindingMode}'
 ----
 
-== ステップ 6: デフォルトストレージを使用した VM のデプロイ
+== ステップ 6: Default Storage を使用した VM のデプロイ
 
-これで、デフォルト Storage Class をデータボリュームに使用する仮想マシンをデプロイできるようになりました。
+これで、Default Storage Class をデータボリュームに使用する仮想マシンをデプロイできるようになりました。
 
 [source,bash,role=execute]
 ----
@@ -223,7 +217,7 @@ EOF
 
 === 一般的な問題
 
-==== 複数のデフォルト Storage Class
+==== 複数の Default Storage Class
 
 複数の Storage Class がデフォルトとしてマークされている場合は、1 つを除いてすべてのアノテーションを削除してください。
 
@@ -277,7 +271,7 @@ oc get pvc --all-namespaces -o custom-columns=NAMESPACE:.metadata.namespace,NAME
 
 . **適切なストレージの選択**: 仮想マシンに必要なパフォーマンスと機能 (高速な I/O、スナップショット、暗号化など) を提供する Storage Class を選択してください。
 . **ワークロード要件の検討**: ワークロードによって必要なストレージ特性が異なる場合があります。デフォルトに頼るだけでなく、重要なワークロードに対しては特定の Storage Class を使用することを検討してください。
-. **ストレージ使用量の監視**: デフォルト Storage Class がニーズを満たしていることを確認するため、ストレージの使用量とパフォーマンスを定期的に監視してください。
+. **ストレージ使用量の監視**: Default Storage Class がニーズを満たしていることを確認するため、ストレージの使用量とパフォーマンスを定期的に監視してください。
 . **選択の文書化**: 今後の参考およびトラブルシューティングのために、なぜその Storage Class をデフォルトとして選択したのかを文書化してください。
 
 == まとめ
@@ -285,12 +279,12 @@ oc get pvc --all-namespaces -o custom-columns=NAMESPACE:.metadata.namespace,NAME
 このチュートリアルでは、以下の内容を学習しました。
 
 * 利用可能な Storage Class を表示し、既存のデフォルトを特定する方法
-* 既存のデフォルト Storage Class のアノテーションを削除する方法
+* 既存の Default Storage Class のアノテーションを削除する方法
 * `storageclass.kubernetes.io/is-default-class` を使用して Storage Class をデフォルトとしてアノテーションする方法
-* テスト PVC の作成と VM のデプロイによるデフォルト Storage Class の検証方法
-* OpenShift Virtualization におけるデフォルト Storage Class の選択と管理に関するベストプラクティス
+* テスト PVC の作成と VM のデプロイによる Default Storage Class の検証方法
+* OpenShift Virtualization における Default Storage Class の選択と管理に関するベストプラクティス
 
 == 参照
 
-* link:https://docs.redhat.com/en/documentation/openshift_container_platform/4.20/html/storage/understanding-persistent-storage#persistent-storage-overview_storage-classes[OpenShift - Persistent Storage,window=_blank]
-* link:https://docs.redhat.com/en/documentation/openshift_container_platform/4.20/html/virtualization/storage[OpenShift Virtualization - Storage,window=_blank]
+* link:https://docs.redhat.com/en/documentation/openshift_container_platform/{ocp-docs-version}/html/storage/understanding-persistent-storage#persistent-storage-overview_storage-classes[OpenShift - Persistent Storage,window=_blank]
+* link:https://docs.redhat.com/en/documentation/openshift_container_platform/{ocp-docs-version}/html/virtualization/storage[OpenShift Virtualization - Storage,window=_blank]

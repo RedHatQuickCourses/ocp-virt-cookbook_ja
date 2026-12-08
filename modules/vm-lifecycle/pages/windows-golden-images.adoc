@@ -56,9 +56,9 @@ Linux と Windows では、ゴールデンイメージワークフローの各�
 * クラスターから `go.microsoft.com` (または内部 ISO ミラー) へのネットワークアクセス
 * xref:custom-golden-images.adoc[Linux ゴールデンイメージワークフロー] に関する知識
 
-== ステップ 1: Namespace と ServiceAccount の準備
+== ステップ 1: namespace と Service Account の準備
 
-パイプラインは `default` namespace で実行されます。`modify-windows-iso-file` パイプラインタスクがワークスペースボリュームに書き込みを行うには、特定のユーザー ID およびグループ ID が必要です。`pipeline` サービスアカウントに `anyuid` Security Context Constraint (SCC) を付与します。
+パイプラインは `default` namespace で実行されます。`modify-windows-iso-file` パイプラインタスクがワークスペースボリュームに書き込みを行うには、特定のユーザー ID およびグループ ID が必要です。`pipeline` Service Account に `anyuid` Security Context Constraint (SCC) を付与します。
 
 [source,bash,role=execute]
 ----
@@ -228,7 +228,7 @@ data:
     # VirtIO guest driver をインストール
     Start-Process msiexec -Wait -ArgumentList "/i E:\virtio-win-gt-x64.msi /qn /passive /norestart"
 
-    # QEMU guest agent をインストール
+    # QEMU Guest Agent をインストール
     Start-Process msiexec -Wait -ArgumentList "/i E:\guest-agent\qemu-ga-x86_64.msi /qn /passive /norestart"
 
     # sysprep がインストール時の応答ファイルを再利用するのを防ぐため、キャッシュされた unattend.xml の名前を変更
@@ -249,7 +249,7 @@ oc apply -f configmap-windows2k25-autounattend.yaml
 
 このファイルには 4 つの Windows セットアップパスが含まれています。
 
-. **windowsPE** -- ファイルがディスクにコピーされる前の Windows プレインストール環境中に実行されます。インストーラーが VirtIO SCSI ディスクと NIC を認識できるように、VirtIO ストレージ (`viostor`) およびネットワーク (`NetKVM`) ドライバーをロードします。また、ディスクを GPT レイアウト (EFI、MSR、およびプライマリーパーティション) でパーティション分割し、Windows Server 2025 Datacenter (Desktop Experience) エディションを選択して EULA に同意します。
+. **windowsPE** -- ファイルがディスクにコピーされる前の Windows プレインストール環境中に実行されます。インストーラーが VirtIO SCSI ディスクと NIC を認識できるように、VirtIO ストレージ (`viostor`) およびネットワーク (`NetKVM`) ドライバーをロードします。また、ディスクを GPT レイアウト (EFI、MSR、プライマリパーティション) でパーティション分割し、Windows Server 2025 Datacenter (Desktop Experience) エディションを選択して EULA に同意します。
 . **specialize** -- ファイルがディスクにコピーされた後に実行されます。地域と言語の設定を `en-US` に設定します。
 . **oobeSystem** -- 通常、このパスでは Out-Of-Box Experience (OOBE) ウィザードが実行されます。ここでは代わりに監査モードにリシールするように設定されており、OOBE をスキップしてビルトイン Administrator としてデスクトップに直接起動するため、インストール後スクリプトを実行できます。
 . **auditUser** -- 監査モードで実行されます。`post-install.ps1` を実行した後、`sysprep /generalize /oobe /shutdown` を呼び出してマシン固有の識別子を削除し、VM をシャットダウンします。結果として得られるディスクは、クリーンで汎用化されたゴールデンイメージになります。
@@ -259,7 +259,7 @@ oc apply -f configmap-windows2k25-autounattend.yaml
 この PowerShell スクリプトは監査モードで SYSTEM として実行され、4 つのタスクを実行します。
 
 . `E:\` にマウントされた VirtIO コンテナディスクから VirtIO guest driver package (`virtio-win-gt-x64.msi`) をインストールします。
-. デプロイ後に OpenShift が VM と通信できるように、QEMU guest agent (`qemu-ga-x86_64.msi`) をインストールします。
+. デプロイ後に OpenShift が VM と通信できるように、QEMU Guest Agent (`qemu-ga-x86_64.msi`) をインストールします。
 . キャッシュされた `C:\Windows\Panther\unattend.xml` を `unattend.install.xml` に名前変更します。これにより、クローンされた VM の初回起動時に sysprep がインストール時の応答ファイルを読み込むのを防ぎます。
 . その後の起動時に CD 上の `autounattend.xml` が再利用されるのを防ぐため、CD-ROM ドライブを取り出します。
 
@@ -363,7 +363,7 @@ oc get dv win2k25 -n default
 ----
 
 [source,text]
-.想定される出力
+.出力例
 ----
 NAME      PHASE       PROGRESS   RESTARTS   AGE
 win2k25   Succeeded   100.0%                45m
@@ -375,7 +375,7 @@ oc get datasource win2k25 -n default
 ----
 
 [source,text]
-.想定される出力
+.出力例
 ----
 NAME      AGE
 win2k25   45m
@@ -389,7 +389,7 @@ oc get pipelinerun -n default
 ----
 
 [source,text]
-.想定される出力
+.出力例
 ----
 NAME                              SUCCEEDED   REASON      STARTTIME   COMPLETIONTIME
 windows2k25-installer-run-abcde   True        Succeeded   50m         5m
@@ -403,7 +403,7 @@ windows2k25-installer-run-abcde   True        Succeeded   50m         5m
 
 下記の `unattend.xml` は、ホスト名を `WIN-SERVER-01` に設定し、Administrator のパスワードを設定し、自動ログオンを有効にし、OS パーティションをディスク全体に合わせて拡張し、リモートデスクトップを有効にし、すべての OOBE 画面をスキップします。
 
-WARNING: この例のパスワードはデモ目的でのみ使用されます。実稼働環境では強力で一意なパスワードを使用してください。
+WARNING: この例のパスワードはデモ目的でのみ使用されます。本番環境では強力で一意なパスワードを使用してください。
 
 xref:attachment$windows-golden-images/sysprep-unattend-configmap.yaml[sysprep-unattend-configmap.yaml のダウンロード]
 
@@ -572,13 +572,13 @@ oc get vmi win2k25-vm-1 -n default
 ----
 
 [source,text]
-.想定される出力
+.出力例
 ----
 NAME            AGE   PHASE     IP             NODENAME     READY
 win2k25-vm-1    8m    Running   10.128.1.155   worker-01    True
 ----
 
-QEMU guest agent によって報告されたゲスト OS 情報をクエリします。
+QEMU Guest Agent によって報告されたゲスト OS 情報をクエリします。
 
 [source,bash,role=execute]
 ----
@@ -586,7 +586,7 @@ oc get vmi win2k25-vm-1 -n default -o jsonpath='{.status.guestOSInfo}' | python3
 ----
 
 [source,json]
-.想定される出力
+.出力例
 ----
 {
     "id": "mswindows",
@@ -598,7 +598,7 @@ oc get vmi win2k25-vm-1 -n default -o jsonpath='{.status.guestOSInfo}' | python3
 }
 ----
 
-`guestOSInfo` フィールドが空の場合は、さらに数分お待ちください。QEMU guest agent は OOBE の完了後に起動しますが、初回起動時には最大 5 分かかる場合があります。
+`guestOSInfo` フィールドが空の場合は、さらに数分お待ちください。QEMU Guest Agent は OOBE の完了後に起動しますが、初回起動時には最大 5 分かかる場合があります。
 
 ホスト名が正しく設定されたことを確認するには、VNC コンソール経由で接続します。
 macOS では、`virtctl` は VNC ビューアーを自動検出しないため、`--vnc-type` および `--vnc-path` でビューアーのタイプとパスを指定する必要があります。
@@ -664,7 +664,7 @@ RDP アクセスについては、xref:vm-configuration:remote-access-windows-vm
 |ISO にプロンプトなしの EFI ブートローダーが含まれていない可能性があります。このファイルは標準の Microsoft ISO には含まれていますが、カスタム ISO や軽量化された ISO では欠落している場合があります。Microsoft Evaluation Center から入手した変更されていない ISO を使用してください。
 
 |**ISO の変更時に Permission denied が発生する**
-|ステップ 4 に示すように、`fsGroup: 107` および `runAsUser: 107` を指定して PipelineRun に `taskRunSpecs` セクションを追加してください。また、`anyuid` SCC が `pipeline` サービスアカウントに付与されていることを確認してください。
+|ステップ 4 に示すように、`fsGroup: 107` および `runAsUser: 107` を指定して PipelineRun に `taskRunSpecs` セクションを追加してください。また、`anyuid` SCC が `pipeline` Service Account に付与されていることを確認してください。
 
 |**パイプラインがタイムアウトする**
 |PipelineRun マニフェストの `timeouts.pipeline` を増やしてください。ネットワーク接続やストレージバックエンドが遅い場合、パイプラインがデフォルトの 1 時間のタイムアウトを超えることがあります。`oc get dv -w` で DataVolume の進行状況を確認してください。
@@ -676,10 +676,10 @@ RDP アクセスについては、xref:vm-configuration:remote-access-windows-vm
 |評価版 ISO には、sysprep の rearm 回数に制限があります。既存のイメージを再度 sysprep するのではなく、新しい ISO からゴールデンイメージを再構築してください。本番環境で使用する場合は、rearm 制限のないボリュームライセンスの ISO を使用してください。
 
 |**クローンされた VM の起動後の応答が遅い**
-|初回起動時、Windows OOBE はバックグラウンドで最大 5 分間実行されます。VM が応答しないと判断する前に、ゲストエージェントが `guestOSInfo` を報告するのを待ってください。
+|初回起動時、Windows OOBE はバックグラウンドで最大 5 分間実行されます。VM が応答しないと判断する前に、Guest Agent が `guestOSInfo` を報告するのを待ってください。
 
-|**ゲストエージェントが OS 情報を報告しない**
-|`post-install.ps1` スクリプトによって QEMU guest agent がインストールされたことを確認してください。VM コンソールに接続し、`services.msc` で `QEMU Guest Agent` サービスが実行されていることを確認してください。
+|**Guest Agent が OS 情報を報告しない**
+|`post-install.ps1` スクリプトによって QEMU Guest Agent がインストールされたことを確認してください。VM コンソールに接続し、`services.msc` で `QEMU Guest Agent` サービスが実行されていることを確認してください。
 |===
 
 == クリーンアップ
@@ -717,7 +717,7 @@ oc adm policy remove-scc-from-user anyuid -z pipeline -n default
 * Windows ISO からゴールデンイメージをビルドするために `windows-efi-installer` Tekton パイプラインを実行
 * 生成された DataVolume および DataSource を確認
 * クローンごとの sysprep カスタマイズ (ホスト名、管理者パスワード、RDP) を使用して、ゴールデンイメージから VM をデプロイ
-* ゲストエージェント情報を使用してデプロイされた VM を確認
+* Guest Agent 情報を使用してデプロイされた VM を確認
 * ゴールデンイメージを更新し、他の Windows バージョン向けにプロセスを適応させる方法を学習しました
 
 == 参照

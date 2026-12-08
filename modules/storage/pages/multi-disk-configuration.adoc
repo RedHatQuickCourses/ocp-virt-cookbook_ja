@@ -5,19 +5,14 @@
 
 本チュートリアルでは、それぞれ異なる Storage Class を使用する複数のディスクを持つ仮想マシン (VM) を構成する方法を解説します。マルチディスク構成により、OS のブートディスクには高速なストレージを、データボリュームには低速で安価なストレージを使用するといったストレージの階層化が可能になります。このパターンは、データベースのワークロード、アプリケーションサーバー、OS とアプリケーションデータを分離するあらゆる VM で一般的です。
 
-2 つのディスクを持つ VM を作成します。1 つはデフォルト StorageClass を使用するブートディスク、もう 1 つは 2 番目の StorageClass を使用するデータディスクです。その後、ゲスト OS 内で両方のディスクがアクセス可能であることを確認します。
+2 つのディスクを持つ VM を作成します。1 つは Default StorageClass を使用するブートディスク、もう 1 つは 2 番目の StorageClass を使用するデータディスクです。その後、ゲスト OS 内で両方のディスクがアクセス可能であることを確認します。
 
 == 前提条件
 
-* **OpenShift 4.18 以上** (OpenShift Virtualization Operator がインストール済みであること)
+* **OpenShift {ocp-min-version} 以上** (OpenShift Virtualization Operator がインストール済みであること)
 * **クラスター管理者アクセス** (`system:admin` または同等の権限)
 * **`oc` CLI** および **`virtctl` CLI** がインストール済みであること
-* **デフォルト StorageClass** が構成済みであること (例: `lvms-vg1`)
-
-テスト済みバージョン:
-----
-OpenShift 4.20, 4.21
-----
+* **Default StorageClass** が構成済みであること (例: `lvms-vg1`)
 
 == ステップ 1: ディスクとボリュームのマッピングを理解する
 
@@ -40,7 +35,7 @@ oc create namespace multi-disk-demo
 
 クラスターに StorageClass が 1 つしかない場合でも、両方のディスクに同じ StorageClass を指定することで本チュートリアルを進めることは可能です。ただし、ストレージの階層化を実現するために、2 番目の StorageClass を作成します。
 
-LVM ストレージを使用するクラスターでは、デフォルトの `lvms-vg1` StorageClass が既に存在します。本チュートリアルでは、異なるストレージ層をシミュレートするために、`Retain`(保持) reclaim policy を持つ 2 番目の StorageClass を作成します。
+LVM ストレージを使用するクラスターでは、デフォルトの `lvms-vg1` StorageClass が既に存在します。本チュートリアルでは、異なるストレージ層をシミュレートするために、`Retain`(保持) Reclaim Policy を持つ 2 番目の StorageClass を作成します。
 
 xref:attachment$multi-disk-configuration/sc-data-retain.yaml[sc-data-retain.yaml をダウンロード]
 
@@ -65,7 +60,8 @@ EOF
 oc get storageclass
 ----
 
-想定される出力:
+出力例:
+[source,text]
 ----
 NAME                 PROVISIONER   RECLAIMPOLICY   VOLUMEBINDINGMODE      ALLOWVOLUMEEXPANSION   AGE
 lvms-vg1 (default)   topolvm.io    Delete          WaitForFirstConsumer   true                   30d
@@ -76,7 +72,7 @@ lvms-vg1-retain      topolvm.io    Retain          WaitForFirstConsumer   true  
 
 3 つのディスクを持つ VM を作成します。
 
-* **rootdisk**: ブートディスク (30Gi、default StorageClass)。Fedora ブートソースからクローンします。
+* **rootdisk**: ブートディスク (30Gi、Default StorageClass)。Fedora ブートソースからクローンします。
 * **datadisk**: データディスク (10Gi、2 番目の StorageClass)。空のボリュームとして作成します。
 * **cloudinitdisk**: cloud-init 構成ディスク。
 
@@ -93,6 +89,10 @@ metadata:
   name: multi-disk-vm
   namespace: multi-disk-demo
 spec:
+  instancetype:
+    name: u1.small
+  preference:
+    name: fedora
   runStrategy: Always
   template:
     metadata:
@@ -102,22 +102,15 @@ spec:
       domain:
         devices:
           disks:
-          - name: rootdisk
-            disk:
-              bus: virtio
-            bootOrder: 1
-          - name: datadisk
-            disk:
-              bus: virtio
-          - name: cloudinitdisk
-            disk:
-              bus: virtio
+          - disk: {}
+            name: rootdisk
+          - disk: {}
+            name: datadisk
+          - disk: {}
+            name: cloudinitdisk
           interfaces:
-          - name: default
-            masquerade: {}
-        resources:
-          requests:
-            memory: 1Gi
+          - masquerade: {}
+            name: default
       networks:
       - name: default
         pod: {}
@@ -136,39 +129,43 @@ spec:
             chpasswd:
               expire: false
   dataVolumeTemplates:
-  - metadata:
+  - apiVersion: cdi.kubevirt.io/v1beta1
+    kind: DataVolume
+    metadata:
       name: multi-disk-rootdisk
     spec:
-      pvc:
+      sourceRef:
+        kind: DataSource
+        name: fedora
+        namespace: openshift-virtualization-os-images
+      storage:
         accessModes:
         - ReadWriteOnce
         resources:
           requests:
             storage: 30Gi
         storageClassName: lvms-vg1
-      source:
-        registry:
-          pullMethod: node
-          url: docker://quay.io/containerdisks/fedora:latest
-  - metadata:
+  - apiVersion: cdi.kubevirt.io/v1beta1
+    kind: DataVolume
+    metadata:
       name: multi-disk-datadisk
     spec:
-      pvc:
+      source:
+        blank: {}
+      storage:
         accessModes:
         - ReadWriteOnce
         resources:
           requests:
             storage: 10Gi
         storageClassName: lvms-vg1-retain
-      source:
-        blank: {}
 EOF
 ----
 
 === 構成の重要な詳細
 
-* rootdisk 上の **`bootOrder: 1`** は、VM が OS ディスクから起動することを保証します。
-* rootdisk 上の **`source.registry`** は、Fedora のコンテナディスクイメージを Pull します。
+* **`instancetype`** と **`preference`** は、VM のコンピュートリソースと OS 固有のデフォルト設定を定義し、インラインの `cpu`、`memory`、`resources` フィールドを置き換えます。
+* rootdisk 上の **`sourceRef`** は、`openshift-virtualization-os-images` namespace にある Fedora のブートソースからクローンします。
 * datadisk 上の **`source.blank: {}`** は、空のフォーマットされていないボリュームを作成します。
 * 各 `dataVolumeTemplates` エントリで、異なる `storageClassName` を指定できます。
 * `devices.disks` 内のディスク名は `volumes` 内のボリューム名と一致し、それが `dataVolumeTemplates` のメタデータ名と一致している必要があります。
@@ -189,7 +186,8 @@ oc get dv -n multi-disk-demo -w
 oc get vm -n multi-disk-demo
 ----
 
-想定される出力:
+出力例:
+[source,text]
 ----
 NAME            AGE   STATUS    READY
 multi-disk-vm   3m    Running   True
@@ -202,7 +200,8 @@ PVC がそれぞれの StorageClass でバインドされていることを確�
 oc get pvc -n multi-disk-demo
 ----
 
-想定される出力:
+出力例:
+[source,text]
 ----
 NAME                   STATUS   VOLUME       CAPACITY   ACCESS MODES   STORAGECLASS      AGE
 multi-disk-rootdisk    Bound    pvc-xxxx     30Gi       RWO            lvms-vg1          3m
@@ -227,7 +226,8 @@ virtctl console multi-disk-vm -n multi-disk-demo
 lsblk
 ----
 
-想定される出力:
+出力例:
+[source,text]
 ----
 NAME   MAJ:MIN RM  SIZE RO TYPE MOUNTPOINTS
 vda    252:0    0   30G  0 disk
@@ -261,7 +261,8 @@ sudo mount /dev/vdb /mnt/data
 df -h /mnt/data
 ----
 
-想定される出力:
+出力例:
+[source,text]
 ----
 Filesystem      Size  Used Avail Use% Mounted on
 /dev/vdb         10G   105M  9.9G   2% /mnt/data
@@ -375,6 +376,6 @@ oc delete pv <pv-name>
 == 参照
 
 * link:https://kubevirt.io/user-guide/storage/disks_and_volumes/[Disks and Volumes - KubeVirt User Guide,window=_blank]
-* link:https://docs.redhat.com/en/documentation/openshift_container_platform/4.18/html/virtualization/storage#virt-configuring-storage-profile[Configuring Storage Profiles - OpenShift Documentation,window=_blank]
+* link:https://docs.redhat.com/en/documentation/openshift_container_platform/{ocp-docs-version}/html/virtualization/storage#virt-configuring-storage-profile[Configuring Storage Profiles - OpenShift Documentation,window=_blank]
 * xref:vm-lifecycle:boot-order-boot-sources.adoc[ブート順序とブートソース]
 * xref:lvm-operator.adoc[LVM Storage Operator]

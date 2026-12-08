@@ -11,47 +11,69 @@ OpenShift Virtualization で仮想マシンを設定およびカスタマイズ�
 
 * VM 間および Pod 対 VM 通信のための内部 DNS 名前解決
 * Linux および Windows VM へのリモートアクセス手法
-* Selector、Affinity、Anti-affinity を使用したノード配置
+* Selector、Affinity、Anti-Affinity を使用したノード配置
 * 専用ノードへのインフラストラクチャコンポーネントの配置
 * 稼働中の VM に対するボリュームおよびネットワークインターフェースのホットプラグ
 * 繰り返しのデプロイのためのカスタム VM テンプレートの作成
+* virtctl、scp、rsync を使用したクライアントと VM 間のファイル転送方法
 
 == 前提条件
 
 VM の設定作業を行う前に、以下の環境が整っていることを確認してください。
 
-* OpenShift 4.18 以降および OpenShift Virtualization Operator がインストール済みであること
+* OpenShift {ocp-min-version} 以降および OpenShift Virtualization Operator がインストール済みであること
 * 仮想マシンおよびネットワークに関する基本的な理解があること
 * YAML 構文に慣れていること
 * 次の CLI ツールがインストールされていること: `oc`, `virtctl`, `kubectl`
 
 == トピック
 
-xref:internal-dns-for-vms.adoc[]::
-クラスター内の Kubernetes サービスを使用した、VM 間および Pod 対 VM 通信のための内部 DNS 名前解決の設定
-
 xref:remote-access-linux-vms.adoc[]::
-コンソール、VNC、`virtctl` 経由の SSH、NodePort サービス、ポートフォワーディング、および直接ネットワークアクセスなど、Linux 仮想マシンにアクセスするための複数の方法
-
-xref:remote-access-linux-troubleshooting.adoc[]::
-診断コマンドや一般的な問題の解決策を含む、すべての VM リモートアクセス手法のトラブルシューティングガイド
+コンソール、VNC、`virtctl`、NodePort サービス、ポートフォワーディング、または直接ネットワークアクセスを介した Linux VM への接続
 
 xref:remote-access-windows-vms.adoc[]::
-LoadBalancer または NodePort サービスを使用した、Windows 仮想マシンへの外部リモートデスクトッププロトコル (RDP) アクセスの設定
+LoadBalancer または NodePort サービスを使用した、Windows VM へのリモートデスクトッププロトコル (RDP) アクセスの設定
 
-xref:infrastructure-node-placement.adoc[]::
-専用のインフラストラクチャノードおよび高可用性を実現するために、HyperConverged カスタムリソースを使用して OpenShift Virtualization インフラストラクチャコンポーネント (virt-controller, virt-api, virt-handler, CDI) の配置の制御
+xref:ssh-access-windows-vms.adoc[]::
+必要なゲスト設定および公開されたサービスを使用した、SSH 経由での Windows VM への接続
 
-xref:node-placement-affinity.adoc[]::
-パフォーマンス、可用性、ワークロード分離のために、NodeSelector、NodeAffinity、Pod Affinity/Anti-Affinity rule を使用して、クラスターノード間での VM の配置を制御
+xref:vm-file-transfer.adoc[]::
+`virtctl`、`scp`、または `rsync` を使用した、VM とクライアントマシン間のファイル転送
 
-xref:hotplug-volumes-interfaces.adoc[]::
-`virtctl` を使用して、ダウンタイムなしで稼働中の VM に対してストレージボリュームやネットワークインターフェースを動的に追加および削除
+xref:internal-dns-for-vms.adoc[]::
+Kubernetes Service を使用して、VM 間および Pod-VM 間通信の内部 DNS 名前解決を設定
+
+xref:remote-access-linux-troubleshooting.adoc[]::
+VM コンソール、VNC、SSH、ネットワークアクセスの一般的な問題を診断および解決
 
 xref:vm-templates.adoc[]::
-OpenShift Virtualization コンソールおよびコマンドラインの両方から、迅速で繰り返し可能なデプロイを行うためのカスタム VM テンプレートを作成
+OpenShift Virtualization コンソールまたはコマンドラインから、繰り返し可能なデプロイを行うためのカスタム VM テンプレートを作成
 
-== 参照
+xref:instancetype-preference.adoc[]::
+インスタンスタイプとプリファレンスを使用して、VM マニフェストの再利用可能なコンピュートサイズと OS 固有の設定を定義
+
+xref:windows-vm-virtio-drivers.adoc[]::
+Windows VM のストレージおよびネットワークデバイス用の VirtIO ドライバーをインストール
+
+xref:legacy-windows-versions.adoc[]::
+レガシーバージョンの Windows を実行する仮想マシンの設定およびトラブルシューティング
+
+xref:infrastructure-node-placement.adoc[]::
+HyperConverged カスタムリソースを使用した OpenShift Virtualization インフラストラクチャコンポーネントの配置の制御
+
+xref:node-placement-affinity.adoc[]::
+Node Selector、Node Affinity、Pod Affinity/Anti-Affinity ルールを使用したクラスターノード間での VM 配置の制御
+
+xref:scheduling-tolerations-taints.adoc[]::
+一致する Toleration および配置ルールを設定することによる Taint が設定されたノードでの VM のスケジュール
+
+xref:hyperconverged-configuration.adoc[]::
+HyperConverged カスタムリソースを通じた OpenShift Virtualization Operator 設定の構成
+
+xref:hotplug-volumes-interfaces.adoc[]::
+`virtctl` を使用して、実行中の VM にストレージボリュームおよびネットワークインターフェースを動的に追加および削除
+
+== 関連トピック
 
 * xref:getting-started:index.adoc[はじめに] - 初期設定と前提条件
 * xref:storage:index.adoc[ストレージ設定] - VM 用の永続ストレージ
@@ -61,6 +83,6 @@ OpenShift Virtualization コンソールおよびコマンドラインの両方�
 
 == 追加リソース
 
-* link:https://docs.redhat.com/en/documentation/openshift_container_platform/4.20/html/virtualization/about#about-virt[OpenShift Virtualization ドキュメント,window=_blank]
+* link:https://docs.redhat.com/en/documentation/openshift_container_platform/{ocp-docs-version}/html/virtualization/about#about-virt[OpenShift Virtualization ドキュメント,window=_blank]
 * link:https://cloudinit.readthedocs.io/[cloud-init 公式ドキュメント,window=_blank]
 * link:https://kubevirt.io/user-guide/[KubeVirt ユーザーガイド,window=_blank]

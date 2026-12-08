@@ -3,16 +3,11 @@
 
 == 概要
 
-このチュートリアルでは、OpenShift Virtualization で User Defined Networks (UDN) を使用した Layer2 トポロジーのプライマリネットワークを作成する方法を説明します。クラスターのデフォルトネットワークを使用する代わりに、UDN を使用するとカスタム IP 範囲を定義し、特定の namespace 内のアプリケーションに対して完全なネットワーク分離を提供できます。このアプローチは、アプリケーションが IP アドレス割り当てを直接制御する必要がある場合や、独自のネットワーク要件がある場合に最適です。ネットワーク接続定義 (Network Attachment Definition) を追加することなく、5 つの簡単なステップでセットアップ全体が完了します。
-
-検証済みバージョン:
-----
-OpenShift 4.19, 4.20, 4.21
-----
+このチュートリアルでは、OpenShift Virtualization で User Defined Networks (UDN) を使用した Layer2 トポロジーのプライマリネットワークを作成する方法を説明します。クラスターのデフォルトネットワークを使用する代わりに、UDN を使用するとカスタム IP 範囲を定義し、特定の namespace 内のアプリケーションに対して完全なネットワーク分離を提供できます。このアプローチは、アプリケーションが IP アドレスの割り当てを直接制御する必要がある場合や、独自のネットワーク要件がある場合に最適です。ネットワーク接続定義 (Network Attachment Definition) を追加することなく、5 つの簡単なステップでセットアップ全体が完了します。
 
 == 前提条件
 
-* OpenShift Virtualization Operator がインストールされた OpenShift 4.19 以降のクラスター
+* OpenShift Virtualization Operator がインストールされた OpenShift {ocp-min-version} 以降のクラスター
 * OVN-Kubernetes ネットワークプラグイン (OpenShift のデフォルト)
 * namespace および UserDefinedNetwork リソースを作成するためのクラスター管理者権限
 * インストール済みの CLI ツール: `oc`、`virtctl`
@@ -55,10 +50,10 @@ spec:
   topology: Layer2
   layer2:
     role: Primary
-    subnets: 
+    subnets:
     - "192.168.100.0/24"
-  ipam:
-    lifecycle: Persistent
+    ipam:
+      lifecycle: Persistent
 EOF
 ----
 
@@ -66,7 +61,7 @@ EOF
 
 Primary UDN 構成を利用し、接続テスト用に単純な Python HTTP サーバーを実行する仮想マシンを作成します。ワークロードは、UDN の IPAM を介して 192.168.100.0/24 サブネットから自動的に IP アドレスを受け取り、UDN をそのプライマリネットワークインターフェースとして使用します。
 
-CAUTION: この例の cloud-init パスワードはデモ目的のみのものです。本番環境では、必ず強力で一意なパスワードまたは SSH 鍵認証を使用してください。
+WARNING: この例の cloud-init パスワードはデモ目的のみのものです。本番環境では、必ず強力で一意なパスワードまたは SSH 鍵認証を使用してください。
 
 xref:attachment$udn-primary-networks/fedora-vm-with-udn.yaml[fedora-vm-with-udn.yaml をダウンロード]
 
@@ -83,6 +78,10 @@ metadata:
     network-type: udn-primary
 spec:
   runStrategy: Always
+  instancetype:
+    name: u1.small
+  preference:
+    name: fedora
   dataVolumeTemplates:
   - metadata:
       name: fedora-udn-volume
@@ -106,19 +105,13 @@ spec:
         devices:
           disks:
           - name: datavolumedisk
-            disk:
-              bus: virtio
+            disk: {}
           - name: cloudinitdisk
-            disk:
-              bus: virtio
+            disk: {}
           interfaces:
           - name: default
             binding:
               name: l2bridge
-        resources:
-          requests:
-            memory: 2Gi
-            cpu: 1
       networks:
       - name: default
         pod: {}
@@ -127,7 +120,7 @@ spec:
         dataVolume:
           name: fedora-udn-volume
       - name: cloudinitdisk
-        cloudInitNoCloud:          
+        cloudInitNoCloud:
           userData: |
             #cloud-config
             write_files:
@@ -135,10 +128,11 @@ spec:
               content: |
                 nameserver 172.30.0.10      # cluster DNS
                 search udn-primary-vm-guests.svc.cluster.local svc.cluster.local
-                options ndots:5            
+                options ndots:5
             user: fedora
             password: fedora
-            chpasswd: { expire: False }
+            chpasswd:
+              expire: false
             packages:
             - python3
             runcmd:
@@ -151,7 +145,7 @@ EOF
 
 Kubernetes サービスを作成し、LoadBalancer を使用して VM の Python HTTP サーバーを公開します。
 
-NOTE: AWS などのクラウドサービスでは、この構成に対してロードバランサーが自動的にデプロイされます。ベアメタル環境へのデプロイでは、ロードバランサーとして link:https://docs.redhat.com/en/documentation/openshift_container_platform/4.19/html/ingress_and_load_balancing/load-balancing-with-metallb[MetalLB,window=_blank] の利用を検討してください。
+NOTE: AWS などのクラウドサービスでは、この構成に対してロードバランサーが自動的にデプロイされます。ベアメタル環境へのデプロイでは、ロードバランサーとして link:https://docs.redhat.com/en/documentation/openshift_container_platform/{ocp-docs-version}/html/ingress_and_load_balancing/load-balancing-with-metallb[MetalLB,window=_blank] の利用を検討してください。
 
 xref:attachment$udn-primary-networks/fedora-vm-web-service.yaml[fedora-vm-web-service.yaml をダウンロード]
 
@@ -187,6 +181,7 @@ oc get svc
 ----
 
 出力例:
+
 [source,text]
 ----
 NAME                    TYPE           CLUSTER-IP      EXTERNAL-IP                                                                  PORT(S)        AGE
@@ -200,15 +195,16 @@ curl を使用してサービスをテストします:
 curl aa32981df19ad4959ae9a82fb9990db9-1996929606.ca-central-1.elb.amazonaws.com
 ----
 
-想定される出力:
-[source,text]
+出力例:
+
+[source,html]
 ----
 <h1>Welcome to OpenShift Virtualization !!!</h1>
 ----
 
 == ネットワークトポロジー
 
-次の図は、UDN プライマリネットワークがカスタム IP アドレス指定によって namespace スコープのネットワーク分離をどのように提供するかを示しています。デフォルト pod ネットワークと並行してインターフェースを追加するセカンダリーネットワークとは異なり、UDN プライマリネットワークは namespace 内のすべてのワークロードに対してデフォルト pod ネットワークを完全に置き換えます。
+次の図は、UDN プライマリネットワークがカスタム IP アドレスの割り当てによって namespace スコープのネットワーク分離をどのように提供するかを示しています。デフォルト pod ネットワークと並行してインターフェースを追加するセカンダリーネットワークとは異なり、UDN プライマリネットワークは namespace 内のすべてのワークロードに対してデフォルト pod ネットワークを完全に置き換えます。
 
 image::udn-primary-topology.png[UDN Primary Network Topology, align=center]
 
@@ -218,7 +214,7 @@ NOTE: ワークロードがデプロイされる前に、namespace に `k8s.ovn.
 
 == ビジネスユースケース
 
-UDN プライマリネットワークは、namespace レベルでカスタム IP アドレス指定による完全なネットワーク分離を必要とするワークロードに最適です。
+UDN プライマリネットワークは、namespace レベルでカスタム IP アドレスの割り当てによる完全なネットワーク分離を必要とするワークロードに最適です。
 
 [cols="1,2",options="header"]
 |===
@@ -228,7 +224,7 @@ UDN プライマリネットワークは、namespace レベルでカスタム IP
 |各テナントは、分離されたサブネットを持つ専用の namespace を取得します。あるテナントの namespace 内の VM は別のテナントの namespace 内の VM に到達できないため、物理的なネットワークセグメンテーションを行わずにネットワークレベルのテナント分離が提供されます。
 
 |開発およびテスト環境
-|チームはカスタム IP 範囲 (例: 開発用に 10.0.1.0/24、ステージング用に 10.0.2.0/24) を持つ namespace を取得できるため、開発者は他のチームやクラスターのデフォルトネットワークと競合することなく、本番環境を模倣したIPアドレス割り当てスキームを定義できます。
+|チームはカスタム IP 範囲 (例: 開発用に 10.0.1.0/24、ステージング用に 10.0.2.0/24) を持つ namespace を取得できるため、開発者は他のチームやクラスターのデフォルトネットワークと競合することなく、本番環境を模倣した IP アドレスの割り当てスキームを定義できます。
 
 |クラスター管理の IP 永続性
 |再起動やライブマイグレーションをまたいでも安定した IP アドレスを必要とする VM。`Persistent` IPAM ライフサイクルにより、データベースサーバー、監視エージェント、クラスター化されたアプリケーションは、外部 DHCP やゲスト内の静的設定なしでアドレスを保持します。
@@ -245,9 +241,9 @@ UDN プライマリネットワークは、namespace レベルでカスタム IP
 * Layer2 トポロジーとカスタムサブネット構成で `UserDefinedNetwork` リソースを定義する方法
 * 永続的な IPAM を備えた、UDN をプライマリネットワークとして使用する VM をデプロイする方法
 * UDN プライマリネットワーク上で実行されている VM を LoadBalancer サービス経由で公開する方法
-* UDN プライマリネットワークがカスタム IP アドレス割り当てによって完全なネットワーク分離を提供する方法
+* UDN プライマリネットワークがカスタム IP アドレスの割り当てによって完全なネットワーク分離を提供する方法
 
 == 参照
 
-* link:https://docs.redhat.com/en/documentation/openshift_container_platform/4.19/html/multiple_networks/understanding-multiple-networks[OpenShift - 複数のネットワークの理解,window=_blank]
-* link:https://docs.redhat.com/en/documentation/openshift_container_platform/4.19/html/multiple_networks/primary-networks[プライマリネットワークの構成,window=_blank]
+* link:https://docs.redhat.com/en/documentation/openshift_container_platform/{ocp-docs-version}/html/multiple_networks/understanding-multiple-networks[OpenShift - 複数のネットワークの理解,window=_blank]
+* link:https://docs.redhat.com/en/documentation/openshift_container_platform/{ocp-docs-version}/html/multiple_networks/primary-networks[プライマリネットワークの構成,window=_blank]

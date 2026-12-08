@@ -1,0 +1,538 @@
+= OpenShift における Windows VM のパフォーマンス設定
+:navtitle: Windows VM の最適化
+
+== 概要
+
+OpenShift Virtualization 上の Windows VM で最適なパフォーマンスを実現するには、特定の設定が必要です。一般的な KVM チューニングとは異なり、このチュートリアルでは OpenShift 固有の設定 (VirtIO ドライバーコンテナイメージの検出、Hyper-V enlightenment の設定、マルチキュー virtio デバイスの有効化、Windows に適した猶予期間の設定、クラスターネイティブのトラブルシューティングツールの使用) のみに焦点を当てています。
+
+このチュートリアルでは、本番環境向けの OpenShift 設定レイヤーについて説明します。Windows VM のデプロイとドライバーのインストールについては、xref:vm-configuration:windows-vm-virtio-drivers.adoc[VirtIO ドライバーを使用した Windows VM のデプロイ] を参照してください。Guest Agent のセットアップについては、一般的な xref:getting-started:installing-qemu-guest-agent.adoc[QEMU Guest Agent のインストール] チュートリアルを参照してください。
+
+== 学習内容
+
+* `virtio-win` ConfigMap を介してクラスターの VirtIO ドライバーコンテナイメージを検出する方法
+* Windows ゲスト向けに Hyper-V enlightenment を設定する方法と、それぞれの役割
+* virtio ディスクとネットワークインターフェースの両方でマルチキューを有効にする方法
+* Windows VM に長い終了猶予期間が必要な理由と、その設定方法
+* `virtctl memory-dump` を使用してゲストメモリダンプを取得する方法
+* Windows の問題をクラスターイベントと関連付ける方法
+
+== 前提条件
+
+* OpenShift Virtualization Operator がインストールされた OpenShift {ocp-min-version}+
+* `oc` および `virtctl` CLI がインストールされ、クラスターにログインしていること
+* VM を作成できる namespace、または namespace を作成する権限
+* `openshift-virtualization-os-images` で `DataSource` として利用可能な Windows Server 2022 または Windows 11 のブートソース
+* VM をライブマイグレーションする予定がある場合は、`ReadWriteMany` をサポートする `StorageClass`
+* Worker Node 上に少なくとも 8 GiB のメモリと 4 vCPU の空き容量
+
+IMPORTANT: このチュートリアルでは、VirtIO ドライバーと QEMU Guest Agent がインストールされた動作中の Windows VM がすでにあることを前提としています。初めて Windows をデプロイする場合は、まず xref:vm-configuration:windows-vm-virtio-drivers.adoc[VirtIO ドライバーを使用した Windows VM のデプロイ] を完了してください。
+
+== OpenShift における Windows VM のパフォーマンスの理解
+
+OpenShift Virtualization 上の Windows ゲストのパフォーマンスは、3 つの設定レイヤーによって決まります。
+
+[source,text]
+----
+  spec.domain.features / clock / devices     Layer 1: VM spec (this tutorial)
+  ├─ Hyper-V enlightenments
+  ├─ Clock and timer configuration
+  ├─ Multi-queue virtio devices
+  └─ Termination grace period
+
+  VirtIO drivers + QEMU guest agent           Layer 2: Guest image
+  └─ See: windows-vm-virtio-drivers.adoc
+
+  Windows OS settings                         Layer 3: Guest configuration
+  └─ Power plan, services, registry
+     (Out of scope for declarative OCP config)
+----
+
+このチュートリアルでは **Layer 1**、つまり Git に存在し `oc apply` を介して適用される宣言的な OpenShift 設定について説明します。Layer 2 および 3 は、ゴールデンイメージまたは構成管理ツールに属します。
+
+== ステップ 1: namespace の作成
+
+[source,bash,role=execute]
+----
+oc new-project windows-perf
+----
+
+プロジェクトがすでに存在する場合は、そのプロジェクトに切り替えます:
+
+[source,bash,role=execute]
+----
+oc project windows-perf
+----
+
+== ステップ 2: VirtIO ドライバーのコンテナイメージの検出
+
+OpenShift Virtualization は、`virtio-win` ISO をコンテナイメージとして提供します。イメージ参照は HyperConverged Operator によって管理される `ConfigMap` に記録されるため、タグを推測したり ISO を手動でダウンロードしたりする必要はありません。
+
+現在のイメージ参照を読み取ります:
+
+[source,bash,role=execute]
+----
+oc get configmap virtio-win -n openshift-cnv -o jsonpath='{.data.virtio-win-image}{"\n"}'
+----
+
+[source,text]
+.出力例
+----
+registry.redhat.io/container-native-virtualization/virtio-win-rhel9@sha256:dbbba8ff...
+----
+
+同じ `ConfigMap` は ISO のダウンロード URL を公開しており、クラスター外でゴールデンイメージを構築する際に役立ちます。
+
+[source,bash,role=execute]
+----
+oc get configmap virtio-win -n openshift-cnv -o jsonpath='{.data.virtio-win-image-download-url}{"\n"}'
+----
+
+このコンテナイメージは、Windows のインストール中やドライバーの更新時に CD-ROM ボリュームとしてアタッチできます。イメージのバージョンは OpenShift Virtualization Operator のバージョンに紐づいているため、クラスターのアップグレードに伴ってドライバーの更新が自動的に適用されます。
+
+== ステップ 3: Hyper-V Enlightenment の理解
+
+Hyper-V enlightenment は、KVM が Hyper-V ハイパーバイザー ABI を通じて公開する準仮想化インターフェースです。Windows はこれらを検出し、エミュレートされたハードウェアパスから直接ハイパーコールに切り替えます。この効果は、アイドル状態の CPU、割り込み処理、時刻管理において最も大きくなります。
+
+Windows 用の OpenShift Virtualization クラスタープリファレンス (`windows.2k22.virtio`、`windows.11.virtio`) には、推奨される enlightenment がすでに含まれています。独自の設定を作成する前に、プリファレンスで提供される内容を確認してください。
+
+[source,bash,role=execute]
+----
+oc get virtualmachineclusterpreference windows.2k22.virtio \
+  -o jsonpath='{.spec.features.preferredHyperv}' | yq -P
+----
+
+[source,yaml]
+.出力例
+----
+relaxed:
+  enabled: true
+vapic:
+  enabled: true
+vpindex:
+  enabled: true
+runtime:
+  enabled: true
+synic:
+  enabled: true
+synictimer:
+  enabled: true
+  direct:
+    enabled: true
+reset:
+  enabled: true
+frequencies:
+  enabled: true
+reenlightenment:
+  enabled: true
+tlbflush:
+  enabled: true
+ipi:
+  enabled: true
+spinlocks:
+  enabled: true
+  spinlocks: 8191
+----
+
+=== Enlightenment リファレンス
+
+[cols="1,3,1",options="header"]
+|===
+|Enlightenment |機能 |必須要件
+
+|`relaxed`
+|ウォッチドッグタイムアウトを無効にするよう Windows に指示します。ホストによって vCPU のスケジュールが解除されたときに、誤った `CLOCK_WATCHDOG_TIMEOUT` バグチェックが発生するのを防ぎます。
+|-
+
+|`vapic`
+|準仮想化 APIC。ローカル APIC への MMIO アクセスをハイパーコールに置き換え、割り込みごとの VM Exit を削減します。
+|-
+
+|`vpindex`
+|仮想プロセッサーインデックスをゲストに公開します。IPI および TLB フラッシュの Enlightenment で必要です。
+|-
+
+|`runtime`
+|各仮想プロセッサーが実際に実行された時間を報告し、Windows スケジューラーがスチール時間 (steal time) を考慮できるようにします。
+|-
+
+|`synic`
+|合成割り込みコントローラー (Synthetic Interrupt Controller)。`synictimer` および `reset` で使用されるメッセージおよびイベントチャネルを提供します。
+|-
+
+|`synictimer`
+|合成タイマー (Synthetic timers)。`direct` を有効にすると、タイマーの期限切れが合成メッセージではなく直接割り込みとして配信されるため、アイドル時の CPU 使用率が大幅に低下します。
+|`synic`
+
+|`reset`
+|エミュレートされたリセットラインではなく、ハイパーコールを介して Windows 自身がリセットおよび再起動できるようにします。
+|`synic`
+
+|`frequencies`
+|TSC および APIC 周波数の MSR を公開し、Windows が低速なタイマーにフォールバックする代わりに、クロックソースとして TSC を信頼するようにします。
+|-
+
+|`reenlightenment`
+|VM が異なるクロックを持つノードに移行したときなどに発生する TSC 周波数の変更をゲストに通知します。ライブマイグレーション全体で信頼性の高い時刻管理を行うために必要です。
+|`frequencies`
+
+|`tlbflush`
+|リモート TLB シュートダウンが、IPI ストームではなく単一のハイパーコールになります。vCPU 数とホストのオーバーコミットが増えるほど、効果が高まります。
+|`vpindex`
+
+|`ipi`
+|1 つのハイパーコールによる一括プロセッサー間割り込み。`tlbflush` と同じ理由です。
+|`vpindex`
+
+|`spinlocks`
+|ハイパーバイザーに制御を譲る前にスピンする回数を Windows に指示します。8191 は Red Hat の Windows 用プリファレンスで使用される値です。
+|-
+|===
+
+=== 避けるべき Enlightenment
+
+特別な理由がない限り、`evmcs` (Enlightened VMCS) または `hypervPassthrough` を有効にしないでください。
+
+* `evmcs` はネストされた VM Exit を高速化しますが、他の仮想化機能を無効にし、ライブマイグレーションをブロックします。Windows ゲスト内で Hyper-V を実行しており、VM を移行できないことを許容する場合にのみ使用してください。
+
+* `hypervPassthrough` はサポートされているすべてのフラグを自動的に有効にしますが、VM をマイグレーション不可にし、個別のフラグの設定を禁止します。マイグレーションしないピニングされた VM で最大のパフォーマンスを引き出す場合に有用ですが、一般的なワークロードには適していません。
+
+ライブマイグレーションが必要な本番環境の Windows VM の場合は、上記の明示的なリストを使用するか、クラスタープリファレンスに依存してください。
+
+== ステップ 4: Windows 用のクロックとタイマーの設定
+
+Windows は起動時にエミュレートされた RTC を読み取り、その後は単調増加カウンターから時刻を維持します。両方の要素に設定が必要です。
+
+クラスタープリファレンスは、Windows に適切なクロックとタイマーのデフォルト値を設定します。
+
+[source,bash,role=execute]
+----
+oc get virtualmachineclusterpreference windows.2k22.virtio \
+  -o jsonpath='{.spec.clock}' | yq -P
+----
+
+[source,yaml]
+.出力例
+----
+preferredClockOffset:
+  utc:
+preferredTimer:
+  hpet:
+    present: false
+  hyperv:
+  pit:
+    tickPolicy: delay
+  rtc:
+    tickPolicy: catchup
+----
+
+主な設定:
+
+* `hpet: present: false` は、エミュレートされたバージョンの負荷が高く、Hyper-V 参照時刻ソースが存在する場合に Windows がそれを必要としないため、High Precision Event Timer を無効にします。
+* `pit: tickPolicy: delay` は、取りこぼしたティックをバースト状ではなく遅延して配信します。
+* `rtc: tickPolicy: catchup` は、取りこぼした RTC ティックを徐々に再注入し、ゲストがジャンプすることなく追いつけるようにします。
+* `hyperv: {}` は、Windows が優先するクロックソースである Hyper-V 参照 TSC ページを公開します。
+* `utc: {}` は、QEMU が RTC で UTC を提示することを意味します。
+
+NOTE: Windows は RTC がローカル時刻を保持していると想定します。`utc` を使用する場合、Windows が RTC を正しく解釈するように、ゲスト内で `RealTimeIsUniversal` レジストリ値を設定する必要があります。これはゴールデンイメージに含めるべき、ゲスト内での 1 回限りの設定です。詳細は、Red Hat Windows ゲストのドキュメントを参照してください。
+
+== ステップ 5: マルチキュー Virtio デバイスの有効化
+
+デフォルトでは、virtio デバイスには単一のリクエストキューがあるため、すべての I/O は 1 つの vCPU を経由します。マルチキューでは各 vCPU に独自のキューが割り当てられるため、複数の vCPU を持つ VM のパフォーマンスが向上します。
+
+OpenShift Virtualization は、ブロックデバイスとネットワークインターフェースの両方でマルチキューをサポートしています。
+
+[source,yaml]
+----
+spec:
+  template:
+    spec:
+      domain:
+        devices:
+          blockMultiQueue: true
+          networkInterfaceMultiqueue: true
+----
+
+=== ブロックマルチキュー
+
+`blockMultiQueue` は virtio ディスクに適用されます。VM に `spec.domain.resources.requests.memory` を設定する必要があります。KubeVirt はキュー数を vCPU 数に制限します。
+
+NOTE: 追加のキューペアごとに、virtio リング用のホストメモリが消費されます。KubeVirt はこれを `virt-launcher` Pod の計算されたオーバーヘッドに追加します。vCPU 数が多いゲストでは、実際の Pod のメモリ使用量を監視してください。
+
+=== ネットワークマルチキュー
+
+`networkInterfaceMultiqueue` は virtio NIC に適用されます。複数のキューを活用するには、ゲスト内の NetKVM ドライバーで Receive Side Scaling (RSS) が有効になっている必要があります。
+
+NOTE: Windows 用の最新の VirtIO ドライバーは、デフォルトで RSS が有効になっています。Red Hat または Fedora の最近の `virtio-win` パッケージを使用している場合、ゲスト側での追加設定は不要です。`networkInterfaceMultiqueue` を有効にしてもスループットが向上しない場合は、ゲスト内で `Get-NetAdapterRss` を使用して RSS がアクティブであることを確認し、Red Hat Windows ゲストのドキュメントを参照してください。
+
+== ステップ 6: Windows の終了猶予期間の設定
+
+Windows VM は、Windows の更新プロセスが完了するまでに数分かかることがあるため、Linux VM よりも長い終了猶予期間が必要です。Windows のシャットダウンが完了する前に OpenShift が VM Pod を強制終了すると、ファイルシステムの破損や不完全な更新が発生するリスクがあります。
+
+Windows 用のクラスタープリファレンスでは、`terminationGracePeriodSeconds: 3600` が設定されています。
+
+[source,bash,role=execute]
+----
+oc get virtualmachineclusterpreference windows.2k22.virtio \
+  -o jsonpath='{.spec.devices.preferredTerminationGracePeriodSeconds}{"\n"}'
+----
+
+[source,text]
+.出力例
+----
+3600
+----
+
+これにより、Windows はシャットダウンシーケンスを完了するために 1 時間の猶予を得られます。QEMU Guest Agent がない場合、OpenShift はシャットダウンを調整できず、猶予期間は単に Pod の強制終了を遅らせるだけになります。エージェントがインストールされている場合、`virtctl stop` は Windows が認識できるグレースフルで協調的なシャットダウンとなり、猶予期間は固定の遅延ではなく安全のためのタイムアウトとして機能します。
+
+TIP: この猶予期間があるため、Windows VM には QEMU Guest Agent をインストールすることが非常に重要です。インストール手順については、xref:getting-started:installing-qemu-guest-agent.adoc[QEMU Guest Agent のインストール] を参照してください。
+
+== ステップ 7: 最適化された Windows VM のデプロイ
+
+すべてのパフォーマンス設定を含む完全な Windows VM マニフェストを適用します。この例では、enlightenment、クロック、タイマーの設定をすでに含む `windows.2k22.virtio` プリファレンスを使用し、マルチキューとメモリ要求を明示的に追加しています。
+
+xref:attachment$windows-vm-optimization/win2k22-optimized.yaml[win2k22-optimized.yaml のダウンロード]
+
+[source,bash,role=execute]
+----
+oc apply -f - <<EOF
+apiVersion: kubevirt.io/v1
+kind: VirtualMachine
+metadata:
+  name: win2k22-optimized
+  namespace: windows-perf
+  labels:
+    app: win2k22-optimized
+spec:
+  runStrategy: Always
+  preference:
+    kind: VirtualMachineClusterPreference
+    name: windows.2k22.virtio
+  dataVolumeTemplates:
+    - metadata:
+        name: win2k22-optimized-rootdisk
+      spec:
+        sourceRef:
+          kind: DataSource
+          name: win2k22
+          namespace: openshift-virtualization-os-images
+        storage:
+          accessModes:
+            - ReadWriteMany
+          resources:
+            requests:
+              storage: 80Gi
+  template:
+    metadata:
+      labels:
+        kubevirt.io/domain: win2k22-optimized
+    spec:
+      domain:
+        cpu:
+          sockets: 2
+          cores: 2
+          threads: 1
+        memory:
+          guest: 8Gi
+        resources:
+          requests:
+            memory: 8Gi
+            cpu: "4"
+        devices:
+          blockMultiQueue: true
+          networkInterfaceMultiqueue: true
+          disks:
+            - name: rootdisk
+              bootOrder: 1
+              disk:
+                bus: virtio
+          interfaces:
+            - name: default
+              model: virtio
+              masquerade: {}
+      networks:
+        - name: default
+          pod: {}
+      volumes:
+        - name: rootdisk
+          dataVolume:
+            name: win2k22-optimized-rootdisk
+EOF
+----
+
+VM が `Running` および `Ready` を報告するまで待ちます:
+
+[source,bash,role=execute]
+----
+oc wait vm win2k22-optimized -n windows-perf --for=condition=Ready --timeout=20m
+----
+
+== ステップ 8: 設定の確認
+
+=== ドメイン定義の確認
+
+`VirtualMachineInstance` は、プリファレンスおよびインスタンス仕様によってレンダリングされた実行中の VM の設定を示します。`virt-launcher` Pod を見つけて libvirt ドメイン XML をダンプし、enlightenments が適用されていることを確認します。
+
+[source,bash,role=execute]
+----
+LAUNCHER=$(oc get pod -n windows-perf -l kubevirt.io/domain=win2k22-optimized \
+  -o jsonpath='{.items[0].metadata.name}')
+
+oc exec -n windows-perf "$LAUNCHER" -c compute -- \
+  virsh dumpxml windows-perf_win2k22-optimized | sed -n '/<hyperv/,/<\/hyperv>/p'
+----
+
+[source,xml]
+.出力例
+----
+<hyperv mode='custom'>
+  <relaxed state='on'/>
+  <vapic state='on'/>
+  <spinlocks state='on' retries='8191'/>
+  <vpindex state='on'/>
+  <runtime state='on'/>
+  <synic state='on'/>
+  <stimer state='on'>
+    <direct state='on'/>
+  </stimer>
+  <reset state='on'/>
+  <frequencies state='on'/>
+  <reenlightenment state='on'/>
+  <tlbflush state='on'/>
+  <ipi state='on'/>
+</hyperv>
+----
+
+=== マルチキュー設定の確認
+
+ディスクと NIC のキュー数を確認します。
+
+[source,bash,role=execute]
+----
+oc exec -n windows-perf "$LAUNCHER" -c compute -- \
+  virsh dumpxml windows-perf_win2k22-optimized | grep -E 'queues=|driver name'
+----
+
+[source,xml]
+.出力例
+----
+    <driver name='qemu' type='raw' cache='none' queues='4'/>
+    <driver name='vhost' queues='4'/>
+----
+
+`queues` の値は vCPU 数 (この例では 4) と一致する必要があります。
+
+=== Guest Agent 接続の確認
+
+QEMU Guest Agent がクラスターにレポートしていることを確認します。
+
+[source,bash,role=execute]
+----
+oc get vmi win2k22-optimized -n windows-perf \
+  -o jsonpath='{range .status.conditions[*]}{.type}={.status}{"\n"}{end}' | grep AgentConnected
+----
+
+[source,text]
+.出力例
+----
+AgentConnected=True
+----
+
+`AgentConnected` が `False` であるか存在しない場合、Guest Agent はインストールされていないか実行されていません。xref:getting-started:installing-qemu-guest-agent.adoc[QEMU Guest Agent のインストール] を参照してください。
+
+== ステップ 9: OpenShift ツールを使用した Windows の問題のトラブルシューティング
+
+=== ゲストメモリダンプの取得
+
+Windows VM が応答しない場合や問題が発生している場合、ゲストにログインせずにクラスター側からメモリ状態をキャプチャできます。KubeVirt は、VM を実行したままゲストの RAM 全体を PVC に書き込みます。
+
+[source,bash,role=execute]
+----
+virtctl memory-dump get win2k22-optimized -n windows-perf \
+  --claim-name=win2k22-optimized-memdump --create-claim
+----
+
+完了を監視します。
+
+[source,bash,role=execute]
+----
+oc get vm win2k22-optimized -n windows-perf -o jsonpath='{.status.memoryDumpRequest}{"\n"}'
+----
+
+ステータスが完了を示したら、メモリダンプをダウンロードします。
+
+[source,bash,role=execute]
+----
+virtctl memory-dump download win2k22-optimized -n windows-perf \
+  --output=win2k22-optimized-memory.dump.gz
+----
+
+後続のダンプで別のクレームを使用できるように、PVC の関連付けを解除します。
+
+[source,bash,role=execute]
+----
+virtctl memory-dump remove win2k22-optimized -n windows-perf
+----
+
+NOTE: 結果は Windows クラッシュダンプではなく、生のゲストメモリイメージです。Volatility などのメモリフォレンジックツールで分析するか、WinDbg に読み込む前に変換してください。これは、ゲストが破損しすぎて独自のクラッシュダンプを生成できない場合に特に役立ちます。
+
+=== クラスターイベントとの関連付け
+
+Windows の問題をゲストの問題と決めつける前に、クラスターまたはノードが原因ではなかったか確認してください。ビジー状態のノードでウォッチドッグタイムアウトや DPC 違反が繰り返し発生する場合、ドライバーのバグではなく CPU オーバーコミットが原因であることがよくあります。
+
+[source,bash,role=execute]
+----
+oc get events -n windows-perf --sort-by=.lastTimestamp | tail -20
+----
+
+[source,bash,role=execute]
+----
+oc describe vmi win2k22-optimized -n windows-perf | grep -A 10 'Events:'
+----
+
+Windows の問題として表面化する一般的なクラスター側のシグナル:
+
+* `FailedScheduling` イベント: ノードに VM の要求を満たすのに十分なリソースがありません。
+* `MemoryPressure` または `DiskPressure` ノード条件: Worker Node のリソースが不足しています。
+* `virt-launcher` Pod の OOMKilled: Pod のメモリ要求が VM の実際の使用量に対して低すぎます (特にマルチキューが有効な場合)。
+* ゲストで問題が発生した時間帯における再起動またはマイグレーションの繰り返し: クラスター操作によって VM が中断されました。
+
+`CLOCK_WATCHDOG_TIMEOUT` または `DPC_WATCHDOG_VIOLATION` バグチェックが発生している Windows VM の場合は、ノードの CPU 使用率と vCPU オーバーコミットを確認してください。CPU 競合を解消するには xref:performance:cpu-pinning.adoc[専用 CPU 配置] を、ゲストが Guaranteed QoS クラスを取得できるように要求サイズを設定するには xref:performance:resource-limits-qos.adoc[リソース制限と QoS] を参照してください。
+
+== クリーンアップ
+
+namespace とその中のすべてを削除します:
+
+[source,bash,role=execute]
+----
+oc delete namespace windows-perf
+----
+
+トラブルシューティング中にメモリダンプを取得した場合は、PVC を削除します:
+
+[source,bash,role=execute]
+----
+oc delete pvc win2k22-optimized-memdump -n windows-perf --ignore-not-found
+----
+
+== まとめ
+
+このチュートリアルでは、次の方法を学習しました:
+
+* `virtio-win` `ConfigMap` を使用して、クラスターの `virtio-win` コンテナイメージを検出する
+* Hyper-V enlightenment の機能と、最適なパフォーマンスおよびライブマイグレーションのサポートのために Windows VM に必要な機能を理解する
+* クラスタープリファレンスを使用して、Windows ゲストのクロックおよびタイマー設定を構成する
+* マルチ vCPU VM での I/O パフォーマンスを向上させるために `blockMultiQueue` と `networkInterfaceMultiqueue` を有効にする
+* Windows VM がシャットダウンを安全に完了できるように適切な終了猶予期間を設定する
+* libvirt ドメイン XML を調査して、enlightenment とマルチキュー設定が正しく適用されていることを確認する
+* Windows VM が応答しない場合は `virtctl memory-dump` を使用してゲストメモリダンプをキャプチャする
+* Windows の問題をクラスターイベントと関連付けて、ゲストの問題とクラスターリソースの競合を区別する
+
+== 参照
+
+* xref:vm-configuration:windows-vm-virtio-drivers.adoc[VirtIO ドライバーを使用した Windows VM のデプロイ] -- 初回の Windows インストールとドライバーのセットアップ
+* xref:getting-started:installing-qemu-guest-agent.adoc[QEMU Guest Agent のインストール] -- グレースフルシャットダウンとクラスター統合のための Guest Agent インストール
+* xref:vm-configuration:instancetype-preference.adoc[Instancetype と Preference] -- クラスタープリファレンスの理解とカスタムプリファレンスの作成
+* xref:performance:cpu-pinning.adoc[専用 CPU 配置] -- レイテンシー要件が厳しいゲストの CPU 競合の解消
+* xref:performance:resource-limits-qos.adoc[リソース制限と QoS] -- リクエストと制限のサイズ設定
+* xref:storage:disk-io-tuning.adoc[ディスク I/O チューニング] -- Windows ゲストに適用されるストレージ側のチューニング
+* link:https://docs.redhat.com/en/documentation/openshift_container_platform/{ocp-docs-version}/html/virtualization/virtual-machines#virt-installing-virtio-drivers-on-new-windows-vm[Windows VM への VirtIO ドライバーのインストール,window=_blank]

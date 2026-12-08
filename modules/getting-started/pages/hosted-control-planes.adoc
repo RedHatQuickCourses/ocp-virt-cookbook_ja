@@ -1,0 +1,1054 @@
+= 詳細解説: Hosted Control Plane を使用した OpenShift Virtualization
+:navtitle: Hosted Control Plane
+
+== 概要
+
+Hosted Control Plane (HCP) は、OpenShift クラスターの Control Plane を専用の Control Plane Node から別の OpenShift クラスター上で実行される Pod に移動します。これらの Pod をホストするクラスターは管理クラスター (management cluster) です。これらを使用するクラスターは Hosted Cluster (Hosted Cluster) です。Hosted Cluster には Worker Node があり、独自の Control Plane Node はありません。
+
+これにより、仮想マシンを実行する際のコスト効率が変わります。スタンドアロンのベアメタルクラスターでは、1 つの VM が実行される前に、3 台の物理マシンが Control Plane に費やされます。Hosted Control Plane を使用すると、これら 3 台のマシンがワーカープールに戻され、1 つの管理クラスターが多数の仮想化クラスターの Control Plane を担います。
+
+このガイドでは、アーキテクチャについて説明し、Hosted Cluster で動作する OpenShift Virtualization 機能と動作しない機能を示し、VM を実行する準備が整った Worker Node を持つ Hosted Cluster のデプロイ手順を解説します。
+
+適用対象:
+
+[source,text]
+----
+OpenShift Container Platform {ocp-min-version}+
+OpenShift Virtualization {ocp-min-version}+
+multicluster engine for Kubernetes operator 2.8+
+----
+
+== 学習内容
+
+* 管理クラスターと Hosted Cluster 間で Hosted Control Plane がどのように配置されるか
+* HCP と OpenShift Virtualization を組み合わせる 2 つの方法と、本番環境の VM でサポートされている方法
+* Hosted Cluster でサポートされている仮想化機能、条件付きでサポートされている機能、または利用できない機能
+* 仮想化用に設定されたベアメタル Worker Node を使用して Hosted Cluster をデプロイする方法
+* その Hosted Cluster に OpenShift Virtualization をインストールして検証する方法
+* ノードチューニング、ネットワーキング、アップグレード、障害ドメインがスタンドアロンクラスターとどのように異なるか
+
+== 前提条件
+
+* クラスター管理者アクセス権を持つ OpenShift {ocp-min-version}+ を実行している管理クラスター
+* 管理クラスターにインストールされ、Hosted Control Plane が有効になっている multicluster engine for Kubernetes Operator
+* ベアメタルプロビジョニング用の `AgentServiceConfig` リソースを通じて有効化された Infrastructure Operator (assisted service)
+* Hosted Control Plane の etcd ボリュームに使用できる、管理クラスター上の Default Storage Class
+* Hosted Cluster API および Ingress を公開するための、管理クラスター上の MetalLB または同等のロードバランサー
+* BIOS でハードウェア仮想化拡張機能 (Intel の場合は `vmx`、AMD の場合は `svm`) が利用可能な、少なくとも 3 台のベアメタルホスト
+* `api.<cluster-name>.<base-domain>` および `*.apps.<cluster-name>.<base-domain>` の DNS レコード
+* ローカルにインストールされた `oc`、`hcp`、`virtctl` CLI
+* プルシークレットおよび SSH 公開鍵
+* xref:architecture-overview.adoc[OpenShift Virtualization アーキテクチャ]に関する知識
+
+== Hosted Control Plane のアーキテクチャ
+
+=== 各コンポーネントの実行場所
+
+スタンドアロンクラスターでは、`etcd`、`kube-apiserver`、コントローラーマネージャー、スケジューラー、OpenShift API サーバーは、それらがサービスを提供する同じクラスター内の Control Plane Node 上で静的 Pod として実行されます。Hosted Cluster では、これらのコンポーネントは管理クラスター上の namespace 内で通常の Deployments として実行されます。
+
+....
+ MANAGEMENT CLUSTER  (standalone OpenShift, 3 control plane nodes)
+ ┌────────────────────────────────────────────────────────────────────┐
+ │  multicluster engine  +  HyperShift operator                       │
+ │                                                                    │
+ │  namespace: clusters          namespace: clusters-virt01           │
+ │  ┌──────────────────────┐     ┌─────────────────────────────────┐  │
+ │  │ HostedCluster virt01 │     │ etcd          kube-apiserver    │  │
+ │  │ NodePool  virt01-wk  │────►│ kube-controller-manager         │  │
+ │  │ Secrets (pull, ssh)  │     │ openshift-apiserver   OAuth     │  │
+ │  └──────────────────────┘     │ ignition-server  MCO  cluster   │  │
+ │                               │ version operator  konnectivity  │  │
+ │                               └───────────────┬─────────────────┘  │
+ └───────────────────────────────────────────────┼────────────────────┘
+                                                 │ kubelet, ignition,
+                                                 │ konnectivity tunnel
+ HOSTED CLUSTER  virt01                          │
+ ┌───────────────────────────────────────────────┴────────────────────┐
+ │  worker-01 (bare metal)   worker-02        worker-03               │
+ │                                                                    │
+ │  virt-handler DaemonSet       CNV operator pods (hco, virt-api,    │
+ │  virt-launcher pods (VMs)     virt-controller, cdi, ssp)           │
+ │                                                                    │
+ │  No control plane nodes. oc get nodes returns workers only.        │
+ └────────────────────────────────────────────────────────────────────┘
+....
+
+2 つのカスタムリソースが全体を制御します。
+
+* `HostedCluster` は、リリースイメージ、ネットワーキング、サービス公開戦略、可用性ポリシーなどの Control Plane を定義します。
+* `NodePool` は、レプリカ数、プラットフォーム、リリースイメージ、ノード設定、アップグレード動作などの Worker Node のグループを定義します。
+
+どちらも管理クラスター上の `clusters` などの namespace に存在します。Control Plane の Pod は、`clusters-<hosted-cluster-name>` という名前の派生 namespace に作成されます。
+
+=== HCP と仮想化を組み合わせる 2 つの方法
+
+「OpenShift Virtualization と Hosted Control Plane」というフレーズは、2 つの異なるトポロジーを指します。これらは混同されやすく、サポートに関する見解も正反対です。
+
+....
+ TOPOLOGY A — VMs run on the hosted cluster (production path)
+
+   Management cluster  ──►  hosted control plane pods
+   Hosted cluster      ──►  bare-metal workers (Agent platform)
+                            OpenShift Virtualization installed here
+                            VMs run directly on bare-metal KVM
+
+ TOPOLOGY B — The hosted cluster is made of VMs (KubeVirt platform)
+
+   Management cluster  ──►  hosted control plane pods
+                       ──►  OpenShift Virtualization installed here
+                            worker nodes are VMs on the management cluster
+   Hosted cluster      ──►  workers are VMs; running VMs inside them
+                            means nested virtualization
+....
+
+トポロジー A は、このガイドでデプロイするものです。Hosted Cluster は Agent プラットフォームを使用し、そのワーカーは物理マシンであり、OpenShift Virtualization は `/dev/kvm` に直接アクセスしてそれらのマシン上で実行されます。
+
+トポロジー B は、Hosted Control Plane 用の KubeVirt プラットフォームです。これは、既存の仮想化クラスター上に Hosted Cluster を迅速に構築するためのサポートされた方法であり、アプリケーションワークロードに適しています。このような Hosted Cluster 内に OpenShift Virtualization をインストールするには Nested Virtualization が必要になりますが、これは本番環境ではサポートされていません。トポロジー B はデモや CI に使用し、本番環境の VM には決して使用しないでください。
+
+WARNING: Worker Node 自体が仮想マシンである Hosted Cluster 上で、本番環境の仮想マシンを実行しないでください。Nested Virtualization はサポートされておらず、パフォーマンスに大きなペナルティが伴います。制約については、xref:performance:nested-virtualization.adoc[] を参照してください。
+
+=== 仮想化における変更点
+
+仮想化スタック自体は変わりません。同じ Operator、同じ `HyperConverged` リソース、同じ `VirtualMachine` API です。変わるのは、その周囲にあるすべてです。
+
+[cols="1,2,2",options="header"]
+|===
+|領域 |スタンドアロンクラスター |Hosted Cluster
+
+|Control Plane の配置
+|クラスター内の 3 つの Control Plane Node
+|管理クラスターの namespace 内の Pod
+
+|CNV Operator の Pod
+|Worker Node またはインフラストラクチャノードにスケジュールされる
+|Worker Node にのみスケジュールされる (他のノードは存在しない)
+
+|ノード設定
+|`MachineConfig` と `MachineConfigPool`
+|`NodePool.spec.config` によって参照される ConfigMap
+
+|ノードチューニング
+|プールに適用される `PerformanceProfile`
+|`NodePool.spec.tuningConfig` によって参照される ConfigMap
+
+|Machine API
+|クラスター内の `Machine` および `MachineSet`
+|Hosted Cluster には存在しない。`Agent` と `BareMetalHost` は管理クラスター上に存在する
+
+|アップグレード
+|1 つの `ClusterVersion` 更新
+|最初に `HostedCluster` リリース、次に各 `NodePool`
+
+|API の可用性
+|クラスターとともに停止する
+|管理クラスターに依存する
+|===
+
+最後の行には注意が必要です。`virt-launcher` Pod とその QEMU プロセスは稼働し続けるために API サーバーを必要としないため、Hosted Control Plane が利用できない場合でも、実行中の VM は稼働し続けます。ライフサイクル操作はそうではありません。起動、停止、ライブマイグレーション、ホットプラグ、コンソールアクセスはすべて、管理クラスター内のホストされた `kube-apiserver` を経由します。
+
+== リソースの節約
+
+この節約は段階的なものではなく、構造的なものです。すべてのスタンドアロン OpenShift クラスターでは、高可用性のために 3 つの Control Plane Node が必要です。Hosted Cluster ではゼロです。
+
+[cols="2,1,1",options="header"]
+|===
+|10 個の仮想化クラスターからなるフリート |スタンドアロン |Hosted Control Plane
+
+|Control Plane マシン
+|30
+|0
+
+|管理クラスターマシン
+|0
+|3 (10 クラスターすべてで共有)
+
+|VM に使用可能なマシン
+|ワーカーのみ
+|ワーカーと再利用された 30 台のマシン
+
+|Control Plane にパッチを適用する場所
+|10
+|1
+|===
+
+マシン数以外にも、日常の運用では次の 3 つの特性が重要になります。
+
+* ハードウェアのインストールが不要なため、Control Plane は数分でプロビジョニングされます。Hosted Cluster は、Worker Node が参加するとすぐに使用可能になります。
+* Control Plane のキャパシティはプールされます。負荷の低いクラスターと負荷の高いクラスターは、それぞれが 3 台のアイドルマシンを保持するのではなく、同じ管理ノードを共有します。
+* Control Plane は一元管理されます。すべての Hosted Control Plane のアップグレード、etcd バックアップ、監視は、1 つのクラスターで行われます。
+
+トレードオフはリスクの集中です。管理クラスターは、それがホストするすべての Hosted Cluster の API の依存関係になります。高可用性を考慮してサイズを設定し、etcd を高速なストレージに配置し、本番環境の Hosted Cluster では `controllerAvailabilityPolicy` を `HighlyAvailable` に設定してください。
+
+== 機能サポートマトリックス
+
+以下のマトリックスは、トポロジー A (Agent ノードプールのベアメタル Worker Node を持つ Hosted Cluster にインストールされた OpenShift Virtualization {ocp-min-version}+) を対象としています。
+
+[cols="2,1,3",options="header"]
+|===
+|機能 |ステータス |備考
+
+|VM の作成、起動、停止、再起動
+|サポート対象
+|スタンドアロン・クラスターと同一の API および動作です。
+
+|テンプレート、ブートソース、インスタンスタイプ
+|サポート対象
+|SSP Operator とブートソースのインポートは変更なしで動作します。
+
+|Containerized Data Importer (インポート、アップロード、クローン)
+|サポート対象
+|Hosted Cluster に Storage Class が必要です。
+
+|ライブマイグレーション
+|サポート対象
+|スタンドアロンと同様に、Hosted Cluster に `ReadWriteMany` ストレージが必要です。
+
+|スナップショット、クローン、リストア
+|サポート対象
+|Hosted Cluster にスナップショットをサポートする CSI ドライバーが必要です。
+
+|セカンダリーネットワーク (Linux bridge、localnet、Layer 2)
+|サポート対象
+|`NodeNetworkConfigurationPolicy` は、NMState Operator によって Hosted Cluster 内に適用されます。
+
+|OVN-Kubernetes 上のユーザー定義ネットワーク
+|サポート対象
+|Hosted Cluster は、デフォルトの OVN-Kubernetes ネットワークタイプを使用する必要があります。
+
+|VM 用の MetalLB サービス
+|サポート対象
+|管理クラスターのインスタンスとは別に、Hosted Cluster に MetalLB をインストールします。
+
+|Hugepages、CPU ピニング、NUMA、リアルタイム
+|注意事項付きでサポート
+|`MachineConfigPool` に適用される `PerformanceProfile` ではなく、`NodePool.spec.tuningConfig` を通じて設定されます。
+
+|カーネル引数とカーネルモジュール
+|注意事項付きでサポート
+|`NodePool.spec.config` によって参照される ConfigMap 内の `MachineConfig` として配信されます。Hosted Cluster に直接作成された `MachineConfig` は整合性がとられません。
+
+|SR-IOV および PCI パススルー
+|注意事項付きでサポート
+|Operator は Hosted Cluster で実行されますが、IOMMU カーネル引数はノードプールから提供されます。設計を決定する前にハードウェアで検証してください。
+
+|ノードの修復と VM の高可用性
+|注意事項付きでサポート
+|Self Node Remediation は動作します。Machine API が存在しないため、`Machine` オブジェクトを削除する修復戦略は機能しません。`BareMetalHost` を介したフェンシングは管理クラスターから駆動されます。
+
+|OADP を使用した VM のバックアップとリストア
+|サポート対象
+|Hosted Cluster に OADP をインストールします。Hosted Control Plane 自体のバックアップは、管理クラスターでの別の手順となります。
+
+|VM の監視とメトリクス
+|サポート対象
+|Hosted Cluster は、Worker Node 上で独自の監視スタックを実行します。Control Plane のメトリクスは管理クラスターでスクレイプされます。
+
+|本番環境 VM 用の Nested Virtualization
+|サポート対象外
+|Hosted Cluster のワーカーが VM であるトポロジー B に適用されます。
+
+|ローカルストレージのみのシングルノード・ Hosted Cluster
+|ライブマイグレーションではサポート対象外
+|単一の Worker Node には移行先がなく、`ReadWriteOnce` ローカルストレージはマイグレーションをブロックします。
+
+|Hosted Cluster からの Control Plane コンポーネントの編集
+|利用不可
+|`etcd`、`kube-apiserver`、それらのチューニングは管理クラスター上に存在します。
+|===
+
+NOTE: サポートに関する記述はリリース間で変更されます。「注意事項付きでサポート」とマークされている項目については、デプロイする正確なバージョンの link:https://docs.redhat.com/en/documentation/openshift_container_platform/{ocp-docs-version}/html/hosted_control_planes/index[Hosted Control Plane ドキュメント,window=_blank] で確認してください。
+
+== シナリオ別のベアメタルスタンドアロンと HCP の比較
+
+[cols="2,2,2",options="header"]
+|===
+|シナリオ |ベアメタルスタンドアロン |Hosted Control Plane
+
+|単一の本番仮想化クラスター
+|より適しています。構築や維持が必要な管理クラスターがありません。
+|コストを分散せずに依存関係を追加することになります。
+
+|多数の小規模な仮想化クラスター (チームごと、サイトごと、テナントごと)
+|クラスターあたり 3 台の Control Plane マシンが主なコストになります。
+|より適しています。Control Plane は共有インフラストラクチャに統合されます。
+
+|個別の API による強力なテナント分離
+|完全な分離、完全なコスト。
+|より適しています。各テナントは共有ハードウェア上で独自の API サーバー、etcd、RBAC を取得します。
+
+|2〜3 台のマシンがあるエッジサイト
+|Control Plane がサイト全体を消費します。
+|より適しています。すべてのローカルマシンで VM が実行され、Control Plane は一元的に配置されます。
+
+|データセンターへのリンクが不安定なエッジサイト
+|より適しています。クラスターは自己完結型です。
+|リンクがダウンするとライフサイクル操作は停止しますが、実行中の VM は継続します。
+
+|テストや CI 用の短命なクラスター
+|クラスターごとにハードウェアのインストールが必要です。
+|より適しています。Control Plane は数分で作成および破棄されます。
+
+|詳細なノードカスタマイズ (カーネル、ドライバー、リアルタイム)
+|直接的な `MachineConfig` および `PerformanceProfile` のワークフロー。
+|同じ機能がノードプールの ConfigMap を通じて適用されます。間接的な手順が増えます。
+
+|物理的な Control Plane の分離が必要な規制環境
+|より適しています。Control Plane のハードウェアはクラスターごとに専用となります。
+|複数のテナントの Control Plane がノードを共有します。
+
+|20 個のクラスターのフリートアップグレード
+|20 回の独立したアップグレード。
+|より適しています。Control Plane は一元的にアップグレードされ、ノードプールは独自のスケジュールでアップグレードされます。
+|===
+
+== ステップ 1: 管理クラスターの確認
+
+Multicluster Engine Operator がインストールされており、Hosted Control Plane が利用可能であることを確認します。
+
+[source,bash,role=execute]
+----
+oc get multiclusterengine multiclusterengine -o jsonpath='{range .spec.overrides.components[?(@.name=="hypershift")]}{.name}{"="}{.enabled}{"\n"}{end}'
+----
+
+[source,text]
+.出力例
+----
+hypershift=true
+----
+
+HyperShift Operator が実行されていることを確認します。
+
+[source,bash,role=execute]
+----
+oc get pods -n hypershift
+----
+
+Hosted Control Plane の etcd ボリューム用の Default Storage Class が存在することを確認します:
+
+[source,bash,role=execute]
+----
+oc get storageclass
+----
+
+== ステップ 2: ベアメタルホストをエージェントとして登録する
+
+Agent プラットフォーム上の Hosted Cluster は、登録済みホストのプールから Worker Node を取得します。各ホストはディスカバリーイメージを起動し、Assisted Service に登録され、`Agent` リソースとして表示されます。
+
+ホスト用の namespace とインフラストラクチャ環境を作成します:
+
+xref:attachment$hosted-control-planes/namespace-hardware-inventory.yaml[namespace-hardware-inventory.yaml のダウンロード]
+
+[source,bash,role=execute]
+----
+oc create namespace hardware-inventory
+----
+
+プルシークレットを namespace にコピーします:
+
+[source,bash,role=execute]
+----
+oc create secret generic pull-secret \
+  --namespace hardware-inventory \
+  --from-file=.dockerconfigjson=$HOME/pull-secret.json \
+  --type=kubernetes.io/dockerconfigjson
+----
+
+ディスカバリー ISO を生成する `InfraEnv` リソースを作成します:
+
+xref:attachment$hosted-control-planes/infraenv-hardware-inventory.yaml[infraenv-hardware-inventory.yaml のダウンロード]
+
+[source,bash,role=execute]
+----
+oc apply -f - <<EOF
+apiVersion: agent-install.openshift.io/v1beta1
+kind: InfraEnv
+metadata:
+  name: hardware-inventory
+  namespace: hardware-inventory
+spec:
+  pullSecretRef:
+    name: pull-secret
+  sshAuthorizedKey: "$(cat $HOME/.ssh/id_rsa.pub)"
+EOF
+----
+
+ディスカバリー ISO の URL を取得し、各ベアメタルホストをその ISO から起動します:
+
+[source,bash,role=execute]
+----
+oc get infraenv hardware-inventory -n hardware-inventory -o jsonpath='{.status.isoDownloadURL}'
+----
+
+TIP: ホストが Redfish で管理されている場合は、ISO を手動で起動する代わりに、各マシンの `BareMetalHost` リソースを作成します。これにより、Infrastructure Operator が ISO をアタッチし、ホストの電源をオンにします。
+
+ホストが起動すると、それらはエージェントとして表示されます。
+
+[source,bash,role=execute]
+----
+oc get agents -n hardware-inventory
+----
+
+各エージェントを承認し、仮想化用に予約されたエージェントにラベルを付けます。
+
+[source,bash,role=execute]
+----
+oc patch agent <agent-name> -n hardware-inventory --type merge \
+  -p '{"spec":{"approved":true}}'
+----
+
+[source,bash,role=execute]
+----
+oc label agent <agent-name> -n hardware-inventory virtualization=true
+----
+
+ホストを仮想化ノードプールにコミットする前に、ハードウェアインベントリが仮想化 CPU フラグを報告していることを確認します。
+
+[source,bash,role=execute]
+----
+oc get agent <agent-name> -n hardware-inventory \
+  -o jsonpath='{.status.inventory.cpu.flags}' | tr ' ' '\n' | grep -E '^(vmx|svm)$'
+----
+
+[source,text]
+.Intel ホストでの出力例
+----
+vmx
+----
+
+== ステップ 3: Hosted Cluster の作成
+
+Hosted Control Plane が管理クラスターのバージョンと一致するように、管理クラスターからリリースイメージを取得します。
+
+[source,bash,role=execute]
+----
+export RELEASE_IMAGE=$(oc get clusterversion version -o jsonpath='{.status.desired.image}')
+----
+
+ワーカーレプリカなしで Hosted Cluster を作成します。次はノードプールで、仮想化用に設定します:
+
+[source,bash,role=execute]
+----
+hcp create cluster agent \
+  --name virt01 \
+  --namespace clusters \
+  --base-domain example.com \
+  --api-server-address api.virt01.example.com \
+  --agent-namespace hardware-inventory \
+  --pull-secret $HOME/pull-secret.json \
+  --ssh-key $HOME/.ssh/id_rsa.pub \
+  --release-image $RELEASE_IMAGE \
+  --control-plane-availability-policy HighlyAvailable \
+  --etcd-storage-class ocs-storagecluster-ceph-rbd \
+  --node-pool-replicas 0
+----
+
+独自の namespace で Control Plane が起動するのを監視します:
+
+[source,bash,role=execute]
+----
+oc get pods -n clusters-virt01
+----
+
+[source,bash,role=execute]
+----
+oc get hostedcluster virt01 -n clusters
+----
+
+[source,text]
+.出力例
+----
+NAME     VERSION   KUBECONFIG                PROGRESS    AVAILABLE   REASON
+virt01   {ocp-min-version}.x    virt01-admin-kubeconfig   Completed   True        HostedClusterAsExpected
+----
+
+== ステップ 4: 仮想化用のノードプールの設定
+
+Hosted Cluster のノード設定は、管理クラスター上で作成します。`MachineConfig` を ConfigMap 内の `config` キー配下にラップし、チューニングオブジェクトを `tuning` キー配下にラップして、`NodePool` から両方を参照します。
+
+デバイスパススルーおよび SR-IOV で使用されるカーネル引数の設定を作成します:
+
+xref:attachment$hosted-control-planes/configmap-virt-kernel-args.yaml[configmap-virt-kernel-args.yaml のダウンロード]
+
+[source,yaml]
+----
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: virt-kernel-args
+  namespace: clusters
+data:
+  config: |
+    apiVersion: machineconfiguration.openshift.io/v1
+    kind: MachineConfig
+    metadata:
+      name: 99-virt-kernel-args
+      labels:
+        machineconfiguration.openshift.io/role: worker
+    spec:
+      kernelArguments:
+      - intel_iommu=on
+      - iommu=pt
+----
+
+これを適用します。
+
+[source,bash,role=execute]
+----
+oc apply -f - <<EOF
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: virt-kernel-args
+  namespace: clusters
+data:
+  config: |
+    apiVersion: machineconfiguration.openshift.io/v1
+    kind: MachineConfig
+    metadata:
+      name: 99-virt-kernel-args
+      labels:
+        machineconfiguration.openshift.io/role: worker
+    spec:
+      kernelArguments:
+      - intel_iommu=on
+      - iommu=pt
+EOF
+----
+
+Hugepages と CPU 分離に使用するパフォーマンスプロファイルを作成します。ハードウェアに合わせて CPU 範囲を調整してください。
+
+xref:attachment$hosted-control-planes/configmap-virt-performance-profile.yaml[configmap-virt-performance-profile.yaml のダウンロード]
+
+[source,yaml]
+----
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: virt-performance-profile
+  namespace: clusters
+data:
+  tuning: |
+    apiVersion: performance.openshift.io/v2
+    kind: PerformanceProfile
+    metadata:
+      name: virt-workers
+    spec:
+      cpu:
+        isolated: "4-31"
+        reserved: "0-3"
+      hugepages:
+        defaultHugepagesSize: "1G"
+        pages:
+        - size: "1G"
+          count: 16
+      numa:
+        topologyPolicy: restricted
+      nodeSelector:
+        node-role.kubernetes.io/worker: ""
+----
+
+これを適用します。
+
+[source,bash,role=execute]
+----
+oc apply -f - <<EOF
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: virt-performance-profile
+  namespace: clusters
+data:
+  tuning: |
+    apiVersion: performance.openshift.io/v2
+    kind: PerformanceProfile
+    metadata:
+      name: virt-workers
+    spec:
+      cpu:
+        isolated: "4-31"
+        reserved: "0-3"
+      hugepages:
+        defaultHugepagesSize: "1G"
+        pages:
+        - size: "1G"
+          count: 16
+      numa:
+        topologyPolicy: restricted
+      nodeSelector:
+        node-role.kubernetes.io/worker: ""
+EOF
+----
+
+両方の ConfigMap を使用し、ラベル付けされたエージェントを選択するノードプールを作成します。
+
+xref:attachment$hosted-control-planes/nodepool-virt01-workers.yaml[nodepool-virt01-workers.yaml のダウンロード]
+
+[source,yaml]
+----
+apiVersion: hypershift.openshift.io/v1beta1
+kind: NodePool
+metadata:
+  name: virt01-workers
+  namespace: clusters
+spec:
+  clusterName: virt01
+  replicas: 3
+  management:
+    autoRepair: false
+    upgradeType: InPlace # <1>
+  platform:
+    type: Agent
+    agent:
+      agentLabelSelector:
+        matchLabels:
+          virtualization: "true" # <2>
+  config:
+  - name: virt-kernel-args # <3>
+  tuningConfig:
+  - name: virt-performance-profile # <4>
+  release:
+    image: quay.io/openshift-release-dev/ocp-release:{ocp-min-version}.20-x86_64 # <5>
+----
+
+<1> `InPlace` は既存のマシンを更新します。`Replace` はマシンを再プロビジョニングするため、予備のエージェントが必要になり、すべての VM がノードから強制的に退避させられます。仮想化ノードプールには `InPlace` を優先して使用してください。
+<2> `virtualization=true` のラベルが付いたエージェントのみがこのプールで使用されます。
+<3> `MachineConfig` として配信されるカーネル引数。
+<4> `PerformanceProfile` として配信されるノードチューニング。
+<5> Hosted Control Plane と同じリリースを使用します。完全なバージョンタグを `oc get clusterversion` で報告されるバージョンに置き換えてください。
+
+ノードプールを適用し、エージェントがインストールされるのを確認します。
+
+[source,bash,role=execute]
+----
+oc apply -f - <<EOF
+apiVersion: hypershift.openshift.io/v1beta1
+kind: NodePool
+metadata:
+  name: virt01-workers
+  namespace: clusters
+spec:
+  clusterName: virt01
+  replicas: 3
+  management:
+    autoRepair: false
+    upgradeType: InPlace
+  platform:
+    type: Agent
+    agent:
+      agentLabelSelector:
+        matchLabels:
+          virtualization: "true"
+  config:
+  - name: virt-kernel-args
+  tuningConfig:
+  - name: virt-performance-profile
+  release:
+    image: quay.io/openshift-release-dev/ocp-release:{ocp-min-version}.20-x86_64
+EOF
+----
+
+[source,bash,role=execute]
+----
+oc get nodepool virt01-workers -n clusters -w
+----
+
+[source,text]
+.ノードの参加後の出力例
+----
+NAME             CLUSTER   DESIRED NODES   CURRENT NODES   AUTOSCALING   AUTOREPAIR   VERSION   UPDATINGVERSION   UPDATINGCONFIG   MESSAGE
+virt01-workers   virt01    3               3               False         False        {ocp-min-version}.x    False             False
+----
+
+IMPORTANT: Hosted Cluster 内に `MachineConfig` または `PerformanceProfile` オブジェクトを直接作成しないでください。これらは Hosted Cluster では整合性がとられません。ノードレベルの設定はすべてノードプールから行われます。
+
+== ステップ 5: Hosted Cluster へのアクセス
+
+kubeconfig を展開し、シェルが Hosted Cluster を参照するように設定します:
+
+[source,bash,role=execute]
+----
+hcp create kubeconfig --name virt01 --namespace clusters > virt01-kubeconfig
+----
+
+[source,bash,role=execute]
+----
+export KUBECONFIG=$PWD/virt01-kubeconfig
+----
+
+ノードを一覧表示します:
+
+[source,bash,role=execute]
+----
+oc get nodes
+----
+
+[source,text]
+.出力例
+----
+NAME        STATUS   ROLES    AGE   VERSION
+worker-01   Ready    worker   12m   v1.31.x
+worker-02   Ready    worker   12m   v1.31.x
+worker-03   Ready    worker   12m   v1.31.x
+----
+
+`master` ロールを持つノードはありません。Virtualization Operator を含む、このクラスター内のすべての Pod は、これら 3 台のマシン上で実行されます。
+
+== ステップ 6: ワーカーでのハードウェア仮想化の確認
+
+Worker Node でデバッグシェルを開きます。
+
+[source,bash,role=execute]
+----
+oc debug node/worker-01
+----
+
+デバッグシェル内で、CPU フラグと KVM デバイスを確認します。
+
+[source,bash]
+----
+chroot /host grep -o -m1 -E 'vmx|svm' /proc/cpuinfo
+----
+
+[source,bash]
+----
+chroot /host ls -l /dev/kvm
+----
+
+[source,text]
+.出力例
+----
+crw-rw----. 1 root kvm 10, 232 Jan 14 10:02 /dev/kvm
+----
+
+デバッグシェルを終了します。
+
+[source,bash]
+----
+exit
+----
+
+`/dev/kvm` が存在しない場合、ホストが仮想マシンであるか、BIOS で仮想化が無効になっています。Operator をインストールする前にこれを修正してください。
+
+== ステップ 7: Hosted Cluster でのストレージの提供
+
+Hosted Cluster は Storage Class がない状態で開始されます。Hosted Control Plane は etcd に管理クラスターのストレージを使用しますが、VM ディスクには Hosted Cluster 内に CSI ドライバーが必要です。
+
+ライブマイグレーションには、`ReadWriteMany` ブロックボリュームまたはファイルシステムボリュームが必要です。状況に応じて選択してください。
+
+* OpenShift Data Foundation または外部の Ceph は、RWX とスナップショットを提供します。ライブマイグレーションが重要な場合は、こちらを使用してください。
+* LVM Storage は、高速なローカルの `ReadWriteOnce` ボリュームのみを提供します。VM は実行できますが、ライブマイグレーションはできません。
+* 外部 NFS またはベンダーの CSI ドライバーは、RWX とスナップショット API をサポートしている場合に機能します。
+
+ストレージプロバイダーをインストールした後、Default Class がサポートする Access Mode を確認します。
+
+[source,bash,role=execute]
+----
+oc get storageclass
+----
+
+[source,bash,role=execute]
+----
+oc get storageprofile -o custom-columns=NAME:.metadata.name,ACCESSMODES:.status.claimPropertySets[*].accessModes
+----
+
+ストレージ設定の完全な手順については、xref:default-storage-class.adoc[] を参照してください。
+
+== ステップ 8: Hosted Cluster への OpenShift Virtualization のインストール
+
+インストール手順はスタンドアロンクラスターの場合と同じです。`KUBECONFIG` が引き続き Hosted Cluster を指していることを確認してから、namespace、OperatorGroup、Subscription を作成します。
+
+[source,bash,role=execute]
+----
+oc apply -f - <<EOF
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: openshift-cnv
+---
+apiVersion: operators.coreos.com/v1
+kind: OperatorGroup
+metadata:
+  name: kubevirt-hyperconverged-group
+  namespace: openshift-cnv
+spec:
+  targetNamespaces:
+  - openshift-cnv
+---
+apiVersion: operators.coreos.com/v1alpha1
+kind: Subscription
+metadata:
+  name: hco-operatorhub
+  namespace: openshift-cnv
+spec:
+  source: redhat-operators
+  sourceNamespace: openshift-marketplace
+  name: kubevirt-hyperconverged
+  channel: stable
+  installPlanApproval: Automatic
+EOF
+----
+
+Operator がインストールされるのを待ちます。
+
+[source,bash,role=execute]
+----
+oc wait --for=jsonpath='{.status.phase}'=Succeeded csv \
+  -l operators.coreos.com/kubevirt-hyperconverged.openshift-cnv \
+  -n openshift-cnv --timeout=600s
+----
+
+`HyperConverged` リソースを作成します。
+
+[source,bash,role=execute]
+----
+oc apply -f - <<EOF
+apiVersion: hco.kubevirt.io/v1beta1
+kind: HyperConverged
+metadata:
+  name: kubevirt-hyperconverged
+  namespace: openshift-cnv
+spec:
+EOF
+----
+
+デプロイメントが利用可能になるまで待ちます。
+
+[source,bash,role=execute]
+----
+oc wait hyperconverged kubevirt-hyperconverged -n openshift-cnv \
+  --for=condition=Available --timeout=900s
+----
+
+ノードが VM 用にスケジュール可能であることを確認します。
+
+[source,bash,role=execute]
+----
+oc get nodes -l kubevirt.io/schedulable=true
+----
+
+[source,text]
+.出力例
+----
+NAME        STATUS   ROLES    AGE   VERSION
+worker-01   Ready    worker   34m   v1.31.x
+worker-02   Ready    worker   34m   v1.31.x
+worker-03   Ready    worker   34m   v1.31.x
+----
+
+NOTE: Hosted Cluster には他のノードがないため、Operator Pod は Worker Node に配置されます。プールのサイズを設定する際にこれらの容量を確保するか、インフラストラクチャワークロード用のラベルが付けられた 2 つ目のノードプールを追加してください。
+
+== ステップ 9: 仮想マシンの実行
+
+namespace と VM を作成します:
+
+xref:attachment$hosted-control-planes/namespace-hcp-virt-demo.yaml[namespace-hcp-virt-demo.yaml をダウンロード]
+
+[source,bash,role=execute]
+----
+oc create namespace hcp-virt-demo
+----
+
+xref:attachment$hosted-control-planes/vm-hcp-demo.yaml[vm-hcp-demo.yaml をダウンロード]
+
+[source,bash,role=execute]
+----
+oc apply -f - <<EOF
+apiVersion: kubevirt.io/v1
+kind: VirtualMachine
+metadata:
+  name: hcp-demo
+  namespace: hcp-virt-demo
+spec:
+  runStrategy: Always
+  template:
+    metadata:
+      labels:
+        kubevirt.io/domain: hcp-demo
+    spec:
+      domain:
+        cpu:
+          cores: 1
+        memory:
+          guest: 2Gi
+        resources:
+          requests:
+            memory: 2Gi
+        devices:
+          disks:
+          - name: rootdisk
+            disk:
+              bus: virtio
+          - name: cloudinitdisk
+            disk:
+              bus: virtio
+          interfaces:
+          - name: default
+            masquerade: {}
+      networks:
+      - name: default
+        pod: {}
+      volumes:
+      - name: rootdisk
+        containerDisk:
+          image: quay.io/containerdisks/fedora:latest
+      - name: cloudinitdisk
+        cloudInitNoCloud:
+          userData: |
+            #cloud-config
+            user: fedora
+            password: hcpdemo
+            chpasswd:
+              expire: false
+EOF
+----
+
+WARNING: 上記のパスワードは使い捨てのデモ VM 用です。それ以外の場合は SSH 鍵を使用してください。
+
+VM が起動するのを待ち、どこに配置されたかを確認します:
+
+[source,bash,role=execute]
+----
+oc get vmi -n hcp-virt-demo -o wide
+----
+
+シリアルコンソールからログインして、ゲストが起動したことを確認します。
+
+[source,bash,role=execute]
+----
+virtctl console hcp-demo -n hcp-virt-demo
+----
+
+ゲスト内で、CPU がエミュレートではなく KVM アクセラレーションされていることを確認します。
+
+[source,bash]
+----
+lscpu | grep -i hypervisor
+----
+
+[source,text]
+.出力例
+----
+Hypervisor vendor:                    KVM
+----
+
+`Ctrl+]` でコンソールから切断します。
+
+== ステップ 10: ライブマイグレーションの準備状況の確認
+
+Hosted Cluster でのライブマイグレーションには、スタンドアロンクラスターと同じ要件があります。つまり、複数のスケジュール可能なノードと、すべての VM ディスク用の共有ストレージが必要です。
+
+`LiveMigratable` 条件を確認します:
+
+[source,bash,role=execute]
+----
+oc get vmi hcp-demo -n hcp-virt-demo \
+  -o jsonpath='{range .status.conditions[?(@.type=="LiveMigratable")]}{.status}{" "}{.reason}{"\n"}{end}'
+----
+
+条件が `True` の場合は、VM をマイグレーションします:
+
+[source,bash,role=execute]
+----
+virtctl migrate hcp-demo -n hcp-virt-demo
+----
+
+[source,bash,role=execute]
+----
+oc get virtualmachineinstancemigration -n hcp-virt-demo
+----
+
+条件が `False` で理由が `DisksNotLiveMigratable` の場合、VM には共有ストレージ上にないディスクがあります。ディスクを RWX Storage Class に移動して再試行してください。
+
+マイグレーション自体は、2 つの Worker Node 上の `virt-handler` によって完全に処理されます。管理クラスターが関与するのはマイグレーションを開始および追跡する API 呼び出しのパスのみであるため、管理クラスターへのリンクが遅い、または飽和している場合は、データ転送の遅延ではなくマイグレーションの開始の遅延として現れます。
+
+== 制限事項と考慮事項
+
+=== ネットワーク
+
+Hosted Cluster の API エンドポイントは、通常 MetalLB の `LoadBalancer` サービスまたは NodePort を介して管理クラスターによって公開されます。Worker Node はネットワーク経由でそれに到達し、すべての `oc`、`virtctl`、コンソールリクエストはそのパスを通過します。ワーカーサイトと管理クラスター間のレイテンシーは、VM 操作の応答性に直接影響します。
+
+セカンダリーネットワークは、スタンドアロンクラスターの場合と同様に動作します。NMState Operator は Hosted Cluster で実行され、ベアメタルワーカーに `NodeNetworkConfigurationPolicy` リソースを適用するため、Bridge、Bond、VLAN は同じように機能します。xref:networking:linux-bridges.adoc[] および xref:networking:localnet-vlan.adoc[] を参照してください。
+
+Hosted Cluster に固有の 2 つのネットワークの詳細は次のとおりです。
+
+* Hosted Cluster の Ingress には、Hosted Cluster 内に独自のロードバランサーが必要です。管理クラスターのロードバランサーは、Control Plane のエンドポイントのみを公開します。
+* Hosted Cluster の Pod、サービス、マシン CIDR は、管理クラスターの範囲と競合してはなりません。これは、両者が konnectivity トンネルによって接続されているためです。
+
+=== アップグレード
+
+アップグレードは 1 つの操作ではなく、次の 2 つの操作で行います。
+
+. `HostedCluster.spec.release.image` を新しいバージョンに更新します。Control Plane の Pod が管理クラスター内でローリング更新されます。
+. 各プールの `NodePool.spec.release.image` を更新します。Worker Node は `upgradeType` に従って更新されます。
+
+遵守すべきルール:
+
+* 最初に Control Plane をアップグレードします。ノードプールは、その Control Plane よりも新しいバージョンを実行してはなりません。
+* スキューを小さく保ちます。ノードプールは Control Plane より古いバージョンでもかまいませんが、バージョンが離れる前に、お使いのリリースのバージョンスキューポリシーに照らして検証してください。
+* 仮想化プールには `InPlace` を使用します。`Replace` はマシンを最初から再プロビジョニングするため、ローカルストレージが破棄され、予備のエージェントが必要になります。
+* ドレインの動作は引き続き適用されます。`InPlace` 更新中、各ノードは cordon およびドレインされるため、VM はそのノードからライブマイグレーションされます。RWX ストレージがない場合は、代わりにシャットダウンされます。それに応じてメンテナンスウィンドウを計画してください。
+* 管理クラスターがサポートするリリースよりも新しいリリースに Hosted Cluster を移行する前に、管理クラスターをアップグレードする必要があります。
+
+=== 機能パリティのギャップ
+
+* Hosted Cluster には Machine API がありません。一部のノード修復 Operator やキャパシティーダッシュボードなど、`Machine` または `MachineSet` オブジェクトを読み取るツールは何も検出しません。
+* Control Plane Node へのアクセスがありません。Control Plane Node のデバッグ、Hosted Cluster からの etcd のチューニング、Control Plane マシンへのワークロードの配置はできません。
+* ノード設定の間接化。すべてのカーネル引数、kubelet 設定、チューニングプロファイルは管理クラスターで作成されます。クラスター自体をターゲットとする GitOps パイプラインは、2 つのクラスターに分割する必要があります。
+* Control Plane Node が存在することを前提とした Operator は、正しくスケジュールされない可能性があります。サードパーティの Operator をインストールする前に、`node-role.kubernetes.io/master` の Node Selector を確認してください。
+* インフラストラクチャロールとワーカーロールが重複します。モニタリング、ロギング、Ingress、Virtualization Operator はすべて、VM と同じワーカーリソースを奪い合います。
+
+=== 障害ドメイン
+
+管理クラスターに障害が発生した場合、Hosted Cluster の VM は実行を継続しますが、API は失われます。新しい VM は起動せず、マイグレーションは行われず、コンソールも使用できなくなります。Worker Node に障害が発生した場合、管理クラスターに到達可能である限り、Hosted Control Plane はスタンドアロンの Control Plane とまったく同様にワークロードを再スケジュールします。
+
+管理クラスター上の Hosted Control Plane の `etcd` と、OADP を使用した Hosted Cluster 内の VM データの両方のレイヤーをバックアップします。
+
+== クリーンアップ
+
+Hosted Cluster 内の demo namespace を削除します。
+
+[source,bash,role=execute]
+----
+oc delete namespace hcp-virt-demo
+----
+
+Hosted Cluster 全体を削除するには、管理クラスターの kubeconfig に切り替えて、クラスターを破棄します。
+
+[source,bash,role=execute]
+----
+unset KUBECONFIG
+----
+
+[source,bash,role=execute]
+----
+hcp destroy cluster agent --name virt01 --namespace clusters
+----
+
+参照されなくなった場合は、ノードプールの ConfigMap を削除します。
+
+[source,bash,role=execute]
+----
+oc delete configmap virt-kernel-args virt-performance-profile -n clusters
+----
+
+エージェントはプールに戻り、リセットされた後に別の Hosted Cluster で再利用できます。
+
+== まとめ
+
+* Hosted Control Plane は、クラスターの Control Plane を管理クラスター上の Pod として実行し、Hosted Cluster には Worker Node のみを残します。
+* 本番環境の VM は、Agent ノードプールのベアメタルワーカーを備えた Hosted Cluster に配置する必要があります。ワーカーが VM である Hosted Cluster には Nested Virtualization が必要であり、テスト用途に限定されます。
+* virtualization API と機能セットは変更されません。ストレージ、チューニング、ノード設定、アップグレードワークフローが異なります。
+* ノード設定は、`MachineConfigPool` ではなく、`NodePool.spec.config` および `NodePool.spec.tuningConfig` によって参照される ConfigMap を介してワーカーに適用されます。
+* クラスターあたり 3 台の Control Plane マシンを削減できるため、フリート、テナント、エッジサイトでは最も大きなメリットがあり、単一の大規模クラスターではメリットが最も小さくなります。
+* 実行中の VM は管理クラスターの停止後も稼働し続けますが、VM のライフサイクル操作はできなくなります。
+* アップグレードは 2 つのステップで行われます。最初に Control Plane、次に各ノードプールをアップグレードします。`upgradeType: InPlace` を使用することが推奨されます。
+
+== 参照
+
+* xref:architecture-overview.adoc[]
+* xref:install-openshift-virtualization.adoc[]
+* xref:default-storage-class.adoc[]
+* xref:performance:nested-virtualization.adoc[]
+* xref:vm-lifecycle:live-migration.adoc[]
+* link:https://docs.redhat.com/en/documentation/openshift_container_platform/{ocp-docs-version}/html/hosted_control_planes/index[Hosted Control Plane ドキュメント,window=_blank]
+* link:https://docs.redhat.com/en/documentation/openshift_container_platform/{ocp-docs-version}/html/virtualization/index[OpenShift Virtualization ドキュメント,window=_blank]

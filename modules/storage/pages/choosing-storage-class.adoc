@@ -1,0 +1,744 @@
+= VM ディスクに最適な Storage Class の選択
+:navtitle: Storage Class の選択
+
+== 概要
+
+VM ディスクの背後にある StorageClass は、ディスクの速度、VM がライブマイグレーションできるかどうか、スナップショットやクローンを作成できるかどうか、後から拡張できるかどうかを決定します。多数の VM が稼働した後にその決定を変更するとデータのコピーが必要になるため、最初から適切に選択することが重要です。
+
+このガイドでは、OpenShift Virtualization で利用可能なストレージオプション (`Block` および `Filesystem` Volume Mode、`ReadWriteOnce` および `ReadWriteMany` Access Mode、CSI ドライバー、HostPath Provisioner) を比較します。最後に、判断マトリックスと、自身のクラスターに対して実行して StorageClass が実際にサポートしている内容を確認できる一連のコマンドを紹介します。
+
+== 学習内容
+
+* OpenShift Virtualization が StorageProfile を介して StorageClass を VM ディスクに変換する方法
+* `volumeMode: Block` を使用すべき場面と `Filesystem` が許容される場面
+* Access Mode がライブマイグレーションを制御する仕組み
+* VM にとって重要な CSI 機能: スナップショット、クローン、拡張、`ReadWriteOncePod`
+* HostPath Provisioner が適している場面と適していない場面
+* Volume Mode、Access Mode、拡張サポートについて StorageClass を調査する方法
+
+== 前提条件
+
+* OpenShift Virtualization Operator がインストールされた **OpenShift {ocp-min-version}+**
+* **クラスター管理者アクセス** (`system:admin` または同等)
+* インストール済みでログインしている **`oc` CLI**
+* 動作する CSI プロビジョナーを備えた **少なくとも 1 つの StorageClass**
+* オプションの VM 検証ステップ用のターゲット StorageClass 内の **約 35Gi の空き容量**
+
+== StorageClass が VM ディスクになる仕組み
+
+VM ディスクは DataVolume または PVC として開始し、`virt-launcher` Pod にアタッチされたブロックデバイスまたはディスクイメージファイルとして終了します。Containerized Data Importer (CDI) は、StorageClass の StorageProfile を読み取ることで、マニフェストで省略された項目を補完します。
+
+[source,text]
+----
+VirtualMachine
+  └── dataVolumeTemplates[].spec.storage
+        │  storageClassName, accessModes, volumeMode (all optional)
+        ▼
+   StorageProfile  ──►  claimPropertySets: defaults for this provisioner
+        │                cloneStrategy, snapshotClass
+        ▼
+      PVC  ──►  CSI driver  ──►  PV
+        │
+        ▼
+  virt-launcher pod
+     volumeDevices  (volumeMode: Block)     → /dev/<disk>
+     volumeMounts   (volumeMode: Filesystem) → /disk.img on a mounted filesystem
+----
+
+このフローからは、次の 2 つの結果が生じます。
+
+* `accessModes` または `volumeMode` を省略すると、CDI は StorageProfile の `claimPropertySets` リストの最初のエントリを使用します。デフォルトはプロビジョナーによって異なるため、Ceph 上でブロック RWX ディスクを生成するマニフェストが、別の環境ではファイルシステム RWO ディスクを生成する場合があります。
+* マニフェストで `accessModes` と `volumeMode` を明記すると、バックエンドがその組み合わせをサポートしている限り、すべてのクラスターでディスクが同じように動作するようになります。
+
+== Volume Mode: Block または Filesystem
+
+`volumeMode` は、2 つの値を持つ PVC フィールドです。
+
+=== Block
+
+PV は raw デバイスとして Pod に渡されます。QEMU はデバイスに直接書き込みを行い、パス内にファイルシステムや `disk.img` ファイルは存在しません。
+
+* ゲストとデバイスの間にファイルシステム層がないため、コピー回数が減り、メタデータのオーバーヘッドも少なくなります
+* ほとんどの CSI ドライバーでの `ReadWriteMany` ライブマイグレーションに必要
+* 追加設定なしで `virtio-blk` と `virtio-scsi` をサポート
+* ホスト側から通常のファイルツールで参照できません
+
+=== ファイルシステム
+
+PV が Pod にマウントされ、ディスクはその内部に `disk.img` ファイルとして配置されます。
+
+* ゲストディスクはファイルであるため、スパースイメージは要求された容量よりも少ないスペースを消費できます
+* CDI はファイルシステムのオーバーヘッドを予約する必要があるため、使用可能なディスク容量は PVC の要求よりも小さくなります (デフォルトのオーバーヘッドは 5.5% です)
+* すべてのゲスト I/O 操作にホストファイルシステムレイヤーを追加します
+* ほとんどの NFS ストレージなど、raw ブロックボリュームを提供しないバックエンドでの唯一のオプションです
+
+=== どちらを使用するか
+
+ディスクパフォーマンスが重要な VM、およびライブマイグレーションが必要な VM には `Block` を使用します。バックエンドにブロックモードがない場合、スパース割り当てを使用したい場合、またはイメージファイルを直接検査する必要がある場合は `Filesystem` を使用します。
+
+NOTE: CephFS や NFS などの共有ファイルシステム上の `Filesystem` PVC でも `ReadWriteMany` をサポートできるため、ライブマイグレーションは可能です。トレードオフとなるのは、マイグレーションの可否ではなく I/O レイテンシーです。
+
+== Access Mode とライブマイグレーション
+
+Access Mode は、同時にいくつのノードがボリュームをアタッチできるかを表します。これにより、VM がライブマイグレーションできるかどうかが決まります。
+
+[cols="1,1,3",options="header"]
+|===
+|Access Mode |略称 |VM での動作
+
+|ReadWriteOnce
+|RWO
+|一度に 1 つのノードのみ。VM は実行されますが、移行元と移行先の `virt-launcher` Pod が 2 つのノードで同時にボリュームを必要とするため、ライブマイグレーションは拒否されます。
+
+|ReadWriteMany
+|RWX
+|同時に複数のノード。ライブマイグレーションに必須です。ハンドオーバー中の書き込みは、ストレージではなくハイパーバイザーが調停します。
+
+|ReadOnlyMany
+|ROX
+|複数のノード、読み取り専用。共有ブートイメージや CD-ROM 形式のディスクに使用され、書き込み可能な VM ディスクには使用されません。
+
+|ReadWriteOncePod
+|RWOP
+|クラスター全体で単一の Pod のみ。同じノード上であっても、2 つ目の Pod がボリュームをアタッチするのをブロックします。二重マウントされてはならないデータディスクに有用ですが、ライブマイグレーションはできなくなります。
+|===
+
+RWO ディスクが接続されている VM はマイグレーションできません。推測するのではなく、状態を確認してください。
+
+[source,bash,role=execute]
+----
+oc get vmi -A -o custom-columns='NAME:.metadata.name,NAMESPACE:.metadata.namespace,MIGRATABLE:.status.conditions[?(@.type=="LiveMigratable")].status,REASON:.status.conditions[?(@.type=="LiveMigratable")].reason'
+----
+
+RWO ディスクをバッキングとする VMI は、理由 `DisksNotLiveMigratable` とともに `MIGRATABLE=False` を報告します。
+
+IMPORTANT: クラスターのアップグレード中のノードドレインでは、VM が Evict されます。RWO ディスクを使用している場合、Eviction Strategy はマイグレーションではなくシャットダウンにフォールバックするため、これらの VM についてはメンテナンスウィンドウを計画してください。
+
+== VM にとって重要な CSI ドライバーの機能
+
+実用的な VM StorageClass と、そうでないものとを分ける 4 つの機能があります。
+
+=== スナップショット
+
+VM スナップショット (`VirtualMachineSnapshot`) は CSI ボリュームスナップショットに依存しています。同じプロビジョナーにバインドされた VolumeSnapshotClass がない場合、実行中の VM のスナップショットは失敗するか、オフラインコピーにフォールバックします。StorageProfile の `status.snapshotClass` フィールドは、CDI が検出した内容を示します。
+
+=== クローン
+
+CDI はゴールデンイメージを各新規 VM ディスクにクローンします。StorageProfile の `status.cloneStrategy` フィールドは、どの方式が使用されているかを報告します。
+
+* `snapshot` — ボリュームスナップショットを作成し、新しい PVC にリストアします。高速であり、Ceph RBD では通常の選択肢です。
+* `csi-clone` — CSI ドライバーにネイティブのボリュームクローンを要求します。ドライバーがこれを実装している場合は高速です。
+* `copy` — ヘルパー Pod を起動し、データをブロック単位でコピーします。常に機能しますが、コピー時間はディスクサイズに比例します。
+
+100Gi のゴールデンイメージで `copy` ストラテジーを使用すると、新しい VM ごとに 100Gi 全体のコピーが完了するまで待機することになります。
+
+=== ボリュームの拡張
+
+StorageClass で `allowVolumeExpansion: true` を設定すると、PVC リクエストを編集して VM ディスクを拡張できます。これがない場合、ディスクを拡張するには、より大きなディスクを作成してデータをコピーする必要があります。実行中の VM で拡張するには、ドライバーがオンライン拡張をサポートしている必要もあります。サポートしていない場合は、VM を停止する必要があります。
+
+=== バックエンド別の機能概要
+
+[cols="2,1,1,1,1,1",options="header"]
+|===
+|バックエンド |ブロック |RWX |スナップショット |クローン戦略 |拡張
+
+|Ceph RBD (ODF)
+|はい
+|はい
+|はい
+|`snapshot`
+|はい
+
+|CephFS (ODF)
+|いいえ
+|はい
+|はい
+|`snapshot`
+|はい
+
+|LVM Storage (topolvm)
+|はい
+|いいえ
+|はい
+|`copy`
+|はい
+
+|HostPath Provisioner
+|いいえ
+|いいえ
+|いいえ
+|`copy`
+|いいえ
+
+|NFS CSI
+|いいえ
+|はい
+|ドライバー依存
+|`copy`
+|ドライバー依存
+
+|Cloud block (EBS、Azure Disk、GCE PD)
+|はい
+|いいえ
+|はい
+|`csi-clone` または `snapshot`
+|はい
+|===
+
+この表は出発点として扱ってください。ドライバーのバージョンやクラスターの設定によって結果が異なるため、以下の手順のコマンドを使用して自身のクラスターで確認してください。
+
+== HostPath Provisioner
+
+HostPath Provisioner (HPP) は、ノードのローカルディスク上のディレクトリから PV を作成します。これは OpenShift Virtualization に同梱されており、ストレージアレイを必要としません。
+
+=== 適用場面
+
+* そもそもマイグレーション先が存在しない Single-node OpenShift
+* 外部依存なしで動作するストレージを必要とする開発およびテストクラスター
+* コンテンツを再構築できるスクラッチディスクまたはキャッシュディスク
+* 高速なローカル NVMe を備え、共有ストレージのないベアメタルラボ
+
+=== 制限事項
+
+* RWO のみであるため、ライブマイグレーションは不可
+* `Filesystem` Volume Mode のみ
+* CSI スナップショットがないため、`VirtualMachineSnapshot` オブジェクトは機能しない
+* ボリューム拡張は不可
+* ボリュームは 1 つのノードに固定されます。そのノードが失われると、データは失われます。
+* 容量はノードパスに残っている空き容量であり、他のワークロードが容量を使い切ることを防ぐものは何もありません
+
+インストール手順については、xref:hostpath-provisioner.adoc[HostPath Provisioner] を参照してください。
+
+== 判断マトリックス
+
+ワークロードから始めて、次に設定を選択します。
+
+[cols="2,2,1,1,2",options="header"]
+|===
+|ワークロード |推奨バックエンド |Volume Mode |Access Mode |理由
+
+|ライブマイグレーションが必要な本番環境 VM
+|Ceph RBD またはその他の RWX ブロック CSI
+|Block
+|RWX
+|マイグレーションでは、2 つのノードで同時にボリュームが必要になるため。
+
+|本番環境 VM、マイグレーション不要
+|任意の CSI ブロックドライバー
+|Block
+|RWO
+|完全なブロックパフォーマンスを備えた最もシンプルな構成。
+
+|データベース VM、レイテンシー重視
+|LVM Storage 経由のローカル NVMe
+|Block
+|RWO
+|最小のレイテンシー。マイグレーションの不可を許容するか、アプリケーションレベルのレプリケーションを使用します。
+
+|スナップショットと高速クローニングが必要な VM
+|VolumeSnapshotClass を備えた CSI ドライバー
+|Block
+|RWX または RWO
+|`snapshot` または `csi-clone` ストラテジーにより、フルコピークローンを回避できます。
+
+|ゴールデンイメージおよびテンプレートストレージ
+|スナップショットをサポートする CSI ドライバー
+|Block
+|RWX
+|クローンターゲットは任意のノードに配置できます。
+
+|Single-node OpenShift、任意の VM
+|LVM Storage または HostPath
+|Block または Filesystem
+|RWO
+|2 つ目のノードがないため、RWO でもコストはかかりません。
+
+|開発およびテスト用 VM、使い捨て
+|HostPath Provisioner
+|Filesystem
+|RWO
+|外部ストレージは不要です。
+
+|VM 間で共有されるデータディスク
+|CephFS または NFS
+|Filesystem
+|RWX
+|共有ファイルシステムが同時アクセスを処理します。
+
+|Sysprep およびテンプレートを使用する Windows VM
+|スナップショットを備えた CSI ブロック
+|Block
+|RWX
+|テンプレートのクローニングがプロビジョニング時間の大部分を占めます。
+|===
+
+残りのケースのほとんどは、次の 2 つのルールでカバーされます。
+
+* ライブマイグレーションが要件である場合は、RWX から始めて逆算してください。それ以外の要素はすべて後から調整できますが、RWO ディスクにマイグレーション機能を追加するにはコピーが必要になります。
+* ワークロードがデータベースや、小ブロックの書き込みパターンを持つその他のものである場合は、可用性要件を満たす範囲で最もレイテンシーの低いバックエンド上の `Block` Volume Mode から始めてください。
+
+== ステップ 1: Storage Class のインベントリ作成
+
+VM ディスクに重要なフィールドを含むすべての StorageClass を一覧表示します:
+
+[source,bash,role=execute]
+----
+oc get storageclass -o custom-columns='NAME:.metadata.name,PROVISIONER:.provisioner,EXPANSION:.allowVolumeExpansion,BINDING:.volumeBindingMode,RECLAIM:.reclaimPolicy,DEFAULT:.metadata.annotations.storageclass\.kubernetes\.io/is-default-class'
+----
+
+[source,text]
+.出力例
+----
+NAME       PROVISIONER   EXPANSION   BINDING                RECLAIM   DEFAULT
+lvms-vg1   topolvm.io    true        WaitForFirstConsumer   Delete    true
+----
+
+行は次のように読み取ります:
+
+* `EXPANSION: true` は、VM ディスクをインプレースで拡張できることを意味します。
+* `BINDING: WaitForFirstConsumer` は、Pod がスケジュールされるまでプロビジョニングを遅延させます。ローカルおよびトポロジー対応のバックエンドではこれが必要です。また、コンシューマーのない PVC は `Pending` のままになりますが、これはエラーではなく正常な動作です。
+* `RECLAIM: Delete` は、PVC が削除されるとバッキングボリュームを削除します。誤って VM を削除して失うことのできないデータには `Retain` を使用してください。
+
+登録されている CSI ドライバーを確認します:
+
+[source,bash,role=execute]
+----
+oc get csidrivers
+----
+
+[source,text]
+.出力例
+----
+NAME         ATTACHREQUIRED   PODINFOONMOUNT   STORAGECAPACITY   TOKENREQUESTS   REQUIRESREPUBLISH   MODES        AGE
+topolvm.io   false            true             true              <unset>         false               Persistent   88d
+----
+
+== ステップ 2: StorageProfile の確認
+
+CDI は StorageClass ごとに 1 つの StorageProfile を作成し、VM ディスクに適用するデフォルト値を入力します:
+
+[source,bash,role=execute]
+----
+oc get storageprofile -o custom-columns='NAME:.metadata.name,PROVISIONER:.status.provisioner,CLONE:.status.cloneStrategy,SNAPCLASS:.status.snapshotClass'
+----
+
+[source,text]
+.出力例
+----
+NAME       PROVISIONER   CLONE   SNAPCLASS
+lvms-vg1   topolvm.io    copy    lvms-vg1
+----
+
+CDI がこのクラスに対して有効と見なす Volume Mode と Access Mode の組み合わせを一覧表示します:
+
+[source,bash,role=execute]
+----
+oc get storageprofile lvms-vg1 -o jsonpath='{range .status.claimPropertySets[*]}{.volumeMode}{"\t"}{.accessModes}{"\n"}{end}'
+----
+
+[source,text]
+.出力例
+----
+Block	["ReadWriteOnce"]
+Filesystem	["ReadWriteOnce"]
+----
+
+最初のエントリがデフォルトです。ここでは、`volumeMode` と `accessModes` を省略した DataVolume には `Block` RWO ディスクが割り当てられ、RWX は一切提供されないため、このクラス上の VM はライブマイグレーションできないことが事前にわかります。
+
+TIP: プロファイルに `Recognized: False` と表示されている場合、CDI はプロビジョナーを認識していません。CDI が推測を停止するように、StorageProfile の `spec.claimPropertySets` を手動で設定してください。
+
+条件も確認する必要がある場合は、プロファイル全体を確認してください。
+
+[source,bash,role=execute]
+----
+oc get storageprofile lvms-vg1 -o yaml
+----
+
+== ステップ 3: スナップショットのサポートの確認
+
+同じドライバーに対して VolumeSnapshotClass が存在する必要があります。存在しない場合、VM スナップショットおよびスナップショットベースのクローンは使用できません。
+
+[source,bash,role=execute]
+----
+oc get volumesnapshotclass
+----
+
+[source,text]
+.出力例
+----
+NAME       DRIVER       DELETIONPOLICY   AGE
+lvms-vg1   topolvm.io   Delete           88d
+----
+
+`DRIVER` 列とステップ 2 の `PROVISIONER` の値を照合します。一致する行がない場合、StorageClass は `VirtualMachineSnapshot` オブジェクトをバッキングできません。
+
+== ステップ 4: Volume Mode と Access Mode のサポートの Probe
+
+StorageProfile は CDI が認識している内容を報告します。このステップでは、ドライバーが実際に何を行うかを確認します。Probe 用の namespace を作成します:
+
+xref:attachment$choosing-storage-class/namespace-storage-selection-demo.yaml[namespace-storage-selection-demo.yaml をダウンロード]
+
+[source,bash,role=execute]
+----
+oc create namespace storage-selection-demo
+----
+
+3 つの小さな PVC を作成します。最初は block RWO を要求します:
+
+xref:attachment$choosing-storage-class/pvc-block-probe.yaml[pvc-block-probe.yaml をダウンロード]
+
+[source,bash,role=execute]
+----
+oc apply -f - <<EOF
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: probe-block
+  namespace: storage-selection-demo
+spec:
+  accessModes:
+    - ReadWriteOnce
+  volumeMode: Block
+  resources:
+    requests:
+      storage: 1Gi
+  storageClassName: lvms-vg1
+EOF
+----
+
+2 つ目はファイルシステム RWO を要求します:
+
+xref:attachment$choosing-storage-class/pvc-filesystem-probe.yaml[pvc-filesystem-probe.yaml をダウンロード]
+
+[source,bash,role=execute]
+----
+oc apply -f - <<EOF
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: probe-filesystem
+  namespace: storage-selection-demo
+spec:
+  accessModes:
+    - ReadWriteOnce
+  volumeMode: Filesystem
+  resources:
+    requests:
+      storage: 1Gi
+  storageClassName: lvms-vg1
+EOF
+----
+
+3 つ目は、ライブマイグレーションに必要な組み合わせであるブロック RWX を要求します:
+
+xref:attachment$choosing-storage-class/pvc-rwx-probe.yaml[pvc-rwx-probe.yaml をダウンロード]
+
+[source,bash,role=execute]
+----
+oc apply -f - <<EOF
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: probe-rwx
+  namespace: storage-selection-demo
+spec:
+  accessModes:
+    - ReadWriteMany
+  volumeMode: Block
+  resources:
+    requests:
+      storage: 1Gi
+  storageClassName: lvms-vg1
+EOF
+----
+
+`WaitForFirstConsumer` クラスでは、Pod が PVC を使用するまで PVC は `Pending` のままになるため、2 つの RWO 要求に対してコンシューマー Pod をスケジュールします:
+
+xref:attachment$choosing-storage-class/pod-probe-consumer.yaml[pod-probe-consumer.yaml のダウンロード]
+
+[source,bash,role=execute]
+----
+oc apply -f - <<EOF
+apiVersion: v1
+kind: Pod
+metadata:
+  name: probe-consumer
+  namespace: storage-selection-demo
+spec:
+  restartPolicy: Never
+  containers:
+    - name: probe
+      image: registry.access.redhat.com/ubi9/ubi-minimal:latest
+      command:
+        - sleep
+        - "600"
+      volumeMounts:
+        - name: fs
+          mountPath: /mnt/fs
+      volumeDevices:
+        - name: blk
+          devicePath: /dev/probe
+  volumes:
+    - name: fs
+      persistentVolumeClaim:
+        claimName: probe-filesystem
+    - name: blk
+      persistentVolumeClaim:
+        claimName: probe-block
+EOF
+----
+
+Pod を待機してから、クレームを確認します。
+
+[source,bash,role=execute]
+----
+oc wait --for=condition=Ready pod/probe-consumer -n storage-selection-demo --timeout=180s
+oc get pvc -n storage-selection-demo -o custom-columns='NAME:.metadata.name,MODE:.spec.volumeMode,ACCESS:.spec.accessModes,STATUS:.status.phase'
+----
+
+[source,text]
+.出力例
+----
+NAME               MODE         ACCESS            STATUS
+probe-block        Block        [ReadWriteOnce]   Bound
+probe-filesystem   Filesystem   [ReadWriteOnce]   Bound
+probe-rwx          Block        [ReadWriteMany]   Pending
+----
+
+両方の RWO クレームがバインドされているため、このドライバーはブロックとファイルシステムの Volume Mode をサポートしています。次に、RWX クレームにコンシューマーを指定して、プロビジョナーが強制的に処理するようにします。
+
+xref:attachment$choosing-storage-class/pod-probe-rwx-consumer.yaml[pod-probe-rwx-consumer.yaml のダウンロード]
+
+[source,bash,role=execute]
+----
+oc apply -f - <<EOF
+apiVersion: v1
+kind: Pod
+metadata:
+  name: probe-rwx-consumer
+  namespace: storage-selection-demo
+spec:
+  restartPolicy: Never
+  containers:
+    - name: probe
+      image: registry.access.redhat.com/ubi9/ubi-minimal:latest
+      command:
+        - sleep
+        - "600"
+      volumeDevices:
+        - name: blk
+          devicePath: /dev/probe
+  volumes:
+    - name: blk
+      persistentVolumeClaim:
+        claimName: probe-rwx
+EOF
+----
+
+RWX クレームのイベントを調べます。
+
+[source,bash,role=execute]
+----
+oc describe pvc probe-rwx -n storage-selection-demo | tail -8
+----
+
+[source,text]
+.出力例
+----
+Events:
+  Type     Reason                Age   From                          Message
+  ----     ------                ----  ----                          -------
+  Normal   ExternalProvisioning  20s   persistentvolume-controller   Waiting for a volume to be created either by the external provisioner 'topolvm.io' or manually by the system administrator.
+  Normal   Provisioning          20s   topolvm.io_lvms-operator      External provisioner is provisioning volume for claim "storage-selection-demo/probe-rwx"
+  Warning  ProvisioningFailed    20s   topolvm.io_lvms-operator      failed to provision volume with StorageClass "lvms-vg1": rpc error: code = InvalidArgument desc = unsupported access mode: MULTI_NODE_MULTI_WRITER
+----
+
+`MULTI_NODE_MULTI_WRITER` は RWX の CSI 名です。この拒否により、この StorageClass 上の VM はライブマイグレーションできないことが確認できます。Ceph RBD などの RWX 対応バックエンドでは、代わりにクレームがバインドされます。
+
+== ステップ 5: 拡張サポートの確認
+
+ファイルシステム Probe のクレームを 1Gi から 2Gi に拡張します:
+
+[source,bash,role=execute]
+----
+oc patch pvc probe-filesystem -n storage-selection-demo --type merge \
+  -p '{"spec":{"resources":{"requests":{"storage":"2Gi"}}}}'
+----
+
+拡張は非同期で行われます。ステータス容量が追いつくまでポーリングします:
+
+[source,bash,role=execute]
+----
+oc get pvc probe-filesystem -n storage-selection-demo -w \
+  -o custom-columns='NAME:.metadata.name,REQUESTED:.spec.resources.requests.storage,ACTUAL:.status.capacity.storage'
+----
+
+[source,text]
+.出力例
+----
+NAME               REQUESTED   ACTUAL
+probe-filesystem   2Gi         1Gi
+probe-filesystem   2Gi         2Gi
+----
+
+監視を停止するには `Ctrl+C` を押します。`ACTUAL` が変化しない場合は、イベントを確認してください:
+
+[source,bash,role=execute]
+----
+oc describe pvc probe-filesystem -n storage-selection-demo | tail -6
+----
+
+オンライン拡張が成功すると、`Resizing`、次に `FileSystemResizeRequired`、次に `FileSystemResizeSuccessful` が報告されます。オフライン拡張のみをサポートするドライバーは、コンシューマーの Pod が再起動するまで、要求を `FileSystemResizePending` のままにします。
+
+== ステップ 6: VM を使用した選択の検証
+
+StorageProfile のデフォルトに依存する代わりに、ストレージ設定を明示的に固定する VM をデプロイします。
+
+xref:attachment$choosing-storage-class/vm-storage-choice.yaml[vm-storage-choice.yaml のダウンロード]
+
+WARNING: この例の cloud-init パスワードはデモ専用です。本番環境では SSH 鍵または強力で一意のパスワードを使用してください。
+
+[source,bash,role=execute]
+----
+oc apply -f - <<EOF
+apiVersion: kubevirt.io/v1
+kind: VirtualMachine
+metadata:
+  name: storage-choice-vm
+  namespace: storage-selection-demo
+spec:
+  instancetype:
+    name: u1.small
+  preference:
+    name: rhel.9
+  runStrategy: Always
+  template:
+    metadata:
+      labels:
+        kubevirt.io/domain: storage-choice-vm
+    spec:
+      domain:
+        devices:
+          disks:
+            - disk:
+                bus: virtio
+              name: rootdisk
+            - disk:
+                bus: virtio
+              name: cloudinitdisk
+          interfaces:
+            - masquerade: {}
+              name: default
+      networks:
+        - name: default
+          pod: {}
+      volumes:
+        - name: rootdisk
+          dataVolume:
+            name: storage-choice-rootdisk
+        - name: cloudinitdisk
+          cloudInitNoCloud:
+            userData: |
+              #cloud-config
+              password: redhat
+              chpasswd:
+                expire: false
+  dataVolumeTemplates:
+    - apiVersion: cdi.kubevirt.io/v1beta1
+      kind: DataVolume
+      metadata:
+        name: storage-choice-rootdisk
+      spec:
+        sourceRef:
+          kind: DataSource
+          name: rhel9
+          namespace: openshift-virtualization-os-images
+        storage:
+          accessModes:
+            - ReadWriteOnce
+          volumeMode: Block
+          resources:
+            requests:
+              storage: 30Gi
+          storageClassName: lvms-vg1
+EOF
+----
+
+VM が起動するまで待ちます:
+
+[source,bash,role=execute]
+----
+oc wait --for=condition=Ready vm/storage-choice-vm -n storage-selection-demo --timeout=900s
+----
+
+ディスクが要求されたプロパティで作成されたことを確認します:
+
+[source,bash,role=execute]
+----
+oc get pvc storage-choice-rootdisk -n storage-selection-demo \
+  -o custom-columns='NAME:.metadata.name,MODE:.spec.volumeMode,ACCESS:.spec.accessModes,CLASS:.spec.storageClassName,STATUS:.status.phase'
+----
+
+[source,text]
+.出力例
+----
+NAME                      MODE    ACCESS            CLASS      STATUS
+storage-choice-rootdisk   Block   [ReadWriteOnce]   lvms-vg1   Bound
+----
+
+この設定でのマイグレーションの判定結果を確認します:
+
+[source,bash,role=execute]
+----
+oc get vmi storage-choice-vm -n storage-selection-demo \
+  -o jsonpath='{.status.conditions[?(@.type=="LiveMigratable")].status}{"\t"}{.status.conditions[?(@.type=="LiveMigratable")].reason}{"\n"}'
+----
+
+[source,text]
+.出力例
+----
+False	DisksNotLiveMigratable
+----
+
+これがエンドツーエンドの確認結果です。バックエンドが何であれ、RWO ディスクを使用すると、ライブマイグレーションできない VM が作成されます。クラスターに StorageClass を追加するたびに、このチェックを繰り返してください。
+
+== よくある間違い
+
+* **クラスター間でデフォルト値に依存すること。** `volumeMode` が指定されていないマニフェストは、バックエンドによって異なるディスクを生成します。明示的に設定してください。
+* **ローカル Storage Class で RWX を要求すること。** PVC は `unsupported access mode` のまま `Pending` 状態になります。最初に StorageProfile を確認してください。
+* **VolumeSnapshotClass なしで VM スナップショットを期待すること。** スナップショットオブジェクトは作成されますが、準備完了になりません。
+* **ファイルシステムディスクのサイズをゲストの要件とまったく同じに設定すること。** CDI がファイルシステムのオーバーヘッドを予約するため、使用可能なディスクは PVC の要求サイズよりも小さくなります。余裕を持たせるか、`Block` を使用してください。
+* **2 つの StorageClass をデフォルトとしてマークすること。** `storageClassName` が指定されていない PVC のバインドが予測不能になります。xref:getting-started:default-storage-class.adoc[Default Storage Class の設定] で説明されているように、デフォルトは 1 つだけにしてください。
+
+== クリーンアップ
+
+probe namespace とその中のすべてを削除します:
+
+[source,bash,role=execute]
+----
+oc delete namespace storage-selection-demo
+----
+
+== まとめ
+
+このガイドでは、以下の内容を学習しました:
+
+* CDI が StorageProfile の `claimPropertySets` デフォルトを通じて StorageClass を VM ディスクに変換する方法
+* `Block` Volume Mode が適切な選択となる場合と、`Filesystem` が許容される場合
+* ライブマイグレーションに RWX が必要な理由と、VM ディスクに対する RWO、ROX、RWOP の動作
+* VM にとって重要な CSI 機能: スナップショット、クローン戦略、ボリューム拡張
+* HostPath Provisioner が適しているケースと、本番環境の VM では除外される制限事項
+* ワークロードをストレージ設定にマッピングするための決定マトリックスの読み方
+* PVC とコンシューマー Pod を使用して、StorageClass の Volume Mode、Access Mode、拡張サポートを調査する方法
+
+== 参照
+
+* xref:hostpath-provisioner.adoc[HostPath Provisioner]
+* xref:lvm-operator.adoc[LVM Storage Operator]
+* xref:odf-ceph-storage.adoc[Ceph を使用した OpenShift Data Foundation]
+* xref:disk-io-tuning.adoc[VM ディスク I/O パフォーマンスのチューニング]
+* xref:expanding-vm-disk-size.adoc[VM ディスクサイズの拡張]
+* xref:vm-lifecycle:live-migration.adoc[仮想マシンのライブマイグレーション]
+* xref:vm-lifecycle:vm-snapshots.adoc[VM スナップショット]
+* link:https://docs.redhat.com/en/documentation/openshift_container_platform/{ocp-docs-version}/html/virtualization/storage[OpenShift Virtualization - ストレージ,window=_blank]
+* link:https://docs.redhat.com/en/documentation/openshift_container_platform/{ocp-docs-version}/html/storage/using-container-storage-interface-csi[OpenShift - Container Storage Interface,window=_blank]

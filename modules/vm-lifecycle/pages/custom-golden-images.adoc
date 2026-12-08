@@ -8,6 +8,7 @@
 == ゴールデンイメージとは
 
 ゴールデンイメージとは、以下を含む標準化された事前構成済みの VM イメージです。
+
 - ベースオペレーティングシステム
 - インストール済みのソフトウェアパッケージ
 - システム構成
@@ -15,6 +16,7 @@
 - 最適化
 
 ゴールデンイメージを使用するメリット：
+
 - VM 展開の高速化 (起動後のソフトウェアインストールが不要) 
 - すべての VM 間での一貫性
 - 構成ミスの削減
@@ -25,7 +27,7 @@
 
 これらの利点は、同じベースイメージがチームや環境全体で繰り返しデプロイされる組織規模で最も重要になります。
 
-* **コンプライアンス強化済みイメージ**: セキュリティエージェントが事前インストールされた CIS ベンチマーク準拠の RHEL イメージを維持し、実稼働 VM の唯一の承認済みベースイメージとします。すべての VM を個別に監査するのではなく、イメージを 1 回監査するだけで済みます。
+* **コンプライアンス強化済みイメージ**: セキュリティエージェントが事前インストールされた CIS ベンチマーク準拠の RHEL イメージを維持し、本番環境の VM の唯一の承認済みベースイメージとします。すべての VM を個別に監査するのではなく、イメージを 1 回監査するだけで済みます。
 * **開発およびテスト向けの迅速なプロビジョニング**: 毎回 ISO からインストールするのではなく、ゴールデンイメージから 5 分で 50 台の同一 VM をデプロイします。
 * **バージョン管理**: 1 月のパッチが適用された RHEL 9.3 をベースに構築された Q1 イメージや、4 月のパッチが適用された RHEL 9.4 をベースに構築された Q2 イメージなど、イメージのバージョンを経時的に追跡できるため、どの VM がどのイメージを実行しているかを常に把握できます。<<version-management>> を参照してください。
 * **複数チーム間での標準化**: プラットフォームチームがゴールデンイメージを維持管理し、開発チームがそれを利用します。各チームがイメージを再構築することなく、すべてのチームが同じベースから開始できます。
@@ -33,7 +35,7 @@
 
 == 前提条件
 
-- OpenShift Virtualization Operator がインストールされた OpenShift 4.18 以上
+- OpenShift Virtualization Operator がインストールされた OpenShift {ocp-min-version} 以上
 - CLI ツール: `oc`, `virtctl`, `kubectl`
 - Storage Class が構成済みであること (本チュートリアルでは `lvms-vg1` を使用) 
 - Linux システム管理に関する基本的な理解
@@ -49,6 +51,32 @@
 . VM を停止し、そのディスクをキャプチャする
 . ゴールデンイメージ用の DataSource を作成する
 . ゴールデンイメージから新しい VM を展開する
+
+次の図は同じパイプラインを、このチュートリアルが各ステージで作成するリソースとともに示したものです。ステップ 1 から 5 はイメージを構築するために 1 回だけ実行し、ステップ 6 はそのイメージから VM を展開するたびに繰り返します。
+
+....
+1  ベース VM  — fedora DataSource (またはインポートした qcow2) からクローン
+│              base-fedora-vm として作成
+│
+2  カスタマイズ  — dnf update、nginx のインストール、ファイアウォールの設定
+│
+3  汎用化  — cloud-init clean、machine-id のリセット、ログと履歴の消去
+│
+4  停止  — virtctl stop で停止し、ディスクへの書き込みを止める
+│
+5  DataSource  — fedora-nginx-golden。停止した VM の PVC を指す
+│               これでゴールデンイメージを再利用できる
+│
+6  クローンの展開  — 各 VM がゴールデン PVC を自身のディスクにクローン
+   │
+   ├─ webserver-vm-1  — cloud-init が VM ごとのホスト名を設定
+   ├─ webserver-vm-2  — cloud-init が VM ごとのホスト名を設定
+   └─ ...             — 任意の数の VM。すべて同じイメージから作成
+....
+
+2 つの点に注意してください。DataSource はイメージのコピーを保持するのではなく、ベース VM が残した PVC へのポインターです。そのため、DataSource が使用されている間はベース VM のディスクを保持する必要があります。また、ステップ 6 で展開される各 VM はその PVC を独自のディスクにクローンするため、作成後の VM は互いに独立しており、各クローンにはディスクサイズに比例した時間がかかります。
+
+ステップ 2 と 3 により、イメージが再利用可能になります。カスタマイズはすべての VM に継承させたい設定であり、汎用化はすべてのクローン間で重複してしまうマシン固有の ID を削除する作業です。
 
 == ステップ 1: ベース VM の展開
 
@@ -124,7 +152,8 @@ spec:
               #cloud-config
               user: fedora
               password: fedora123
-              chpasswd: { expire: false }
+              chpasswd:
+                expire: false
               ssh_pwauth: true
           name: cloudinitdisk
 ----
@@ -186,10 +215,10 @@ virtctl console base-fedora-vm -n golden-images
 # システムパッケージの更新
 sudo dnf update -y
 
-# nginx Webサーバーと一般的なツールのインストール
+# nginx Web サーバーと一般的なツールのインストール
 sudo dnf install -y nginx vim htop curl wget git
 
-# 起動時にnginxが開始するように有効化
+# 起動時に nginx が開始するように有効化
 sudo systemctl enable nginx
 
 # カスタムウェルカムページの作成
@@ -224,14 +253,14 @@ sudo dnf clean all
 # ログのクリーンアップ
 sudo find /var/log -type f -exec truncate -s 0 {} \;
 
-# マシンIDの削除
+# マシン ID の削除
 sudo rm -f /etc/machine-id
 sudo touch /etc/machine-id
 
-# cloud-initのクリーンアップ
+# cloud-init のクリーンアップ
 sudo cloud-init clean --logs --seed
 
-# bash履歴の消去
+# bash 履歴の消去
 history -c
 cat /dev/null > ~/.bash_history
 
@@ -518,7 +547,7 @@ curl localhost
 
 `Ctrl+]` でコンソールから抜けます。
 
-[[version-management]]
+[#version-management]
 == バージョン管理
 
 ゴールデンイメージの新しいバージョンを作成するには：
@@ -530,6 +559,7 @@ curl localhost
 . 新しいバージョンを参照するように VM の展開を更新する
 
 DataSource の命名例：
+
 - `fedora-nginx-golden-v1`
 - `fedora-nginx-golden-v2`
 - `fedora-nginx-golden-2025-10`
@@ -576,19 +606,22 @@ DataSource の命名例：
 
 [source,bash,role=execute]
 ----
-# VMの削除
+# VM の削除
 oc delete vm webserver-vm-1 webserver-vm-2 base-fedora-vm -n golden-images
 
-# DataSourceの削除
+# DataSource の削除
 oc delete datasource fedora-nginx-golden -n golden-images
 
-# namespaceの削除
+# namespace の削除
 oc delete namespace golden-images
 ----
 
 == まとめ
 
 このチュートリアルでは、以下の方法を学びました。
+
+- ゴールデンイメージのワークフローが有効なエンタープライズのシナリオの把握
+- ベース VM から複数のクローンの展開に至るパイプラインの流れの把握
 - ベース VM の展開とカスタマイズ
 - ゴールデンイメージとして再利用するための VM の汎用化
 - ゴールデンイメージ用 DataSource の作成
@@ -599,6 +632,6 @@ oc delete namespace golden-images
 
 == 参照
 
-* link:https://docs.openshift.com/container-platform/latest/virt/about_virt/about-virt.html[OpenShift Virtualization Documentation,window=_blank]
+* link:https://docs.openshift.com/container-platform/{ocp-docs-version}/virt/about_virt/about-virt.html[OpenShift Virtualization Documentation,window=_blank]
 * link:https://kubevirt.io/user-guide/operations/clone_api/[KubeVirt DataVolume Documentation,window=_blank]
 * link:https://github.com/kubevirt/containerized-data-importer[Containerized Data Importer,window=_blank]

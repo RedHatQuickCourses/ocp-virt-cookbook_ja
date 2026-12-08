@@ -1,7 +1,7 @@
 = Linux VM へのリモートアクセスに関するトラブルシューティング
 :navtitle: Linux VM リモートアクセスのトラブルシューティング
 
-このガイドでは、OpenShift Virtualization における Linux VM へのリモートアクセスに関連する問題のトラブルシューティング手順、検証コマンド、および解決策を提供します。
+このガイドでは、OpenShift Virtualization における Linux VM へのリモートアクセスに関連する問題のトラブルシューティング手順、検証コマンド、解決策を提供します。
 
 == 目次
 
@@ -26,7 +26,7 @@ oc get vm <vm-name> -n <namespace>
 oc get vmi <vm-name> -n <namespace>
 ----
 
-実行中の VM の想定される出力:
+実行中の VM の出力例:
 
 [source,text]
 ----
@@ -50,7 +50,7 @@ oc get vmi <vm-name> -n <namespace> -o jsonpath='{.status.interfaces[*].ipAddres
 oc get pods -n <namespace> -l kubevirt.io/domain=<vm-name>
 ----
 
-想定される出力:
+出力例:
 
 [source,text]
 ----
@@ -58,14 +58,14 @@ NAME                       READY   STATUS    RESTARTS   AGE
 virt-launcher-<vm>-xxxxx   3/3     Running   0          5m
 ----
 
-=== guest agent のステータス確認
+=== Guest Agent のステータス確認
 
 [source,bash,role=execute]
 ----
 oc get vmi <vm-name> -n <namespace> -o jsonpath='{.status.guestOSInfo.id}'
 ----
 
-空の場合、guest agent は実行されていません。注: 基本的なアクセス方法 (コンソール、VNC、SSH、ポートフォワード、NodePort、LoadBalancer、セカンダリーネットワーク) には guest agent は必須ではありません。guest agent はゲスト OS の詳細情報を提供したり、動的な SSH 鍵注入のような機能を有効にしたりするために使用されます。
+空の場合、Guest Agent は実行されていません。注: 基本的なアクセス方法 (コンソール、VNC、SSH、ポートフォワード、NodePort、LoadBalancer、セカンダリーネットワーク) には Guest Agent は必須ではありません。Guest Agent はゲスト OS の詳細情報を提供したり、動的な SSH 鍵注入のような機能を有効にしたりするために使用されます。
 
 [[method-1-console]]
 == メソッド 1: コンソールアクセス
@@ -95,6 +95,7 @@ oc get pods -n my-namespace -l kubevirt.io/domain=my-vm
 ----
 
 **一般的な原因**:
+
 - VM が実行されていない
 - VMI が作成されていない
 - virt-launcher Pod が実行されていない
@@ -142,6 +143,7 @@ oc get kubevirt -n openshift-cnv -o jsonpath='{.items[0].status.observedKubeVirt
 ----
 
 **一般的な原因**:
+
 - VM がまだ起動中
 - VM でシリアルコンソールが設定されていない
 - ttyS0 で systemd-getty が実行されていない
@@ -171,6 +173,7 @@ virtctl console my-vm -n my-namespace
 ログインプロンプトは表示されるが、認証情報が受け付けられない。
 
 **一般的な原因**:
+
 - ユーザー名またはパスワードが間違っている
 - cloud-init で SSH 専用アクセスが構成されている
 - root ログインが無効になっている
@@ -219,6 +222,7 @@ oc get vm my-vm -n my-namespace -o yaml | grep -A 10 "devices:"
 ----
 
 **一般的な原因**:
+
 - `autoattachGraphicsDevice: false` によりグラフィックスデバイスが無効化されている
 - VM spec でグラフィックスデバイスが明示的に除外されている
 
@@ -244,6 +248,7 @@ netstat -tuln | grep 5900
 ----
 
 **一般的な原因**:
+
 - ファイアウォールが VNC ポートをブロックしている
 - VNC ビューアーがインストールされていない、または誤ったビューアーを使用している
 - ポートの競合
@@ -269,6 +274,7 @@ brew install tiger-vnc
 VNC は接続できたが、真っ白 (または真っ黒) な画面が表示される。
 
 **一般的な原因**:
+
 - VM がまだ起動中
 - ディスプレイマネージャーが実行されていない
 - VM がコンソール専用である (GUI なし) 
@@ -312,6 +318,7 @@ virtctl console my-vm -n my-namespace
 ----
 
 **一般的な原因**:
+
 - VM 内で SSH サービスが実行されていない
 - VM に IP アドレスが割り当てられていない
 - VM に SSH がインストールされていない
@@ -349,7 +356,7 @@ ssh -p 2222 fedora@localhost
 [source,bash]
 ----
 $ virtctl ssh fedora@my-vm -n my-namespace
-fedora@my-vm: Permission denied (publickey,gssapi-keyex,gssapi-with-mic) .
+fedora@my-vm: Permission denied (publickey,gssapi-keyex,gssapi-with-mic).
 ----
 
 **調査**:
@@ -364,6 +371,7 @@ virtctl ssh --local-ssh-opts="-o PreferredAuthentications=password" fedora@my-vm
 ----
 
 **一般的な原因**:
+
 - SSH 公開鍵が VM の authorized_keys に含まれていない
 - ユーザー名が間違っている
 - SSH 鍵のパスフレーズが必要
@@ -396,6 +404,7 @@ chmod 600 ~/.ssh/authorized_keys
 接続の確立に 30 秒以上かかる。
 
 **一般的な原因**:
+
 - DNS 逆引きのタイムアウト
 - GSSAPI 認証の試行
 
@@ -435,6 +444,7 @@ oc get svc my-vm-ssh -n my-namespace -o jsonpath='{.spec.ports[0].nodePort}'
 ----
 
 **一般的な原因**:
+
 - サービスが作成されていない
 - NodePort 番号が誤っている
 - VM Pod が実行されていない、または準備完了ではない
@@ -492,6 +502,7 @@ oc describe svc my-vm-ssh -n my-namespace
 ----
 
 **一般的な原因**:
+
 - Service の Selector が複数の VM に一致している
 - Service の Selector がどの VM にも一致していない
 
@@ -528,8 +539,8 @@ oc get nodes -o wide
 # 任意の Node の INTERNAL-IP または EXTERNAL-IP (利用可能な場合) を使用
 
 # または VM が実行されている特定の Node を取得
-VM_NODE=$(oc get vmi my-vm -n my-namespace -o jsonpath='{.status.nodeName}') 
-oc get node $VM_NODE -o jsonpath='{.status.addresses[?(@.type=="InternalIP") ].address}'
+VM_NODE=$(oc get vmi my-vm -n my-namespace -o jsonpath='{.status.nodeName}')
+oc get node $VM_NODE -o jsonpath='{.status.addresses[?(@.type=="InternalIP")].address}'
 ----
 
 [[method-5-loadbalancer]]
@@ -542,7 +553,7 @@ oc get node $VM_NODE -o jsonpath='{.status.addresses[?(@.type=="InternalIP") ].a
 [source,bash]
 ----
 $ oc get svc my-vm-ssh -n my-namespace
-NAME         TYPE           CLUSTER-IP      EXTERNAL-IP   PORT(S) 
+NAME         TYPE           CLUSTER-IP      EXTERNAL-IP   PORT(S)
 my-vm-ssh    LoadBalancer   172.30.x.x      <pending>     22:30022/TCP
 ----
 
@@ -558,13 +569,14 @@ oc describe svc my-vm-ssh -n my-namespace
 ----
 
 **一般的な原因**:
+
 - LoadBalancer プロバイダーが構成されていない (MetalLB、クラウドプロバイダーなど) 
 - LoadBalancer のクォータが上限に達している
 - LoadBalancer の構成エラー
 
 **解決策**:
 
-. オンプレミス環境のクラスターの場合は、link:https://docs.redhat.com/en/documentation/openshift_container_platform/4.19/html/ingress_and_load_balancing/load-balancing-with-metallb[MetalLB,window=_blank] をインストールしてください。
+. オンプレミス環境のクラスターの場合は、link:https://docs.redhat.com/en/documentation/openshift_container_platform/{ocp-docs-version}/html/ingress_and_load_balancing/load-balancing-with-metallb[MetalLB,window=_blank] をインストールしてください。
 . クラウドデプロイメントの場合は、クラウドプロバイダーの統合が適切に構成されていることを確認してください。
 . LoadBalancer のイベントを確認します:
 +
@@ -594,6 +606,7 @@ oc run test-curl --image=curlimages/curl --rm -it --restart=Never -- curl -v tel
 ----
 
 **一般的な原因**:
+
 - LoadBalancer IP にルーティングできない
 - ファイアウォールがトラフィックをブロックしている
 - LoadBalancer の設定ミス
@@ -603,7 +616,7 @@ oc run test-curl --image=curlimages/curl --rm -it --restart=Never -- curl -v tel
 
 . LoadBalancer IP プールがネットワークに対して正しいことを確認します。
 . ファイアウォールが LoadBalancer IP へのトラフィックを許可していることを確認します。
-. VM で SSH が実行されていることを確認します (メソッド 4 の解決策を参照) 。
+. VM で SSH が実行されていることを確認します (メソッド 4 の解決策を参照)。
 
 [[method-6-port-forward]]
 == メソッド 6: ポートフォワード経由の SSH
@@ -631,6 +644,7 @@ lsof -i :2222
 ----
 
 **一般的な原因**:
+
 - ローカルポートが既に使用されている
 - VMI が実行されていない
 - NetworkPolicy がポートフォワードをブロックしている
@@ -681,6 +695,7 @@ ss -tuln | grep :22
 ----
 
 **一般的な原因**:
+
 - VM 内で SSH が実行されていない
 - SSH が別のポートで待機している
 - VM に SSH がインストールされていない
@@ -716,6 +731,7 @@ sudo cat /etc/ssh/sshd_config | grep ^Port
 ポートフォワードは機能するが、数分後に接続が切れる。
 
 **一般的な原因**:
+
 - アイドルタイムアウト
 - API サーバー接続のタイムアウト
 - ネットワークの不安定さ
@@ -766,6 +782,7 @@ oc get vm my-vm -n my-namespace -o jsonpath='{.spec.template.spec.networks}' | j
 ----
 
 **一般的な原因**:
+
 - NetworkAttachmentDefinition が構成されていない
 - VM にセカンダリーネットワークインターフェースがない
 - セカンダリーネットワークの IP が構成されていない
@@ -809,7 +826,7 @@ virtctl console my-vm -n my-namespace
 # VM 内部:
 ip addr show enp2s0  # セカンダリーインターフェース
 ----
-. cloud-init 経由で静的 IP を構成します (cloud-init IP 構成チュートリアルを参照) 。
+. cloud-init 経由で静的 IP を構成します (cloud-init IP 構成チュートリアルを参照)。
 . VLAN ネットワークについては、OVS bridge 検証ガイドを参照してください。
 
 === 問題: セカンダリーネットワークインターフェースが VM で表示されない
@@ -829,6 +846,7 @@ oc get vmi my-vm -n my-namespace -o jsonpath='{.status.interfaces}' | jq
 ----
 
 **一般的な原因**:
+
 - NAD が同じ namespace に存在しない
 - VM spec にセカンダリーネットワークインターフェースが欠落している
 - Multus CNI が動作していない
@@ -971,13 +989,13 @@ Need access to VM?
 
 == 追加リソース
 
-* link:https://docs.openshift.com/container-platform/latest/virt/vm_networking/virt-about-vm-networking.html[OpenShift Virtualization Networking,window=_blank]
+* link:https://docs.openshift.com/container-platform/{ocp-docs-version}/virt/vm_networking/virt-about-vm-networking.html[OpenShift Virtualization Networking,window=_blank]
 * link:https://kubevirt.io/user-guide/virtual_machines/accessing_virtual_machines/[KubeVirt Network Access,window=_blank]
 * link:https://kubevirt.io/user-guide/operations/virtctl_client_tool/[Virtctl CLI Reference,window=_blank]
 * link:https://kubernetes.io/docs/concepts/services-networking/service/[Kubernetes Services,window=_blank]
-* link:https://docs.redhat.com/en/documentation/openshift_container_platform/4.19/html/ingress_and_load_balancing/load-balancing-with-metallb[MetalLB,window=_blank]
+* link:https://docs.redhat.com/en/documentation/openshift_container_platform/{ocp-docs-version}/html/ingress_and_load_balancing/load-balancing-with-metallb[MetalLB,window=_blank]
 * xref:networking:cloud-init-troubleshooting.adoc[cloud-init IP Configuration Troubleshooting]
-* xref:networking:ovs-bridge-troubleshooting.adoc[OVS Bridge Verification]
+* xref:networking:ovs-bridge-troubleshooting.adoc[OVS bridge の検証]
 
 == テスト例: ocplab01 クラスター
 
@@ -1002,7 +1020,7 @@ $ oc get vmi fedora-access-vm -n vm-access-test -o jsonpath='{.status.interfaces
 ]
 ----
 
-guest agent のステータス:
+Guest Agent のステータス:
 
 [source,bash]
 ----
@@ -1018,4 +1036,4 @@ $ oc get vmi fedora-access-vm -n vm-access-test -o jsonpath='{.status.guestOSInf
 }
 ----
 
-これにより、VM がアクセス可能であり、guest agent が動作していることが確認できました。guest agent は追加の OS 情報を提供しますが、SSH ベースのアクセス方法には必須ではありません。
+これにより、VM がアクセス可能であり、Guest Agent が動作していることが確認できました。Guest Agent は追加の OS 情報を提供しますが、SSH ベースのアクセス方法には必須ではありません。

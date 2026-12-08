@@ -3,14 +3,14 @@
 
 == 概要
 
-ディスク I/O パフォーマンスは、OpenShift Virtualization 上で仮想マシンを実行する際によく見られる懸念事項の 1 つです。デフォルトの VM 構成は一般的なワークロードに対応しますが、データベースサーバー、ロギングパイプライン、その他の I/O 負荷の高いアプリケーションでは、ディスクバスタイプ、キャッシュモード、I/O スレッディング、ボリュームモードをチューニングすることでメリットが得られます。
+ディスク I/O パフォーマンスは、OpenShift Virtualization 上で仮想マシンを実行する際によく見られる懸念事項の 1 つです。デフォルトの VM 構成は一般的なワークロードに対応しますが、データベースサーバー、ロギングパイプライン、その他の I/O 負荷の高いアプリケーションでは、ディスクバスタイプ、キャッシュモード、I/O スレッディング、Volume Mode をチューニングすることでメリットが得られます。
 
 このチュートリアルでは、各チューニングオプションを順を追って説明し、最適化された設定で VM をデプロイし、ゲスト内で `fio` を使用してその影響を測定します。また、ゲスト側とホスト側の両方から I/O ボトルネックを特定する方法についても学習します。
 
 == 学習内容
 
 * ディスクバスタイプ (VirtIO、SCSI、SATA) が I/O パフォーマンスに与える影響
-* ボリュームモード (Block と Filesystem) によって I/O パスがどのように変化するか
+* Volume Mode (Block と Filesystem) によって I/O パスがどのように変化するか
 * ディスクキャッシュモード、I/O スレッド、マルチキューを設定する方法
 * `fio` を使用して VM ディスク I/O のベンチマークを実行する方法
 * ゲストおよびホストのツールを使用して I/O ボトルネックを特定する方法
@@ -21,7 +21,7 @@
 * OpenShift Virtualization Operator がインストールされた **OpenShift {ocp-min-version}+**
 * **クラスター管理者アクセス** (`system:admin` または同等)
 * インストール済みの **`oc` CLI** および **`virtctl` CLI**
-* 設定済みの **デフォルト StorageClass** (例: `lvms-vg1`)
+* 設定済みの **Default StorageClass** (例: `lvms-vg1`)
 * OpenShift Virtualization での基本的な VM 作成に関する知識
 
 == ディスクバスタイプ
@@ -68,20 +68,20 @@ devices:
       bus: virtio
 ----
 
-== ボリュームモード: Block vs Filesystem
+== Volume Mode: Block vs Filesystem
 
-PersistentVolumeClaim のボリュームモードは、ストレージバックエンドが VM Pod にボリュームを提供する方法を制御します。
+PersistentVolumeClaim の Volume Mode は、ストレージバックエンドが VM Pod にボリュームを提供する方法を制御します。
 
 * **Filesystem** (デフォルト): ストレージバックエンドは、基盤となるデバイス上にファイルシステム (通常は ext4) をプロビジョニングします。QEMU はそのファイルシステム上のファイルとして VM ディスクを保存します。これにより、QEMU と raw ストレージの間にファイルシステムのオーバーヘッドのレイヤーが追加されます。
 * **Block**: ストレージバックエンドは、raw ブロックデバイスを VM Pod に直接公開します。QEMU は中間ファイルシステムを介さずにブロックデバイスの読み取りおよび書き込みを行います。これによりファイルシステムのオーバーヘッドが排除され、レイテンシーが短縮されます。
 
 I/O 負荷の高いワークロードにおいて、Block モードは通常、Filesystem モードよりも 5〜15% 優れた IOPS と低いレイテンシーを提供します。具体的な向上幅はストレージバックエンドによって異なります。
 
-NOTE: すべての StorageClass が Block ボリュームモードをサポートしているわけではありません。ストレージプロバイダーのドキュメントを確認してください。LVM Storage と ODF (Ceph RBD) は両方とも Block モードをサポートしています。
+NOTE: すべての StorageClass が Block Volume Mode をサポートしているわけではありません。ストレージプロバイダーのドキュメントを確認してください。LVM Storage と ODF (Ceph RBD) は両方とも Block モードをサポートしています。
 
-=== ボリュームモードの設定
+=== Volume Mode の設定
 
-ボリュームモードは DataVolume または PVC で設定します。
+Volume Mode は DataVolume または PVC で設定します。
 
 [source,yaml]
 ----
@@ -160,7 +160,7 @@ devices:
 
 NOTE: ブロックマルチキューは VirtIO ディスクバスにのみ適用されます。SCSI または SATA ディスクには影響しません。
 
-== ステップ 1: Namespace の作成
+== ステップ 1: namespace の作成
 
 [source,bash,role=execute]
 ----
@@ -349,7 +349,7 @@ oc get vm -n disk-io-tuning
 ----
 
 [source,text]
-.想定される出力
+.出力例
 ----
 NAME          AGE   STATUS    READY
 vm-baseline   5m    Running   True
@@ -493,7 +493,7 @@ TUNED_POD=$(oc get pod -n disk-io-tuning -l kubevirt.io/domain=vm-tuned -o jsonp
 oc exec -n disk-io-tuning "$TUNED_POD" -- ps aux | grep -o '\-drive [^ ]*' | head -5
 ----
 
-ドライブパラメーターで `cache=none`、`aio=native`、および `iothread` を探します。これらにより、QEMU レベルでチューニングが有効になっていることが確認できます。
+ドライブパラメーターで `cache=none`、`aio=native`、`iothread` を探します。これらにより、QEMU レベルでチューニングが有効になっていることが確認できます。
 
 == ステップ 7: I/O ボトルネックの特定
 
@@ -545,7 +545,7 @@ VM をホストしているノードで顕著な `iowait` を伴う高い CPU �
 | レイテンシー
 | 最適な用途
 
-| LVM thin pool (local NVMe)
+| LVM Thin Pool (local NVMe)
 | 50,000-200,000+
 | 1 ミリ秒未満
 | 高パフォーマンスデータベース、レイテンシーの影響を受けやすいワークロード
@@ -566,7 +566,7 @@ VM をホストしているノードで顕著な `iowait` を伴う高い CPU �
 | クラウドでホストされる OpenShift クラスター
 |===
 
-NOTE: これらの数値はおおよその範囲であり、ハードウェア、ネットワーク、および設定によって異なります。常に独自の環境でベンチマークを実行してください。
+NOTE: これらの数値はおおよその範囲であり、ハードウェア、ネットワーク、設定によって異なります。常に独自の環境でベンチマークを実行してください。
 
 == ワークロードタイプ別のチューニング推奨事項
 
@@ -576,10 +576,10 @@ NOTE: これらの数値はおおよその範囲であり、ハードウェア�
 | 推奨設定
 
 | データベース (PostgreSQL、MySQL)
-| VirtIO バス、`cache: none`、`io: native`、`dedicatedIOThread: true`、Block ボリュームモード、`blockMultiQueue: true`。データベースは独自のライトキャッシュを管理し、予測可能な fsync 動作を必要とします。
+| VirtIO バス、`cache: none`、`io: native`、`dedicatedIOThread: true`、Block Volume Mode、`blockMultiQueue: true`。データベースは独自のライトキャッシュを管理し、予測可能な fsync 動作を必要とします。
 
 | Web サーバー / アプリケーションサーバー
-| VirtIO バス、デフォルトのキャッシュモード、Filesystem ボリュームモード。Web サーバーは通常 I/O バウンドではありません。デフォルト設定で十分です。
+| VirtIO バス、デフォルトのキャッシュモード、Filesystem Volume Mode。Web サーバーは通常 I/O バウンドではありません。デフォルト設定で十分です。
 
 | ログ集約 / ストリーミング
 | VirtIO バス、`cache: writeback`、`dedicatedIOThread: true`。シーケンシャル書き込みワークロードはライトキャッシュの恩恵を受けます。ログは再収集できるため、データ損失のリスクは許容されます。
@@ -588,7 +588,7 @@ NOTE: これらの数値はおおよその範囲であり、ハードウェア�
 | VirtIO バス、デフォルトのキャッシュおよび I/O 設定。混在した負荷の低い I/O ワークロードでは、チューニングによるメリットは最小限です。
 
 | データ分析 / バッチ処理
-| VirtIO バス、`io: native`、Block ボリュームモード、`blockMultiQueue: true`。大規模なシーケンシャル読み取りは、ネイティブ I/O とブロックアクセスの恩恵を受けます。
+| VirtIO バス、`io: native`、Block Volume Mode、`blockMultiQueue: true`。大規模なシーケンシャル読み取りは、ネイティブ I/O とブロックアクセスの恩恵を受けます。
 |===
 
 == クリーンアップ
@@ -605,7 +605,7 @@ oc delete namespace disk-io-tuning
 このチュートリアルでは、次の方法について学習しました:
 
 * ゲスト OS の互換性とパフォーマンスのニーズに基づいて適切なディスクバスタイプ (VirtIO、SCSI、SATA) を選択する
-* PVC のボリュームモード (Block または Filesystem) を選択する
+* PVC の Volume Mode (Block または Filesystem) を選択する
 * ワークロードの要件に合わせてディスクキャッシュモード (`none`、`writeback`、`writethrough`) を設定する
 * より高い I/O 並行性を実現するために I/O スレッディングおよびブロックマルチキューを有効にする
 * ゲスト内で `fio` を使用して VM ディスクパフォーマンスをベンチマーク測定する

@@ -1,0 +1,320 @@
+= ゴールデンイメージパイプラインの自動化
+:navtitle: 自動化されたゴールデンイメージパイプライン
+
+== 概要
+
+このチュートリアルでは、xref:custom-golden-images.adoc[カスタムゴールデンイメージワークフロー]を拡張し、再現可能なビルド、テスト、リリース、配布プロセスを紹介します。例として RHEL 9 QCOW2 イメージを使用し、GitHub Actions または OpenShift Pipelines、RHEL Image Builder、OpenSCAP、コンテナレジストリ、OpenShift Virtualization をどこで連携させるかを示します。
+
+RHEL Image Builder を使用する場合は、イメージビルドを OpenShift クラスターの外部に維持してください。Image Builder は専用の RHEL ホストまたは仮想マシン上で実行されます。パイプラインはそのビルダーを調整し、出力をテストクラスターにインポートして、チェックに合格したイメージのみを公開します。
+
+....
+Blueprint and source versions
+          |
+          v
+CI trigger --> RHEL Image Builder --> QCOW2 --> container disk in registry
+                                                 |
+                                                 v
+                                   import and boot candidate VM
+                                   smoke tests + OpenSCAP scan
+                                                 |
+                                  pass ----------+---------- fail
+                                    |                        |
+                                    v                        v
+                           promote stable tag       retain report; stop
+                                    |
+                                    v
+                        DataImportCron updates DataSource
+                                    |
+                           GitOps config per cluster
+....
+
+`DataImportCron` はブートソースをポーリングして更新し、VM が最新のインポートされたイメージをクローンできるようにします。Tekton や GitHub Actions の実行は開始しません。ブループリントの変更、アップストリームレジストリの Webhook、または新しいソースダイジェストを確認するスケジュールされたジョブからビルドパイプラインをトリガーしてください。RHEL Image Builder の場合は、ビルドで使用されるリポジトリコンテンツまたは Satellite コンテンツビューを追跡します。DataImportCron は CDI ブートソース用であり、RHEL パッケージリポジトリを監視しません。
+
+== 前提条件
+
+* OpenShift Virtualization がインストールされた OpenShift {ocp-min-version}+
+* ソースイメージおよびテスト VM 用の容量を備えたデフォルトまたは Virtualization 用の Default Storage Class
+* `HyperConverged` リソースにカスタムブートソースを追加するための管理者アクセス、または GitOps を介してそのリソースを管理するプラットフォームチーム
+* RHEL Image Builder (`composer-cli`) がインストールされた、サブスクリプションが適用された専用の RHEL 9 ホストまたは仮想マシン
+* コンテナディスクイメージを受け入れ、ビルダーおよびすべてのターゲットクラスターから到達可能なコンテナレジストリ
+* Git プロバイダーと、パイプラインを調整するための OpenShift Pipelines または GitHub Actions
+* コマンドを実行するシステム上の `oc`、`virtctl`、`podman`、`skopeo`
+* RHEL ブループリント、ゲストテスト計画、承認された OpenSCAP プロファイル
+
+CI ランナーは、制御されたインターフェース経由で Image Builder ホストを呼び出すか、そのホスト上で実行できます。RHEL Image Builder をコンテナ内で実行しないでください。Red Hat はそのデプロイメントをサポートしていません。
+
+== 手順
+
+=== ステップ 1: 入力、トリガー、リリース識別子の定義
+
+ブループリントとそのサポートファイルをバージョン管理に保存します。ビルドに使用するベースイメージまたはリポジトリコンテンツを固定し、その識別子をビルド結果とともに保持します。`rhel9-2026.10.30-a1b2c3d` のような不変のリリース名を使用し、`stable` のような変更可能なタグはテスト後のプロモーション用に予約しておきます。
+
+レジストリ内のベースイメージについては、そのマニフェストダイジェストを記録します。たとえば、レジストリアクセス権のあるシステムで次のコマンドを実行します。
+
+[source,bash,role=execute]
+----
+skopeo inspect --format '{{.Digest}}' docker://registry.example.com/base/rhel9:latest
+----
+
+そのソースに DataImportCron を使用すると、CDI `DataSource` が最新の状態に保たれます。ビルド用に別のトリガーを設定します。レジストリ Webhook を使用すると、アップストリームイメージが変更されたときに実行を開始できます。スケジュールされた実行では、現在のダイジェストを最後に成功したビルドと比較し、一致する場合は作業をスキップできます。Image Builder の場合は、ブループリントの変更および RHEL リポジトリまたは Satellite コンテンツビューの更新スケジュールでトリガーします。
+
+これらのステージを持つパイプラインを使用します。Tekton では、各ステージを Task にし、不変のイメージダイジェストとビルド ID を Task 間で渡します。GitHub Actions では、同じ境界を持つジョブを使用し、レポートを実行アーティファクトとして保存します。
+
+[cols="1,2"]
+|===
+|ステージ |アクションとゲート
+
+|Resolve source (ソースの解決)
+|ブループリントのコミット、ベースイメージのダイジェストまたはリポジトリコンテンツビュー、ターゲットアーキテクチャ、ビルド ID を記録します。
+
+|Build (ビルド)
+|ブループリントを検証し、QCOW2 イメージをビルドし、Image Builder がエラーを報告した場合は実行を失敗させます。
+
+|Package (パッケージ化)
+|QCOW2 ファイルをコンテナディスクとしてラップし、不変の候補タグの下にプッシュします。
+
+|Test (テスト)
+|候補を一時的な namespace にインポートし、VM を起動して、期待されるパッケージとサービスを確認し、結果を保存します。
+
+|Scan (スキャン)
+|承認されたプロファイルに対して OpenSCAP を実行します。スキャンが失敗した場合、またはレポートが欠落している場合はプロモートしません。
+
+|Promote (プロモート)
+|レジストリダイジェストとテストエビデンスを記録し、必要なすべてのゲートに合格した後にのみ `stable` タグを移動します。
+
+|Distribute (配布)
+|各クラスターでプロモートされたソースの DataImportCron を設定し、GitOps またはマルチクラスターポリシーシステムでその設定を管理します。
+|===
+
+=== ステップ 2: RHEL Image Builder を使用した QCOW2 イメージのビルド
+
+専用の RHEL Image Builder ホストでこのコマンドを実行します。ブループリントファイル名には、プッシュ時に `.toml` が含まれます。以降のコマンドでは、拡張子なしのブループリント名を使用します。
+
+[source,bash,role=execute]
+----
+sudo composer-cli blueprints push rhel9-golden.toml
+----
+
+コンポーズを開始する前に、ブループリントのパッケージ依存関係を検証します。
+
+[source,bash,role=execute]
+----
+sudo composer-cli blueprints depsolve rhel9-golden
+----
+
+QCOW2 コンポーズを開始し、その UUID を控えておきます。
+
+[source,bash,role=execute]
+----
+sudo composer-cli compose start rhel9-golden qcow2
+sudo composer-cli compose status
+----
+
+コンポーズのステータスが `FINISHED` になるまで待機し、その UUID を使用してアーティファクトをダウンロードします。
+
+[source,bash,role=execute]
+----
+sudo composer-cli compose image COMPOSE_UUID
+----
+
+ダウンロードした QCOW2 ファイルを、コンテナディスクをビルドするディレクトリに `rhel9-golden.qcow2` としてステージングします。ゲストが自身をスキャンする場合は、OpenSCAP スキャナーと承認された SCAP Security Guide コンテンツをブループリントに含めます。ブループリントのコミットと Image Builder の compose UUID をパイプラインの結果に記録します。
+
+=== ステップ 3: イミュータブルな候補のパッケージ化とプッシュ
+
+`rhel9-golden.qcow2` の横に `Containerfile` を作成します。KubeVirt コンテナディスクイメージは仮想マシンディスクを `/disk/` の下に保存します。このファイルは QEMU ユーザー (UID `107`) が読み取れる必要があります。
+
+[source,text]
+----
+FROM scratch
+ADD --chown=107:107 rhel9-golden.qcow2 /disk/
+----
+
+イミュータブルなビルド識別子を使用してイメージをビルドおよびプッシュします。`BUILD_ID` を、ソースまたはブループリントのリビジョンを含む一意の値に置き換えます。
+
+[source,bash,role=execute]
+----
+podman build -t registry.example.com/virt/rhel9-golden:BUILD_ID .
+podman push registry.example.com/virt/rhel9-golden:BUILD_ID
+----
+
+プッシュされたイメージとそのダイジェストを候補アーティファクトとして保持します。`stable` タグはまだ移動しないでください。プライベートレジストリの場合は、イメージをインポートする前に、テストクラスターの CDI インポーターとターゲットクラスターの両方に認証情報を設定します。
+
+=== ステップ 4: テスト namespace での候補のインポートと起動
+
+一時的なイメージテスト用の namespace を作成します:
+
+[source,bash,role=execute]
+----
+oc create namespace golden-image-ci
+----
+
+次の DataVolume を `rhel9-candidate-dv.yaml` として保存します。ストレージ要求は、少なくとも仮想ディスクサイズ以上に設定してください。
+
+[source,yaml]
+----
+apiVersion: cdi.kubevirt.io/v1beta1
+kind: DataVolume
+metadata:
+  name: rhel9-candidate
+  namespace: golden-image-ci
+spec:
+  source:
+    registry:
+      url: docker://registry.example.com/virt/rhel9-golden:BUILD_ID
+  storage:
+    resources:
+      requests:
+        storage: 30Gi
+----
+
+`BUILD_ID` をステップ 3 でプッシュしたタグに置き換えてから、DataVolume を作成します:
+
+[source,bash,role=execute]
+----
+oc apply -f rhel9-candidate-dv.yaml
+----
+
+DataVolume のインポートが完了するまで待ちます:
+
+[source,bash,role=execute]
+----
+oc wait --for=jsonpath='{.status.phase}'=Succeeded datavolume/rhel9-candidate -n golden-image-ci --timeout=60m
+----
+
+xref:custom-golden-images.adoc[カスタムゴールデンイメージのチュートリアル] にある VM マニフェストから `rhel9-candidate-vm.yaml` を作成します。`dataVolumeTemplates` を削除し、`volumes.rootdisk.dataVolume.name` を `rhel9-candidate` に設定します。テスト専用の cloud-init 鍵または別の承認された方法でゲストアクセスを提供し、VM を作成して `Running` 状態になることを確認します。
+
+[source,bash,role=execute]
+----
+oc apply -f rhel9-candidate-vm.yaml
+oc get vm,vmi -n golden-image-ci
+----
+
+設定したゲストアクセス方法を使用して、ゲストのスモークテストを実行します。たとえば、ゲスト内のパッケージの整合性や必要なサービスを確認します。
+
+[source,bash]
+----
+sudo dnf check
+rpm -q qemu-guest-agent
+systemctl is-enabled qemu-guest-agent
+----
+
+このワークロード用に承認されたプロファイルに対して OpenSCAP を実行します。プロファイル ID はインストールされている SCAP コンテンツによって異なるため、最初に利用可能なプロファイルを確認してください。
+
+[source,bash]
+----
+oscap info /usr/share/xml/scap/ssg/content/ssg-rhel9-ds.xml
+----
+
+次に、選択したプロファイルをゲスト内で実行し、そのレポートをパイプライン実行とともに保存します。
+
+[source,bash]
+----
+sudo oscap xccdf eval \
+  --report rhel9-compliance.html \
+  --profile PROFILE_ID \
+  /usr/share/xml/scap/ssg/content/ssg-rhel9-ds.xml
+----
+
+プロモーションゲートで、レポートおよび組織で許可されている検出結果を確認するようにします。スキャンレポートはレビュー用の証跡であり、それ自体がコンプライアンスを保証するものではありません。レポート、イメージダイジェスト、ブループリントのコミット、テスト結果をまとめて保管してください。
+
+=== ステップ 5: リリースタグ用のマネージドブートソースを設定する
+
+既存の `HyperConverged` カスタムリソースにカスタムの `dataImportCronTemplates` エントリを追加します。このクラスター設定は、プラットフォームチームの通常の変更プロセスを通じて管理してください。以下は `spec.dataImportCronTemplates` 配下の 1 つのリストエントリであり、完全な `HyperConverged` リソースではありません。Storage Class とレジストリパスは、ご使用のクラスターの値に置き換えてください。
+
+[source,yaml]
+----
+- metadata:
+    name: rhel9-golden-cron
+    annotations:
+      cdi.kubevirt.io/storage.bind.immediate.requested: "true"
+  spec:
+    schedule: "0 */6 * * *"
+    template:
+      spec:
+        source:
+          registry:
+            url: docker://registry.example.com/virt/rhel9-golden:stable
+        storage:
+          storageClassName: fast-block
+          resources:
+            requests:
+              storage: 30Gi
+    garbageCollect: Outdated
+    managedDataSource: rhel9-golden-stable
+----
+
+選択した Storage Class が `WaitForFirstConsumer` を使用している場合、`cdi.kubevirt.io/storage.bind.immediate.requested` アノテーションが必要です。プライベートレジストリの場合は、`source.registry.secretRef` に、生成された DataVolume の namespace である `openshift-virtualization-os-images` 内のプルシークレットを設定します。6 時間のスケジュールは、CDI がプロモートされたレジストリソースをチェックする頻度を制御します。更新およびキャパシティの要件を満たす間隔を選択してください。
+
+プラットフォームチームが HCO の変更を保存した後、`DataImportCron` とマネージド `DataSource` が準備完了状態であることを確認します。
+
+[source,bash,role=execute]
+----
+oc get dataimportcron -n openshift-virtualization-os-images
+oc get datasource rhel9-golden-stable -n openshift-virtualization-os-images
+oc describe datasource rhel9-golden-stable -n openshift-virtualization-os-images
+----
+
+ソースの準備が整うと、VM マニフェストの `DataVolumeTemplate` で `rhel9-golden-stable` を `DataSource` として使用できるようになります。VM の例については、xref:custom-golden-images.adoc[カスタムゴールデンイメージのチュートリアル] を参照してください。CDI はスケジュールに従ってこのソースをインポートおよび更新しますが、イメージビルドパイプラインをトリガーすることはありません。
+
+=== ステップ 6: イメージの昇格、バージョン管理、配布
+
+候補 VM のテストおよび OpenSCAP ゲートに合格したら、テスト済みのイミュータブルイメージを `stable` タグに昇格させます。変更可能なタグを許可するレジストリの場合、これを行う 1 つの方法は次のとおりです。
+
+[source,bash,role=execute]
+----
+podman pull registry.example.com/virt/rhel9-golden:BUILD_ID
+podman tag registry.example.com/virt/rhel9-golden:BUILD_ID registry.example.com/virt/rhel9-golden:stable
+podman push registry.example.com/virt/rhel9-golden:stable
+----
+
+イミュータブルタグと昇格されたタグの両方のダイジェストを記録します。CDI は、次回のスケジュールされたチェック時に変更された `stable` イメージをインポートします。既存の VM は独自のディスクを保持し、管理対象の `DataSource` をクローンする新しい VM は、準備が完了した後に新しくインポートされたイメージを使用します。
+
+ロールバック用に、`rhel9-2026.10.30-a1b2c3d` などのイミュータブルなリリースタグを保持します。ロールバックするには、`stable` を最後に承認されたリリースに再指定し、DataImportCron がそれをインポートするのを待ちます。レジストリでタグの更新が許可されていない場合は、レジストリの昇格メカニズムを使用して、イメージを再ビルドせずにタグを移動します。`garbageCollect: Outdated` により古いインポート済みブートソースボリュームが削除される可能性があるため、各リリースのイミュータブルなレジストリアーティファクトとテストの証跡を保持してください。
+
+複数のアーキテクチャーに対応する場合は、ターゲットアーキテクチャーごとにビルドとテストを実行します。`rhel9-amd64` や `rhel9-arm64` のようにリリース名またはレジストリパスにアーキテクチャーを含め、各クラスターが VM アーキテクチャーに一致するイメージをインポートするように設定します。マルチアーキテクチャーの OCI インデックスを公開する場合は、インデックスを昇格する前に、すべてのアーキテクチャー固有のイメージをテストしてください。
+
+マルチクラスター配布を行う場合は、テスト済みのイメージを各クラスターから到達可能なレジストリに保存します。OpenShift GitOps または ACM ポリシーワークフローを使用して、同じ DataImportCron 設定を各ターゲットクラスターに適用します。各クラスターは、選択した Storage Class に独自のコピーをインポートします。レジストリがイメージアーティファクトを配布し、GitOps またはポリシーがクラスター設定を配布します。
+
+リリース数を増やす前に容量を見積もってください。最初の見積もりは次のとおりです。
+
+[source,text]
+----
+image size x retained versions x target clusters
+    + candidate imports and temporary test VM storage
+----
+
+ストレージプロビジョナーのシンプロビジョニング、スナップショット、レプリカ、クローン戦略に合わせてこの見積もりを調整します。レジストリタグとクラスターボリュームの両方に保持期間を設定します。ロールバックポリシーを満たすのに十分な数の以前のリリースを保持し、保持期間が期限切れになった後にのみ古いアーティファクトを削除してください。
+
+=== ステップ 7: テストリソースの削除
+
+テストレポートとスキャンレポートを保存した後、一時的なテスト用 namespace を削除します。
+
+[source,bash,role=execute]
+----
+oc delete namespace golden-image-ci
+----
+
+サンドボックスクラスターでは、公開されたソースが不要になった場合、`HyperConverged` リソースを管理するのと同じプロセスを使用して `rhel9-golden-cron` エントリを削除します。保持されているブートソースボリュームを削除する前に、生成された `DataImportCron` と `DataSource` が使用されていないことを確認してください。共有クラスターでは、他の VM がそれに依存している場合は、管理対象ソースを保持してください。
+
+== まとめ
+
+このチュートリアルでは、次のことを行いました。
+
+* ゴールデンイメージビルド用のバージョン管理された入力と独立した CI トリガーを定義しました
+* RHEL Image Builder を使用して RHEL QCOW2 イメージをビルドし、コンテナディスクとしてパッケージ化しました
+* スモークテストと OpenSCAP スキャン用に候補イメージをインポートして起動しました
+* 管理対象の DataSource を公開するためのカスタム DataImportCron を設定しました
+* レジストリタグを使用して、イミュータブルなイメージバージョンをプロモートおよびロールバックしました
+* マルチアーキテクチャビルド、マルチクラスター配布、ストレージ保持を計画しました
+
+== 参照
+
+* xref:custom-golden-images.adoc[カスタム OS イメージおよびゴールデンイメージの作成]
+* xref:golden-images-troubleshooting.adoc[ゴールデンイメージのトラブルシューティング]
+* xref:windows-golden-images.adoc[Tekton を使用した Windows ゴールデンイメージの作成]
+* link:https://docs.redhat.com/en/documentation/openshift_container_platform/4.18/html/virtualization/storage[OpenShift Virtualization: 自動ブートソース更新の管理,window=_blank]
+* link:https://docs.redhat.com/en/documentation/red_hat_enterprise_linux/9/html/composing_a_customized_rhel_system_image/creating-system-images-with-composer-command-line-interface_composing-a-customized-rhel-system-image[RHEL 9: Image Builder CLI を使用したシステムイメージの作成,window=_blank]
+* link:https://kubevirt.io/user-guide/storage/disks_and_volumes/[KubeVirt: コンテナディスク,window=_blank]
+* link:https://docs.redhat.com/en/documentation/red_hat_enterprise_linux/9/html/security_hardening/scanning-the-system-for-configuration-compliance-and-vulnerabilities_security-hardening[RHEL 9: 設定コンプライアンスのスキャン,window=_blank]
+* link:https://docs.redhat.com/en/documentation/openshift_container_platform/4.18/html/pipelines/index[OpenShift Pipelines ドキュメント,window=_blank]
+* link:https://docs.redhat.com/en/documentation/openshift_container_platform/4.18/html/gitops/index[OpenShift GitOps ドキュメント,window=_blank]

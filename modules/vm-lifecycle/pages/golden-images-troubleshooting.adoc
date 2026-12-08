@@ -19,7 +19,7 @@
 oc get namespace golden-images
 ----
 
-想定される出力:
+出力例:
 
 [source,text]
 ----
@@ -67,7 +67,7 @@ oc get datasource -n golden-images
 oc get vm base-fedora-vm -n golden-images
 ----
 
-想定される出力:
+出力例:
 
 [source,text]
 ----
@@ -83,9 +83,10 @@ oc get vmi base-fedora-vm -n golden-images -o yaml
 ----
 
 以下を確認してください:
+
 - `status.phase: Running`
 - `status.interfaces[].ipAddress` (VM に IP が割り当てられていること)
-- `status.guestOSInfo.id: fedora` (guest agent が実行されていること)
+- `status.guestOSInfo.id: fedora` (Guest Agent が実行されていること)
 
 例:
 
@@ -120,7 +121,7 @@ status:
 oc get dv base-fedora-vm-disk -n golden-images
 ----
 
-想定される出力:
+出力例:
 
 [source,text]
 ----
@@ -135,7 +136,7 @@ base-fedora-vm-disk   Succeeded   100.0%                5m
 oc get pvc base-fedora-vm-disk -n golden-images
 ----
 
-想定される出力には `Bound` ステータスと正しい Storage Class が表示されます:
+出力例には `Bound` ステータスと正しい Storage Class が表示されます:
 
 [source,text]
 ----
@@ -184,7 +185,7 @@ cat /var/log/cloud-init-output.log
 oc get vm base-fedora-vm -n golden-images
 ----
 
-想定される出力:
+出力例:
 
 [source,text]
 ----
@@ -199,7 +200,7 @@ base-fedora-vm   10m   Stopped   False
 oc get vmi base-fedora-vm -n golden-images 2>&1
 ----
 
-想定される出力:
+出力例:
 
 [source,text]
 ----
@@ -215,7 +216,7 @@ Error from server (NotFound): virtualmachineinstances.kubevirt.io "base-fedora-v
 oc get datasource fedora-nginx-golden -n golden-images
 ----
 
-想定される出力:
+出力例:
 
 [source,text]
 ----
@@ -250,7 +251,7 @@ spec:
 oc get vm webserver-vm-1 webserver-vm-2 -n golden-images
 ----
 
-想定される出力:
+出力例:
 
 [source,text]
 ----
@@ -266,7 +267,7 @@ webserver-vm-2    2m    Running   True
 oc get dv webserver-vm-1-disk webserver-vm-2-disk -n golden-images
 ----
 
-想定される出力:
+出力例:
 
 [source,text]
 ----
@@ -282,7 +283,7 @@ webserver-vm-2-disk    Succeeded   100.0%                2m
 oc get dv webserver-vm-1-disk -n golden-images -o jsonpath='{.spec.sourceRef}'
 ----
 
-想定される出力には DataSource への参照が表示されます:
+出力例には DataSource への参照が表示されます:
 
 [source,json]
 ----
@@ -336,7 +337,7 @@ webserver-vm-2-disk    Bound    pvc-ghi789...    30Gi       RWO            lvms-
 
 [source,bash,role=execute]
 ----
-# LVM シンプールの使用状況を取得
+# LVM Thin Pool の使用状況を取得
 oc get lvmvolumegroup -n openshift-storage -o yaml | grep -A 10 status
 ----
 
@@ -366,6 +367,7 @@ oc logs -n golden-images <importer-pod-name>
 ----
 
 **一般的な原因**:
+
 - ソース DataSource が利用不可
 - イメージダウンロード時のネットワーク問題
 - ストレージ容量不足
@@ -416,9 +418,10 @@ oc get events -n golden-images --sort-by='.lastTimestamp' | grep -i error
 ----
 
 **一般的な原因**:
+
 - DataVolume が `PendingPopulation` または失敗状態
 - Storage Class の問題
-- PVC バインディングの問題
+- PVC Binding の問題
 
 **解決策**:
 
@@ -429,14 +432,14 @@ oc get events -n golden-images --sort-by='.lastTimestamp' | grep -i error
 ----
 oc get storageclass
 ----
-. 指定されていない場合、default StorageClass を確認します:
+. 指定されていない場合、Default Storage Class を確認します:
 +
 [source,bash,role=execute]
 ----
 oc get storageclass -o jsonpath='{.items[?(@.metadata.annotations.storageclass\.kubernetes\.io/is-default-class=="true")].metadata.name}'
 ----
 
-=== 問題 3: guest agent が実行されていない
+=== 問題 3: Guest Agent が実行されていない
 
 **事象**:
 
@@ -462,14 +465,14 @@ systemctl status qemu-guest-agent
 
 **解決策**:
 
-. guest agent をインストールします:
+. Guest Agent をインストールします:
 +
 [source,bash]
 ----
 sudo dnf install -y qemu-guest-agent
 sudo systemctl enable --now qemu-guest-agent
 ----
-. クラウドイメージの場合、guest agent はプリインストールされているはずです。そうでない場合は、イメージが破損している可能性があります。
+. クラウドイメージの場合、Guest Agent はプリインストールされているはずです。そうでない場合は、イメージが破損している可能性があります。
 
 === 問題 4: デプロイされた VM にカスタムソフトウェアがない
 
@@ -489,6 +492,7 @@ systemctl status nginx
 ----
 
 **一般的な原因**:
+
 - DataSource 作成前にベース VM がカスタマイズされていなかった
 - DataSource が間違った PVC を参照している
 - VM のクローンに失敗した
@@ -549,7 +553,7 @@ Failed to create PVC: insufficient storage
 
 [source,bash,role=execute]
 ----
-# LVM ボリュームグループの使用状況を確認
+# LVM Volume Group の使用状況を確認
 oc get lvmvolumegroup -n openshift-storage -o yaml
 
 # PVC のリクエストと利用可能容量を確認
@@ -564,7 +568,7 @@ oc get pvc -n golden-images
 ----
 oc delete pvc <unused-pvc> -n golden-images
 ----
-. LVM ボリュームグループを拡張します (追加ディスクを使用している場合)
+. LVM Volume Group を拡張します (追加ディスクを使用している場合)
 . VM/DataVolume spec で要求されているストレージサイズを削減します
 
 === 問題 7: VM クローンが遅い
@@ -584,6 +588,7 @@ oc logs -n golden-images -l app=containerized-data-importer --tail=100
 ----
 
 **一般的な原因**:
+
 - 大きなディスクサイズ
 - ストレージバックエンドのパフォーマンス
 - 効率的なクローンを使用していない (例: DataSource を使用していない)
@@ -639,7 +644,7 @@ oc logs -n openshift-cnv -l app=cdi-operator --tail=50
 # PVC の詳細
 oc describe pvc <pvc-name> -n golden-images
 
-# StorageClass の設定
+# Storage Class の設定
 oc get storageclass -o yaml
 
 # LVM のステータス (LVM を使用している場合)
@@ -648,7 +653,7 @@ oc get lvmvolumegroup,lvmvolumegroupnodestatus -n openshift-storage
 
 == 追加リソース
 
-* link:https://docs.openshift.com/container-platform/latest/virt/about_virt/about-virt.html[OpenShift Virtualization ドキュメント,window=_blank]
+* link:https://docs.openshift.com/container-platform/{ocp-docs-version}/virt/about_virt/about-virt.html[OpenShift Virtualization ドキュメント,window=_blank]
 * link:https://kubevirt.io/user-guide/storage/disks_and_volumes/[KubeVirt ユーザーガイド - DataVolumes,window=_blank]
 * link:https://github.com/kubevirt/containerized-data-importer[Containerized Data Importer (CDI),window=_blank]
 * xref:storage:lvm-troubleshooting.adoc[LVM ストレージのトラブルシューティング]

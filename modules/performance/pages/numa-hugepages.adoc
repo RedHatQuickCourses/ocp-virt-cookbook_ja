@@ -12,7 +12,7 @@ Hugepages は、4Ki の代わりに 2Mi または 1Gi のページを使用す�
 
 == 前提条件
 
-* OpenShift Virtualization Operator がインストールされた OpenShift 4.18 以上 (4.21 でテスト済み) 
+* OpenShift Virtualization Operator がインストールされた OpenShift {ocp-min-version} 以上
 * クラスター管理者アクセス権 (`system:admin` または同等の権限) 
 * `oc` および `virtctl` CLI がインストールされていること
 * 複数の物理 CPU コア (推奨 8 以上) および Hugepages 予約のための十分な RAM を備えた Worker Node
@@ -132,7 +132,7 @@ WARNING: これにより、対象の MachineConfigPool 内のすべてのノー�
 oc get node <node-name> -o jsonpath='{.status.allocatable.hugepages-2Mi}{"\n"}'
 ----
 
-想定される出力:
+出力例:
 
 ----
 2Gi
@@ -152,7 +152,7 @@ oc debug node/<node-name>
 chroot /host grep -i hugepages /proc/meminfo
 ----
 
-想定される出力:
+出力例:
 
 ----
 AnonHugePages:         0 kB
@@ -258,7 +258,7 @@ NOTE: シングルソケットシステムや Single Node OpenShift では、NUM
 exit
 ----
 
-== ステップ 3: Namespace の作成
+== ステップ 3: namespace の作成
 
 [source,bash,role=execute]
 ----
@@ -271,9 +271,9 @@ oc create namespace numa-hugepages-demo
 
 重要なフィールド:
 
-* `dedicatedCpuPlacement: true` -- vCPU を物理 CPU に固定します (KubeVirt における Hugepages の前提条件) 。
+* `dedicatedCpuPlacement: true` -- vCPU を物理 CPU に固定します (KubeVirt における Hugepages の前提条件)。
 * `memory.hugepages.pageSize: 2Mi` -- 2Mi Hugepages プールからゲストメモリを割り当てます。
-* メモリの `requests` と `limits` は等しくする必要があります (Guaranteed QoS) 。
+* メモリの `requests` と `limits` は等しくする必要があります (Guaranteed QoS)。
 
 WARNING: この例の cloud-init パスワードはデモンストレーション目的専用です。本番環境では SSH 鍵認証または強力で一意なパスワードを使用してください。
 
@@ -345,7 +345,7 @@ VM が Running 状態になるまで待ちます。
 oc get vm vm-hugepages -n numa-hugepages-demo -w
 ----
 
-想定される出力:
+出力例:
 
 ----
 NAME           AGE   STATUS    READY
@@ -422,7 +422,7 @@ VM が停止したことを確認します。
 oc get vm vm-hugepages -n numa-hugepages-demo
 ----
 
-想定される出力:
+出力例:
 
 ----
 NAME           AGE    STATUS    READY
@@ -510,7 +510,7 @@ VM が Running 状態になるまで待ちます。
 oc get vm vm-numa-hugepages -n numa-hugepages-demo -w
 ----
 
-想定される出力:
+出力例:
 
 ----
 NAME                AGE   STATUS    READY
@@ -528,7 +528,7 @@ vm-numa-hugepages   60s   Running   True
 oc get vmi vm-numa-hugepages -n numa-hugepages-demo -o jsonpath='{.spec.domain.cpu.numa}{"\n"}'
 ----
 
-想定される出力:
+出力例:
 
 ----
 {"guestMappingPassthrough":{}}
@@ -625,7 +625,7 @@ oc debug node/<node-name>
 chroot /host cat /var/lib/kubelet/cpu_manager_state
 ----
 
-`entries` マップには、専用 CPU ID を持つ `compute` コンテナが表示されるはずです。`isolateEmulatorThread: true` を使用すると、さらに 1 つの CPU が予約されます (合計 3 つ：vCPU 2 つ + エミュレータスレッド 1 つ) 。
+`entries` マップには、専用 CPU ID を持つ `compute` コンテナが表示されるはずです。`isolateEmulatorThread: true` を使用すると、さらに 1 つの CPU が予約されます (合計 3 つ：vCPU 2 つ + エミュレータスレッド 1 つ)。
 
 デバッグシェルを終了します。
 
@@ -743,7 +743,7 @@ oc logs -n openshift-machine-config-operator -l k8s-app=machine-config-daemon --
 
 == クリーンアップ
 
-VM と Namespace を削除します。
+VM と namespace を削除します。
 
 [source,bash,role=execute]
 ----
@@ -775,8 +775,8 @@ WARNING: `Tuned` プロファイルを削除すると MachineConfig の更新が
 
 * xref:cpu-pinning.adoc[専用 CPU 配置] -- 前提条件：CPU Manager の静的ポリシーと専用 vCPU
 * xref:resource-limits-qos.adoc[VM リソース制限と QoS] -- Guaranteed QoS の要件
-* xref:vm-configuration:node-placement-affinity.adoc[ノード配置とアフィニティ] -- VM スケジューリングのための特定ノードのターゲット設定
+* xref:vm-configuration:node-placement-affinity.adoc[ノード配置と Affinity] -- VM スケジューリングのための特定ノードのターゲット設定
 * link:https://kubevirt.io/user-guide/compute/numa/[KubeVirt NUMA ドキュメント,window=_blank]
 * link:https://kubevirt.io/user-guide/compute/hugepages/[KubeVirt Hugepages ドキュメント,window=_blank]
-* link:https://docs.redhat.com/en/documentation/openshift_container_platform/4.18/html/scalability_and_performance/what-huge-pages-do-and-how-they-are-consumed[Huge Pages によるメモリの最適化 - OpenShift ドキュメント,window=_blank]
-* link:https://docs.redhat.com/en/documentation/openshift_container_platform/4.18/html/scalability_and_performance/cnf-numa-aware-scheduling[NUMA を意識したワークロードのスケジューリング - OpenShift ドキュメント,window=_blank]
+* link:https://docs.redhat.com/en/documentation/openshift_container_platform/{ocp-docs-version}/html/scalability_and_performance/what-huge-pages-do-and-how-they-are-consumed[Huge Pages によるメモリの最適化 - OpenShift ドキュメント,window=_blank]
+* link:https://docs.redhat.com/en/documentation/openshift_container_platform/{ocp-docs-version}/html/scalability_and_performance/cnf-numa-aware-scheduling[NUMA を意識したワークロードのスケジューリング - OpenShift ドキュメント,window=_blank]

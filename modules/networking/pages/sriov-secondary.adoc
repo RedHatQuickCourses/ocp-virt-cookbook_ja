@@ -1,12 +1,6 @@
 = 仮想マシン用 SR-IOV セカンダリーネットワークの構成
 :navtitle: SR-IOV セカンダリーネットワーク
 
-検証済みバージョン:
-
-----
-OpenShift 4.21
-----
-
 SR-IOV (Single Root I/O Virtualization) を使用すると、単一の物理ネットワークアダプターが複数の仮想機能 (VF) を提供できるようになり、それらを直接仮想マシン (VM) にパススルーできます。
 ソフトウェアベースのネットワーキング (OVN overlay や Linux bridge) とは異なり、SR-IOV はホストのネットワークスタックを完全にバイパスするため、VM は物理環境に限りなく近いネットワークパフォーマンスを得ることができます。
 このため、SR-IOV はネットワーク機能 (NFV)、リアルタイムデータ処理、大規模データ転送など、高スループットや低レイテンシ、あるいはその両方が求められるワークロードにとって最適な選択肢となります。
@@ -19,7 +13,7 @@ SR-IOV (Single Root I/O Virtualization) を使用すると、単一の物理ネ�
 
 == 前提条件
 
-* OpenShift Virtualization Operator がインストールされた OpenShift 4.18+ クラスター (4.21 で検証済み)
+* OpenShift Virtualization Operator がインストールされた OpenShift {ocp-min-version}+ クラスター
 * クラスターに SR-IOV Network Operator がインストールされていること
 * Worker Node に SR-IOV 対応ネットワークアダプターが少なくとも 1 つ搭載されていること (Intel X710、XXV710、E810、Mellanox ConnectX-4/5/6 ファミリー)
 * BIOS/UEFI で IOMMU (Intel VT-d または AMD-Vi) が有効になっていること
@@ -40,7 +34,7 @@ OperatorHub から SR-IOV Network Operator をインストールした後、そ�
 oc get csv -n openshift-sriov-network-operator
 ----
 
-想定される出力 (バージョンにより異なる場合があります):
+出力例 (バージョンにより異なる場合があります):
 
 ----
 NAME                                          DISPLAY                   VERSION               PHASE
@@ -184,7 +178,7 @@ VF リソースがノードの割当可能容量に含まれているかを確�
 oc get node <node-name> -o jsonpath='{.status.allocatable.openshift\.io/mlxsriovnic}'
 ----
 
-想定される出力:
+出力例:
 
 ----
 4
@@ -220,12 +214,12 @@ oc apply -f - <<EOF
 apiVersion: sriovnetwork.openshift.io/v1
 kind: SriovNetwork
 metadata:
-  name: sriov-net-mgmt
+  name: sriov-net-data
   namespace: openshift-sriov-network-operator
 spec:
   networkNamespace: sriov-demo
   resourceName: mlxsriovnic
-  vlan: 200
+  vlan: 100
   spoofChk: "off"
   trust: "on"
 EOF
@@ -266,7 +260,7 @@ EOF
 oc get net-attach-def -n sriov-demo
 ----
 
-想定される出力:
+出力例:
 
 ----
 NAME             AGE
@@ -296,6 +290,10 @@ metadata:
     app: fedora-sriov-vm
 spec:
   runStrategy: Always
+  instancetype:
+    name: u1.medium
+  preference:
+    name: fedora
   dataVolumeTemplates:
   - metadata:
       name: fedora-sriov-volume
@@ -319,11 +317,9 @@ spec:
         devices:
           disks:
           - name: datavolumedisk
-            disk:
-              bus: virtio
+            disk: {}
           - name: cloudinitdisk
-            disk:
-              bus: virtio
+            disk: {}
           interfaces:
           - name: default
             masquerade: {}
@@ -331,10 +327,6 @@ spec:
             sriov: {}
           - name: mgmt-plane
             sriov: {}
-        resources:
-          requests:
-            memory: 4Gi
-            cpu: 2
       networks:
       - name: default
         pod: {}
@@ -354,7 +346,8 @@ spec:
             #cloud-config
             user: fedora
             password: fedora
-            chpasswd: { expire: False }
+            chpasswd:
+              expire: false
 EOF
 ----
 
@@ -457,7 +450,7 @@ sudo ip link set enp8s0 up
 ip -br addr show
 ----
 
-想定される出力:
+出力例:
 
 ----
 lo               UNKNOWN        127.0.0.1/8 ::1/128
@@ -582,8 +575,8 @@ oc delete namespace sriov-demo
 
 == 参照
 
-* link:https://docs.redhat.com/en/documentation/openshift_container_platform/4.18/html/networking/hardware-networks[OpenShift ハードウェアネットワーク,window=_blank]
-* link:https://docs.redhat.com/en/documentation/openshift_container_platform/4.18/html/virtualization/networking#virt-attaching-vm-to-sriov-network[VM を SR-IOV ネットワークに接続する,window=_blank]
+* link:https://docs.redhat.com/en/documentation/openshift_container_platform/{ocp-docs-version}/html/hardware_networks/about-sriov[OpenShift ハードウェアネットワーク,window=_blank]
+* link:https://docs.redhat.com/en/documentation/openshift_container_platform/{ocp-docs-version}/html/virtualization/networking#virt-attaching-vm-to-sriov-network[VM を SR-IOV ネットワークに接続する,window=_blank]
 * link:https://kubevirt.io/user-guide/network/interfaces_and_networks/#sriov[KubeVirt SR-IOV インターフェースバインディング,window=_blank]
 * xref:localnet-secondary.adoc[Localnet セカンダリーネットワーク] -- ソフトウェア定義ネットワーキングを使用した代替のセカンダリーネットワークアプローチ
 * xref:localnet-vlan.adoc[Localnet VLAN 設定] -- localnet トポロジでの VLAN タギング (ソフトウェアベースの代替案)

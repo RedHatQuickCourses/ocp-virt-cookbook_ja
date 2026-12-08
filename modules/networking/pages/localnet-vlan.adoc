@@ -11,18 +11,13 @@
 * **VLAN インフラストラクチャ**: 物理ネットワークインフラが VLAN タグ付けをサポートしていること
 * **スイッチ設定**: OpenShift Worker Node に接続されている物理スイッチポートが、複数の VLAN タグ付きトラフィックストリームを処理するために**トランクモード**で構成されていること
 
-検証済みバージョン:
-----
-OpenShift 4.19
-----
-
 == ネットワーク構成要件
 
 === 物理スイッチの設定: トランクモード
 
 OpenShift Worker Node に接続されている物理スイッチポートは、localnet VLAN 構成を正しく機能させるために**トランクモードで構成されている必要があります**:
 
-* **トランクモード**: スイッチポートが複数の VLAN のトラフィックを運ぶことを許可します
+* **トランクモード**: スイッチポートが複数の VLAN のトラフィックを伝送することを許可します
 * **VLAN タグ付け**: 各 VLAN は一意の VLAN ID (例: 100, 200, 300) によって識別されます
 * **複数のネットワーク**: 複数の VLAN ベースのセカンダリーネットワークをサポートするために不可欠です
 
@@ -124,6 +119,10 @@ metadata:
     app: fedora-vlan-vm
 spec:
   runStrategy: Always
+  instancetype:
+    name: u1.small
+  preference:
+    name: fedora
   dataVolumeTemplates:
   - metadata:
       name: fedora-vlan-volume
@@ -147,20 +146,14 @@ spec:
         devices:
           disks:
           - name: datavolumedisk
-            disk:
-              bus: virtio
+            disk: {}
           - name: cloudinitdisk
-            disk:
-              bus: virtio
+            disk: {}
           interfaces:
           - name: default
             bridge: {}
           - name: vlan_network
             bridge: {}
-        resources:
-          requests:
-            memory: 2Gi
-            cpu: 1
       networks:
       - name: default
         pod: {}
@@ -177,7 +170,8 @@ spec:
             #cloud-config
             user: fedora
             password: fedora
-            chpasswd: { expire: False }
+            chpasswd:
+              expire: false
             packages:
             - python3
             - tcpdump
@@ -217,7 +211,7 @@ ip addr show
 # プライマリネットワーク: metric 100、セカンダリー VLAN: metric 101
 ip route show
 
-# 想定される出力例:
+# 出力例:
 default via 10.128.0.1 dev enp1s0 proto dhcp src 10.128.0.172 metric 100 
 default via 192.168.100.1 dev enp2s0 proto dhcp src 192.168.100.50 metric 101 
 
@@ -273,12 +267,12 @@ oc logs -n openshift-ovn-kubernetes -l app=ovnkube-node
 本チュートリアルでは、以下の内容を学習しました:
 
 * Worker Node 上で `NodeNetworkConfigurationPolicy` を使用して、VLAN サポートを備えた bridge mapping を構成する方法
-* localnet トポロジー、VLAN タグ付け、および OVN-Kubernetes IPAM を備えた `NetworkAttachmentDefinition` を作成する方法
+* localnet トポロジー、VLAN タグ付け、OVN-Kubernetes IPAM を備えた `NetworkAttachmentDefinition` を作成する方法
 * VLAN タグ付きトラフィックをサポートするために物理スイッチポートをトランクモードで構成する必要がある理由
 * Pod ネットワークと VLAN タグ付き localnet を組み合わせたデュアルネットワーク接続を備えた VM をデプロイする方法
 * VLAN ネットワーク構成を検証し、一般的な VLAN 接続の問題をトラブルシューティングする方法
 
 == 参照
 
-* link:https://docs.redhat.com/en/documentation/openshift_container_platform/4.19/html/multiple_networks/understanding-multiple-networks[OpenShift - 複数のネットワークの理解,window=_blank]
-* link:https://docs.redhat.com/en/documentation/openshift_container_platform/4.19/html/virtualization/networking#virt-creating-secondary-localnet-udn_virt-connecting-vm-to-secondary-udn[OCP Virtualization 用 localnet トポロジーの構成,window=_blank]
+* link:https://docs.redhat.com/en/documentation/openshift_container_platform/{ocp-docs-version}/html/multiple_networks/understanding-multiple-networks[OpenShift - 複数のネットワークの理解,window=_blank]
+* link:https://docs.redhat.com/en/documentation/openshift_container_platform/{ocp-docs-version}/html/virtualization/networking#virt-creating-secondary-localnet-udn_virt-connecting-vm-to-secondary-udn[OCP Virtualization 用 localnet トポロジーの構成,window=_blank]

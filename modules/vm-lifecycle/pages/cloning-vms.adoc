@@ -26,7 +26,7 @@ VM クローンの主な利点:
 
 * **環境プロビジョニング**: QA テスト用に、完全に設定された本番環境同等の VM をクローンします。その結果、ゼロから構築された VM よりも迅速に作成でき、本番環境に近い状態が得られます。
 * **スケールアウトテスト**: Web サーバー VM を 10 回クローンして、複数の同一インスタンス全体で負荷をシミュレートします。
-* **クロス namespace デプロイ**: 検証済みの VM をステージング namespace から本番 namespace に昇格させ、RBAC でソースへのアクセスを制御します。<<namespace をまたぐクローンの作成>> を参照してください。
+* **クロス namespace デプロイ**: 検証済みの VM をステージング namespace から本番 namespace に昇格させ、RBAC でソースへのアクセスを制御します。<<cloning-across-namespaces,namespace をまたぐクローンの作成>> を参照してください。
 * **ディザスターリカバリーテスト**: 本番 VM を DR namespace にクローンし、クローンに対してフェイルオーバー手順を実行してから削除することで、実行中の本番 VM に影響を与えません。
 * **開発者サンドボックス**: 必要なツールと設定がすでにインストールされているリファレンス VM のクローンを各開発者に提供します。
 
@@ -61,7 +61,7 @@ VM クローンの主な利点:
 
 == 前提条件
 
-* OpenShift 4.18 以降および OpenShift Virtualization Operator のインストール済み環境
+* OpenShift {ocp-min-version} 以降および OpenShift Virtualization Operator のインストール済み環境
 * OpenShift Web コンソールまたは CLI ツール (`oc`, `virtctl`) へのアクセス権
 * ボリュームのクローン作成をサポートする Storage Class
 * クローン元の VM (または作成する VM) 
@@ -94,31 +94,31 @@ Web コンソールは、効率的にクローンを作成できます。
 上記の 2 つの方法は、xref:custom-golden-images.adoc[カスタムゴールデンイメージ] で説明されているゴールデンイメージパターンとともに、異なるリソースを通じて同じ結果を実現します。
 
 ....
-Webコンソールのクローン — 最もシンプル、同一 namespace
+Web コンソールでのクローン作成  — 最も簡単、同一 namespace
 │
 └─ ソース VM
    │
-   └─ コンソールでのクローン操作
+   └─ コンソールのクローン操作
       │
-      └─ ソースディスクの完全なコピーを持つ新しいVM
+      └─ 新しい VM (ソースディスクの完全なコピーを持つ)
 
-CLI DataVolume クローン — スクリプト化可能、namespace をまたいで動作
+CLI での DataVolume クローン  — スクリプト化でき、namespace をまたいで使える
 │
 └─ ソース PVC
    │
    └─ DataVolume  — spec.source.pvc
       │
-      └─ 新たな PVC
+      └─ 新しい PVC
          │
-         └─ そのPVCを参照する新しいVM
+         └─ その PVC を参照する新しい VM
 
-ゴールデンイメージからのクローン作成 — 用意された1つのイメージから多数のVMを作成
+ゴールデンイメージからのクローン  — 準備した 1 つのイメージから多数の VM
 │
 └─ DataSource
    │
    └─ DataVolume  — spec.sourceRef
       │
-      └─ 新たな VM
+      └─ 新しい VM
 ....
 
 これらを選択する際の基準として以下を使用してください。
@@ -143,7 +143,7 @@ CLI DataVolume クローン — スクリプト化可能、namespace をまた�
 |クロス namespace で必要
 |===
 
-IMPORTANT: 3 つのパスはすべて、ディスクの完全で独立したコピーを生成します。クローンはスナップショットではなく、ソースへの参照でもないため、それぞれがソースボリュームと同じ容量のストレージを消費します。クローン数にソースボリュームサイズを掛けた値として容量を計画してください。<<storage-capacity-requirements,ストレージ容量の要件>> を参照してください。
+IMPORTANT: 3 つのパスはすべて、ディスクの完全で独立したコピーを生成します。クローンはスナップショットではなく、ソースへの参照でもないため、それぞれがソースボリュームと同じ容量のストレージを消費します。クローン数にソースボリュームサイズを掛けた値として容量を計画してください。<<storage-space-requirements,ストレージ容量の要件>> を参照してください。
 
 === ストレージのクローン動作
 
@@ -230,7 +230,8 @@ spec:
               #cloud-config
               user: fedora
               password: fedora123
-              chpasswd: { expire: false }
+              chpasswd:
+                expire: false
               ssh_pwauth: true
               runcmd:
                 - dnf install -y nginx
@@ -270,7 +271,7 @@ image::clone-vm-list.png[source-webserver VM が表示された仮想マシン�
 image::clone-vm-actions-menu.png[クローンオプションが強調表示されたアクションメニュー]
 
 . 「仮想マシンのクローン」ダイアログで:
-  * 新しい VM の名前を入力します (例: `webserver-clone-1`) 。
+  * 新しい VM の名前を入力します (例: `webserver-clone-1`)。
   * 必要に応じて「作成後に仮想マシンを開始する」にチェックを入れて即座に開始します。
   * 設定の詳細 (オペレーティングシステム、CPU、メモリ、NIC、ディスク) を確認します。
 . *クローン* をクリックします。
@@ -321,6 +322,7 @@ oc get pvc -n vm-cloning-demo
 ----
 
 出力例:
+
 [source,text]
 ----
 NAME                    STATUS   VOLUME                                     CAPACITY   ACCESS MODES   STORAGECLASS   AGE
@@ -353,10 +355,11 @@ spec:
         storage: 30Gi
     storageClassName: gp3-csi  # <2>
 ----
-<1> `WaitForFirstConsumer` バインディングモードを使用する Storage Class で必要
+
+<1> `WaitForFirstConsumer` Binding Mode を使用する Storage Class で必要
 <2> Storage Class を指定 (省略した場合はソース PVC から継承) 
 
-IMPORTANT: `cdi.kubevirt.io/storage.bind.immediate.requested: "true"` アノテーションは、`WaitForFirstConsumer` バインディングモードを使用する Storage Class (AWS EBS gp3-csi、Azure Disk など) において重要です。このアノテーションがないと、VM が使用しようとするまで DataVolume は `PendingPopulation` 状態のままになります。
+IMPORTANT: `cdi.kubevirt.io/storage.bind.immediate.requested: "true"` アノテーションは、`WaitForFirstConsumer` Binding Mode を使用する Storage Class (AWS EBS gp3-csi、Azure Disk など) において重要です。このアノテーションがないと、VM が使用しようとするまで DataVolume は `PendingPopulation` 状態のままになります。
 
 DataVolume を適用します。
 
@@ -520,6 +523,7 @@ spec:
 *4. 不要なフィールドを削除:*
 
 自動生成される以下のメタデータフィールドを削除します。
+
 * `metadata.uid`
 * `metadata.resourceVersion`
 * `metadata.creationTimestamp`
@@ -643,7 +647,8 @@ spec:
               fqdn: webserver-custom.local
               manage_etc_hosts: true
               password: fedora123
-              chpasswd: { expire: false }
+              chpasswd:
+                expire: false
               ssh_pwauth: true
               runcmd:
                 - hostnamectl set-hostname webserver-custom
@@ -682,12 +687,13 @@ hostname
 # 出力: webserver-custom
 
 systemctl status nginx
-# nginxが実行中であることを確認 (ソースから継承) 
+# nginx が実行中であることを確認 (ソースから継承)
 
 curl localhost
-# カスタムHTMLを表示
+# カスタム HTML を表示
 ----
 
+[#cloning-across-namespaces]
 == namespace をまたぐクローンの作成
 
 環境分離 (開発、テスト、本番) のために、別の namespace へ VM をクローンします。
@@ -701,7 +707,7 @@ oc create namespace vm-cloning-production
 
 === namespace をまたぐクローン作成のための RBAC 設定
 
-ターゲット namespace のサービスアカウントには、ソース namespace の PVC へアクセスする権限が必要です。
+ターゲット namespace の Service Account には、ソース namespace の PVC へアクセスする権限が必要です。
 
 xref:attachment$cloning-vms/cross-namespace-clone-rbac.yaml[cross-namespace-clone-rbac.yaml をダウンロード]
 
@@ -719,7 +725,12 @@ rules:
   - apiGroups: ["cdi.kubevirt.io"]
     resources: ["datavolumes"]
     verbs: ["get", "list"]
----
+----
+
+Role を本番環境の namespace の default Service Account にバインドします:
+
+[source,yaml]
+----
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding
 metadata:
@@ -744,7 +755,7 @@ oc apply -f cross-namespace-clone-rbac.yaml
 
 === namespace をまたぐクローン作成
 
-demo namespace からクローンする DataVolume を production namespace に作成します。
+Demo namespace からクローンする DataVolume を Production namespace に作成します。
 
 xref:attachment$cloning-vms/cross-namespace-clone-datavolume.yaml[cross-namespace-clone-datavolume.yaml をダウンロード]
 
@@ -837,7 +848,8 @@ spec:
               fqdn: webserver-prod.production.local
               manage_etc_hosts: true
               password: fedora123
-              chpasswd: { expire: false }
+              chpasswd:
+                expire: false
               ssh_pwauth: true
               runcmd:
                 - hostnamectl set-hostname webserver-prod
@@ -871,7 +883,6 @@ virtctl start webserver-production -n vm-cloning-production
 * **Smart cloning** (CSI スナップショット): 非常に高速、ストレージスナップショットを使用
   - Ceph RBD, AWS EBS, Azure Disk, GCP PD
   - フェーズ: `SnapshotForSmartCloneInProgress` → `SmartClonePVCInProgress`
-
 * **Host-assisted cloning**: 低速、Pod 経由でデータをコピー
   - スナップショットサポートがない Storage Class
   - フェーズ: 進捗率が表示される `CloneInProgress`
@@ -884,6 +895,7 @@ oc get dv <datavolume-name> -n <namespace> -o yaml | grep cloneType
 ----
 
 出力:
+
 [source,yaml]
 ----
 cdi.kubevirt.io/cloneType: snapshot  # Smart cloning
@@ -891,7 +903,7 @@ cdi.kubevirt.io/cloneType: snapshot  # Smart cloning
 cdi.kubevirt.io/cloneType: copy      # Host-assisted cloning
 ----
 
-[[storage-capacity-requirements]]
+[#storage-space-requirements]
 === ストレージ容量の要件
 
 各クローンには完全なストレージ割り当てが必要です。
@@ -979,16 +991,16 @@ VM 内:
 # ホスト名の確認
 hostname
 
-# ソースVMから継承したソフトウェアの確認
+# ソース VM のソフトウェアの確認
 systemctl status nginx
 
-# cloud-initステータスの確認
+# cloud-init ステータスの確認
 cloud-init status
 
-# cloud-initログの表示
+# cloud-init ログの表示
 sudo cat /var/log/cloud-init-output.log
 
-# マシンIDの確認 (カスタマイズされている場合) 
+# マシン ID の確認 (カスタマイズされている場合)
 cat /etc/machine-id
 ----
 
@@ -999,6 +1011,7 @@ cat /etc/machine-id
 **状況**: DataVolume が長時間 `CloneInProgress` と表示される。
 
 **考えられる原因**:
+
 * ソースボリュームが大きい
 * ストレージまたはネットワークが遅い
 * 大規模ボリュームでの Host-assisted cloning
@@ -1010,10 +1023,10 @@ cat /etc/machine-id
 # クローンイベントを確認
 oc describe dv <datavolume-name> -n <namespace>
 
-# CDI Podを確認
+# CDI Pod を確認
 oc get pods -n <namespace> | grep cdi
 
-# CDIログを表示
+# CDI ログを表示
 oc logs <cdi-pod> -n <namespace>
 ----
 
@@ -1030,7 +1043,7 @@ oc logs <cdi-pod> -n <namespace>
 # ロールが存在するか確認
 oc get role datavolume-cloner -n <source-namespace>
 
-# ロールバインディングを確認
+# Role Binding を確認
 oc get rolebinding -n <source-namespace>
 
 # 権限をテスト
@@ -1074,10 +1087,10 @@ oc edit resourcequota <quota-name> -n <namespace>
 
 [source,bash,role=execute]
 ----
-# ソースPVCが存在するか確認
+# ソース PVC が存在するか確認
 oc get pvc -n <source-namespace>
 
-# DataVolumeのソース参照を確認
+# DataVolume のソース参照を確認
 oc get dv <datavolume-name> -n <namespace> -o yaml
 ----
 
@@ -1088,6 +1101,7 @@ oc get dv <datavolume-name> -n <namespace> -o yaml
 **状況**: DataVolume は成功したが、VM が「Scheduling」または「Starting」のままになる。
 
 **考えられる原因**:
+
 * PVC がバインドされていない
 * リソース不足
 * ノードスケジューリングの問題
@@ -1096,13 +1110,13 @@ oc get dv <datavolume-name> -n <namespace> -o yaml
 
 [source,bash,role=execute]
 ----
-# PVCステータスを確認
+# PVC ステータスを確認
 oc get pvc -n <namespace>
 
-# VMイベントを確認
+# VM イベントを確認
 oc describe vm <vm-name> -n <namespace>
 
-# VMIを確認 (存在する場合) 
+# VMI を確認 (存在する場合)
 oc describe vmi <vm-name> -n <namespace>
 ----
 
@@ -1143,6 +1157,8 @@ oc get namespace | grep vm-cloning
 このチュートリアルで学んだ内容:
 
 * OpenShift Virtualization における VM クローンの仕組み
+* クローンが適切なアプローチとなるビジネスシナリオ
+* Web コンソール、CLI での DataVolume、ゴールデンイメージの各方法の比較と選び方
 * Web コンソールと CLI によるクローン方法の違い
 * OpenShift Web コンソールを使用した VM のクローン作成方法
 * スタンドアロン DataVolume を使用した CLI によるクローン作成方法
@@ -1159,4 +1175,4 @@ VM のクローン作成は、OpenShift Virtualization で事前設定済みの�
 
 == 参照
 
-* link:https://docs.redhat.com/en/documentation/openshift_container_platform/4.20/html/virtualization/advanced-vm-creation#virt-creating-vms-by-cloning-pvcs[PVC のクローンによる VM の作成,window=_blank]
+* link:https://docs.redhat.com/en/documentation/openshift_container_platform/{ocp-docs-version}/html/virtualization/managing-vms#virt-creating-vms-by-cloning-pvcs[PVC のクローンによる VM の作成,window=_blank]

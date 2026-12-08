@@ -1,0 +1,574 @@
+= OpenShift Virtualization 向け Cloud-init 詳細解説
+:navtitle: Cloud-init 詳細解説
+
+== 概要
+
+このチュートリアルは xref:cloud-init-fundamentals.adoc[cloud-init の基礎] をベースとしています。Linux VM の再現可能な初回起動時の設定に焦点を当て、ユーザーデータの作成、ゲストネットワークの設定、Kustomize を使用したデータの配信、失敗した実行の診断について説明します。
+
+Cloud-init はゲスト内部で動作します。OpenShift Virtualization は、接続されたディスク上で NoCloud シードを提供します。ゲストイメージには互換性のある cloud-init パッケージとデータソースが含まれている必要があります。その後、cloud-init はゲストディストリビューションの設定とモジュールリストに従ってシードを解釈します。
+
+=== 学習内容
+
+* NoCloud データがゲストに到達する仕組みと cloud-init モジュールが実行されるタイミング
+* ユーザー、パッケージ、ファイル、コマンド、サービス、新しいデータディスクの管理方法
+* DHCP、静的アドレス、ルート、DNS、MTU、仮想インターフェース用の network-config v2 の設定方法
+* Secret からユーザーデータを参照し、Kustomize でその名前をレンダリングする方法
+* cloud-config とスクリプトをマルチパート MIME で組み合わせ、`phone_home` で完了を報告する方法
+* cloud-init を検証、検査、安全に再実行する方法
+
+== 前提条件
+
+* OpenShift Virtualization がインストールされた OpenShift {ocp-min-version}+
+* OpenShift CLI (`oc`) および `virtctl` がインストールされていること
+* namespace、VM、Secret、DataVolume を作成する権限
+* Storage Class と `openshift-virtualization-os-images` 内の Fedora `DataSource`、または同等の cloud-init が有効な Linux ブートソース
+* ワークステーションで利用可能な `ssh-keygen` (既存の Ed25519 鍵ペアは任意)
+* VM マニフェストおよび cloud-init の基本に関する知識。最初に xref:cloud-init-fundamentals.adoc[] を完了してください
+
+== 手順
+
+. ラボリソース用の namespace を作成します。
++
+[source,bash,role=execute]
+----
+oc create namespace cloud-init-deep-dive
+----
++
+この名前がすでに使用されている場合は、新しい namespace を選択し、Kustomize ベースの `namespace` 値と残りのコマンドの namespace 引数を更新してください。
+
+. ローカルに Kustomize ベースファイルを作成します。
++
+ディレクトリを作成し、以下の各ブロックを同じ名前のファイルにコピーします。ファイルをダウンロードする場合は、リンクされた添付ファイルを代わりに使用できます。
++
+[source,bash,role=execute]
+----
+mkdir -p cloud-init-deep-dive/base
+----
++
+`cloud-config.yaml` — xref:attachment$cloud-init-deep-dive/base/cloud-config.yaml[ダウンロード]
++
+[source,yaml]
+----
+#cloud-config
+ssh_pwauth: false
+users:
+  - name: ops
+    groups:
+      - wheel
+    shell: /bin/bash
+    sudo: "ALL=(ALL) NOPASSWD:ALL"
+    lock_passwd: true
+    ssh_authorized_keys:
+      - REPLACE_WITH_YOUR_ED25519_PUBLIC_KEY
+write_files:
+  - path: /etc/cloud-init-deep-dive.conf
+    owner: root:root
+    permissions: '0640'
+    content: |
+      provisioned_by: cloud-init
+      purpose: deep-dive-lab
+  - path: /etc/cloud-init-deep-dive-encoded.txt
+    owner: root:root
+    permissions: '0644'
+    encoding: b64
+    content: SGVsbG8K
+runcmd:
+  - [sh, -c, 'test -s /etc/cloud-init-deep-dive.conf && printf "complete\n" > /var/lib/cloud-init-deep-dive.status']
+----
++
+`cloud-init-reference.yaml` — xref:attachment$cloud-init-deep-dive/base/cloud-init-reference.yaml[ダウンロード]
++
+[source,yaml]
+----
+nameReference:
+  - kind: Secret
+    version: v1
+    fieldSpecs:
+      - group: kubevirt.io
+        version: v1
+        kind: VirtualMachine
+        path: spec/template/spec/volumes/cloudInitNoCloud/secretRef/name
+----
++
+`kustomization.yaml` — xref:attachment$cloud-init-deep-dive/base/kustomization.yaml[ダウンロード]
++
+[source,yaml]
+----
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: cloud-init-deep-dive
+resources:
+  - virtualmachine.yaml
+configurations:
+  - cloud-init-reference.yaml
+secretGenerator:
+  - name: cloud-init-bootstrap
+    files:
+      - userdata=cloud-config.yaml
+----
++
+`virtualmachine.yaml` — xref:attachment$cloud-init-deep-dive/base/virtualmachine.yaml[ダウンロード]
++
+[source,yaml]
+----
+apiVersion: kubevirt.io/v1
+kind: VirtualMachine
+metadata:
+  name: cloud-init-deep-dive
+spec:
+  runStrategy: Always
+  dataVolumeTemplates:
+    - metadata:
+        name: cloud-init-deep-dive-rootdisk
+      spec:
+        sourceRef:
+          kind: DataSource
+          name: fedora
+          namespace: openshift-virtualization-os-images
+        storage:
+          resources:
+            requests:
+              storage: 30Gi
+  template:
+    metadata:
+      labels:
+        app: cloud-init-deep-dive
+    spec:
+      domain:
+        resources:
+          requests:
+            memory: 2Gi
+        devices:
+          disks:
+            - name: rootdisk
+              disk:
+                bus: virtio
+            - name: cloudinitdisk
+              disk:
+                bus: virtio
+          interfaces:
+            - name: default
+              masquerade: {}
+      networks:
+        - name: default
+          pod: {}
+      volumes:
+        - name: rootdisk
+          dataVolume:
+            name: cloud-init-deep-dive-rootdisk
+        - name: cloudinitdisk
+          cloudInitNoCloud:
+            secretRef:
+              name: cloud-init-bootstrap
+----
++
+cloud-config は `ops` ユーザーを作成し、2 つのファイルを書き込み、メイン設定ファイルが存在することを確認する最後のコマンドを実行します。Kustomize 設定は、必要な `userdata` キーを含む Secret を生成し、VM の Secret 参照を生成された Secret 名に更新します。
+
+. VM 用の SSH 公開鍵を準備します。
++
+すでに SSH 鍵ペアがある場合は、その公開鍵を使用します。ない場合は、次のコマンドで Ed25519 鍵ペアを生成します。Enter キーを押して、デフォルトのファイルパス `~/.ssh/id_ed25519` を使用します。
++
+[source,bash,role=execute]
+----
+ssh-keygen -t ed25519 -C "cloud-init-deep-dive"
+----
++
+`cloud-init-deep-dive/base/cloud-config.yaml` の `REPLACE_WITH_YOUR_ED25519_PUBLIC_KEY` を、`~/.ssh/id_ed25519.pub` などの公開鍵ファイルの内容に置き換えます。オプションの dev オーバーレイを使用する場合は、`cloud-config-dev.yaml` の同じマーカーも置き換えてください。秘密鍵はワークステーション上に保管し、cloud-init データには追加しないでください。
+
+. Kustomize リソースをレンダリングし、生成された Secret 参照を確認します。
++
+[source,bash,role=execute]
+----
+oc kustomize ./cloud-init-deep-dive/base
+----
++
+VM の `spec.template.spec.volumes` が生成された Secret 名を指していることを確認します。レンダリングされた出力には、base64 形式の Secret データが含まれています。cloud-config ファイルに認証情報を追加する場合は、機密情報として扱ってください。base64 は暗号化ではありません。
+
+. Kustomize ディレクトリを適用して Secret と VM を作成します。
++
+[source,bash,role=execute]
+----
+oc apply -k ./cloud-init-deep-dive/base
+----
++
+VM テンプレートは Fedora DataSource を使用し、30 GiB のルートディスクを要求します。クラスターで異なるイメージやストレージポリシーを使用している場合は、ブートソースとディスクサイズを変更してください。
+
+. VM とその DataVolume が準備完了になるまで待ちます。
++
+[source,bash,role=execute]
+----
+oc get vm,vmi,dv -n cloud-init-deep-dive
+----
+
+. SSH 経由でゲストに接続します。
++
+[source,bash,role=execute]
+----
+virtctl -n cloud-init-deep-dive ssh ops@vm/cloud-init-deep-dive -i ~/.ssh/id_ed25519
+----
++
+ターゲットにリソースタイプ (`vm/` または `vmi/`) を含めます。別の鍵ファイルを使用した場合は、`-i` に一致する秘密鍵のパスを設定してください。
+
+. cloud-init のステータスと設定によって作成されたファイルを確認します。
++
+[source,bash]
+----
+sudo cloud-init status --long
+sudo cat /etc/cloud-init-deep-dive.conf
+sudo cat /etc/cloud-init-deep-dive-encoded.txt
+sudo cat /var/lib/cloud-init-deep-dive.status
+----
++
+ステータスはエラーなしで `done` と報告されるはずです。最後の 2 つのファイルには、それぞれ `Hello` と `complete` が含まれているはずです。
+
+== Cloud-init の配信と実行
+
+KubeVirt は、VM の `cloudInitNoCloud` データまたは参照される Secret からシードディスクを作成し、ゲストにアタッチします。これが NoCloud データソースです。Cloud-init は起動時にシードを読み取り、メタデータの `instance-id` を使用して、インスタンスごとのモジュールがすでに実行されたかどうかを判断します。
+
+KubeVirt は `cloudInitConfigDrive` もサポートしています。ゲストの cloud-init 実装で ConfigDrive が必要な場合を除き、標準的な Linux クラウドイメージには NoCloud を使用してください。両者の network-data 形式は異なります。NoCloud は cloud-init network-config を受け入れますが、ConfigDrive は OpenStack Metadata Service 形式を使用します。データソース形式を選択しても、ゲスト初期化エージェントがインストールされたり、Windows 向けのドキュメント化された Sysprep ワークフローが置き換えられたりすることはありません。
+
+Cloud-init には複数の起動ステージがあります。generator は cloud-init が有効かどうかを決定します。local ステージは、ネットワークが利用可能になる前にデータソースを識別します。network ステージはネットワーク設定を適用し、インスタンスデータを取得します。config ステージは設定モジュールを実行し、final ステージはユーザースクリプトなどの残りの処理を実行します。ディストリビューションによってステージ内のモジュールの順序が異なる場合があるため、タスクが別のモジュールの完了に依存する場合は、ゲストの `/etc/cloud/cloud.cfg` を確認してください。
+
+Cloud-init は、再起動のたびにすべてのユーザーデータを再適用するわけではありません。モジュールの実行頻度は異なり、インスタンスごとに 1 回だけ実行されるものもあれば、起動のたびに実行されるものもあります。Secret を置き換えたり VM テンプレートを編集したりしても、すでに初期化されたゲストですべてのモジュールが再実行されるわけではありません。
+
+== User-data の詳細
+
+`userData` が `#cloud-config` で始まる場合、それは cloud-config ドキュメントです。このドキュメントは YAML 形式であり、cloud-init モジュールが消費する最上位の設定キーを持ちます。キーは必ずしもモジュールの内部名と一致するわけではありません。たとえば、`packages` は `cc_package_update_upgrade_install` を有効にします。ゲストにインストールされている cloud-init のバージョンに対して構文とスキーマを検証してください。新しいモジュールやオプションは古いイメージには存在しない可能性があります。
+
+=== ユーザーとアクセス
+
+`users` に追加のユーザーを定義します。ゲストのデフォルトユーザーはイメージによって異なります。イメージのデフォルトアカウントを保持する場合は、特別な `default` エントリを含めてください。
+
+[source,yaml]
+----
+#cloud-config
+ssh_pwauth: false
+users:
+  - default
+  - name: appops
+    groups:
+      - wheel
+    shell: /bin/bash
+    sudo: "ALL=(ALL) NOPASSWD:ALL"
+    lock_passwd: true
+    ssh_authorized_keys:
+      - ssh-ed25519 AAAA...replace-with-a-public-key...
+----
+
+可能な限り SSH 公開鍵を使用してください。パスワードを設定する必要がある場合は、`plain_text_passwd` ではなく `hashed_passwd` フィールドを使用し、アクセス範囲を限定した Secret にデータを保存してください。SSH パスワード認証は必要な場合にのみ有効にしてください。Secret は、それを受け取るゲストからユーザーデータを隠蔽するわけではなく、cloud-init が `/var/lib/cloud/instance/` 配下に入力を保持する場合があります。
+
+=== パッケージのインストールおよびアップグレード
+
+`cc_package_update_upgrade_install` モジュールは、ゲストに設定されたパッケージマネージャーを使用します。`packages`、`package_update`、`package_upgrade` キーを使用すると、パッケージのインストール、パッケージメタデータの更新、アップグレードの要求を実行できます。
+
+[source,yaml]
+----
+#cloud-config
+package_update: true
+package_upgrade: false
+packages:
+  - qemu-guest-agent
+----
+
+起動時間、リポジトリアクセス、パッケージの変更が許容される場合にのみ `package_upgrade: true` を設定してください。パッケージ名とリポジトリはゲストディストリビューションに依存します。予測可能な VM 作成を実現するには、安定した依存関係を汎用イメージに組み込み、小さな差分に対してのみ初回起動時のパッケージ処理を使用します。
+
+=== ファイル、所有権、パーミッション、エンコーディング
+
+`write_files` は設定時にファイルを作成または置換します。YAML によって数値に変換されないように、所有者を指定し、パーミッションモードを引用符で囲んでください。
+
+[source,yaml]
+----
+#cloud-config
+write_files:
+  - path: /etc/example-app.conf
+    owner: root:root
+    permissions: '0640'
+    content: |
+      mode: production
+      listen_port: 8443
+  - path: /etc/example-message.txt
+    permissions: '0644'
+    encoding: b64
+    content: SGVsbG8K
+----
+
+エンコードされた値は、`Hello` とそれに続く改行にデコードされます。Cloud-init はエンコードされたファイルコンテンツをサポートしています。サポートされているエンコーディングについては、インストールされているリリースのスキーマを確認してください。初期起動時に `/tmp` 配下に一時ファイルを書き込むことは避けてください。システムのクリーンアップによって削除される可能性があります。
+
+=== コマンドとサービスの順序付け
+
+`bootcmd` は、非常に早い段階で実行する必要がある処理にのみ使用してください。これは起動のたびに実行され、ネットワークの準備が整う前に実行される場合があります。最終ステージまで待機できる初回起動時のコマンドには `runcmd` を使用してください:
+
+[source,yaml]
+----
+#cloud-config
+bootcmd:
+  - [cloud-init-per, once, create-example-dir, install, -d, /var/lib/example]
+runcmd:
+  - [systemctl, enable, --now, qemu-guest-agent.service]
+  - [test, -s, /etc/example-app.conf]
+----
+
+`runcmd` のエントリはリストの順序で実行されます。文字列のエントリはシェル経由で実行され、リストのエントリは実行可能ファイルと引数を直接実行します。`runcmd` モジュールは設定中にスクリプトを書き込み、最終ステージの `scripts_user` モジュールがそれを実行します。`cloud-init-per` などのコマンドで 1 回限りの処理を保護しない限り、`bootcmd` は起動のたびに繰り返されます。イメージにすでに存在するサービスを管理するには、`runcmd` で `systemctl enable --now` または `systemctl disable --now` を使用してください。すべてのイメージで `packages` と `runcmd` の間に特定の順序があると想定しないでください。ゲストのモジュールリストを確認するか、テスト済みのイメージビルドでサービスをインストールして有効にしてください。
+
+Cloud-init は構成管理システムの代替ではありません。コマンドは小さくべき等に保ち、複雑または時間のかかるセットアップは、専用にビルドされたイメージや起動後の設定ツールに移行してください。
+
+=== 新しいディスクのパーティション分割とマウント
+
+`disk_setup` キーおよび `fs_setup` キーは、追加の空のディスクをパーティション分割してフォーマットするように `cc_disk_setup` モジュールを設定します。`mounts` キーは、起動間でファイルシステムを永続化するように `cc_mounts` を設定します。
+
+[source,yaml]
+----
+#cloud-config
+device_aliases:
+  data_disk: /dev/vdb
+disk_setup:
+  data_disk:
+    table_type: gpt
+    layout: true
+    overwrite: false
+fs_setup:
+  - label: vmdata
+    filesystem: ext4
+    device: data_disk.1
+mounts:
+  - [LABEL=vmdata, /srv/data, ext4, "defaults,nofail", "0", "2"]
+----
+
+WARNING: このパターンは、新しく接続された空のデータディスクにのみ使用してください。適用する前に、`lsblk` でゲストデバイスのマッピングを確認してください。データが含まれている VM 上のデバイスパスを推測しないでください。パーティション操作やファイルシステム操作を誤ると、データが破壊される可能性があります。ブートディスクのフォーマットにはこの例を使用しないでください。
+
+== Network-data の詳細
+
+`networkData` は独立した network-config ドキュメントです。NoCloud の場合は `version: 2` から直接開始し、最上位に `network:` ラッパーを追加しないでください。Network-config v2 はイーサネットデバイス、bond、bridge、VLAN をサポートしますが、正確な機能はゲスト内の cloud-init バージョンおよびネットワークレンダラーによって異なります。サポートされている YAML キーを使用しても、OpenShift ネットワークや NetworkAttachmentDefinition は作成されません。
+
+変更する特別な理由がない限り、VM の最初のインターフェースは通常の Pod ネットワーク設定のままにしてください。セカンダリーインターフェースには、接続されたネットワークに一致するアドレス、ルート、MTU 値のみを設定してください。OpenShift 固有の静的 IP の選択肢については xref:networking:static-ip-configuration.adoc[] を、IP の診断については xref:networking:cloud-init-troubleshooting.adoc[] を参照してください。
+
+=== インターフェースの照合、DHCP または静的アドレスの設定
+
+ゲストのインターフェース名は、イメージやデバイスモデルによって異なります。`ip -brief link` で確認してください。VM マニフェストで固定の MAC アドレスが割り当てられている場合は、`enp1s0`、`enp2s0`、または `eth0` などの名前に依存せず、それらのアドレスを照合してください。
+
+[source,yaml]
+----
+version: 2
+ethernets:
+  primary:
+    match:
+      macaddress: "02:00:00:00:00:01"
+    set-name: enp1s0
+    dhcp4: true
+  application:
+    match:
+      macaddress: "02:00:00:00:00:02"
+    set-name: enp2s0
+    dhcp4: false
+    addresses:
+      - 192.0.2.50/24
+      - 2001:db8:100::50/64
+    mtu: 1400
+    nameservers:
+      addresses:
+        - 192.0.2.53
+        - 2001:db8:100::53
+      search:
+        - example.test
+    routes:
+      - to: 10.40.0.0/16
+        via: 192.0.2.1
+----
+
+この例では、プライマリインターフェースを DHCP のままにし、アプリケーションインターフェースに IPv4 および IPv6 アドレスを割り当て、プライベートネットワーク用のルートを追加しています。VM の出力パスを変更する意図がない限り、2 つ目のデフォルトルートを追加しないでください。デフォルトの Pod ネットワークの IPv6 アドレスについては、任意のアドレスを選択するのではなく、クラスターのデュアルスタック設定に従ってください。
+
+VM でこの設定を使用するには、`networkData` フィールドとして追加し、最小限の `userData` ドキュメントを保持します。
+
+[source,yaml]
+----
+volumes:
+  - name: cloudinitdisk
+    cloudInitNoCloud:
+      userData: |
+        #cloud-config
+      networkData: |
+        version: 2
+        ethernets:
+          enp1s0:
+            dhcp4: true
+----
+
+OpenShift のネットワーク設定、ゲストのネットワークレンダラー、cloud-init のネットワーク設定は一致している必要があります。`networkDataSecretRef` を使用する場合は、ご使用の KubeVirt リリースでの動作を確認してください。cookbook の xref:networking:static-ip-configuration.adoc[] では、現在、例としてインラインの `networkData` を推奨しています。
+
+=== VLAN、Bond、Bridge
+
+これらはゲスト側の仮想デバイスです。基盤となる NIC がすでに VM にアタッチされており、ネットワークが選択したトポロジをサポートしている必要があります。`link` および `interfaces` の値を、同じ network-config ドキュメント内で宣言された ID と一致させてください。
+
+[source,yaml]
+----
+version: 2
+ethernets:
+  uplink-a:
+    match:
+      macaddress: "02:00:00:00:00:02"
+    set-name: enp2s0
+  uplink-b:
+    match:
+      macaddress: "02:00:00:00:00:03"
+    set-name: enp3s0
+bonds:
+  bond0:
+    interfaces:
+      - uplink-a
+      - uplink-b
+    parameters:
+      mode: active-backup
+vlans:
+  vlan100:
+    id: 100
+    link: bond0
+bridges:
+  br100:
+    interfaces:
+      - vlan100
+    addresses:
+      - 192.0.2.100/24
+----
+
+bond は、接続されたネットワークとアタッチされた両方の NIC が選択した bond モードをサポートしている場合にのみ使用してください。ゲスト VLAN デバイスはゲスト内部でトラフィックにタグを付けますが、OpenShift ネットワーク上に VLAN を設定するわけではありません。ブリッジは Layer 2 でゲストインターフェースを接続し、VM が DHCP とルートを処理する方法を変更する場合があります。セカンダリーネットワークの CNI 設定と照らし合わせて、これらの設計を確認してください。
+
+== 高度なデータ配信パターン
+
+=== Secret と Kustomize
+
+KubeVirt は Secret 参照から NoCloud の `userData` を読み取ることができます。Secret キーは `userdata` です。機密データはインラインの VM マニフェストに含めないようにしてください。ただし、Kubernetes の Secret は base64 エンコードされた API オブジェクトであり、保存時の暗号化とアクセス制御はクラスター設定に依存することに注意してください。Secret または初期化されたゲストを読み取れるユーザーは誰でも、配信されたデータを取り出せます。プライベート SSH 鍵をユーザーデータに保存しないでください。
+
+添付のラボでは、Kustomize の `secretGenerator` を使用して `cloud-config.yaml` から Secret を作成します。Kustomize は Secret 名にコンテンツハッシュを追加します。カスタムの名前参照設定は、ネストされた KubeVirt の `secretRef.name` フィールドをマッピングするため、Secret 名が変更されると Kustomize が VM 参照を更新します。Kustomize はすべてのカスタムリソースフィールドを組み込みの Secret 参照として扱うわけではないため、これが必要になります。
+
+生成された `userdata` の内容を環境固有のファイルに置き換える環境オーバーレイを追加できます。同じジェネレーター名とカスタムの名前参照設定を維持してください。`oc apply -k <overlay-directory>` で適用する前に、`oc kustomize <overlay-directory>` で各オーバーレイをレンダリングし、VM の Secret 参照を確認してください。パスワードを含む入力ファイルを Git にコミットしないでください。本番環境では承認されたシークレット管理ワークフローを使用してください。
+
+VM を作成するときにベースまたはオーバーレイを選択します。初期化された VM にオーバーレイを適用して cloud-init が再実行されることを期待しないでください。異なる初回起動設定を比較するには、新しいテスト用 VM を使用してください。
+
+たとえば、xref:attachment$cloud-init-deep-dive/overlays/dev/kustomization.yaml[dev オーバーレイ] と xref:attachment$cloud-init-deep-dive/overlays/dev/cloud-config-dev.yaml[環境固有のユーザーデータ] を `overlays/dev/` の下に配置します。オーバーレイは `base/` をインポートし、生成されたユーザーデータのみを置き換えます。
+
+[source,yaml]
+----
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../../base
+secretGenerator:
+  - name: cloud-init-bootstrap
+    behavior: replace
+    files:
+      - userdata=cloud-config-dev.yaml
+----
+
+`cloud-config-dev.yaml` はオーバーレイの `kustomization.yaml` の横に配置したままにします。Kustomize はベースからオーバーレイへカスタム名参照設定を引き継ぐため、VM の Secret 参照は生成された Secret 名に従います。オーバーレイを適用する前に、`cloud-config-dev.yaml` 内の SSH 鍵マーカーを公開鍵に置き換えてください。
+
+=== マルチパート MIME ユーザーデータ
+
+cloud-config ドキュメントとシェルスクリプトなど、1 つのシードに複数のユーザーデータ形式を含める必要がある場合は、マルチパート MIME を使用します。各パートにはサポートされている MIME コンテンツタイプが必要です。ヘルパーを含む cloud-init リリースでは、個別のファイルからペイロードをビルドします。
+
+[source,bash]
+----
+cloud-init devel make-mime \
+  -a cloud-config.yaml:cloud-config \
+  -a configure.sh:x-shellscript > userdata.mime
+----
+
+`userdata.mime` を `userdata` Secret キーの値として、またはインラインの `userData` として使用します。ヘルパーの可用性と受け入れられる形式は、cloud-init のバージョンによって異なります。要件を満たす場合は 1 つの cloud-config ドキュメントを使用することを推奨します。マルチパートデータでは、実行順序やデバッグの追跡が難しくなる可能性があります。
+
+=== `phone_home` を使用した完了コールバック
+
+`phone_home` モジュールは、cloud-init の完了後に、選択したインスタンスの詳細を HTTP エンドポイントに送信できます。HTTPS を使用し、ゲストからエンドポイントに到達可能にして、受信側が必要とするフィールドのみを選択してください。エンドポイントが公開 SSH 鍵情報を必要としない場合は、デフォルトの `post: all` を使用しないでください。
+
+[source,yaml]
+----
+#cloud-config
+phone_home:
+  url: https://provisioner.example.net/cloud-init
+  post:
+    - instance_id
+    - hostname
+    - fqdn
+  tries: 5
+----
+
+コールバックは外部ワークフローへのシグナルであり、アプリケーションが正常であることの証明ではありません。受信側で VM の ID を検証し、アプリケーションを個別に確認するようにしてください。
+
+== Cloud-init のデバッグと再実行
+
+=== ステータス、ログ、入力の確認
+
+ゲスト内で以下のコマンドを実行します:
+
+[source,bash]
+----
+sudo cloud-init status --long
+sudo cloud-init analyze blame
+sudo tail -n 100 /var/log/cloud-init.log
+sudo tail -n 100 /var/log/cloud-init-output.log
+sudo cat /var/lib/cloud/instance/user-data.txt
+sudo cat /var/lib/cloud/instance/network-config.txt
+----
+
+古いゲストイメージでは、`cloud-init analyze blame` を使用できない場合があります。詳細なステータス出力で `errors` および `recoverable_errors` を確認してください。メインログにはモジュールのアクティビティが記録され、出力ログにはコマンドの出力が記録されます。インスタンスディレクトリには、cloud-init が使用したデータが表示されます。これらのファイルには認証情報が含まれている可能性があるため、ログや `cloud-init collect-logs` アーカイブを共有する前に、認証情報を編集して削除してください。
+
+起動前に YAML ドキュメントを確認するには、ゲストの cloud-init リリースで利用可能な schema コマンドを使用します:
+
+[source,bash]
+----
+sudo cloud-init schema --config-file /path/to/cloud-config.yaml
+----
+
+そのサブコマンドがない場合は、`cloud-init --help` とインストールされているリリースのドキュメントを確認してください。YAML の解析が成功しても、すべてのキーがそのリリースでサポートされていることや、ゲストネットワークがその設定を満たせることを証明するものではありません。
+
+=== 一般的な障害の診断
+
+* **Cloud-init が実行されない:** ゲストイメージに cloud-init が含まれており、選択した NoCloud データソースを認識し、アタッチされたシードディスクを読み取れることを確認してください。VM イベントと `cloud-init status --long` を確認してください。
+* **設定が無視される:** ユーザーデータが `#cloud-config` で始まり、インデントが有効であり、Secret に予期される `userdata` キーがあることを確認してください。ネットワーク設定を組み合わせる場合は、最小限のユーザーデータドキュメントを含めてください。
+* **コマンドが失敗した:** `/var/log/cloud-init-output.log` でその出力を見つけ、最終ステージのモジュールログを調査してください。そのゲストディストリビューションのパッケージリポジトリ、実行可能ファイルのパス、サービス名を確認してください。
+* **ネットワーク設定が欠落している:** ゲストインターフェース名または MAC アドレス、インストールされている cloud-init ビルドでの network-config v2 サポート、ゲストレンダラーを確認してください。`ip address`、`ip route`、DNS 設定、VM インターフェースの順序を、意図したネットワークと比較してください。
+* **更新が有効にならない:** Cloud-init は通常、初回起動時またはインスタンスごとに 1 回実行されるツールです。Secret の更新だけでは、初期化済みのゲストでモジュールが再実行されることはありません。変更した設定をテストするには、クリーンなブートソースから使い捨ての VM を再作成してください。
+
+=== 使い捨て VM でのみ状態をリセットする
+
+`cloud-init clean` はキャッシュされた状態を削除し、再起動後に cloud-init が再び実行されるようにします。これにより、コマンドの再実行、ユーザーの変更、ネットワークの再構成、接続されたディスクの再パーティション分割が行われる可能性があります。保持すべきデータがない使い捨て VM でのみ、これをテストしてください:
+
+[source,bash]
+----
+sudo cloud-init clean --logs --seed
+sudo reboot
+----
+
+既存のワークロードの日常的な更新方法として状態のリセットを使用しないでください。反復可能なテストを行うには、クリーンな cloud-init 状態を持つ一般化されたイメージを構築し、新しい VM を作成してください。
+
+== Windows VM
+
+Linux の cloud-init パッケージは Windows では実行されません。ドキュメント化されている OpenShift Virtualization のワークフローでは、Windows の初回起動時のカスタマイズに Sysprep と `unattend.xml` 応答ファイルを使用します。Cloudbase-Init を含む Windows イメージは、`cloudInitConfigDrive` を介して ConfigDriveV2 データを使用できますが、これはその Guest Agent とイメージ設定に依存します。Sysprep ワークフローについては xref:vm-lifecycle:windows-golden-images.adoc[] を、Windows ゲストの動作については link:https://cloudbase.it/cloudbase-init/[Cloudbase-Init,window=_blank] を参照してください。
+
+== クリーンアップ
+
+このチュートリアルで作成したラボリソースのみを削除します:
+
+[source,bash,role=execute]
+----
+oc delete namespace cloud-init-deep-dive
+----
+
+== まとめ
+
+* KubeVirt はアタッチされたシードディスク上で NoCloud ユーザーデータとネットワークデータを提供します。cloud-init モジュールの動作はゲストイメージとそのリリースに依存します。
+* 初回起動タスクには、`users`、`packages`、`write_files`、`runcmd` などの cloud-config キーとディスクセットアップディレクティブを使用してください。対応するモジュールの頻度とステージを考慮する必要があります。
+* 可能な限り安定した MAC アドレスでネットワークインターフェースを照合し、ゲストのネットワーク設定を OpenShift の Pod またはセカンダリーネットワーク構成に合わせます。
+* Kustomize は Secret を生成し、VM のネストされた Secret 参照を更新できますが、Secret の内容は暗号化しません。
+* ステータス、ログ、スキーマチェックを使用して障害を診断します。cloud-init の状態のリセットは、破棄可能な VM でのみ実行してください。
+* Windows VM には Sysprep と `unattend.xml` を使用します。
+
+== 参照
+
+* xref:cloud-init-fundamentals.adoc[] - 初回起動の基本、データ型、最小構成の VM
+* xref:networking:static-ip-configuration.adoc[] - OpenShift Virtualization における静的 IP の選択肢とネットワーク設定
+* xref:networking:cloud-init-troubleshooting.adoc[] - Cloud-init とゲストネットワークの診断
+* xref:vm-lifecycle:windows-golden-images.adoc[] - Sysprep を使用した Windows VM のカスタマイズ
+* link:https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/virtualization/managing-vms[OpenShift Container Platform 4.22 VM 管理,window=_blank]
+* link:https://kubevirt.io/user-guide/user_workloads/startup_scripts/[KubeVirt 起動スクリプトと cloud-init,window=_blank]
+* link:https://docs.cloud-init.io/en/latest/reference/modules.html[Cloud-init モジュールリファレンス,window=_blank]
+* link:https://docs.cloud-init.io/en/latest/reference/network-config-format-v2.html[Cloud-init network-config v2,window=_blank]
+* link:https://kubernetes.io/docs/tasks/manage-kubernetes-objects/kustomization/[Kustomize ドキュメント,window=_blank]

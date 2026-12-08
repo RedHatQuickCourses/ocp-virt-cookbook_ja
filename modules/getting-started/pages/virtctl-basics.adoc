@@ -5,15 +5,9 @@
 
 virtctl CLI ツールは、OpenShift Virtualization で仮想マシン (VM) を管理するためのコマンドを提供します。本ガイドでは、基本的な VM 操作について説明します。
 
-検証済みバージョン:
-
-----
-OpenShift 4.20
-----
-
 == 前提条件
 
-* OpenShift Virtualization がインストールされた OpenShift 4.18 以降
+* OpenShift Virtualization がインストールされた OpenShift {ocp-min-version} 以降
 * virtctl CLI ツールがインストール済みであること
 
 == virtctl のダウンロードとインストール
@@ -120,7 +114,7 @@ virtctl vnc fedora-app-vm -n myapp
 
 === VM 情報の取得
 
-VM の詳細を取得します (VM に QEMU guest agent がインストールされている必要があります)。
+VM の詳細を取得します (VM に QEMU Guest Agent がインストールされている必要があります)。
 
 [source,bash,role=execute]
 ----
@@ -248,7 +242,7 @@ fedora-app-vm   7d3h   Running   True
 oc get vmi fedora-app-vm -n myapp
 ----
 
-想定される結果: 実行中の場合は VMI が一覧に表示され、停止後は VMI は表示されません。
+期待される結果: 実行中の場合は VMI が一覧に表示され、停止後は VMI は表示されません。
 
 == クイックリファレンス
 
@@ -276,9 +270,9 @@ oc whoami
 oc get nodes
 ----
 
-**問題: guest agent コマンドがデータを返さない**
+**問題: Guest Agent コマンドがデータを返さない**
 
-解決策: VM に QEMU guest agent をインストールしてください。インストール手順については、link:https://docs.redhat.com/en/documentation/openshift_container_platform/4.20/html/virtualization/managing-vms#virt-installing-qemu-guest-agent[Installing the QEMU guest agent,window=_blank] を参照してください。
+解決策: VM に QEMU Guest Agent をインストールしてください。インストール手順については、link:https://docs.redhat.com/en/documentation/openshift_container_platform/{ocp-docs-version}/html/virtualization/managing-vms#virt-installing-qemu-guest-agent[Installing the QEMU Guest Agent,window=_blank] を参照してください。
 
 **問題: SSH/SCP コマンドが失敗する**
 
@@ -306,14 +300,14 @@ oc get vmi fedora-app-vm -n myapp
 
 * 混乱を避けるため、`-n` で**常に namespace を指定する**
 * **最初のセットアップにはコンソールを使用**し、定期的なアクセスには SSH を使用する
-* すべての VM にフル機能を利用するための **guest agent をインストールする**
+* すべての VM にフル機能を利用するための **Guest Agent をインストールする**
 * VM ステータスには `oc` を、VM 操作には `virtctl` を使用する
 * セッションのフリーズを防ぐため、`Ctrl+]` で**コンソールを適切に終了する**
 * 外部アクセスを設定する前に、`virtctl ssh` でテストを行う
 
 == 追加リソース
 
-* link:https://docs.redhat.com/en/documentation/openshift_container_platform/4.20/html/virtualization/getting-started#virt-using-the-cli-tools[virtctl Commands Reference,window=_blank]
+* link:https://docs.redhat.com/en/documentation/openshift_container_platform/{ocp-docs-version}/html/virtualization/getting-started#virt-using-the-cli-tools[virtctl Commands Reference,window=_blank]
 
 == まとめ
 
@@ -322,7 +316,7 @@ oc get vmi fedora-app-vm -n myapp
 * OpenShift Web コンソールから `virtctl` CLI ツールをダウンロード、インストール、設定する方法
 * 起動、停止、再起動を含む VM ライフサイクル操作を管理する方法
 * コンソール、SSH、VNC メソッドを使用して VM にアクセスする方法
-* QEMU guest agent を介してゲスト OS 情報、ファイルシステム詳細、ユーザーリストを取得する方法
+* QEMU Guest Agent を介してゲスト OS 情報、ファイルシステム詳細、ユーザーリストを取得する方法
 * `virtctl scp` を使用して VM との間でファイルを転送する方法
 
 == 参照

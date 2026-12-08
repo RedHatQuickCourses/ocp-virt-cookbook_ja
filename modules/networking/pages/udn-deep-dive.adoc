@@ -1,0 +1,1162 @@
+= OpenShift Virtualization における User Defined Networks の詳細
+:navtitle: UDN の詳細
+
+== 概要
+
+User Defined Networks (UDN) を使用すると、クラスターのデフォルト Pod ネットワークを、宣言的に記述したネットワークで置き換えたり拡張したりできます。OVN-Kubernetes は各 UDN を OVN 内の独立した論理ネットワークとして実装し、それぞれに独自の論理スイッチ、ルーター、IP アドレス管理、分離境界を持ちます。これは Pod よりも仮想マシンにとって重要です。VM は安定したアドレスを期待し、ノード間でライブマイグレーションを行い、クラスターのデフォルトネットワークがまったく到達しないネットワークに接続する必要があることが多いためです。
+
+この詳細解説では、OVN-Kubernetes 内で UDN がどのように構築されるか、トポロジと IPAM の選択によって VM の動作がどのように変わるか、そして VM が UDN に依存するようになった後に UDN をどのように運用するかを説明します。デュアルスタックサブネット、Primary UDN と localnet セカンダリーインターフェースの組み合わせ、Primary UDN 上の Network Policy、複数の namespace 間で 1 つのネットワークを共有するための `ClusterUserDefinedNetwork` について説明します。
+
+短い単一シナリオのウォークスルーについては、xref:udn-primary-networks.adoc[UDN を使用した Layer 2 プライマリネットワークの設定] から始め、詳細が必要なときにここに戻ってください。
+
+このページには、コアとなるウォークスルーとオプションの詳細解説が含まれています。ステップ 1〜4 では Primary UDN VM を作成して検証します。ステップ 5〜8 では localnet、Network Policy、共有 CUDN、デュアルスタックネットワーキングについて説明します。アーキテクチャ、運用、意思決定のセクションはリファレンス資料です。不要なオプションのシナリオはスキップしてください。
+
+== 学習内容
+
+* OVN-Kubernetes が `UserDefinedNetwork` リソースを OVN の論理スイッチ、ルーター、ポートに変換する仕組み
+* VM ワークロードにおいて Layer 2 が Layer 3 より優れているケースと、各トポロジーのコスト
+* 2 つの IPAM モードと永続的なライフサイクルの動作、および `IPAMClaim` が再起動やライブマイグレーションを通じて VM アドレスを安定して維持する仕組み
+* 同じ VM 上で Primary UDN と localnet セカンダリーインターフェースを組み合わせる方法
+* Primary UDN における Network Policy と `k8s.ovn.org/open-default-ports` アノテーションの仕組み
+* `ClusterUserDefinedNetwork` を使用して複数の namespace 間で 1 つのネットワークを共有する方法
+* IPAM クレームのトラブルシューティング、UDN の健全性の監視、アドレスが不足する前にサブネットのサイズを決める方法
+* UDN と localnet および Linux bridge ネットワークの比較、および `NetworkAttachmentDefinition` ベースのネットワークからの移行方法
+
+== 前提条件
+
+* OpenShift Virtualization Operator がインストールされた OpenShift {ocp-min-version}+ クラスター
+* ライブマイグレーションのセクションを実行する場合は、`ReadWriteMany` をサポートする `StorageClass` が必要です。どちらの VM の例でもこれを要求しています。使用しているクラスが `ReadWriteOnce` のみをサポートしている場合は、各 DataVolumeTemplate の Access Mode を変更し、ライブマイグレーションをスキップしてください。
+* クラスターネットワークプラグインとしての OVN-Kubernetes
+* `ClusterUserDefinedNetwork` および OVN データベースの検査に必要なクラスター管理者アクセス
+* インストール済みでログイン済みの CLI ツール: `oc`、`virtctl`
+* `openshift-virtualization-os-images` namespace で `DataSource` として利用可能な Fedora ブートソース
+* xref:udn-primary-networks.adoc[UDN を使用した Layer 2 プライマリネットワークの設定] の基本を理解していること
+
+UDN API がクラスターによって提供されていることを確認します:
+
+[source,bash,role=execute]
+----
+oc api-resources | grep -E 'userdefinednetworks|clusteruserdefinednetworks|ipamclaims'
+----
+
+[source,text]
+.出力例
+----
+userdefinednetworks                              k8s.ovn.org/v1                true    UserDefinedNetwork
+clusteruserdefinednetworks                       k8s.ovn.org/v1                false   ClusterUserDefinedNetwork
+ipamclaims                                       k8s.cni.cncf.io/v1alpha1      true    IPAMClaim
+----
+
+== OVN-Kubernetes 内の UDN アーキテクチャ
+
+`UserDefinedNetwork` はリクエストであり、実装ではありません。2 つのコントローラーがこれに対して動作します。
+
+`ovnkube-control-plane` の UDN コントローラーはリソースを検証し、同じ namespace に同じ名前の `NetworkAttachmentDefinition` をレンダリングします。その NAD には、トポロジー、サブネット、ロール、MTU を記述する `ovn-k8s-cni-overlay` CNI 設定が含まれます。NAD は UDN によって所有されているため、UDN を削除すると NAD も削除されます。
+
+次に、各 `ovnkube-node` Pod 内のネットワークコントローラーがそのネットワークの OVN 論理トポロジーを構築し、Pod をそこに接続します。作成されるすべての論理エンティティにはネットワークにちなんだ名前が付けられ、外部 ID でタグ付けされるため、トラブルシューティング時にデータベースが読みやすくなります。
+
+Layer 2 Primary UDN の結果は次のようになります。
+
+[source,text]
+----
+  Namespace: udn-primary-vm-guests   (label k8s.ovn.org/primary-user-defined-network: "")
+  UserDefinedNetwork: udn-primary   topology: Layer2   role: Primary
+
+          node-1                                    node-2
+  +----------------------------+            +----------------------------+
+  |     virt-launcher pod      |            |     virt-launcher pod      |
+  |   eth0      default net    |            |   eth0      default net    |
+  |   ovn-udn1  udn-primary    |            |   ovn-udn1  udn-primary    |
+  +------+---------------+-----+            +-----+---------------+------+
+         |               |                        |               |
+     br-int (OVS)        |                        |          br-int (OVS)
+         |               |                        |               |
+         |       +-------+------------------------+-------+       |
+         |       |  udn-primary logical switch            |       |
+         |       |  one switch shared by every node       |       |
+         |       +-------------------+--------------------+       |
+         |                           |                            |
+         |              udn-primary cluster router                |
+         |                           |                            |
+         |         +-----------------+-----------------+          |
+         |         |                                   |          |
+         |   gateway router node-1          gateway router node-2 |
+         |         |                                   |          |
+         |     node-1 VRF + br-ex             node-2 VRF + br-ex  |
+         |                                                        |
+      default cluster network (eth0) stays attached for kubelet probes,
+      health checks, and access to the Kubernetes API
+----
+
+その図の 3 つのポイントが、VM での UDN の動作の大部分を決定づけます。
+
+Pod は 2 つのインターフェースを保持します。`eth0` はデフォルトのクラスターネットワークに残り、`ovn-udn1` は UDN を伝送します。`l2bridge` ネットワークバインディングプラグインがゲスト NIC を `ovn-udn1` にブリッジするため、VM からは UDN インターフェースのみが見えます。デフォルトのインターフェースは、kubelet Probe や virt-launcher プロセス自体のために引き続き存在し、OVN-Kubernetes によって他の namespace から到達できないように分離されています。
+
+各 Primary UDN は、ワークロードが存在するすべてのノード上で Linux VRF デバイスを取得します。UDN のルーティングはメインのルーティングテーブルではなくその VRF 内に存在するため、2 つの UDN が重複するサブネットを衝突することなく使用できます。
+
+Egress はノードごとのゲートウェイルーターを経由して外部に出ます。UDN の North-South トラフィックはデフォルトネットワークのゲートウェイルーターを通過しないため、egress IP、egress ファイアウォール、ゲートウェイ設定はネットワークごとに評価されます。
+
+=== 生成された NetworkAttachmentDefinition の検査
+
+NOTE: このセクションおよび次のセクションのコマンドは、ステップ 1 で構築した `udn-primary-vm-guests` namespace と `udn-primary` ネットワークを検査します。これらのコマンドはそのステップの後に実行するか、既存の UDN の名前に置き換えて実行してください。
+
+UDN を作成した後、生成された NAD を読み取ります。CNI 設定内の `netAttachDefName` および `name` フィールドは、他のすべてのコンポーネントが参照するネットワーク ID です。
+
+[source,bash,role=execute]
+----
+oc get net-attach-def -n udn-primary-vm-guests -o jsonpath='{.items[0].spec.config}' | python3 -m json.tool
+----
+
+[source,json]
+.出力例
+----
+{
+    "cniVersion": "1.0.0",
+    "type": "ovn-k8s-cni-overlay",
+    "name": "udn-primary-vm-guests.udn-primary",
+    "netAttachDefName": "udn-primary-vm-guests/udn-primary",
+    "topology": "layer2",
+    "role": "primary",
+    "subnets": "192.168.100.0/24",
+    "allowPersistentIPs": true
+}
+----
+
+`name` フィールドは OVN ネットワーク名です。このネットワークの論理スイッチ、ルーター、ポートにこの名前が付与されるため、UDN 名は短くわかりやすいものにしてください。
+
+=== OVN Northbound データベースの確認
+
+OpenShift は OVN をインターコネクトモードで実行しているため、各ノードは独自のノースバウンドデータベースを保持します。ネットワーク上で VM を実行しているノードを選択し、その論理スイッチを一覧表示します:
+
+[source,bash,role=execute]
+----
+NODE=$(oc get pods -n udn-primary-vm-guests -l kubevirt.io=virt-launcher -o jsonpath='{.items[0].spec.nodeName}')
+OVNPOD=$(oc get pods -n openshift-ovn-kubernetes -l app=ovnkube-node \
+  --field-selector "spec.nodeName=$NODE" -o jsonpath='{.items[0].metadata.name}')
+printf 'Node: %s\nOVN pod: %s\n' "$NODE" "$OVNPOD"
+----
+
+[source,text]
+.出力例
+----
+Node: worker-1
+OVN pod: ovnkube-node-rpqns
+----
+
+以降の `oc exec` コマンドでも同じターミナルを使用し続け、`$OVNPOD` が定義された状態を維持します:
+
+[source,bash,role=execute]
+----
+oc exec -n openshift-ovn-kubernetes "$OVNPOD" -c nbdb -- ovn-nbctl ls-list
+----
+
+[source,text]
+.出力例
+----
+8c0a4a20-...    (udn-primary-vm-guests.udn-primary_ovn_layer2_switch)
+3f9e1b77-...    (ext_node-1)
+a1d2c3e4-...    (node-1)
+----
+
+VM ポートを保持するスイッチは、ネットワークにちなんで名付けられています。ポートを一覧表示して VM を見つけます:
+
+[source,bash,role=execute]
+----
+oc exec -n openshift-ovn-kubernetes "$OVNPOD" -c nbdb -- \
+  ovn-nbctl --columns=name,addresses,external_ids list Logical_Switch_Port | grep -A2 udn-primary-vm-guests
+----
+
+VM の論理スイッチポートには、`k8s.ovn.org/vm` および `k8s.ovn.org/namespace` 外部 ID が含まれます。OVN-Kubernetes はこれらの ID を使用してライブマイグレーション中に VM のネットワーク状態を検索し、再プログラムするため、VM ポートは通常の Pod ポートとは異なる方法で追跡されます。
+
+NOTE: `ovn-nbctl` の出力は読み取り専用の診断データとして扱ってください。本番クラスター上で OVN オブジェクトを手動で変更しないでください。コントローラーがそれらの整合性をとるため、変更は元に戻されるか、ネットワーク状態が破損します。
+
+== トポロジーの選択: Layer 2 と Layer 3
+
+`topology` フィールドはイミュータブルです。これを変更するには UDN を削除する必要があり、つまり接続されているすべてのワークロードを削除することになるため、最初の VM が起動する前に決定してください。
+
+Layer 2 では、すべてのノードで共有される 1 つの論理スイッチが作成されます。ネットワーク上のすべてのワークロードは、どのノードで実行されているかに関係なく、同じブロードキャストドメインおよび同じサブネット内に配置されます。OVN はフラッディングする代わりに ARP および近隣探索にローカルで応答するため、共有セグメントは物理 VLAN のようなブロードキャスト負荷を生成しません。
+
+Layer 3 では、ノードごとに 1 つのセグメントが作成され、それぞれが親 CIDR から切り出された独自のサブネットを持ち、それらの間でルーティングが行われます。これは、デフォルトのクラスターネットワークの仕組みを反映しています。Pod は、配置されたノードに割り当てられたサブネットからアドレスを取得します。
+
+[cols="1,2,2",options="header"]
+|===
+|項目 |Layer 2 |Layer 3
+
+|アドレス空間
+|クラスター全体で 1 つのサブネット
+|ノードごとの `hostSubnet` ブロックに分割された親 CIDR
+
+|再スケジュール時のアドレス
+|サブネットはすべてのノードで利用可能。アドレスの保持には永続的 IPAM が必要
+|ワークロードが別のノードに移動するとアドレスが変更される可能性がある
+
+|永続的 IPAM
+|`ipam.lifecycle: Persistent` によりサポート
+|利用不可。`spec.layer3` には `ipam` フィールドがない
+
+|ライブマイグレーション
+|永続的 IPAM によりアドレスが安定して維持される
+|アドレスが変更される可能性がある。永続的 IPAM は利用不可
+
+|East-West パス
+|論理スイッチ内でスイッチングされる
+|ネットワークのクラスタールーター経由でルーティングされる
+
+|スケール特性
+|サブネットサイズがクラスター全体を制限する
+|ノード数に応じてスケールし、ノードあたりの `hostSubnet` サイズによって制限される
+
+|代表的な用途
+|VM、アプライアンス、ハードコードされた IP やライセンスされた IP を持つもの
+|アドレスを使い捨てとして扱う水平スケーリングされた Pod ワークロード
+|===
+
+アドレスがアイデンティティの一部である VM には、永続的 IPAM を備えた Layer 2 を使用します。Layer 2 を使用すると、アドレスはすべてのノードで有効になり、永続的ライフサイクルによって再起動やマイグレーションをまたいで割り当てが保持されます。ワークロードがノード固有のアドレスを許容でき、ノードごとのサブネット集約のメリットを受けられる場合は、Layer 3 を選択してください。
+
+== IPAM モード
+
+`ipam` セクションは、`spec.layer2` (および CUDN の localnet 設定) にのみ存在します。このセクションには、`mode` と `lifecycle` の 2 つのフィールドがあります。
+
+デフォルトは `mode: Enabled` です。OVN-Kubernetes はすべてのアタッチメントに対して `subnets` からアドレスを割り当て、それを OVN にプログラムして、IP ポートセキュリティーを適用します。Service、Network Policy、IP でワークロードを選択するその他の機能はすべて正常に動作します。
+
+`mode: Disabled` はアドレスの割り当てを無効にします。OVN は MAC を割り当てて Layer 2 接続を提供し、ユーザーはゲスト内でアドレスを設定します。これは `role: Secondary` でのみ有効であり、`subnets` は省略する必要があります。ワークロードのアドレスを把握することに依存する機能 (Service、Network Policy、IP ポートセキュリティなど) は、そのネットワーク上で動作しなくなります。外部の DHCP サーバーまたは静的なアドレスの割り当て計画がアドレス空間を所有している場合に使用します。
+
+`lifecycle: Persistent` は `mode: Enabled` の代替ではなく、追加機能です。設定すると、割り当てられたアドレスは Pod よりも長く存続する `IPAMClaim` オブジェクトに記録されます。同じ VM の新しい Pod は、新しいアドレスを要求する代わりにそのクレームを再利用します。Layer 2 設定は次のようになります。
+
+[source,yaml]
+----
+layer2:
+  ipam:
+    mode: Enabled
+    lifecycle: Persistent
+----
+
+VM のクレームのライフサイクルは次のように進みます。
+
+. NAD に `allowPersistentIPs` が設定されているネットワーク上に VM を作成します。
+. KubeVirt は VM とネットワークにちなんだ名前の `IPAMClaim` を作成し、virt-launcher Pod のネットワーク選択からそれを参照します。
+. OVN-Kubernetes がアドレスを割り当て、クレームの `status.ips` に書き込み、所有する Pod を記録します。
+. VM が再起動またはマイグレーションされます。新しい virt-launcher Pod が同じクレームを参照するため、OVN-Kubernetes は記録されたアドレスを再利用します。
+. `VirtualMachine` を削除します。KubeVirt がクレームを削除し、アドレスがプールに解放されます。
+
+停止した VM はクレームを保持します。VM が停止している間もアドレスは予約されたままになります。これは、DNS レコードが指すサーバーにとって望ましい動作ですが、VM を削除せずに放置した場合に注意が必要なリークでもあります。
+
+=== サブネット内のアドレス範囲の予約
+
+最近のリリースでは、Layer 2 サブネットを複数の領域に分割する 3 つのフィールドが追加されています。これらを使用する前に、クラスターがこれらを提供しているかどうかを確認してください。
+
+[source,bash,role=execute]
+----
+oc explain userdefinednetwork.spec.layer2 --recursive | grep -E 'reservedSubnets|infrastructureSubnets|defaultGatewayIPs'
+----
+
+これらのフィールドが存在する場合、自身で管理する範囲から自動割り当てを除外できます。
+
+[source,yaml]
+----
+layer2:
+  role: Primary
+  subnets:
+    - "10.210.0.0/16"
+  infrastructureSubnets:
+    - "10.210.0.0/24"
+  reservedSubnets:
+    - "10.210.1.0/24"
+  defaultGatewayIPs:
+    - "10.210.0.1"
+  ipam:
+    mode: Enabled
+    lifecycle: Persistent
+----
+
+`infrastructureSubnets` は、ゲートウェイやノードごとの管理ポートなど、OVN-Kubernetes インフラストラクチャ用の CIDR を識別します。これらの CIDR が十分なアドレスを提供しない場合、OVN-Kubernetes は設定された `subnets` にフォールバックできるため、ネットワークに合わせてインフラストラクチャの範囲のサイズを設定してください。`reservedSubnets` は、明示的なリクエストを許可しつつ、自動割り当てから範囲を除外します。`defaultGatewayIPs` は、プラットフォームに選択させるのではなく、ゲートウェイアドレスを固定します。これらのフィールドがない場合、OVN-Kubernetes は設定されたサブネットからインフラストラクチャアドレスを選択し、正確な割り当てはプラットフォームによって管理されます。
+
+NOTE: サブネットレイアウトは不変であるため、これらのフィールドも事実上不変です。ネットワークの作成時に設定してください。
+
+== プライマリロールとセカンダリーロール
+
+`role: Primary` は、namespace 内のすべてのワークロードのデフォルト Pod ネットワークを置き換えます。namespace は作成時に `k8s.ovn.org/primary-user-defined-network` ラベルを持っている必要があり、UDN は最初の Pod の前に存在している必要があり、1 つの namespace に設定できるプライマリネットワークは 1 つだけです。
+
+`role: Secondary` はインターフェースを追加します。ワークロードは `k8s.v1.cni.cncf.io/networks` アノテーションを使用してオプトインするか、VM 内で `spec.template.spec.networks` のネットワークを参照してオプトインします。デフォルトの Pod ネットワークはプライマリのまま維持されます。
+
+[cols="1,2,2",options="header"]
+|===
+|動作 |Primary |Secondary
+
+|アタッチメント
+|namespace 内のすべての Pod に自動適用
+|ワークロードごとに明示的に指定
+
+|ゲスト内のデフォルトルート
+|UDN ゲートウェイを指す
+|ゲスト内で設定しない限り変更されない
+
+|Kubernetes Services
+|UDN から到達可能。VM をエンドポイントとして選択可能
+|セカンダリーインターフェースでは提供されない
+
+|namespace の分離
+|強制される。他の namespace はネットワークに到達できない
+|トポロジーとポリシーに依存する
+
+|namespace あたりの数
+|1 つ
+|複数
+|===
+
+一般的な本番環境のレイアウトでは、クラスターが管理するトラフィックと Service 用の Primary UDN と、アプリケーションのクライアントが存在する VLAN 用の localnet セカンダリーの両方を使用します。
+
+== ステップ 1: Layer 2 Primary UDN の作成
+
+Primary UDN ラベルを使用して namespace を作成します。`ValidatingAdmissionPolicy` は後でこのラベルを追加または削除することを拒否するため、このラベルなしで既存の namespace を変換することはできません。
+
+NOTE: この namespace と UDN は、xref:udn-primary-networks.adoc[UDN を使用した Layer 2 プライマリネットワークの設定] と同じ名前とサブネットを使用します。そのチュートリアルを完了した場合は、`oc get userdefinednetwork udn-primary -n udn-primary-vm-guests -o jsonpath='{.spec.layer2.ipam.lifecycle}'` が `Persistent` を返す場合にのみ既存のリソースを保持してください。UDN 設定は不変です。フィールドがない場合は、永続化の手順に新しい namespace と UDN を使用してください。
+
+xref:attachment$udn-deep-dive/udn-primary-namespace.yaml[udn-primary-namespace.yaml のダウンロード]
+
+[source,bash,role=execute]
+----
+oc apply -f - <<EOF
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: udn-primary-vm-guests
+  labels:
+    k8s.ovn.org/primary-user-defined-network: ""
+EOF
+----
+
+ネットワークを作成します。永続的 IPAM により、再起動やライブマイグレーション後も VM アドレスが安定して維持されます。
+
+xref:attachment$udn-deep-dive/udn-primary.yaml[udn-primary.yaml のダウンロード]
+
+[source,bash,role=execute]
+----
+oc apply -f - <<EOF
+apiVersion: k8s.ovn.org/v1
+kind: UserDefinedNetwork
+metadata:
+  name: udn-primary
+  namespace: udn-primary-vm-guests
+spec:
+  topology: Layer2
+  layer2:
+    role: Primary
+    subnets:
+    - "192.168.100.0/24"
+    ipam:
+      lifecycle: Persistent
+EOF
+----
+
+NAD が作成され、同期されたノードでのネットワーク割り当てが成功するまで待機します。
+
+[source,bash,role=execute]
+----
+oc wait userdefinednetwork/udn-primary -n udn-primary-vm-guests \
+  --for=condition=NetworkCreated=True --timeout=60s
+oc wait userdefinednetwork/udn-primary -n udn-primary-vm-guests \
+  --for=condition=NetworkAllocationSucceeded=True --timeout=60s
+oc get userdefinednetwork udn-primary -n udn-primary-vm-guests -o jsonpath='{.status.conditions}' | python3 -m json.tool
+----
+
+[source,json]
+.出力例
+----
+[
+    {
+        "message": "NetworkAttachmentDefinition has been created",
+        "reason": "NetworkAttachmentDefinitionCreated",
+        "status": "True",
+        "type": "NetworkCreated"
+    },
+    {
+        "message": "Network allocation succeeded for all synced nodes.",
+        "reason": "NetworkAllocationSucceeded",
+        "status": "True",
+        "type": "NetworkAllocationSucceeded"
+    }
+]
+----
+
+`False` 条件には、障害を特定するのに役立つ理由とメッセージが含まれます。一般的な `NetworkCreated` の障害には、クラスターネットワークまたはサービスネットワークと重複するサブネット、namespace 内の 2 つ目のプライマリネットワーク、または Primary UDN ラベルの欠落などがあります。割り当ての障害では、メッセージ内で影響を受けるノードが特定されます。
+
+IMPORTANT: サブネットを選択する前に、クラスターおよびサービスの CIDR を確認してください。`oc get network.config cluster -o jsonpath='{.spec}'` を実行し、どちらとも重複しない範囲を選択します。
+
+== ステップ 2: UDN 上への VM のデプロイ
+
+`l2bridge` ネットワークバインディングプラグインは、ゲスト NIC を Pod 内の Primary UDN インターフェースに接続します。プラグインが登録されていることを確認します。
+
+[source,bash,role=execute]
+----
+oc get hyperconverged kubevirt-hyperconverged -n openshift-cnv \
+  -o jsonpath='{.spec.network.binding}' | python3 -m json.tool
+----
+
+VM をデプロイします。Primary UDN が Pod ネットワークを置き換えるため、ネットワークエントリは `pod: {}` のままになり、バインディングのみが変更されます。
+
+WARNING: 以下の cloud-init パスワードはラボ用です。チュートリアル後も継続して使用する場合は、SSH 鍵を使用してください。
+
+xref:attachment$udn-deep-dive/vm-tenant-app.yaml[vm-tenant-app.yaml をダウンロード]
+
+[source,bash,role=execute]
+----
+oc apply -f - <<EOF
+apiVersion: kubevirt.io/v1
+kind: VirtualMachine
+metadata:
+  name: tenant-app
+  namespace: udn-primary-vm-guests
+  labels:
+    app: tenant-app
+spec:
+  runStrategy: Always
+  instancetype:
+    name: u1.small
+  preference:
+    name: fedora
+  dataVolumeTemplates:
+  - metadata:
+      name: tenant-app-volume
+    spec:
+      storage:
+        accessModes:
+        - ReadWriteMany
+        resources:
+          requests:
+            storage: 33Gi
+      sourceRef:
+        kind: DataSource
+        name: fedora
+        namespace: openshift-virtualization-os-images
+  template:
+    metadata:
+      labels:
+        app: tenant-app
+      annotations:
+        k8s.ovn.org/open-default-ports: |
+          - protocol: tcp
+            port: 8080
+    spec:
+      domain:
+        devices:
+          disks:
+          - name: rootdisk
+            disk:
+              bus: virtio
+          - name: cloudinitdisk
+            disk:
+              bus: virtio
+          interfaces:
+          - name: default
+            binding:
+              name: l2bridge
+      networks:
+      - name: default
+        pod: {}
+      volumes:
+      - name: rootdisk
+        dataVolume:
+          name: tenant-app-volume
+      - name: cloudinitdisk
+        cloudInitNoCloud:
+          userData: |
+            #cloud-config
+            user: fedora
+            password: fedora
+            chpasswd:
+              expire: false
+            packages:
+            - python3
+            runcmd:
+            - echo "<h1>tenant-app on UDN</h1>" > /root/index.html
+            - cd /root && nohup python3 -m http.server 8080 > /dev/null 2>&1 &
+EOF
+----
+
+VM の起動を待ち、そのアドレスを読み取ります。
+
+[source,bash,role=execute]
+----
+oc wait vmi/tenant-app -n udn-primary-vm-guests --for=condition=Ready --timeout=600s
+oc get vmi tenant-app -n udn-primary-vm-guests -o wide
+----
+
+アドレスはクラスターネットワーク範囲からではなく、`192.168.100.0/24` から取得されます。
+
+== ステップ 3: IPAMClaim と Pod アノテーションの確認
+
+VM の起動時に、永続的 IPAM によってクレームが生成されました。
+
+[source,bash,role=execute]
+----
+oc get ipamclaims -n udn-primary-vm-guests
+----
+
+[source,text]
+.出力例
+----
+NAME                  AGE
+tenant-app.default    3m
+----
+
+クレーム名は、VM 名と VM spec のネットワーク名を組み合わせたものです。ステータスを読み取ります。
+
+[source,bash,role=execute]
+----
+oc get ipamclaim tenant-app.default -n udn-primary-vm-guests -o yaml
+----
+
+[source,yaml]
+.出力例
+----
+apiVersion: k8s.cni.cncf.io/v1alpha1
+kind: IPAMClaim
+metadata:
+  name: tenant-app.default
+  namespace: udn-primary-vm-guests
+  ownerReferences:
+  - apiVersion: kubevirt.io/v1
+    kind: VirtualMachine
+    name: tenant-app
+spec:
+  interface: 6c5b7c0a1f2
+  network: udn-primary-vm-guests.udn-primary
+status:
+  ips:
+  - 192.168.100.5/24
+  ownerPod:
+    name: virt-launcher-tenant-app-8xq2n
+----
+
+`spec.network` は生成された NAD の `name` フィールドと一致します。`status.ips` は予約です。`status.ownerPod` は現在それを保持している Pod の名前を示しており、マイグレーション中に監視するフィールドです。
+
+virt-launcher Pod には、対応する OVN アノテーションが含まれています。
+
+[source,bash,role=execute]
+----
+POD=$(oc get pods -n udn-primary-vm-guests -l kubevirt.io=virt-launcher -o jsonpath='{.items[0].metadata.name}')
+oc get pod "$POD" -n udn-primary-vm-guests \
+  -o jsonpath='{.metadata.annotations.k8s\.ovn\.org/pod-networks}' | python3 -m json.tool
+----
+
+アノテーションにはネットワークごとに 1 つのエントリがあります。UDN エントリは `<namespace>/<udn-name>` をキーとし、`"role": "primary"` を報告し、OVN-Kubernetes がプログラムしたアドレス、MAC、ゲートウェイ、ルートを一覧表示します。ゲストにアドレスがない場合は、このアノテーションとゲストが実際に設定した内容を比較します。アノテーションが正しい場合、問題は OVN ではなく VM 内部にあります。
+
+== ステップ 4: 再起動およびライブマイグレーションをまたぐ永続性の確認
+
+現在のアドレスを記録し、VM を再起動して比較します。
+
+[source,bash,role=execute]
+----
+oc get vmi tenant-app -n udn-primary-vm-guests -o jsonpath='{.status.interfaces[0].ipAddress}{"\n"}'
+virtctl restart tenant-app -n udn-primary-vm-guests
+oc wait vmi/tenant-app -n udn-primary-vm-guests --for=condition=Ready --timeout=600s
+oc get vmi tenant-app -n udn-primary-vm-guests -o jsonpath='{.status.interfaces[0].ipAddress}{"\n"}'
+----
+
+アドレスは同じです。`lifecycle: Persistent` がない場合、代替の Pod はプールからアドレスを取得するため、異なるアドレスを受け取る可能性があります。
+
+次に VM をマイグレーションします。`tenant-app` の例では `ReadWriteMany` ストレージを要求しており、マイグレーションにはスケジュール可能なノードも少なくとも 2 つ必要です。ボリュームを `ReadWriteOnce` に変更した場合は、マイグレーションテストをスキップしてステップ 5 に進んでください。
+
+VM を移行できるかどうかを確認します。
+
+[source,bash,role=execute]
+----
+oc get vmi tenant-app -n udn-primary-vm-guests -o jsonpath='{.status.conditions[?(@.type=="LiveMigratable")].status}{"\n"}'
+----
+
+出力が `True` の場合は、移行を続行します。
+
+[source,bash,role=execute]
+----
+virtctl migrate tenant-app -n udn-primary-vm-guests
+oc get virtualmachineinstancemigration -n udn-primary-vm-guests -w
+----
+
+移行が `Succeeded` と報告されたら、アドレスとクレームの所有者を確認します。
+
+[source,bash,role=execute]
+----
+oc get vmi tenant-app -n udn-primary-vm-guests -o wide
+oc get ipamclaim tenant-app.default -n udn-primary-vm-guests -o jsonpath='{.status.ownerPod.name}{"\n"}'
+----
+
+アドレスと MAC は変更されず、`ownerPod` にはターゲット Pod の名前が設定されます。Layer 2 トポロジでは、論理スイッチがすべてのノードにまたがっているため、再ルーティングを行う必要はありません。OVN-Kubernetes は論理スイッチポートのバインディングを新しいシャーシに移動し、ゲストがリンクイベントを認識することはありません。
+
+Layer 3 トポロジの動作は異なります。OVN-Kubernetes は、ネットワークのクラスタールーターに `k8s.ovn.org/vm` 外部 ID でタグ付けされた VM ごとのルートとポリシーをプログラミングすることで、移行された VM への到達可能性を維持します。これにより、移行後もトラフィックの流れは維持されますが、VM の再起動後は維持されません。また、`spec.layer3` には IPAM 設定がないため、再利用できる `IPAMClaim` もありません。VM のアドレスがその ID の一部である場合は、常に Layer 2 を計画してください。
+
+== ステップ 5: Localnet セカンダリーインターフェースの追加
+
+Primary UDN はクラスタートラフィックを伝送します。同じ VM を物理 VLAN 上にも配置する必要がある場合は、localnet セカンダリーネットワークを追加します。この組み合わせは、従来のハイパーバイザーから移行された VM で一般的です。Service とクラスタートラフィックは UDN 上に、既存のクライアントは VLAN 上に配置されます。
+
+このステップでは、Worker Node 上に OVS bridge mapping が必要です。まだ設定していない場合は、最初に xref:cudn-localnet-vlan.adoc[CUDN を使用した Localnet VLAN] に従って設定し、ここに戻ってください。
+
+NOTE: `ClusterUserDefinedNetwork` を使用した localnet トポロジーは、OpenShift 4.19 以降で一般提供 (GA) されています。OpenShift 4.18 では、このステップを使用する前にクラスターでの機能のサポート状況を確認してください。
+
+NOTE: 関連する VLAN チュートリアルでは `192.168.100.0/24` を使用していますが、これはこのチュートリアルの Primary UDN サブネットと重複しています。Primary UDN やクラスター/サービスの CIDR と重複しないサブネットで物理 VLAN を設定し、以下の手順ではそのサブネットのアドレスを使用してください。サンプルでは `192.168.200.51/24` を使用しています。ご使用の VLAN に合わせて調整してください。関連チュートリアルの VLAN の例をそのまま使用する場合は、このステップをスキップしてください。
+
+UDN namespace を選択する localnet CUDN を作成します。Localnet はセカンダリーロールとしてのみ、かつ `ClusterUserDefinedNetwork` でのみ有効です。
+
+xref:attachment$udn-deep-dive/cudn-vlan100.yaml[cudn-vlan100.yaml をダウンロード]
+
+[source,bash,role=execute]
+----
+oc apply -f - <<EOF
+apiVersion: k8s.ovn.org/v1
+kind: ClusterUserDefinedNetwork
+metadata:
+  name: vlan100-net
+spec:
+  namespaceSelector:
+    matchLabels:
+      vlan100-access: "true"
+  network:
+    topology: Localnet
+    localnet:
+      role: Secondary
+      physicalNetworkName: localnet-vlan
+      vlan:
+        mode: Access
+        access:
+          id: 100
+      ipam:
+        mode: Disabled
+EOF
+----
+
+Selector が一致するように namespace にラベルを付けます。
+
+[source,bash,role=execute]
+----
+oc label namespace udn-primary-vm-guests vlan100-access=true
+oc get clusteruserdefinednetwork vlan100-net \
+  -o jsonpath='{.status.conditions[?(@.type=="NetworkCreated")].message}{"\n"}'
+----
+
+[source,text]
+.出力例
+----
+NetworkAttachmentDefinition has been created in following namespaces: [udn-primary-vm-guests]
+----
+
+VM を両方のネットワークに接続します。Primary UDN は `default` ネットワークエントリに残り、localnet インターフェースはブリッジバインディングを持つ Multus アタッチメントとして追加されます。
+
+xref:attachment$udn-deep-dive/vm-dual-attached.yaml[vm-dual-attached.yaml をダウンロード]
+
+[source,bash,role=execute]
+----
+oc apply -f - <<EOF
+apiVersion: kubevirt.io/v1
+kind: VirtualMachine
+metadata:
+  name: dual-attached
+  namespace: udn-primary-vm-guests
+  labels:
+    app: dual-attached
+spec:
+  runStrategy: Always
+  instancetype:
+    name: u1.small
+  preference:
+    name: fedora
+  dataVolumeTemplates:
+  - metadata:
+      name: dual-attached-volume
+    spec:
+      storage:
+        accessModes:
+        - ReadWriteMany
+        resources:
+          requests:
+            storage: 33Gi
+      sourceRef:
+        kind: DataSource
+        name: fedora
+        namespace: openshift-virtualization-os-images
+  template:
+    metadata:
+      labels:
+        app: dual-attached
+    spec:
+      domain:
+        devices:
+          disks:
+          - name: rootdisk
+            disk:
+              bus: virtio
+          - name: cloudinitdisk
+            disk:
+              bus: virtio
+          interfaces:
+          - name: default
+            binding:
+              name: l2bridge
+          - name: vlan100
+            bridge: {}
+      networks:
+      - name: default
+        pod: {}
+      - name: vlan100
+        multus:
+          networkName: udn-primary-vm-guests/vlan100-net
+      volumes:
+      - name: rootdisk
+        dataVolume:
+          name: dual-attached-volume
+      - name: cloudinitdisk
+        cloudInitNoCloud:
+          networkData: |
+            version: 2
+            ethernets:
+              eth1:
+                addresses:
+                - 192.168.200.51/24
+          userData: |
+            #cloud-config
+            user: fedora
+            password: fedora
+            chpasswd:
+              expire: false
+EOF
+----
+
+localnet ネットワークは `ipam.mode: Disabled` を使用しているため、ゲストが `eth1` のアドレスを所有します。VM が起動したら、両方のインターフェースを確認してください:
+
+[source,bash,role=execute]
+----
+oc get vmi dual-attached -n udn-primary-vm-guests -o jsonpath='{range .status.interfaces[*]}{.name}{"\t"}{.ipAddress}{"\n"}{end}'
+----
+
+デフォルトルートは引き続き UDN ゲートウェイを指します。代わりに VLAN でデフォルトルートのトラフィックを伝送する場合は、cloud-init の `networkData` ルートを使用してゲスト内で設定します。パターンについては、xref:static-ip-configuration.adoc[静的 IP 設定] を参照してください。
+
+IMPORTANT: ゲスト内のインターフェースの順序は、VM spec の順序ではなく、PCI 列挙に従います。順序が重要な場合は、`networkData` 内で MAC アドレスと照合してください。
+
+== ステップ 6: Primary UDN への Network Policy の適用
+
+Primary UDN 上の Network Policy は、UDN 自体で評価されます。従来のオブジェクトも機能しますが、知っておくべき 2 つの違いがあります。
+
+まず、namespace selector はネットワークをまたいで到達できません。CUDN などを通じて両方の namespace が同じネットワークを共有していない限り、namespace `tenant-b` からのトラフィックを許可する `udn-primary-vm-guests` 内のポリシーは効果がありません。
+
+次に、Pod のデフォルトネットワークインターフェースはデフォルトで分離されています。kubelet からのヘルスチェックや Probe は設定なしで動作しますが、デフォルトネットワーク経由で Pod に到達する必要があるその他の通信には `k8s.ovn.org/open-default-ports` アノテーションが必要です。ステップ 2 の VM にはすでにこのアノテーションが付与されています:
+
+[source,yaml]
+----
+annotations:
+  k8s.ovn.org/open-default-ports: |
+    - protocol: tcp
+      port: 8080
+----
+
+デフォルト拒否ポリシーと対象を絞った許可ポリシーを適用します:
+
+xref:attachment$udn-deep-dive/netpol-default-deny.yaml[netpol-default-deny.yaml をダウンロード]
+
+[source,bash,role=execute]
+----
+oc apply -f - <<EOF
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny-ingress
+  namespace: udn-primary-vm-guests
+spec:
+  podSelector: {}
+  policyTypes:
+  - Ingress
+EOF
+----
+
+xref:attachment$udn-deep-dive/netpol-allow-http.yaml[netpol-allow-http.yaml をダウンロード]
+
+[source,bash,role=execute]
+----
+oc apply -f - <<EOF
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-http-from-tenant
+  namespace: udn-primary-vm-guests
+spec:
+  podSelector:
+    matchLabels:
+      app: tenant-app
+  policyTypes:
+  - Ingress
+  ingress:
+  - from:
+    - podSelector:
+        matchLabels:
+          app: dual-attached
+    ports:
+    - protocol: TCP
+      port: 8080
+EOF
+----
+
+2 つ目の VM からテストします。
+
+[source,bash,role=execute]
+----
+virtctl console dual-attached -n udn-primary-vm-guests
+----
+
+ゲスト内で、アドレスを `tenant-app` に対して報告されたアドレスに置き換えます。
+
+[source,bash]
+----
+curl --max-time 5 http://192.168.100.5:8080
+----
+
+セカンダリーネットワークにアタッチされたポリシーには、代わりに `AdminNetworkPolicy` または OVN-Kubernetes multi-network policy API が必要です。これらについては xref:network-policies-vms.adoc[VM の Network Policy] で説明します。
+
+== ステップ 7: CUDN を使用して namespace 間でネットワークを共有する
+
+`UserDefinedNetwork` は namespace スコープであり、共有できません。`ClusterUserDefinedNetwork` はクラスタースコープであり、その `namespaceSelector` に一致するすべての namespace に同じネットワークをアタッチします。これらの namespace 内のワークロードは、1 つの共有 Layer 2 セグメントおよびアドレスプールに配置されます。
+
+2 つの namespace を作成し、両方に Primary UDN 用のラベルと Selector ラベルを付けます:
+
+xref:attachment$udn-deep-dive/namespace-shared-a.yaml[namespace-shared-a.yaml をダウンロード]
+
+[source,bash,role=execute]
+----
+oc apply -f - <<EOF
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: shared-a
+  labels:
+    k8s.ovn.org/primary-user-defined-network: ""
+    shared-net: "true"
+EOF
+----
+
+xref:attachment$udn-deep-dive/namespace-shared-b.yaml[namespace-shared-b.yaml をダウンロード]
+
+[source,bash,role=execute]
+----
+oc apply -f - <<EOF
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: shared-b
+  labels:
+    k8s.ovn.org/primary-user-defined-network: ""
+    shared-net: "true"
+EOF
+----
+
+クラスタースコープのネットワークを作成します:
+
+xref:attachment$udn-deep-dive/cudn-shared-net.yaml[cudn-shared-net.yaml をダウンロード]
+
+[source,bash,role=execute]
+----
+oc apply -f - <<EOF
+apiVersion: k8s.ovn.org/v1
+kind: ClusterUserDefinedNetwork
+metadata:
+  name: shared-net
+spec:
+  namespaceSelector:
+    matchLabels:
+      shared-net: "true"
+  network:
+    topology: Layer2
+    layer2:
+      role: Primary
+      subnets:
+      - "10.220.0.0/16"
+      ipam:
+        mode: Enabled
+        lifecycle: Persistent
+EOF
+----
+
+コントローラーが両方の namespace に NAD をレンダリングしたことを確認します:
+
+[source,bash,role=execute]
+----
+oc get net-attach-def -A | grep shared-net
+----
+
+本番環境での CUDN の動作には、4 つのルールが適用されます。
+
+* Selector は継続的に評価されます。新しい namespace にラベルを付けるとネットワークがアタッチされますが、ロールが `Primary` の場合は、その namespace が Primary UDN ラベル付きで作成されている必要があります。
+* ネットワーク上でワークロードを実行中の namespace からラベルを削除しようとすると拒否されます。最初にワークロードを削除してください。
+* `spec.network` は変更不可です。サブネットを変更する場合は、新しい CUDN を作成してワークロードを切り替える必要があります。
+* アドレス割り当ては、選択されたすべての namespace 間で共有されます。サブネットのサイズは namespace ごとではなく、合計に合わせて設定してください。
+
+CAUTION: プライマリ CUDN を共有する namespace は、ネットワークレイヤーで相互に分離されません。Network Policy を使用して、それらの間の境界を再び設けてください。
+
+== ステップ 8: デュアルスタック UDN
+
+Layer 2 UDN は最大 2 つのサブネットを受け入れ、2 つ設定する場合は異なる IP ファミリーに属している必要があります。1 つの UDN に 2 つの IPv4 サブネットを配置する方法はありません。`reservedSubnets` を使用して 1 つの大きなサブネットを分割するか、追加のネットワークを作成してください。
+
+IPv6 サブネットを追加する前に、クラスター自体がデュアルスタックであるかどうかを確認してください。シングルスタッククラスター上の IPv6 サブネットを持つ UDN は Ready 状態になりません。
+
+[source,bash,role=execute]
+----
+oc get network.config cluster -o jsonpath='{.status.clusterNetwork}{"\n"}'
+----
+
+両方のファミリーがリストされている場合は、デュアルスタックネットワークを作成します。
+
+xref:attachment$udn-deep-dive/udn-dualstack.yaml[udn-dualstack.yaml をダウンロード]
+
+[source,bash,role=execute]
+----
+oc apply -f - <<EOF
+apiVersion: k8s.ovn.org/v1
+kind: UserDefinedNetwork
+metadata:
+  name: dualstack-net
+  namespace: udn-primary-vm-guests
+spec:
+  topology: Layer2
+  layer2:
+    role: Secondary
+    mtu: 1400
+    subnets:
+    - "10.230.0.0/16"
+    - "2001:db8:230::/64"
+    ipam:
+      mode: Enabled
+      lifecycle: Persistent
+EOF
+----
+
+デュアルスタックネットワークには 2 つの制約が適用されます。IPv6 サブネットが存在する場合、MTU は少なくとも 1280 である必要があり、2 つのサブネットは異なるファミリーに属している必要があります。どちらも API サーバーによって強制されるため、誤りがあった場合は実行時ではなく `apply` 時に読みやすいメッセージとともに失敗します。
+
+デュアルスタックネットワーク上の VM はファミリーごとに 1 つのアドレスを受け取り、`IPAMClaim` は両方を `status.ips` に記録します。デュアルスタックのゲスト設定の完全なウォークスルーについては、xref:dual-stack-vms.adoc[デュアルスタック VM] を参照してください。
+
+== UDN ネットワークの運用
+
+=== IPAM クレームのトラブルシューティング
+
+クレームから確認を始め、範囲を広げていきます。実際に遭遇する障害は以下のとおりです。
+
+[cols="1,2,2",options="header"]
+|===
+|症状 |考えられる原因 |確認方法
+
+|VM の `IPAMClaim` が存在しない
+|`lifecycle: Persistent` が設定されていないため、NAD に `allowPersistentIPs` がない
+|`oc get net-attach-def <name> -n <ns> -o jsonpath='{.spec.config}'`
+
+|クレームは存在するが `status.ips` が空である
+|割り当てに失敗した (通常はサブネットの枯渇または重複が原因)
+|`oc get events -n <ns> --field-selector type=Warning`
+
+|VM が `Pending` で停止している、または launcher Pod が `ContainerCreating` で失敗する
+|CNI がクレームを処理できなかった (通常はクレームを手動で編集した後に発生)
+|`oc describe pod <virt-launcher-pod> -n <ns>`
+
+|再起動後に VM が新しいアドレスを取得した
+|VM が削除されて再作成されたため、クレームも削除および再作成された
+|`oc get ipamclaim <name> -n <ns> -o jsonpath='{.metadata.creationTimestamp}'`
+
+|VM がなくなった後もアドレスが解放されない
+|削除の失敗により孤立したクレームが残っている
+|`oc get ipamclaims -n <ns>` を実行し、`oc get vm -n <ns>` と比較する
+|===
+
+クレームは `VirtualMachine` によって所有されているため、通常の削除でクリーンアップされます。所有者が残っていない孤立したクレームは直接削除できます:
+
+[source,bash,role=execute]
+----
+oc get ipamclaims -n udn-primary-vm-guests -o custom-columns=\
+NAME:.metadata.name,IPS:.status.ips,POD:.status.ownerPod.name,OWNER:.metadata.ownerReferences[0].name
+----
+
+WARNING: 実行中の VM に属する `IPAMClaim` は絶対に削除しないでください。アドレスが即座に解放され、VM がまだ使用している間に別のワークロードに割り当てられる可能性があります。
+
+クレームが正しく見えてもトラフィックが流れない場合は、スタックを順に下って確認してください。Pod アノテーション `k8s.ovn.org/pod-networks`、次にノースバウンドデータベース内の論理スイッチポート、そしてゲスト設定の順に確認します。これら 3 つのうちの 1 つが他と一致しておらず、一致していない箇所にバグがあります。
+
+=== UDN の健全性の監視
+
+ユーザーが報告する前に、3 つのチェックでほとんどの問題を検出できます。
+
+UDN の場合、`NetworkCreated` は NAD が存在することを確認し、`NetworkAllocationSucceeded` は同期されたノードへの割り当てを確認します。CUDN の場合、このコマンドは生成された NAD の `NetworkCreated` 条件を表示します。
+
+[source,bash,role=execute]
+----
+oc get userdefinednetworks -A \
+  -o 'custom-columns=NS:.metadata.namespace,NAME:.metadata.name,NETWORK:.status.conditions[?(@.type=="NetworkCreated")].status,ALLOCATED:.status.conditions[?(@.type=="NetworkAllocationSucceeded")].status'
+oc get clusteruserdefinednetworks \
+  -o 'custom-columns=NAME:.metadata.name,NAD:.status.conditions[?(@.type=="NetworkCreated")].status'
+----
+
+特定のネットワークに言及しているコントローラーエラー:
+
+[source,bash,role=execute]
+----
+oc logs -n openshift-ovn-kubernetes -l app=ovnkube-node -c ovnkube-controller \
+  --tail=200 --since=15m | grep -i -E 'udn-primary|error' | head -20
+----
+
+割り当て負荷 (使用中のクレームとサブネット容量を比較して測定):
+
+[source,bash,role=execute]
+----
+oc get ipamclaims -A --no-headers | wc -l
+----
+
+OVN-Kubernetes は、Pod とネットワークのセットアップ遅延をカバーする Prometheus メトリクスをエクスポートします。ダッシュボードを構築する前に、使用しているリリースで利用可能なシリーズを一覧表示してください。
+
+[source,bash,role=execute]
+----
+oc -n openshift-monitoring exec -c prometheus prometheus-k8s-0 -- \
+  curl -sG 'http://localhost:9090/api/v1/label/__name__/values' | tr ',' '\n' | grep ovnkube | head -20
+----
+
+まず確認すべき項目として、Pod の作成およびアノテーションの遅延ヒストグラムと、存在する場合は `ovnkube_controller_num_logical_switch_ports` があります。生のカウント数よりも遅延を監視してください。Pod のアタッチが遅い UDN では、ワークロードが完全に失敗するずっと前からセットアップ遅延の上昇として現れます。
+
+=== スケーリングに関する考慮事項
+
+UDN にはコストがかかります。各 UDN は、ワークロードが配置されているすべてのノードに OVN 論理エンティティを追加し、ノードごとに VRF デバイスを 1 つ追加し、サブネットから割り当てられる管理ポートアドレスを 1 つ消費します。これらの制限事項を念頭に置いて計画を立ててください。
+
+[cols="1,2",options="header"]
+|===
+|項目 |ガイダンス
+
+|Layer 2 UDN あたりのアドレス数
+|使用可能なアドレス数は、サブネットサイズからゲートウェイとノードあたり約 1 つのインフラストラクチャアドレスを引いた数になります。50 ノードのクラスターで `/24` を使用すると、ワークロード用に残るのは 200 未満になります。拡大する可能性がある場合は `/16` を使用してください。
+
+|停止中の VM
+|永続的 IPAM を持つ停止中の VM は、それぞれ引き続きアドレスを保持します。キャパシティープランには停止中の VM も含めてください。
+
+|namespace あたりの UDN 数
+|プライマリ 1 つと、必要に応じてセカンダリーを追加できます。2 つ目のプライマリは拒否されます。
+
+|クラスターあたりの UDN 数
+|各ネットワークは、OVN オブジェクトをノード数倍に増やします。数十個のネットワークは一般的ですが、数百個になる場合は、設計を確定する前にご使用のリリースのテスト済み上限に対して検証する必要があります。
+
+|Layer 2 ネットワークあたりのノード数
+|1 つの論理スイッチがすべてのノードにまたがります。OVN はローカルレスポンダーによって ARP フラッディングを抑制するため、ノード数はブロードキャスト負荷ではなくデータベースサイズに影響します。
+
+|MTU
+|オーバーレイカプセル化により、使用可能な MTU が減少します。UDN の MTU は、デフォルトのネットワーク MTU からカプセル化オーバーヘッドを引いた値以下に保ち、IPv6 を使用する場合は少なくとも 1280 に設定してください。
+|===
+
+クラスターのトラブルを防ぐための 2 つの設計上の習慣があります。利便性ではなく障害ドメインごとにネットワークを分離してください。不変フィールドがあるため、追加したすべての UDN は実質的に永続的になります。また、最初からサブネットを大きめに設定してください。サブネットの拡張はサポートされておらず、番号の振り直しを行うにはネットワークとその上のすべての VM を再作成する必要があります。
+
+== 決定ガイド
+
+=== UDN と Localnet および Linux bridge の比較
+
+[cols="1,1,1,1",options="header"]
+|===
+|基準 |UDN (Layer 2 Primary) |Localnet セカンダリー |Linux bridge セカンダリー
+
+|物理 NIC の必要性
+|不要
+|必要 (OVS bridge mapping を使用)
+|必要 (各ノードにブリッジを使用)
+
+|オーバーレイまたはアンダーレイ
+|オーバーレイ (ノード間でカプセル化)
+|アンダーレイ (フレームは物理 VLAN 上に出る)
+|アンダーレイ (フレームは物理 VLAN 上に出る)
+
+|Kubernetes Service
+|あり
+|なし
+|なし
+
+|Network Policy
+|あり
+|`AdminNetworkPolicy` または multi-network policy
+|Multi-network policy のみ
+
+|クラスター管理の IPAM
+|あり (永続性あり)
+|オプション (外部 DHCP に委任されることが多い)
+|なし (外部のみ)
+
+|安定した IP を維持したライブマイグレーション
+|あり
+|あり (アドレスがクラスター外部にある場合)
+|あり (アドレスがクラスター外部にある場合)
+
+|必要なノード設定
+|なし
+|ブリッジおよびマッピング用の `NodeNetworkConfigurationPolicy`
+|ブリッジ用の `NodeNetworkConfigurationPolicy`
+
+|分離モデル
+|namespace スコープ (OVN によって適用)
+|VLAN (物理ネットワークによって適用)
+|VLAN (物理ネットワークによって適用)
+
+|最適な用途
+|アドレスの割り当てをカスタマイズした、クラスターネイティブの VM ワークロード
+|既存の VLAN 上に留まる必要がある VM
+|レガシーアタッチメントおよび非 OVS 環境
+|===
+
+VM が Service、ポリシー、安定したアドレスを必要とするクラスターネイティブなワークロードである場合は、Primary UDN を選択します。VM が物理ネットワークで既に所有しているアドレスの割り当てを使用して既存の VLAN と通信し続ける必要がある場合は、localnet を選択します。OVS が選択肢にない場合や、既存のブリッジベースの設計を引き継ぐ場合は、Linux bridge を選択します。ステップ 5 で示したように、VM は UDN プライマリと localnet セカンダリーの両方を持つことができ、移行中にはその組み合わせが最適な解となることがよくあります。
+
+=== NAD ベースのネットワークから UDN への移行
+
+`NetworkAttachmentDefinition` をインプレースで UDN に変換することはできません。ネットワーク名が変更されるため、OVN はそれを別のネットワークとして扱い、接続されているすべてのワークロードを再作成する必要があります。代わりにカットオーバーを計画してください。
+
+. 既存のアタッチメントをインベントリ化します。`oc get net-attach-def -A` を実行し、どの VM がそれぞれを参照しているかを、そのアドレスとともに記録します。
+. 各 NAD を同等の UDN にマッピングします。`ovn-k8s-cni-overlay` layer2 NAD は、`topology: Layer2` および `role: Secondary` を持つ UDN になります。localnet NAD は、`topology: Localnet` を持つ CUDN になります。`cnv-bridge` NAD には同等の UDN がないため、そのまま維持されます。
+. 名前の衝突に注意してください。UDN コントローラーは同じ namespace 内に同じ名前の NAD を作成し、自身が所有していない NAD の上書きを拒否します。新しいネットワークには別の名前を付けてください。
+. ターゲットがプライマリかセカンダリーかを決定します。Primary UDN に移行するには、必要なラベルを既存の namespace に追加できないため、新しい namespace が必要になります。
+. 古いネットワークと並べて新しいネットワークを作成し、`NetworkCreated` が報告されることを確認します。
+. 重要度の低い 1 つの VM を両方のネットワークに接続し、新しいネットワークでの接続性を確認してから、古いインターフェースを削除して VM を再起動します。
+. 残りをバッチで移行し、新しいアドレスを記録して、順次 DNS やロードバランサーのターゲットを更新します。
+. ワークロードが古い NAD を参照しなくなってから、その NAD を削除してください。VM が接続された状態で削除すると、VM を再起動できなくなります。
+
+VM が変更してはならないアドレスを保持しており、そのアドレスが物理 VLAN から割り当てられている場合、移行先は Layer 2 UDN ではなく localnet CUDN になります。localnet ネットワークのみが、VM を元のサブネットに維持します。
+
+== クリーンアップ
+
+セカンダリーネットワークの前にワークロードを削除します。`udn-primary-vm-guests` namespace と `udn-primary` UDN は前のチュートリアルと共有されているため、これらとそこで作成されたワークロードはそのまま残してください。
+
+[source,bash,role=execute]
+----
+oc delete vm tenant-app dual-attached -n udn-primary-vm-guests --ignore-not-found
+oc wait --for=delete vmi/tenant-app -n udn-primary-vm-guests --timeout=120s || true
+oc delete networkpolicy default-deny-ingress allow-http-from-tenant -n udn-primary-vm-guests --ignore-not-found
+oc label namespace udn-primary-vm-guests vlan100-access-
+oc delete userdefinednetwork dualstack-net -n udn-primary-vm-guests --ignore-not-found
+oc delete clusteruserdefinednetwork vlan100-net shared-net --ignore-not-found
+oc delete namespace shared-a shared-b --ignore-not-found
+----
+
+詳細解説のリソースが削除されていることを確認します。最初のチュートリアルの Primary UDN とすべての VM は残ります。
+
+[source,bash,role=execute]
+----
+oc get vm -n udn-primary-vm-guests
+oc get ipamclaims -n udn-primary-vm-guests
+oc get userdefinednetwork -n udn-primary-vm-guests
+oc get net-attach-def -A | grep -E 'dualstack-net|shared-net|vlan100-net' || echo "deep-dive networks removed"
+----
+
+== まとめ
+
+この詳細解説では、以下の内容を学習しました。
+
+* OVN-Kubernetes が `UserDefinedNetwork` を `NetworkAttachmentDefinition` に、さらに OVN 論理スイッチ、ルーター、ポートにレンダリングする方法と、各レイヤーを検査する方法
+* 永続的な IPAM を備えた Layer 2 が VM ワークロードに適している場合と、Layer 3 がノードごとのサブネット集約と引き換えに放棄するもの
+* `ipam.mode` と `ipam.lifecycle` の違い、および `IPAMClaim` が再起動とライブマイグレーションを通じて VM アドレスを保持する方法
+* 1 つの VM で Primary UDN と localnet セカンダリーインターフェースを組み合わせる方法
+* Primary UDN での Network Policy と `k8s.ovn.org/open-default-ports` の動作
+* `ClusterUserDefinedNetwork` が複数の namespace 間で 1 つのネットワークと 1 つのアドレスプールを共有する方法
+* IPAM クレームのトラブルシューティング、ネットワークの稼働状況とコントローラーエラーの監視、長期的なサブネットのサイズ設定を行う方法
+* UDN、localnet、または Linux bridge を選択するタイミングと、既存の NAD ベースのネットワークから切り替える方法
+
+== 参照
+
+* xref:udn-primary-networks.adoc[UDN を使用した Layer 2 プライマリネットワークの設定]
+* xref:cudn-localnet-vlan.adoc[CUDN を使用した Localnet VLAN]
+* xref:layer2-secondary.adoc[Layer 2 セカンダリーネットワーク]
+* xref:network-policies-vms.adoc[VM の Network Policy]
+* xref:dual-stack-vms.adoc[デュアルスタック VM]
+* xref:vm-lifecycle:live-migration.adoc[VM のライブマイグレーション]
+* link:https://docs.redhat.com/en/documentation/openshift_container_platform/{ocp-docs-version}/html/multiple_networks/primary-networks[OpenShift - プライマリネットワークの設定,window=_blank]
+* link:https://docs.redhat.com/en/documentation/openshift_container_platform/{ocp-docs-version}/html/multiple_networks/secondary-networks[OpenShift - セカンダリーネットワークの設定,window=_blank]
+* link:https://ovn-kubernetes.io/api-reference/userdefinednetwork-api-spec/[OVN-Kubernetes - UserDefinedNetwork API リファレンス,window=_blank]

@@ -1,0 +1,437 @@
+= 仮想マシンとの間でのファイルの転送
+:navtitle: VM ファイル転送
+
+== 概要
+
+このガイドでは、コマンドラインインターフェースを使用して仮想マシンにファイルをアップロードする方法を説明します。
+ターゲット VM に OpenSSH がインストールされ、実行されている場合、同じ手順が Linux VM と Windows VM の両方で機能します。
+
+したがって、このチュートリアルを使用して VM との間でファイルを転送するには、OpenSSH サーバー (VM 側) と `ssh` プロトコルが必要です。
+
+IMPORTANT: このチュートリアルでは、実際のユーザー名、VM 名 (またはホスト名や IP アドレス)、ファイルパスに置き換える必要がある `<placeholders>` を使用します。
+コマンド例は、変更せずにコピーして貼り付けて実行することはできません。
+
+== 学習内容
+
+このガイドでは、次の方法を説明します。
+
+* <<prepare_local_env,ローカル環境の準備>>
+* <<ssh_connection_string,SSH 接続文字列の使用>>
+* <<transfer_files_virtctl,virtctl を使用したファイルの転送>>
+** <<upload_files_virtctl,virtctl を使用した仮想マシンへのファイルのアップロード>>
+*** <<upload_rhel_virtctl,virtctl を使用して RHEL VM にファイルをアップロードする。>>
+*** <<upload_windows_virtctl,virtctl を使用して Windows VM にファイルをアップロードする。>>
+** <<download_files_virtctl,virtctl を使用して仮想マシンからファイルをダウンロードする。>>
+*** <<download_rhel_virtctl,virtctl を使用して RHEL VM からファイルをダウンロードする。>>
+*** <<download_windows_virtctl,virtctl を使用して Windows VM からファイルをダウンロードする。>>
+* <<transfer_files_native,ネイティブツールを使用したファイルの転送。>>
+* ファイル転送の完了後、<<cleanup_disable_ssh,オプションで OpenSSH を無効にします>>。
+
+== ビジネスユースケース
+
+このガイドでは、VM との間でファイルを転送する 2 つの主要な方法の使用手順を紹介します。
+
+* `virtctl` の使用
+* ネイティブのファイル転送ツールを使用する
+
+`virtctl` を使用して VM にファイルを転送することには欠点がありますが (<<transfer_files_virtctl,`virtctl` セクション>>の冒頭の警告を参照)、
+`virtctl` を使用したファイル転送が適している正当なケースもあります。
+
+次のような場合に `virtctl` の使用を検討できます:
+
+* VM に直接のインターネットアクセスがなく、VM にファイルをアップロード (または VM からダウンロード) するためのシンプルな手段が必要な場合。
+* Kubernetes `Service` を使用してクラスター内部ネットワーク経由で、または `LoadBalancer Service` を使用してパブリックインターネット経由で、VM を `ssh` プロトコルに公開したくない場合。
+* 永続的なアクセスよりも、`ssh` プロトコルを使用した一時的な公開が望ましい場合 (この場合でもネイティブツールを使用できます)。
+
+次の場合はネイティブのファイル転送ツールを使用してください:
+
+* 本番環境で大きなファイルを転送する必要がある場合、または多数の同時接続が必要な場合。
+* インターネットから直接、またはクラスター内部ネットワーク経由で VM への `ssh` アクセスが必要な場合。
+* 手動または Ansible を使用して、将来のファイル転送やリモート管理のために `ssh` プロトコルへの安定したアクセスが必要な場合 (`ssh` アクセスを一時的に設定することも可能です)。
+
+== 前提条件
+
+このガイドは、以下のツールまたはインフラストラクチャがインストール済み、または利用可能であることを前提としています。
+
+* OpenShift 4.18 以降のクラスター
+* OpenShift Virtualization アドオン
+* `virtctl` バイナリ
+* 互換性のあるクライアント側シェル環境。ここでは主に `bash` を使用しますが、Windows ゲスト向けに PowerShell の例もいくつか記載しています。
+* ファイル転送のホストとして使用できる 1 つ以上の VM。以下に、さまざまなオペレーティングシステムで VM を作成するためのガイドを示します。
+** xref:getting-started:vm-quick-start.adoc[VM クイックスタート (Fedora VM の迅速な作成),window=_blank]
+** xref:getting-started:create-vm-cli-yaml.adoc[RHEL VM の作成 (手順 1 を参照),window=_blank]
+** xref:windows-vm-virtio-drivers.adoc[VirtIO ドライバーを有効にした Windows VM の作成,window=_blank]
+* ファイルおよびディレクトリ転送のシードに使用される `git` バイナリ。
+* 該当する VM ゲストオペレーティングシステムで OpenSSH サーバーが設定され、実行されていること:
+** xref:remote-access-linux-vms.adoc[RHEL および Fedora VM 用の SSH アクセスの設定,window=_blank]
+** xref:ssh-access-windows-vms.adoc[Windows VM 用の SSH アクセスの設定,window=_blank]
+* ネイティブファイル転送ツールに関するセクションでは、以下の追加要件が必要です:
+** VM を公開する Kubernetes `Service` (上記の RHEL または Windows 固有のチュートリアルのいずれかを参照してください)。
+** `rsync` ツール (`scp` も必要ですが、通常は `ssh` クライアントツールと一緒にインストールされます)。
+* すべての VM には、パスワードで保護されたユーザーアカウントが事前に設定されており、OpenSSH でパスワードまたは公開鍵ログインのいずれかが有効になっている必要があります。
+
+=== ローカル環境の準備 [[prepare_local_env]]
+
+このセクションでは、チュートリアルの残りの部分で使用するデータソースを取得します。
+シンプルさ (および一貫性) を保つため、すべての例でこのドキュメントの Git リポジトリを使用します。
+
+`ssh` と `scp` の細かい違いについて説明したところで、`git` コマンドを使用してドキュメントのリポジトリをクローンします:
+
+[source=bash,role=execute]
+----
+git clone https://github.com/RedHatQuickCourses/ocp-virt-cookbook
+----
+
+先ほどダウンロードしたリポジトリにディレクトリを変更します。
+
+[source=bash,role=execute]
+----
+cd ocp-virt-cookbook
+----
+
+ローカルのコンテンツソースが利用可能になったので、このまま続行するか、`ssh` 接続文字列の使用方法をすでに知っている場合は<<transfer_files_virtctl,先に進む>>ことができます。
+
+== SSH 接続文字列の使用 [[ssh_connection_string]]
+
+`virtctl` を選択するか、`scp` や `rsync` などのネイティブツールを選択するかに関係なく、ファイル転送の送信元または送信先として `ssh` 接続文字列を使用します。
+
+`ssh` 接続文字列の内訳は以下のとおりです。
+
+[source=bash,role=execute]
+----
+<username>@<vm-name>:<filepath>
+----
+
+* **<username>** - リモートマシン上のユーザーアカウントの名前。
+* **<vm-name>** - `vm/` または `vmi/` プレフィックスが付いた `VirtualMachine` または `VirtualMachineInstance` の Kubernetes リソース名。
+* **<filepath>** - ユーザーのホームディレクトリからの相対パス、またはリモートマシン上のファイルやディレクトリへの絶対パス。
+
+[NOTE]
+.ssh および scp オプションについて
+====
+実際の `scp` コマンドと同様に、`virtctl scp` でも次のオプションがサポートされています。オプションは `<src>` または `<dest>` パラメーターの前に渡されます。
+
+* **-i <ssh-keypath>** - 接続時にパスワードの代わりに使用できる (デフォルト以外の) 秘密鍵を渡すには、このオプションを指定します。一致する公開鍵が、リモートホスト上のユーザーの `.ssh/authorized_keys` ファイルに含まれている必要があります。
+* **-r** --------------- 再帰的にコピーします。`cp` コマンドと同様に、ローカルかリモートかにかかわらず、ソースディレクトリの内容全体 (ファイルおよびサブディレクトリ) をコピーできるようにするには、このオプションを使用します。
+====
+
+`ssh` 接続文字列の使用方法の基本を説明したので、続いて `virtctl` を使用したファイル転送について説明します。
+
+== virtctl を使用したファイルの転送 [[transfer_files_virtctl]]
+
+[WARNING]
+====
+特に大規模なファイル転送 (サイズ、時間、または同時接続数が多い場合) に `virtctl` を使用すると、Control Plane を介したポートフォワーディングに依存するため、API サーバーに大きな負荷がかかる可能性があります。
+
+そのため、Kubernetes の `Service` リソースを使用して VM の `ssh` ポートを公開し、`scp` や `rsync` などのネイティブツールを使用してファイルを転送することをお勧めします。
+
+ユースケースにより適している場合は、<<transfer_files_native,ネイティブのファイル転送ツールの使用>> のセクションを参照してください。
+====
+
+上記の警告にもかかわらず、ファイル転送に `virtctl` を使用することは、VM との間でファイルを転送する最も迅速で簡単な方法です。
+
+このプロセスはすべてのプラットフォームで基本的に同じですが、主な違いは、Windows システムにはドライブ文字が付いたディスクボリューム (およびそれに伴う絶対ファイルパス) がある点です。
+そのため、このセクションは Linux ベースと Windows ベースのファイル転送コマンドをそれぞれ説明するサブセクションに分かれています。
+
+基本構文は (`cp` や `scp` と同様に) `virtctl scp <src> <dest>` です。ここで、一方の引数はローカルファイルパスで、もう一方は `ssh` 接続文字列です。
+
+=== virtctl を使用したファイルのアップロード [[upload_files_virtctl]]
+
+ローカルにダウンロードした Git リポジトリにあるファイルを使用して、以下のコマンド例では RHEL (または Fedora) と Windows システムの両方で実行されるいくつかの異なるアップロード操作を示します。
+
+アップロードする場合、`ssh` ホスト接続文字列は `virtctl scp` コマンドの最後のパラメーターまたは宛先部分になります。
+以下のコマンドで使用されている `<placeholders>` に注意してください。
+これらはそれぞれ、ユースケースに該当する値に置き換える必要があります。
+
+==== virtctl を使用した RHEL、Fedora、その他の Linux VM へのアップロード [[upload_rhel_virtctl]]
+
+`<username>` および `<vm-name>` を _ご使用の_ VM の値に置き換えて、`README.md` ファイルを VM 上の `/var/tmp` ディレクトリにアップロードします。
+
+[source=bash,role=execute]
+----
+virtctl scp README.md <username>@vm/<vm-name>:/var/tmp/
+----
+
+`-r` フラグ (再帰的にコピーすることを意味する) を渡して、`images` ディレクトリをユーザーのホームディレクトリにアップロードします。
+
+[source=bash,role=execute]
+----
+virtctl scp -r images/ <username>@vm/<vm-name>:
+----
+
+NOTE: 空のパス (具体的には、`ssh` 接続文字列の `:` の後の部分) は、デフォルトでユーザーのホームディレクトリになります。
+
+==== virtctl を使用した Windows VM へのアップロード [[upload_windows_virtctl]]
+
+`<username>` と `<vm-name>` を該当する値に置き換えて、`README.md` ファイルを Windows VM 上のユーザーのホームディレクトリにアップロードします。
+
+[source=bash,role=execute]
+----
+virtctl scp README.md <username>@vm/<vm-name>:
+----
+
+NOTE: RHEL、Fedora、その他の Linux システムと同様に、空のパス (`:` 記号の後に定義) は Windows システムでもデフォルトでユーザーのホームディレクトリになります。
+
+Git リポジトリのルート (クライアントマシン上の現在の作業ディレクトリになっているはずです) から `images/` ディレクトリを Public Pictures ディレクトリにアップロードします。
+前の手順と同様に `<username>` と `<vm-name>` を置き換えてください。
+
+[source=bash,role=execute]
+----
+virtctl scp -r images/ <username>@vm/<vm-name>:C:/Users/Public/Pictures/
+----
+
+NOTE: Linux ホストと Windows ホストへのアップロードにおける構文の唯一の違いは、ファイルパスです。
+これは、Windows がドライブ文字 (`C:`) を使用するのに対し、Linux システムは単一のルートファイルシステム (`/`) を使用するためです。
+ただし、Windows のターゲット VM で `scp` を使用する場合、宛先パスには、Windows で通常使用されるバックスラッシュ (`\`) ではなく、スラッシュ (`/`) 区切り文字が使用されます。
+
+=== virtctl を使用したファイルのダウンロード [[download_files_virtctl]]
+
+ダウンロードは (構文的には) アップロードの逆の操作です。
+`virtctl scp` のソースパラメーターが `ssh` 接続文字列になり、宛先パラメーターがローカルパスまたはファイル名になります。
+
+以前にアップロードしたファイルとディレクトリを使用して、同じファイルとディレクトリのバックアップコピーをローカルに作成します。
+これにより、以前のように既存のファイル名やディレクトリ名をそのまま引き継ぐのではなく、ダウンロード (またはアップロード) するファイルの名前を変更する方法を示します。
+
+`<placeholders>` は、引き続きご使用の環境に合った値に置き換える必要があることに注意してください。
+
+==== virtctl を使用した RHEL、Fedora、その他の Linux VM からのダウンロード [[download_rhel_virtctl]]
+
+RHEL VM 上の `/var/tmp` から `README.md` ファイルを現在のディレクトリにダウンロードし、`README.bak` という名前を付けます。
+
+[source=bash,role=execute]
+----
+virtctl scp <username>@vm/<vm-name>:/var/tmp/README.md ./README.bak
+----
+
+RHEL VM 上のユーザーのホームディレクトリから `images` フォルダーをダウンロードし (`-r` フラグを使用して再帰的にコピー)、`images.d` という名前を付けて現在のディレクトリに配置します。
+
+[source=bash,role=execute]
+----
+virtctl scp -r <username>@vm/<vm-name>:images ./images.d
+----
+
+==== virtctl を使用した Windows VM からのダウンロード [[download_windows_virtctl]]
+
+ユーザーのホームディレクトリから `README.md` ファイルをダウンロードし、ローカルに `README.bkp` として保存します。必要に応じて `<username>` と `<vm-name>` を置き換えてください:
+
+[source=bash,role=execute]
+----
+virtctl scp <username>@vm/<vm-name>:README.md ./README.bkp
+----
+
+Public Pictures ディレクトリから `images` フォルダーをダウンロードし、ローカルに `images.bak.d` として保存します。先ほどと同様に `<username>` と `<vm-name>` を置き換えてください:
+
+[source=bash,role=execute]
+----
+virtctl scp -r <username>@vm/<vm-name>:C:/Users/Public/Pictures/images ./images.bak.d
+----
+
+演習を終了し、後処理を行う場合は、<<cleanup_disable_ssh,クリーンアップと OpenSSH の無効化>> に進んでください。
+それ以外の場合は、ネイティブツールを使用したファイル転送に進みます。
+
+== ネイティブツールを使用したファイル転送 [[transfer_files_native]]
+
+このセクションでは、従来から Linux ネイティブであるツールを使用して、VM との間でファイルを転送する方法について説明します。
+`scp` と `rsync` の両方を扱いますが、`virtctl` のセクションとは異なり、Windows 固有の例は扱いません。
+
+NOTE: これらの同じツールを使用して Windows VM との間でファイルを転送することもできますが、<<ssh_connection_string,SSH 接続文字列>> のパス部分にあるドライブ文字を考慮することを忘れないでください。
+
+IMPORTANT: 「前提条件」セクションで説明したように、続行するには Kubernetes の `Service` を使用して VM を `ssh` プロトコルに公開する必要があります。
+
+=== SCP を使用したファイルの転送 [[transfer_files_scp]]
+
+`scp` ツール (secure copy の略) は、RHEL エコシステムにおいて RHEL ホスト間でファイルを転送するための一般的なツールです。
+
+`virtctl` セクションで説明したように、`virtctl scp` コマンドは基本的に `scp` ツールを模倣したものであり、OpenShift Control Plane を介してクライアントから VM への接続を自動的に転送する点のみが異なります。これにより、API サーバーレベルでオーバーヘッドが発生する可能性があり、大きなファイルを転送する場合や多数の同時転送を行う場合には接続の安定性に問題が生じることもあります。
+
+そのため、従来の `scp` ユーティリティは、本番環境、または大容量のファイル転送や多数のファイル転送が必要な環境において、より堅牢なソリューションとなります。
+
+`scp` を使用したアップロードは、`virtctl` コマンドを使用しない点を除けば、`virtctl` を使用する場合とほぼ同じです。
+主な違いは、`VirtualMachine` または `VirtualMachineInstance` の名前の代わりに、
+VM を公開している `Service` のドメイン名または IP アドレス (パブリックまたはプライベート) を使用する点です。
+
+[source=bash,role=execute]
+----
+scp README.md <user>@<hostname-or-ip-address>:/run/tmpfiles.d/
+----
+
+ディレクトリをアップロードするには、ソースパラメーターとしてローカルディレクトリのパスを指定し、`-r` フラグを追加するだけです。
+
+[source=bash,role=execute]
+----
+scp -r images <user>@<hostname-or-ip-address>:/run/tmpfiles.d/
+----
+
+上記のコマンドで `<user>` と `<hostname-or-ip-address>` を正しく置き換えた場合、VM 上の `/run/tmpfiles.d/` ディレクトリに `README.md` と `images` フォルダーの両方が存在するはずです。
+
+`scp` と `virtctl scp` は使用方法が非常に似ているため、増分データ転送やディレクトリ同期などの追加機能が必要な場合は、`rsync` の使用に進んでください。
+
+NOTE: Linux ホストの `/var/tmp` にファイルをリモートコピーしていた以前の場合とは異なり、`/run/tmpfiles.d` ディレクトリは再起動時に消去されるため、残ったファイルのクリーンアップは任意です。
+
+=== rsync を使用したファイルの転送 [[transfer_files_rsync]]
+
+`scp` は `ssh` プロトコルを使用してネットワーク経由でファイルを転送するための専用ツールですが、`rsync` は `ssh` 経由でのリモート同期 (こちらが真の力と言えるでしょう) だけでなく、セカンダリーディスクボリュームへのデータ同期のためにローカルでも同様に役立ちます。
+
+頻繁に更新されるローカルのデータリポジトリがあり、(適切なバックアップを保持することに加えて) そのディレクトリのセカンダリーコピーを最新の状態に保つ必要があるとします。このような場合、`rsync` は非常に役立ちます。
+
+`rsync` を使用する場合は、変更時刻、ユーザー/グループの所有権、パーミッションなどのファイルおよびディレクトリのメタデータや、シンボリックリンク、デバイスノード、その他の特殊ファイルなどの特殊なケースを保持することを慎重に検討する必要があります。
+
+`rsync` コマンドに `-a` オプションを渡すと、上記のメタデータおよび特殊ファイルはすべて保持されます。
+デフォルトでは _処理されない_ 追加のケースもあり、以下のとおりです (それぞれのオプションフラグを括弧内に示します)。
+
+* 作成時刻およびアクセス時刻 (`-N` および `-U`)
+* POSIX ACL および拡張属性 (`-A` および `-X`)
+* ハードリンク (`-H`)
+
+(`-a` 以外の) 上記のオプションは必要ない場合もありますが、`rsync` には進捗状況を追跡するのに役立つ、ユーザーフレンドリーなオプションが他にもいくつかあります。
+
+* `-v` - 詳細モード (現在転送中のファイルとディレクトリを一覧表示します)
+* `-P` - 現在の進行状況を表示します
+
+このガイドのすべての `rsync` コマンド例では、フラグ `-avP` を選択しています。
+
+このガイドの最初にクローンした Git リポジトリの単純な同期は、次のように簡単に行えます (`ocp-virt-cookbook/` リポジトリが現在の作業ディレクトリであると仮定します)。
+
+[source=bash,role=execute]
+----
+rsync -avP ./ <user>@<hostname-or-ip-address>:ocp-virt-cookbook/
+----
+
+NOTE: `rsync` は、VM 上のユーザーのホームディレクトリに、ローカル Git リポジトリの内容を含む `ocp-virt-cookbook` という名前のディレクトリを作成します。
+
+`rsync` コマンドは、Git リポジトリの `.gitignore` に似たテキストファイルを使用して、除外するファイルやディレクトリを渡すこともサポートしています。
+
+不要なファイルおよびディレクトリの以下のリストを含む `rsync` 除外ファイルを作成します。
+
+[source=gitignore]
+----
+build/
+scripts/
+tests/
+*.sh
+----
+
+NOTE: `rsync` のデータ除外は相対ファイル名とパスに基づいているため、名前で除外されたファイルやディレクトリは、ソースデータディレクトリ内のすべてのサブディレクトリからも除外されます。
+
+上記のサンプルファイルの内容を、Git リポジトリのルート (現在の作業ディレクトリである必要があります) にある `rsync-file-exclusions.lst` という名前のファイルに貼り付けます。
+保存したら、今回は除外するファイルとディレクトリのリストを渡して `rsync` コマンドを実行できます。
+
+[source=bash,role=execute]
+----
+rsync -avP --exclude-from=rsync-file-exclusions.lst ./ <user>@<hostname-or-ip-address>:ocp-virt-cookbook2
+----
+
+これを確認するには、宛先マシンに `ssh` で接続します。
+
+[source=bash,role=execute]
+----
+ssh <user>@<hostname-or-ip-address>
+----
+
+ログインしたら、2 つの Git リポジトリに対して簡単な `diff` を実行します。
+除外されたファイルは `ocp-virt-cookbook/` にのみ存在し、
+`rsync-file-exclusions.lst` ファイルは 2 つ目のリポジトリにのみ存在することに注意してください。
+
+[source=bash,role=execute]
+----
+diff -u ocp-virt-cookbook{,2}
+----
+
+次のセクションに進む前に、両方の Git リポジトリをクリーンアップします。
+
+[source=bash,role=execute]
+----
+rm -rf ocp-virt-cookbook{,2}/
+----
+
+== クリーンアップと OpenSSH の無効化 [[cleanup_disable_ssh]]
+
+IMPORTANT: 初期セットアップと同様に、クリーンアップ手順を実行するには、`virtctl console` (RHEL/Fedora)、`virtctl vnc` (Windows)、
+または OpenShift Virtualization で提供されているコンソールビューアーを使用して VM コンソールに接続する必要があります。
+
+ローカルファイルをクリーンアップするには、Git リポジトリディレクトリから移動して削除します。
+
+[source=bash,role=execute]
+.親ディレクトリへの移動
+----
+cd ../
+----
+
+[source=bash,role=execute]
+.Git リポジトリの削除
+----
+rm -rf ocp-virt-cookbook/
+----
+
+VM から残ったファイルをクリーンアップするには、必要に応じて次のコマンドを実行します。
+
+RHEL/Fedora VM の場合は、VM 自体で次の `rm` コマンドを実行するだけです。
+
+[source=bash,role=execute]
+----
+rm -rf /var/tmp/README.md ~/images
+----
+
+Windows から残ったファイルを削除するには、PowerShell ウィンドウを開き (`WIN+R` を押して `powershell` と入力し、`ENTER` を押す)、次のコマンドを実行します。
+
+[source=powershell,role=execute]
+----
+Remove-Item -Path "$HOME/README.md", "C:\Users\Public\Pictures\images" -Recurse
+----
+
+=== オプション: OpenSSH サーバーの無効化
+
+ファイルの転送が完了し、VM の攻撃対象領域を減らしたい場合、またはリモート管理や今後のファイル転送のために `ssh` や `scp` アクセスを使用しない場合は、OpenSSH サーバーを無効にする手順に進みます。
+
+OpenSSH サーバープロセスを停止するには:
+
+[source=bash,role=execute]
+.RHEL および Fedora の場合
+----
+sudo systemctl stop sshd
+----
+
+[source=bash,role=execute]
+.Debian および Ubuntu の場合
+----
+sudo systemctl stop ssh
+----
+
+[source=powershell,role=execute]
+.Windows の場合 (管理者権限の PowerShell ウィンドウで実行)
+----
+Stop-Service sshd
+----
+
+起動時に OpenSSH が実行されないように無効にするには:
+
+[source=bash,role=execute]
+.RHEL および Fedora の場合
+----
+sudo systemctl disable sshd
+----
+
+[source=bash,role=execute]
+.Debian および Ubuntu の場合
+----
+sudo systemctl disable ssh
+----
+
+[source=powershell,role=execute]
+.Windows の場合 (管理者権限の PowerShell ウィンドウで実行)
+----
+Set-Service -Name sshd -StartupType 'Manual'
+----
+
+== まとめ
+
+このガイドでは、以下のトピックについて学習しました。
+
+* `virtctl` を使用して、クライアントマシンから VM にファイルおよびディレクトリをアップロードする方法
+* `virtctl` を使用して、VM からクライアントマシンにファイルおよびディレクトリをダウンロードする方法
+* オプションで、ファイル転送の完了後に VM 上の OpenSSH サーバーを無効にする方法
+
+== 参照
+
+* link:https://docs.redhat.com/en/documentation/openshift_container_platform/{ocp-docs-version}/html/virtualization/getting-started#vm-connection-commands_virt-using-the-cli-tools[OpenShift Virtualization - はじめに - VM 接続コマンド,window=_blank]
+* link:https://www.redhat.com/en/blog/sync-rsync[rsync を使用して Linux のファイルとディレクトリを同期する,window=_blank]

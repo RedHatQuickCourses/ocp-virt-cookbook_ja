@@ -17,12 +17,6 @@
 
 要約すると、このガイドでは `VirtualMachine` テンプレートを選択、デプロイ、カスタマイズする方法を説明します。
 
-テスト済みのバージョン:
-
-----
-OpenShift 4.21
-----
-
 == 学習内容
 
 このガイドでは、以下の順序で各トピックをステップバイステップで説明します。
@@ -57,7 +51,7 @@ oc get templates -n openshift
 
 多くの既存テンプレートが表示されます。その中には OpenShift 開発者コンソールを有効にするためのクイックスタート例もあれば、OpenShift Virtualization に特化したもの (OS や T シャツサイズが指定されていることで判別可能) もあります。
 
-`rhel` セクションのテンプレートまでスクロールします (以下の出力はコンテキストを示すために切り抜かれています) 。
+`rhel` セクションのテンプレートまでスクロールします (以下の出力はコンテキストを示すために切り抜かれています)。
 
 ----
 ...
@@ -85,14 +79,14 @@ rhel9-server-tiny                             Template for Red Hat Enterprise Li
 ...
 ----
 
-`openshift` project から `rhel9-server-medium` テンプレートのソースを取得します (出力形式として `-o yaml` を使用) 。
+`openshift` project から `rhel9-server-medium` テンプレートのソースを取得します (出力形式として `-o yaml` を使用)。
 
 [source,bash,role=execute]
 ----
 oc get template rhel9-server-medium -n openshift -o yaml > rhel9-server.template.yaml
 ----
 
-以下は `rhel9-server.template.yaml` ファイルの内容です (`creationTimestamp`、`uid`、`resourceVersion` フィールドは除外しています) 。
+以下は `rhel9-server.template.yaml` ファイルの内容です (`creationTimestamp`、`uid`、`resourceVersion` フィールドは除外しています)。
 
 [source,yaml]
 ----
@@ -246,7 +240,8 @@ objects:
               #cloud-config
               user: cloud-user
               password: ${CLOUD_USER_PASSWORD}
-              chpasswd: { expire: False }
+              chpasswd:
+                expire: false
           name: cloudinitdisk
 parameters:
 - description: VM name
@@ -308,7 +303,7 @@ oc process -f rhel9-server.template.yaml -o yaml
 oc new-project template-example
 ----
 
-次に、`rhel9-server.template.yaml` ファイルを処理し、出力を `oc apply` にパイプします (新しい `VirtualMachine` オブジェクトであるため `oc create` でも機能します) 。
+次に、`rhel9-server.template.yaml` ファイルを処理し、出力を `oc apply` にパイプします (新しい `VirtualMachine` オブジェクトであるため `oc create` でも機能します)。
 
 [source,bash,role=execute]
 ----
@@ -338,7 +333,7 @@ export RHEL9_SERVER_VM=$(oc get vm -o custom-columns=:metadata.name --no-headers
 echo $RHEL9_SERVER_VM
 ----
 
-`virtctl` を使用して VM に対して開始コマンドを発行できます (以下の VM 名を置き換えてください) 。
+`virtctl` を使用して VM に対して開始コマンドを発行できます (以下の VM 名を置き換えてください)。
 
 [source,bash,role=execute]
 ----
@@ -521,7 +516,8 @@ objects:
               #cloud-config
               user: ${CLOUD_INIT_USERNAME}
               password: ${CLOUD_INIT_PASSWORD}
-              chpasswd: { expire: False }
+              chpasswd:
+                expire: false
           name: cloudinitdisk
 parameters:
 - description: VM name
@@ -596,7 +592,7 @@ VM の yaml 出力を表示して、cloud-init パスワードを取得し、記
 oc describe vm $RHEL9_CUSTOM_VM | grep password
 ----
 
-以前に取得したパスワードを使用して `virtctl` でコンソールにログインします (VM の `username` は、VM に応じて `shadowman` または `cloud-user` のいずれかです) 。
+以前に取得したパスワードを使用して `virtctl` でコンソールにログインします (VM の `username` は、VM に応じて `shadowman` または `cloud-user` のいずれかです)。
 
 [source,bash,role=execute]
 ----
@@ -636,4 +632,4 @@ oc delete namespace template-example
 
 == 参照 [[see_also]]
 
-https://docs.redhat.com/en/documentation/openshift_container_platform/4.21/html/virtualization/creating-a-virtual-machine#virt-creating-vms-from-templates[テンプレートからの仮想マシンの作成,window=_blank]
+https://docs.redhat.com/en/documentation/openshift_container_platform/{ocp-docs-version}/html/virtualization/managing-vms#virt-creating-vms-from-templates[テンプレートからの仮想マシンの作成,window=_blank]

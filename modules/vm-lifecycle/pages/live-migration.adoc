@@ -1,0 +1,617 @@
+= ノード間での仮想マシンのライブマイグレーション
+:navtitle: ライブマイグレーション
+
+== 概要
+
+このチュートリアルでは、OpenShift Virtualization クラスター内のノード間で実行中の仮想マシンをライブマイグレーションする方法を説明します。ライブマイグレーションは、ゲストを実行したまま、実行中の VM をあるノードから別のノードへ移動します。ゲストのメモリとデバイスの状態がターゲットノードにコピーされ、その後ミリ秒単位の一時停止を伴って実行が切り替わります。VM 内のアプリケーションは稼働し続け、ネットワーク接続も維持されます。
+
+`virtctl` と `VirtualMachineInstanceMigration` マニフェストを使用して手動で VM をマイグレーションし、ノードのドレイン中にマイグレーションを監視し、`HyperConverged` カスタムリソースでクラスター全体のマイグレーション動作を調整し、`MigrationPolicy` を使用してグループごとの設定を適用します。
+
+== 学習内容
+
+* ライブマイグレーションがノード間でゲストの状態をコピーする仕組み
+* VM をライブマイグレーションできることを確認する方法
+* `virtctl` およびマニフェストを使用してマイグレーションを開始する方法
+* マイグレーションの進行状況と結果を監視する方法
+* ノードのメンテナンスによって自動マイグレーションがトリガーされる仕組み
+* マイグレーションの帯域幅、並列度、タイムアウトを調整する方法
+* `MigrationPolicy` を使用して VM のグループにマイグレーション設定を適用する方法
+* 進行中のマイグレーションをキャンセルする方法
+
+== 前提条件
+
+* OpenShift Virtualization Operator がインストールされた OpenShift {ocp-min-version}+
+* `HyperConverged` カスタムリソースを編集するためのクラスター管理者アクセス権
+* `oc` および `virtctl` CLI がインストールされ、ログインしていること
+* VM の移動先となるスケジュール可能な Worker Node が少なくとも 2 つあること
+* VM ディスク用の `ReadWriteMany` (RWX) Access Mode をサポートする Storage Class
+* `VirtualMachine` および `VirtualMachineInstance` オブジェクトに関する知識 (xref:cloning-vms.adoc[VM のクローン作成] を参照)
+
+== ライブマイグレーションの仕組み
+
+ライブマイグレーションでは、ゲストのメモリページをターゲットノードにコピーしている間も、ソースノード上でゲストを実行し続けます。コピー中に変更されたページは、後続のパスで再送信されます。残りの状態が十分に小さくなると、VM が一時的に停止され、最後の状態が転送された後、ターゲットノード上でゲストが再開されます。
+
+ディスクをコピーせずに VM を移動できるかどうかは、次の 2 つの条件によって決まります。
+
+* *共有ストレージ*: 両方のノードが同時にアタッチできるように、VM のディスクは `ReadWriteMany` ボリューム上に配置されている必要があります。RWX がない場合、VM はデフォルトでライブマイグレーションできません。
+* *マイグレーション可能なデバイス設定*: VM は、互換性のあるターゲットがない直接割り当てられた PCI ホストデバイスなど、ターゲットノード上で再現できないホスト固有のデバイスを回避する必要があります。
+
+KubeVirt は、選択された方式を VMI ステータスで報告します。
+
+[cols="1,3",options="header"]
+|===
+|方式 |意味
+
+|`LiveMigration`
+|ゲストのメモリとデバイスの状態のみがコピーされます。ディスクは共有 RWX ストレージ上に残ります。
+
+|`BlockMigration`
+|ストレージが共有されていないため、ディスクの内容もメモリとともにコピーされます。速度が遅く、より多くの帯域幅を消費します。
+|===
+
+次の図は、メモリのみのライブマイグレーションのフローを示しています。
+
+....
+Source node                                  Target node
++-------------------+                        +-------------------+
+| virt-launcher pod |                        | virt-launcher pod |
+|   +-----------+   |   copy memory passes   |   +-----------+   |
+|   |  guest VM |===|======================> |   |  guest VM |   |
+|   +-----------+   |   final brief pause    |   +-----------+   |
++-------------------+   then switch over     +-------------------+
+        |                                              |
+        +----------- shared RWX PVC (disks) -----------+
+....
+
+== ステップ 1: マイグレーション可能な VM のデプロイ
+
+チュートリアル用の namespace を作成します。
+
+[source,bash,role=execute]
+----
+oc create namespace live-migration-demo
+----
+
+`ReadWriteMany` ディスクをバッキングとする Fedora VM をデプロイします。`evictionStrategy: LiveMigrate` フィールドは、ノードがドレインされたときにこの VM をシャットダウンする代わりにマイグレーションするよう OpenShift に指示します。
+
+WARNING: この例の cloud-init パスワードはデモ専用です。本番環境では SSH 鍵認証または強力で一意のパスワードを使用してください。
+
+xref:attachment$live-migration/migratable-vm.yaml[migratable-vm.yaml をダウンロード]
+
+[source,yaml]
+----
+apiVersion: kubevirt.io/v1
+kind: VirtualMachine
+metadata:
+  name: migratable-vm
+  namespace: live-migration-demo
+spec:
+  runStrategy: Always
+  dataVolumeTemplates:
+    - apiVersion: cdi.kubevirt.io/v1beta1
+      kind: DataVolume
+      metadata:
+        name: migratable-vm-disk
+      spec:
+        sourceRef:
+          kind: DataSource
+          name: fedora
+          namespace: openshift-virtualization-os-images
+        storage:
+          accessModes:
+            - ReadWriteMany
+          resources:
+            requests:
+              storage: 30Gi
+          storageClassName: nfs-storage
+  template:
+    metadata:
+      labels:
+        kubevirt.io/domain: migratable-vm
+    spec:
+      evictionStrategy: LiveMigrate
+      domain:
+        cpu:
+          cores: 1
+        memory:
+          guest: 2Gi
+        devices:
+          disks:
+            - name: rootdisk
+              disk:
+                bus: virtio
+            - name: cloudinitdisk
+              disk:
+                bus: virtio
+          interfaces:
+            - name: default
+              masquerade:
+          rng:
+        machine:
+          type: pc-q35-rhel9.4.0
+      networks:
+        - name: default
+          pod:
+      volumes:
+        - name: rootdisk
+          dataVolume:
+            name: migratable-vm-disk
+        - name: cloudinitdisk
+          cloudInitNoCloud:
+            userData: |-
+              #cloud-config
+              user: fedora
+              password: fedora123
+              chpasswd:
+                expire: false
+              ssh_pwauth: true
+----
+
+マニフェストを適用します。
+
+[source,bash,role=execute]
+----
+oc apply -f migratable-vm.yaml
+----
+
+VM が `Running` に達するまで待ちます。
+
+[source,bash,role=execute]
+----
+oc get vm migratable-vm -n live-migration-demo -w
+----
+
+[source,text]
+.出力例
+----
+NAME            AGE   STATUS    READY
+migratable-vm   90s   Running   True
+----
+
+VM がどのノードに配置されたかを確認しておきます。マイグレーション後にノードが変更されたことを確認します。
+
+[source,bash,role=execute]
+----
+oc get vmi migratable-vm -n live-migration-demo -o wide
+----
+
+[source,text]
+.出力例
+----
+NAME            AGE   PHASE     IP            NODENAME    READY   LIVE-MIGRATABLE
+migratable-vm   2m    Running   10.128.2.31   worker-01   True    True
+----
+
+== ステップ 2: VM がライブマイグレーション可能であることを確認する
+
+マイグレーションする前に、VMI が `LiveMigratable` 条件を `True` として報告していることを確認してください。`False` の場合、マイグレーションは拒否されます。
+
+[source,bash,role=execute]
+----
+oc get vmi migratable-vm -n live-migration-demo -o jsonpath='{range .status.conditions[?(@.type=="LiveMigratable")]}{.status}{" "}{.reason}{"\n"}{end}'
+----
+
+[source,text]
+.出力例
+----
+True
+----
+
+値が `False` の場合、`reason` フィールドにその理由が説明されます。一般的な理由は `DisksNotLiveMigratable` であり、これはディスクが `ReadWriteMany` ストレージ上にないことを意味します。
+
+KubeVirt がどのマイグレーション方法を使用するかを確認します。
+
+[source,bash,role=execute]
+----
+oc get vmi migratable-vm -n live-migration-demo -o jsonpath='{.status.migrationMethod}{"\n"}'
+----
+
+値が `LiveMigration` の場合、メモリのみがコピーされます。値が `BlockMigration` の場合、ディスクもコピーされます。
+
+== ステップ 3: virtctl を使用した VM のマイグレーション
+
+マイグレーションを開始する最も簡単な方法は、`virtctl migrate` を使用することです:
+
+[source,bash,role=execute]
+----
+virtctl migrate migratable-vm -n live-migration-demo
+----
+
+[source,text]
+.出力例
+----
+VM migratable-vm was scheduled to migrate
+----
+
+これにより、バックグラウンドで `VirtualMachineInstanceMigration` オブジェクトが作成されます。namespace のマイグレーションオブジェクトを監視します:
+
+[source,bash,role=execute]
+----
+oc get virtualmachineinstancemigration -n live-migration-demo
+----
+
+[source,text]
+.出力例
+----
+NAME                    PHASE       VMI
+kubevirt-migrate-xxxxx  Succeeded   migratable-vm
+----
+
+VM が別のノードで実行されていることを確認します:
+
+[source,bash,role=execute]
+----
+oc get vmi migratable-vm -n live-migration-demo -o wide
+----
+
+`NODENAME` 列には、ステップ 1 とは異なるワーカーが表示されます。
+
+== ステップ 4: VirtualMachineInstanceMigration マニフェストを使用した VM のマイグレーション
+
+自動化および GitOps ワークフローの場合は、マイグレーションをリソースとして宣言します。`VirtualMachineInstanceMigration` は移動する VMI を指定し、コントローラーがターゲットノードを選択します。
+
+xref:attachment$live-migration/vmi-migration.yaml[vmi-migration.yaml のダウンロード]
+
+マニフェストを適用してマイグレーションを開始します:
+
+[source,bash,role=execute]
+----
+oc apply -f - <<EOF
+apiVersion: kubevirt.io/v1
+kind: VirtualMachineInstanceMigration
+metadata:
+  name: migrate-migratable-vm
+  namespace: live-migration-demo
+spec:
+  vmiName: migratable-vm
+EOF
+----
+
+オブジェクトが各フェーズを移行するのを監視します:
+
+[source,bash,role=execute]
+----
+oc get virtualmachineinstancemigration migrate-migratable-vm -n live-migration-demo -w
+----
+
+`PHASE` 列は `Pending`、`Scheduling`、`Running` を経て、最終的に `Succeeded` に進みます。
+
+== ステップ 5: マイグレーションの進行状況の監視
+
+マイグレーションの状態は、VMI の `status.migrationState` に記録されます。マイグレーションの実行中に、ブロック全体を確認します。
+
+[source,bash,role=execute]
+----
+oc get vmi migratable-vm -n live-migration-demo -o jsonpath='{.status.migrationState}{"\n"}'
+----
+
+主要なフィールドを見やすく表示するには、個別にクエリを実行します。
+
+[source,bash,role=execute]
+----
+oc get vmi migratable-vm -n live-migration-demo \
+  -o jsonpath='Source: {.status.migrationState.sourceNode}{"\n"}Target: {.status.migrationState.targetNode}{"\n"}Completed: {.status.migrationState.completed}{"\n"}Failed: {.status.migrationState.failed}{"\n"}'
+----
+
+[source,text]
+.出力例
+----
+Source: worker-01
+Target: worker-02
+Completed: true
+Failed: <no value>
+----
+
+namespace のマイグレーションイベントを追跡することもできます。
+
+[source,bash,role=execute]
+----
+oc get events -n live-migration-demo --field-selector reason=Migrated
+----
+
+マイグレーション後にゲストの接続が失われなかったことを確認するには、ログインして稼働時間を確認します。
+
+[source,bash,role=execute]
+----
+virtctl console migratable-vm -n live-migration-demo
+----
+
+ゲスト内で、マイグレーションの間もシステムが稼働し続けていることを確認します。
+
+[source,bash]
+----
+uptime
+----
+
+ゲストは再起動されていないため、マイグレーションをまたいで稼働時間 (uptime) が増え続けます。`Ctrl+]` でコンソールから切断します。
+
+== ステップ 6: Web コンソールを使用した VM のマイグレーション
+
+Web コンソールでは、メニューから同じマイグレーションを実行できます。
+
+. *Virtualization* -> *VirtualMachines* に移動します。
+. プロジェクト `live-migration-demo` を選択します。
+. `migratable-vm` の *Options* メニュー (縦に並んだ 3 つの点) をクリックします。
+. *Migrate* -> *Compute* -> *Node* を選択します。
+. VM のステータスが *Migrating* に変わり、その後新しいノード上で *Running* に戻るのを確認します。マイグレーションが完了すると、VirtualMachines リストの *Node* 列が更新されます。
+
+コンソールからマイグレーションを停止するには、VM が *Migrating* 状態の間に同じ *Options* メニューを開き、*Cancel Migration* を選択します。
+
+== ステップ 7: ノードのメンテナンス中に自動マイグレーションをトリガーする
+
+`evictionStrategy: LiveMigrate` が設定された VM は、ノードがドレインされると自動的にマイグレーションされるため、VM のダウンタイムなしでハードウェアを保守できます。
+
+VM が実行されているノードを確認します。
+
+[source,bash,role=execute]
+----
+oc get vmi migratable-vm -n live-migration-demo -o wide
+----
+
+そのノードを cordon してドレインします。ドレインすると Pod が退避されます。`LiveMigrate` VM の `virt-launcher` Pod は、シャットダウンではなくライブマイグレーションをトリガーします。
+
+[source,bash,role=execute]
+----
+oc adm drain <node-name> --delete-emptydir-data --ignore-daemonsets --force --pod-selector=kubevirt.io=virt-launcher
+----
+
+ドレインの実行中に、マイグレーションオブジェクトが表示されて完了するのを監視します。
+
+[source,bash,role=execute]
+----
+oc get virtualmachineinstancemigration -n live-migration-demo -w
+----
+
+VM が移動したら、ノードをサービスに戻します。
+
+[source,bash,role=execute]
+----
+oc adm uncordon <node-name>
+----
+
+NOTE: `evictionStrategy: LiveMigrate` が設定されていない VM は、ドレイン時にマイグレーションされずにシャットダウンされます。ノードのメンテナンス中も稼働を継続する必要があるすべての VM にこのフィールドを設定してください。
+
+== ステップ 8: クラスター全体のマイグレーション設定を調整する
+
+クラスター全体のマイグレーション動作は、`HyperConverged` カスタムリソースの `spec.virtualization.liveMigrationConfig` で設定します。これらの設定により、マイグレーションの速度と同時実行数が制御されます。
+
+[cols="2,3,1",options="header"]
+|===
+|フィールド |目的 |デフォルト
+
+|`bandwidthPerMigration`
+|マイグレーションごとに使用される最大ネットワーク帯域幅。`0` は無制限を意味します。
+|`0`
+
+|`parallelMigrationsPerCluster`
+|クラスター全体で同時に実行される最大マイグレーション数。
+|`5`
+
+|`parallelOutboundMigrationsPerNode`
+|単一ノードから同時に送出される最大マイグレーション数。
+|`2`
+
+|`completionTimeoutPerGiB`
+|マイグレーションが中止されるまでにメモリ 1 GiB あたりに許可される秒数。
+|`800`
+
+|`progressTimeout`
+|マイグレーションが中止されるまでに進行がない状態の秒数。
+|`150`
+|===
+
+`liveMigrationConfig` ブロックを設定します。次の例では、帯域幅の上限を設定し、より多くの並列マイグレーションを許可しています。
+
+xref:attachment$live-migration/hyperconverged-migration-config.yaml[hyperconverged-migration-config.yaml をダウンロード]
+
+[source,yaml]
+----
+apiVersion: hco.kubevirt.io/v1beta1
+kind: HyperConverged
+metadata:
+  name: kubevirt-hyperconverged
+  namespace: openshift-cnv
+spec:
+  virtualization:
+    liveMigrationConfig:
+      bandwidthPerMigration: 64Mi
+      parallelMigrationsPerCluster: 5
+      parallelOutboundMigrationsPerNode: 2
+      completionTimeoutPerGiB: 800
+      progressTimeout: 150
+----
+
+パッチを使用して変更を適用します。
+
+[source,bash,role=execute]
+----
+oc patch hyperconverged kubevirt-hyperconverged -n openshift-cnv --type merge \
+  -p '{"spec":{"virtualization":{"liveMigrationConfig":{"bandwidthPerMigration":"64Mi","parallelMigrationsPerCluster":5,"parallelOutboundMigrationsPerNode":2}}}}'
+----
+
+適用された値を確認します。
+
+[source,bash,role=execute]
+----
+oc get hyperconverged kubevirt-hyperconverged -n openshift-cnv -o jsonpath='{.spec.virtualization.liveMigrationConfig}{"\n"}'
+----
+
+IMPORTANT: `bandwidthPerMigration` を制限すると他のネットワークトラフィックを保護できますが、マイグレーションの速度が低下します。負荷の高いゲストのメモリ変更に追いつけないマイグレーションは、`completionTimeoutPerGiB` に達して中断される可能性があります。帯域幅とタイムアウトを合わせて調整してください。
+
+== ステップ 9: VM グループ用の MigrationPolicy の作成
+
+`MigrationPolicy` は、ラベルで選択された VM のグループにマイグレーション設定を適用し、それらの VM に対してのみクラスター全体のデフォルトを上書きします。これは、大容量メモリ VM に対するポストコピーマイグレーションなど、特定のクラスのワークロードに異なるチューニングが必要な場合に便利です。
+
+まず、ポリシーが VM を選択できるようにラベルを付けます。
+
+[source,bash,role=execute]
+----
+oc label vm migratable-vm -n live-migration-demo migration-tier=fast
+----
+
+ラベルは VMI に到達する必要があります。作成時に設定されている場合、ラベルは VM テンプレートを通じて実行中の VMI にすでに存在します。既存の VMI の場合は、VM を再起動するか、実行中の VMI にラベルを追加します。
+
+[source,bash,role=execute]
+----
+oc label vmi migratable-vm -n live-migration-demo migration-tier=fast --overwrite
+----
+
+`migration-tier: fast` を持つ VMI を選択し、auto-converge を有効にしながら帯域幅の上限を引き上げるポリシーを作成します。
+
+xref:attachment$live-migration/migration-policy.yaml[migration-policy.yaml のダウンロード]
+
+[source,bash,role=execute]
+----
+oc apply -f - <<EOF
+apiVersion: migrations.kubevirt.io/v1alpha1
+kind: MigrationPolicy
+metadata:
+  name: fast-tier-policy
+spec:
+  selectors:
+    virtualMachineInstanceSelector:
+      migration-tier: fast
+  allowAutoConverge: true
+  bandwidthPerMigration: 128Mi
+  completionTimeoutPerGiB: 400
+  allowPostCopy: false
+EOF
+----
+
+ポリシーを一覧表示して、存在することを確認します:
+
+[source,bash,role=execute]
+----
+oc get migrationpolicy
+----
+
+次回、一致する VM がマイグレーションされる際、コントローラーは VMI にポリシーを記録します。マイグレーションをトリガーし、どのポリシーが適用されたかを確認します:
+
+[source,bash,role=execute]
+----
+virtctl migrate migratable-vm -n live-migration-demo
+oc get vmi migratable-vm -n live-migration-demo -o jsonpath='{.status.migrationState.migrationPolicyName}{"\n"}'
+----
+
+[source,text]
+.出力例
+----
+fast-tier-policy
+----
+
+NOTE: `allowAutoConverge` は、マイグレーションがメモリの変更に追いつけない場合にゲストの vCPU をスロットリングします。これにより、一時的なゲストのパフォーマンス低下と引き換えに、ビジー状態の VM のマイグレーションを完了させることができます。`allowPostCopy` は、すべてのメモリがコピーされる前にゲストをターゲットノードに切り替え、残りのページをオンデマンドで取得します。これにより、そうでなければ停滞してしまうマイグレーションを完了できますが、転送の途中でネットワークに障害が発生した場合に VM にリスクが生じます。
+
+== ステップ 10: マイグレーションのキャンセル
+
+進行中のマイグレーションを停止するには、`virtctl migrate-cancel` を使用します。
+
+[source,bash,role=execute]
+----
+virtctl migrate-cancel migratable-vm -n live-migration-demo
+----
+
+VM はソースノード上で実行を継続します。マイグレーションオブジェクトを削除してキャンセルすることもできます。
+
+[source,bash,role=execute]
+----
+oc delete virtualmachineinstancemigration migrate-migratable-vm -n live-migration-demo
+----
+
+== トラブルシューティング
+
+=== VM が LiveMigratable: False を報告する
+
+VMI の条件にある理由を確認します。
+
+[source,bash,role=execute]
+----
+oc get vmi migratable-vm -n live-migration-demo -o jsonpath='{range .status.conditions[?(@.type=="LiveMigratable")]}{.reason}: {.message}{"\n"}{end}'
+----
+
+一般的な理由:
+
+* `DisksNotLiveMigratable`: ディスクが `ReadWriteOnce` ストレージ上にあります。`ReadWriteMany` Storage Class で VM ディスクを再作成してください。
+* `InterfaceNotLiveMigratable`: ネットワークインターフェースバインディングをマイグレーションできません。マイグレーションをサポートする `masquerade` またはブリッジバインディングを使用してください。
+
+=== マイグレーションが Running のまま完了しない
+
+マイグレーション帯域幅よりも速くメモリを変更するゲストは収束できません。マイグレーションの状態を確認してください。
+
+[source,bash,role=execute]
+----
+oc get vmi migratable-vm -n live-migration-demo -o jsonpath='{.status.migrationState}{"\n"}'
+----
+
+解決策:
+
+* `HyperConverged` リソースまたは `MigrationPolicy` で `bandwidthPerMigration` を引き上げます。
+* ゲスト vCPU をスロットリングするには、`MigrationPolicy` で `allowAutoConverge: true` を設定します。
+* 書き込み負荷の高い大規模な VM には、`allowPostCopy: true` の使用を検討してください。
+
+=== マイグレーションが即座に失敗する
+
+マイグレーションオブジェクトとイベントを確認します:
+
+[source,bash,role=execute]
+----
+oc describe virtualmachineinstancemigration -n live-migration-demo
+----
+
+よくある原因は、ターゲットノードに十分な空き CPU またはメモリがないことです。容量を確認してください。
+
+[source,bash,role=execute]
+----
+oc adm top nodes
+----
+
+=== ドレインが VM の待機でハングする
+
+`oc adm drain` が停止した場合、ノード上の VM がライブマイグレーション可能ではなく、退避できない可能性があります。ノード上のすべての VM に `evictionStrategy: LiveMigrate` が設定されており、`LiveMigratable: True` が報告されていることを確認するか、ドレイン前にマイグレーションできない VM を停止してください。
+
+== クリーンアップ
+
+このチュートリアルで作成したすべてのリソースを削除します。
+
+[source,bash,role=execute]
+----
+oc delete namespace live-migration-demo
+----
+
+[source,bash,role=execute]
+----
+oc delete migrationpolicy fast-tier-policy
+----
+
+`liveMigrationConfig` を変更してデフォルトに戻したい場合は、`HyperConverged` リソースからブロックを削除します。
+
+[source,bash,role=execute]
+----
+oc patch hyperconverged kubevirt-hyperconverged -n openshift-cnv --type json \
+  -p '[{"op":"remove","path":"/spec/virtualization/liveMigrationConfig"}]'
+----
+
+NOTE: ステップ 7 でノードを cordon またはドレインし、uncordon しなかった場合は、`oc adm uncordon <node-name>` を実行してノードを運用に戻します。
+
+== まとめ
+
+このチュートリアルでは、次の方法を学習しました。
+
+* `evictionStrategy: LiveMigrate` を指定して `ReadWriteMany` ストレージ上に VM をデプロイする
+* `LiveMigratable` 条件を通じて VM がライブマイグレーション可能であることを確認する
+* `virtctl migrate` および `VirtualMachineInstanceMigration` マニフェストを使用してマイグレーションを開始する
+* VMI の `migrationState` とイベントを通じてマイグレーションの進行状況を監視する
+* Web コンソールから VM をマイグレーションする
+* ノードをドレインし、ダウンタイムなしで VM が自動的にマイグレーションされる様子を確認する
+* `HyperConverged` リソースで帯域幅、並列度、タイムアウトを調整する
+* `MigrationPolicy` を使用してグループごとの設定を適用する
+* 進行中のマイグレーションをキャンセルする
+
+ライブマイグレーションを使用すると、VM を実行したまま、ホストにパッチを適用したり、負荷を再分散したり、ハードウェアをアップグレードしたりできます。
+
+== 参照
+
+* xref:cloning-vms.adoc[迅速なデプロイのための仮想マシンのクローン作成]
+* xref:vm-snapshots.adoc[VM スナップショット]
+* xref:performance:cpu-pinning.adoc[仮想マシンの専用 CPU 配置]
+* link:https://kubevirt.io/user-guide/compute/live_migration/[KubeVirt ライブマイグレーション,window=_blank]
+* link:https://docs.redhat.com/en/documentation/openshift_container_platform/{ocp-docs-version}/html/virtualization/live-migration[ライブマイグレーション - OpenShift Virtualization ドキュメント,window=_blank]

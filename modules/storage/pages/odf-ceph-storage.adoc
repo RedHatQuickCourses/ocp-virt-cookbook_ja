@@ -69,9 +69,9 @@ oc apply -f - <<EOF
 apiVersion: v1
 kind: Namespace
 metadata:
- name: openshift-storage
- labels:
-  openshift.io/cluster-monitoring: "true"
+  name: openshift-storage
+  labels:
+    openshift.io/cluster-monitoring: "true"
 EOF
 ----
 
@@ -83,11 +83,11 @@ oc apply -f - <<EOF
 apiVersion: operators.coreos.com/v1
 kind: OperatorGroup
 metadata:
- name: openshift-storage
- namespace: openshift-storage
+  name: openshift-storage
+  namespace: openshift-storage
 spec:
- targetNamespaces:
-  - openshift-storage
+  targetNamespaces:
+    - openshift-storage
 EOF
 ----
 
@@ -99,13 +99,13 @@ oc apply -f - <<EOF
 apiVersion: operators.coreos.com/v1alpha1
 kind: Subscription
 metadata:
- name: odf-operator
- namespace: openshift-storage
+  name: odf-operator
+  namespace: openshift-storage
 spec:
- channel: stable-4.21
- name: odf-operator
- source: redhat-operators
- sourceNamespace: openshift-marketplace
+  channel: stable-4.21
+  name: odf-operator
+  source: redhat-operators
+  sourceNamespace: openshift-marketplace
 EOF
 ----
 
@@ -135,51 +135,51 @@ oc apply -f - <<EOF
 apiVersion: ocs.openshift.io/v1
 kind: StorageCluster
 metadata:
- name: ocs-storagecluster
- namespace: openshift-storage
+  name: ocs-storagecluster
+  namespace: openshift-storage
 spec:
- flexibleScaling: true
- enableCephTools: true
- storageDeviceSets:
-  - name: ocs-deviceset-gp3-csi
-   count: 1
-   portable: true
-   replica: 3
-   resources:
-    requests:
-     cpu: "1"
-     memory: 5Gi
-    limits:
-     cpu: "2"
-     memory: 5Gi
-   placement:
-    nodeAffinity:
-     requiredDuringSchedulingIgnoredDuringExecution:
-      nodeSelectorTerms:
-       - matchExpressions:
-         - key: cluster.ocs.openshift.io/openshift-storage
-          operator: In
-          values:
-           - ""
-    tolerations:
-     - effect: NoSchedule
-      key: node.ocs.openshift.io/storage
-      operator: Equal
-      value: "true"
-   dataPVCTemplate:
-    spec:
-     accessModes:
-      - ReadWriteOnce
-     resources:
-      requests:
-       storage: 512Gi
-     storageClassName: gp3-csi
-     volumeMode: Block
- managedResources:
-  cephBlockPools: {}
-  cephFilesystems: {}
-  cephObjectStoreUsers: {}
-  cephObjectStores: {}
+  flexibleScaling: true
+  enableCephTools: true
+  storageDeviceSets:
+    - name: ocs-deviceset-gp3-csi
+      count: 1
+      portable: true
+      replica: 3
+      resources:
+        requests:
+          cpu: "1"
+          memory: 5Gi
+        limits:
+          cpu: "2"
+          memory: 5Gi
+      placement:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              - matchExpressions:
+                  - key: cluster.ocs.openshift.io/openshift-storage
+                    operator: In
+                    values:
+                      - ""
+        tolerations:
+          - effect: NoSchedule
+            key: node.ocs.openshift.io/storage
+            operator: Equal
+            value: "true"
+      dataPVCTemplate:
+        spec:
+          accessModes:
+            - ReadWriteOnce
+          resources:
+            requests:
+              storage: 512Gi
+          storageClassName: gp3-csi
+          volumeMode: Block
+  managedResources:
+    cephBlockPools: {}
+    cephFilesystems: {}
+    cephObjectStoreUsers: {}
+    cephObjectStores: {}
 EOF
 ----
 
@@ -194,26 +194,26 @@ oc get storagecluster ocs-storagecluster -n openshift-storage -w
 
 ステータスが `Ready` と表示されるまで待ちます。このプロセスには通常 5〜10 分かかります。
 
-== ステップ 4: StorageClass の確認
+== ステップ 4: Storage Class の確認
 
-ODF が必要な StorageClass を作成したことを確認します。
+ODF が必要な Storage Class を作成したことを確認します。
 
 [source,bash,role=execute]
 ----
 oc get storageclass | grep ocs
 ----
 
-想定される StorageClass:
+想定される Storage Class:
 
 ----
-ocs-storagecluster-ceph-rbd         Block storage (RBD) for VM boot disks
-ocs-storagecluster-ceph-rbd-virtualization  Block storage optimized for virtualization workloads
-ocs-storagecluster-cephfs          File storage (CephFS) for shared access
+ocs-storagecluster-ceph-rbd                  Block storage (RBD) for VM boot disks
+ocs-storagecluster-ceph-rbd-virtualization   Block storage optimized for virtualization workloads
+ocs-storagecluster-cephfs                    File storage (CephFS) for shared access
 ----
 
 `ocs-storagecluster-ceph-rbd-virtualization` StorageClass は、OpenShift Virtualization が ODF と共にインストールされている場合に自動的に作成されます。
 
-== ステップ 5: デフォルト Storage Class の設定
+== ステップ 5: Default Storage Class の設定
 
 VM ブートディスクのデフォルトとして Ceph RBD Storage Class を設定します。
 
@@ -243,10 +243,10 @@ Ceph RBD Storage Class のみがデフォルトになっていることを確認
 oc get storageclass | grep "(default)"
 ----
 
-想定される出力:
+出力例:
 
 ----
-ocs-storagecluster-ceph-rbd (default)  openshift-storage.rbd.csi.ceph.com  Delete  Immediate  true
+ocs-storagecluster-ceph-rbd (default)   openshift-storage.rbd.csi.ceph.com   Delete   Immediate   true
 ----
 
 == ステップ 6: ストレージプロビジョニングのテスト
@@ -259,15 +259,15 @@ oc apply -f - <<EOF
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
- name: test-rbd-pvc
- namespace: default
+  name: test-rbd-pvc
+  namespace: default
 spec:
- accessModes:
-  - ReadWriteOnce
- resources:
-  requests:
-   storage: 1Gi
- storageClassName: ocs-storagecluster-ceph-rbd
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 1Gi
+  storageClassName: ocs-storagecluster-ceph-rbd
 EOF
 ----
 
@@ -286,15 +286,15 @@ oc apply -f - <<EOF
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
- name: test-cephfs-pvc
- namespace: default
+  name: test-cephfs-pvc
+  namespace: default
 spec:
- accessModes:
-  - ReadWriteMany
- resources:
-  requests:
-   storage: 1Gi
- storageClassName: ocs-storagecluster-cephfs
+  accessModes:
+    - ReadWriteMany
+  resources:
+    requests:
+      storage: 1Gi
+  storageClassName: ocs-storagecluster-cephfs
 EOF
 ----
 
@@ -315,50 +315,50 @@ oc apply -f - <<EOF
 apiVersion: kubevirt.io/v1
 kind: VirtualMachine
 metadata:
- name: test-vm-odf
- namespace: default
+  name: test-vm-odf
+  namespace: default
 spec:
- instancetype:
-  name: u1.small
- preference:
-  name: fedora
- runStrategy: Halted
- template:
-  metadata:
-   labels:
-    kubevirt.io/vm: test-vm-odf
-  spec:
-   domain:
-    devices:
-     disks:
-     - disk: {}
-      name: boot-disk
-     interfaces:
-     - masquerade: {}
-      name: default
-   networks:
-   - name: default
-    pod: {}
-   volumes:
-   - name: boot-disk
-    dataVolume:
-     name: test-vm-odf-boot
- dataVolumeTemplates:
- - apiVersion: cdi.kubevirt.io/v1beta1
-  kind: DataVolume
-  metadata:
-   name: test-vm-odf-boot
-  spec:
-   source:
-    registry:
-     url: docker://quay.io/containerdisks/fedora:latest
-   storage:
-    accessModes:
-    - ReadWriteOnce
-    resources:
-     requests:
-      storage: 10Gi
-    storageClassName: ocs-storagecluster-ceph-rbd
+  instancetype:
+    name: u1.small
+  preference:
+    name: fedora
+  runStrategy: Halted
+  template:
+    metadata:
+      labels:
+        kubevirt.io/vm: test-vm-odf
+    spec:
+      domain:
+        devices:
+          disks:
+          - disk: {}
+            name: boot-disk
+          interfaces:
+          - masquerade: {}
+            name: default
+      networks:
+      - name: default
+        pod: {}
+      volumes:
+      - name: boot-disk
+        dataVolume:
+          name: test-vm-odf-boot
+  dataVolumeTemplates:
+  - apiVersion: cdi.kubevirt.io/v1beta1
+    kind: DataVolume
+    metadata:
+      name: test-vm-odf-boot
+    spec:
+      source:
+        registry:
+          url: docker://quay.io/containerdisks/fedora:latest
+      storage:
+        accessModes:
+        - ReadWriteOnce
+        resources:
+          requests:
+            storage: 10Gi
+        storageClassName: ocs-storagecluster-ceph-rbd
 EOF
 ----
 
@@ -383,9 +383,9 @@ VM が実行中であることを確認します:
 oc get vm test-vm-odf
 ----
 
-== アクセスモードの影響
+== Access Mode の影響
 
-アクセスモードを理解することは、VM ストレージ設計において極めて重要です:
+Access Mode を理解することは、VM ストレージ設計において極めて重要です:
 
 === ReadWriteOnce (RWO) - Ceph RBD
 
@@ -409,14 +409,14 @@ oc apply -f - <<EOF
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
- name: vm-boot-rbd
+  name: vm-boot-rbd
 spec:
- accessModes:
-  - ReadWriteOnce
- resources:
-  requests:
-   storage: 10Gi
- storageClassName: ocs-storagecluster-ceph-rbd
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 10Gi
+  storageClassName: ocs-storagecluster-ceph-rbd
 EOF
 ----
 
@@ -426,14 +426,14 @@ oc apply -f - <<EOF
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
- name: vm-shared-cephfs
+  name: vm-shared-cephfs
 spec:
- accessModes:
-  - ReadWriteMany
- resources:
-  requests:
-   storage: 5Gi
- storageClassName: ocs-storagecluster-cephfs
+  accessModes:
+    - ReadWriteMany
+  resources:
+    requests:
+      storage: 5Gi
+  storageClassName: ocs-storagecluster-cephfs
 EOF
 ----
 
@@ -443,33 +443,33 @@ oc apply -f - <<EOF
 apiVersion: kubevirt.io/v1
 kind: VirtualMachine
 metadata:
- name: multi-storage-vm
+  name: multi-storage-vm
 spec:
- instancetype:
-  name: u1.small
- preference:
-  name: fedora
- runStrategy: Halted
- template:
-  spec:
-   domain:
-    devices:
-     disks:
-     - disk: {}
-      name: boot-disk
-     - disk: {}
-      name: shared-data
-   volumes:
-   - name: boot-disk
-    persistentVolumeClaim:
-     claimName: vm-boot-rbd
-   - name: shared-data
-    persistentVolumeClaim:
-     claimName: vm-shared-cephfs
+  instancetype:
+    name: u1.small
+  preference:
+    name: fedora
+  runStrategy: Halted
+  template:
+    spec:
+      domain:
+        devices:
+          disks:
+          - disk: {}
+            name: boot-disk
+          - disk: {}
+            name: shared-data
+      volumes:
+      - name: boot-disk
+        persistentVolumeClaim:
+          claimName: vm-boot-rbd
+      - name: shared-data
+        persistentVolumeClaim:
+          claimName: vm-shared-cephfs
 EOF
 ----
 
-== ボリュームモードの比較
+== Volume Mode の比較
 
 === ブロックモード
 
@@ -647,9 +647,9 @@ OpenShift Virtualization 用に Ceph ストレージを使用した OpenShift Da
 
 * Ceph ストレージバックエンドを使用した ODF のインストールおよび設定
 * さまざまなユースケースに対応する Ceph RBD および CephFS Storage Class の作成
-* 自動 VM プロビジョニング用のデフォルト Storage Class の設定
+* 自動 VM プロビジョニング用の Default Storage Class の設定
 * ODF ストレージを使用したテスト VM のデプロイ
-* VM ストレージ設計におけるアクセスモードの影響の理解
+* VM ストレージ設計における Access Mode の影響の理解
 * モニタリングおよびトラブルシューティングツールの設定
 
 ODF は、本番環境の仮想マシンワークロードに不可欠な高可用性、スケーラビリティー、データ保護機能を備えたエンタープライズグレードの分散ストレージを提供します。

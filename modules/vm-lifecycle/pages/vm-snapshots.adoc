@@ -3,22 +3,18 @@
 
 == 概要
 
-VM スナップショットは、ディスクや (オプションで) メモリ状態を含む、特定の時点における仮想マシンの状態をキャプチャします。スナップショットを使用すると、アップデート失敗後の迅速なロールバックや、変更の安全なテスト、メンテナンス作業前の復元ポイントの作成が可能になります。
+VM スナップショットは、ディスクや (オプションで) メモリ状態を含む、特定の時点における仮想マシンの状態をキャプチャします。スナップショットを使用すると、アップデート失敗後の迅速なロールバックや、変更の安全なテスト、メンテナンス作業前のリストアポイントの作成が可能になります。
 
-このチュートリアルでは、OpenShift Virtualization で VM スナップショットを作成、管理、および復元する方法について説明します。
+このチュートリアルでは、OpenShift Virtualization で VM スナップショットを作成、管理、リストアする方法について説明します。
 
 === 学習内容
 
+* スナップショットが適切なツールとなる場面と、スナップショットがサポートする運用手順
 * VM スナップショットリソースの仕組みと、オンラインスナップショット、オフラインスナップショットの違い
+* スナップショットとリストアによって、VM のディスク状態が時間の経過とともにどのように変化するか
 * Web コンソールおよび CLI を使用したスナップショットの作成、管理、削除方法
-* スナップショットからの VM の復元方法
+* スナップショットからの VM のリストア方法
 * スナップショットに関するストレージの要件と考慮事項
-
-テスト済みバージョン:
-[source,text]
-----
-OpenShift 4.20
-----
 
 == スナップショットを使用するタイミング
 
@@ -34,7 +30,7 @@ IMPORTANT: スナップショットはバックアップではありません。
 
 == 前提条件
 
-* OpenShift Virtualization がインストールされた OpenShift 4.18 以降
+* OpenShift Virtualization がインストールされた OpenShift {ocp-min-version} 以降
 * スナップショット対象となる実行中または停止中の VM
 * CSI スナップショットをサポートする Storage Class
 * インストール済みの `oc` および `virtctl` CLI ツール
@@ -49,6 +45,7 @@ oc get volumesnapshotclass
 ----
 
 出力例:
+
 [source,text]
 ----
 NAME                     DRIVER                       DELETIONPOLICY   AGE
@@ -70,29 +67,45 @@ VM のスナップショットを作成するためのリクエストです。�
 **VirtualMachineSnapshotContent**::
 実際のスナップショットデータであり、VirtualMachineSnapshot が処理されると自動的に作成されます。基盤となる VolumeSnapshot への参照が含まれます。
 
-=== スナップショットのタイムライン
-
-スナップショットは、ある特定の時点における VM のディスク状態をキャプチャします。後のスナップショットが以前のスナップショットを置き換えることはなく、復元を行っても復元元のスナップショットが消費（消去）されることはありません。以下のタイムラインは、2 つのスナップショットとロールバックを経る VM の流れを示しています。T1 で状態 A がキャプチャされ、VM が状態 B に変化し、T3 で状態 B がキャプチャされ、T4 で問題が発生して状態 A への復元が必要になります。復元を実行する前に VM を停止する必要があること、およびロールバック後も後のスナップショットは保持される点に注意してください。
+これらのリソースは、標準の Kubernetes CSI スナップショットの仕組みの上に構築されています。ユーザーが VirtualMachineSnapshot を作成すると、コントローラーがその下位にあるすべてのリソースを作成します。VM の各ディスクにつき 1 つの VolumeSnapshot が生成され、ストレージバックエンドが実際のポイントインタイムのディスクデータを保持します。
 
 ....
-T1  VMディスク = 状態 A   (VM稼働中)
+VirtualMachine  — スナップショットの対象
+│
+└─ VirtualMachineSnapshot  — ユーザーが作成するリクエスト
+   │
+   └─ VirtualMachineSnapshotContent  — バインドされた結果 (VM spec + ボリューム参照)
+      │
+      └─ VolumeSnapshot  — VM のディスクごとに 1 つの CSI スナップショット
+         │
+         └─ ストレージバックエンド上の基盤となるディスクの状態
+....
+
+このため、3 つのディスクを持つ VM では 3 つの VolumeSnapshot が生成され、スナップショットのサポートは OpenShift Virtualization 自体ではなくストレージプロバイダーに依存します。
+
+=== スナップショットのタイムライン
+
+スナップショットは、ある特定の時点における VM のディスク状態をキャプチャします。後のスナップショットが以前のスナップショットを置き換えることはなく、リストアを行ってもリストア元のスナップショットが消費 (消去) されることはありません。以下のタイムラインは、2 つのスナップショットとロールバックを経る VM の流れを示しています。T1 で状態 A がキャプチャされ、VM が状態 B に変化し、T3 で状態 B がキャプチャされ、T4 で問題が発生して状態 A へのリストアが必要になります。リストアを実行する前に VM を停止する必要があること、およびロールバック後も後のスナップショットは保持される点に注意してください。
+
+....
+T1  VM ディスク = 状態 A   (VM 実行中)
 │
 ├─ Snapshot-1 を取得  — 状態 A をキャプチャ
 │
-T2  VM ディスク = 状態 B   (構成変更、パッチ適用済み)
+T2  VM ディスク = 状態 B   (設定変更、パッチ適用済み)
 │
 T3  Snapshot-2 を取得  — 状態 B をキャプチャ
 │
-T4  状態 B で問題が検出
+T4  状態 B で問題を検出
 │
-├─ VMを停止  (復元前に必須)
+├─ VM を停止  (リストア前に必須)
 │
-└─ Snapshot-1 を復元  — VM ディスク = s再び状態Aに
+└─ Snapshot-1 をリストア  — VM ディスク = 再び状態 A
 
-Snapshot-2 は依然として存在するため、状態 B は復元可能なままです。
+Snapshot-2 は残っているため、状態 B にも戻せる
 ....
 
-復元手順の詳細は <<restore-from-snapshot,スナップショットからの復元>> で説明されています。
+リストア手順の詳細は <<_restoring_from_snapshots,スナップショットからのリストア>> で説明されています。
 
 === オンラインスナップショットとオフラインスナップショット
 
@@ -106,12 +119,12 @@ Snapshot-2 は依然として存在するため、状態 B は復元可能なま
 
 |オンラインスナップショット
 |VM の実行中に取得されるスナップショット。一貫性のためにファイルシステムの静止 (quiescing) が必要。
-|VM 内に QEMU guest agent がインストールされ、実行されている必要がある。
+|VM 内に QEMU Guest Agent がインストールされ、実行されている必要がある。
 |===
 
-TIP: クリティカルなワークロードの場合は、オフラインスナップショットを使用するか、ファイルシステムの一貫性を保証するためにオンラインスナップショット用の QEMU guest agent がインストールされていることを確認してください。
+TIP: クリティカルなワークロードの場合は、オフラインスナップショットを使用するか、ファイルシステムの一貫性を保証するためにオンラインスナップショット用の QEMU Guest Agent がインストールされていることを確認してください。
 
-オンラインスナップショットのデフォルトのタイムアウトは 5 分です。この期間内にスナップショットが完了しない場合、ステータスは `Failed` に設定され、ファイルシステムは復帰 (thaw) し、VM は通常の動作を再開します。この期限は、VirtualMachineSnapshot の spec で `failureDeadline` フィールドを設定することで調整可能です (例: `failureDeadline: 10m`) 。
+オンラインスナップショットのデフォルトのタイムアウトは 5 分です。この期間内にスナップショットが完了しない場合、ステータスは `Failed` に設定され、ファイルシステムは復帰 (thaw) し、VM は通常の動作を再開します。この期限は、VirtualMachineSnapshot の spec で `failureDeadline` フィールドを設定することで調整可能です (例: `failureDeadline: 10m`)。
 
 === スナップショットの表示 (Indication) 
 
@@ -125,13 +138,13 @@ TIP: クリティカルなワークロードの場合は、オフラインスナ
 |スナップショット作成時に VM が実行されていた。
 
 |`GuestAgent`
-|QEMU guest agent が正常にファイルシステムを静止させた。アプリケーション整合性のあるスナップショットである。
+|QEMU Guest Agent が正常にファイルシステムを静止させた。アプリケーション整合性のあるスナップショットである。
 
 |`NoGuestAgent`
-|QEMU guest agent がインストールされていないか、準備ができていない。クラッシュ整合性のみのスナップショットである。
+|QEMU Guest Agent がインストールされていないか、準備ができていない。クラッシュ整合性のみのスナップショットである。
 
 |`QuiesceFailed`
-|guest agent が静止を試みたが失敗した。スナップショットは作成されたが、アプリケーション整合性は保証されない。
+|Guest Agent が静止を試みたが失敗した。スナップショットは作成されたが、アプリケーション整合性は保証されない。
 |===
 
 スナップショットの Indication を確認します。
@@ -142,6 +155,7 @@ oc get virtualmachinesnapshot <snapshot-name> -n vm-snapshots -o json | jq '.sta
 ----
 
 出力例:
+
 [source,json]
 ----
 [
@@ -208,6 +222,7 @@ oc get virtualmachinesnapshot -n vm-snapshots
 ----
 
 出力例:
+
 [source,text]
 ----
 NAME                                   SOURCEKIND       SOURCENAME    PHASE       READYTOUSE   CREATIONTIME   ERROR
@@ -222,6 +237,7 @@ oc describe virtualmachinesnapshot <snapshot-name> -n vm-snapshots
 ----
 
 出力例:
+
 [source,text]
 ----
 Name:         database-vm-snapshot-20260304-155755
@@ -257,7 +273,7 @@ Status:
 主なステータスフィールド:
 
 * **Phase**: `InProgress`、`Succeeded`、または `Failed`
-* **ReadyToUse**: `true` の場合、復元に利用可能 (Web コンソールの Status 列では **Ready** と表示) 
+* **ReadyToUse**: `true` の場合、リストアに利用可能 (Web コンソールの Status 列では **Ready** と表示) 
 * **Error**: スナップショットが失敗した場合のエラーメッセージ
 
 == スナップショットの管理
@@ -301,6 +317,7 @@ oc get virtualmachinesnapshotcontent -n vm-snapshots
 ----
 
 出力例:
+
 [source,text]
 ----
 NAME                                                      READYTOUSE   CREATIONTIME   ERROR
@@ -313,34 +330,34 @@ oc get volumesnapshot -n vm-snapshots
 ----
 
 出力例:
+
 [source,text]
 ----
 NAME                                                              READYTOUSE   SOURCEPVC          RESTORESIZE   SNAPSHOTCLASS   CREATIONTIME   AGE
 vmsnapshot-cd166db8-00be-4aa9-972e-dea669527bfd-volume-rootdisk   true         database-vm-disk   30Gi          lvms-vg1        8m             8m
 ----
 
-[[restore-from-snapshot]]
-== スナップショットからの復元
+== スナップショットからのリストア [[_restoring_from_snapshots]]
 
-スナップショットから VM を復元すると、VM のディスクがスナップショット取得時の状態に戻ります。
+スナップショットから VM をリストアすると、VM のディスクがスナップショット取得時の状態に戻ります。
 
-IMPORTANT: スナップショットから復元する前に、VM を停止する必要があります。VirtualMachineRestore の spec に `targetReadinessPolicy: StopTarget` を設定することで、このプロセスを自動化できます。他のオプションには `FailImmediate` (デフォルト) 、`WaitGracePeriod` (最大 5 分待機) 、`WaitEventually` (無期限待機) があります。詳細については、link:https://docs.redhat.com/en/documentation/openshift_container_platform/latest/html/virtualization/backup-and-restore[公式ドキュメント,window=_blank]を参照してください。
+IMPORTANT: スナップショットからリストアする前に、VM を停止する必要があります。VirtualMachineRestore spec に `targetReadinessPolicy: StopTarget` を設定することで、このプロセスを自動化できます。他のオプションには `FailImmediate` (デフォルト)、`WaitGracePeriod` (最大 5 分待機)、`WaitEventually` (無期限待機) があります。詳細については、link:https://docs.redhat.com/en/documentation/openshift_container_platform/{ocp-docs-version}/html/virtualization/backup-and-restore[公式ドキュメント,window=_blank]を参照してください。
 
-=== Web コンソールを使用した復元
+=== Web コンソールを使用したリストア
 
 . VM の詳細ページに移動します。
-. VM が停止していることを確認します (実行中の場合は停止してください) 。
+. VM が停止していることを確認します (実行中の場合は停止してください)。
 . **Snapshots** タブに移動します。
-. 復元したいスナップショットの横にあるケバブメニュー (3 つの点) をクリックします。
+. リストアしたいスナップショットの横にあるケバブメニュー (3 つの点) をクリックします。
 . **Restore VirtualMachineSnapshot** を選択します。
 +
 image::vm-snapshots/snapshot-kebab-restore.png[Restore および Delete オプションが表示されたケバブメニュー]
 +
-. 復元操作を確定します。
+. リストア操作を確定します。
 +
-image::vm-snapshots/snapshot-restore-confirm.png[スナップショット復元の確認ダイアログ]
+image::vm-snapshots/snapshot-restore-confirm.png[スナップショットリストアの確認ダイアログ]
 
-=== CLI を使用した復元
+=== CLI を使用したリストア
 
 VirtualMachineRestore リソースを作成します。
 
@@ -361,16 +378,16 @@ spec:
   virtualMachineSnapshotName: database-vm-snapshot-01
 ----
 
-復元を適用します。
+リストアを適用します。
 
 [source,bash,role=execute]
 ----
 oc apply -f vm-restore.yaml
 ----
 
-=== 復元の確認
+=== リストアの確認
 
-復元ステータスを確認します。
+リストアステータスを確認します。
 
 [source,bash,role=execute]
 ----
@@ -378,6 +395,7 @@ oc get virtualmachinerestore -n vm-snapshots
 ----
 
 出力例:
+
 [source,text]
 ----
 NAME                     TARGETKIND       TARGETNAME    COMPLETE   RESTORETIME   ERROR
@@ -391,14 +409,14 @@ database-vm-restore-01   VirtualMachine   database-vm   true       2m
 oc describe virtualmachinerestore database-vm-restore-01 -n vm-snapshots
 ----
 
-復元が完了したら、VM を起動します。
+リストアが完了したら、VM を起動します。
 
 [source,bash,role=execute]
 ----
 virtctl start database-vm -n vm-snapshots
 ----
 
-VM が復元された状態で実行されていることを確認します。
+VM がリストアされた状態で実行されていることを確認します。
 
 [source,bash,role=execute]
 ----
@@ -474,6 +492,7 @@ oc get volumesnapshot -n vm-snapshots -o wide
 ----
 
 出力例:
+
 [source,text]
 ----
 NAME                                                              READYTOUSE   SOURCEPVC          RESTORESIZE   SNAPSHOTCLASS   CREATIONTIME   AGE
@@ -489,7 +508,7 @@ vmsnapshot-cd166db8-00be-4aa9-972e-dea669527bfd-volume-rootdisk   true         d
 **考えられる原因**:
 
 * オンラインスナップショットがタイムアウトした (デフォルトは 5 分の `failureDeadline`) 
-* QEMU guest agent が応答していない
+* QEMU Guest Agent が応答していない
 * ストレージプロバイダーが低速、または応答していない
 
 **解決策**:
@@ -505,11 +524,11 @@ oc describe virtualmachinesnapshot <snapshot-name> -n <namespace>
 
 **問題**: スナップショットは完了したが、Indication に `NoGuestAgent` または `QuiesceFailed` が表示されており、クラッシュ整合性のみのスナップショットになっている。
 
-**解決策**: VM 内で QEMU guest agent をインストールして起動します。
+**解決策**: VM 内で QEMU Guest Agent をインストールして起動します。
 
 [source,bash]
 ----
-# Fedora/RHEL VMの場合
+# Fedora/RHEL VM の場合
 sudo dnf install -y qemu-guest-agent
 sudo systemctl enable --now qemu-guest-agent
 ----
@@ -521,11 +540,11 @@ sudo systemctl enable --now qemu-guest-agent
 oc get vmi database-vm -n vm-snapshots -o jsonpath='{.status.conditions}' | jq '.[] | select(.type=="AgentConnected")'
 ----
 
-=== VM が実行中のため復元に失敗する
+=== VM が実行中のためリストアに失敗する
 
 **問題**: ターゲットの VM が停止していないというエラーで VirtualMachineRestore が失敗する。
 
-**解決策**: 復元前に VM を停止するか、VirtualMachineRestore の spec に `targetReadinessPolicy: StopTarget` を設定して、コントローラーに自動的に停止させます。
+**解決策**: リストア前に VM を停止するか、VirtualMachineRestore の spec に `targetReadinessPolicy: StopTarget` を設定して、コントローラーに自動的に停止させます。
 
 [source,bash,role=execute]
 ----
@@ -569,11 +588,13 @@ oc get volumesnapshot -n vm-snapshots
 
 このチュートリアルでは、以下の内容を学習しました。
 
-* OpenShift Virtualization における VM スナップショットリソースの仕組み
-* オンラインスナップショットとオフラインスナップショットの違い、Indication の意味
+* スナップショットを使用するタイミングと、スナップショットがバックアップの代替にならない理由
+* VirtualMachineSnapshot から各ディスクの VolumeSnapshot まで、OpenShift Virtualization における VM スナップショットリソースの仕組み
+* スナップショットとリストアによって、VM のディスク状態が時間の経過とともにどのように変化するか
+* オンラインスナップショットとオフラインスナップショットの違い、およびスナップショットの Indication
 * Web コンソールおよび CLI を使用したスナップショットの作成方法
 * スナップショットの管理、一覧表示、削除方法
-* スナップショットからの VM の復元方法
+* スナップショットからの VM のリストア方法
 * スナップショットに関するストレージ要件と考慮事項
 * スナップショット操作に関する一般的なトラブルシューティング手法
 
@@ -582,5 +603,5 @@ oc get volumesnapshot -n vm-snapshots
 * xref:getting-started:virtctl-basics.adoc[] - VM 管理のための CLI コマンド
 * xref:custom-golden-images.adoc[] - 再利用可能な VM イメージの作成
 * xref:cloning-vms.adoc[] - VM のクローン作成 (スナップショットからのクローン作成を含む) 
-* link:https://docs.redhat.com/en/documentation/openshift_container_platform/latest/html/virtualization/backup-and-restore[VM スナップショットを使用したバックアップと復元 - Red Hat ドキュメント,window=_blank]
+* link:https://docs.redhat.com/en/documentation/openshift_container_platform/{ocp-docs-version}/html/virtualization/backup-and-restore[VM スナップショットを使用したバックアップとリストア - Red Hat ドキュメント,window=_blank]
 * link:https://kubevirt.io/user-guide/storage/snapshot_restore_api/[Snapshot Restore API - KubeVirt ユーザーガイド,window=_blank]

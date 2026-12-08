@@ -1,4 +1,4 @@
-= VM ライフサイクル管理
+= VM のライフサイクル管理
 :navtitle:
 
 == 概要
@@ -10,40 +10,66 @@
 * 既存の qcow2 ディスクイメージを OpenShift Virtualization にインポートする方法
 * 一貫したデプロイのために再利用可能なゴールデンイメージを作成、管理する方法
 * namespace 内および namespace 間で VM をクローンする方法
-* VM スナップショットを作成、管理、復元する方法
-* 起動順序、起動ソース、UEFI/Secure Boot モードを設定する方法
+* VM スナップショットを作成、管理、リストアする方法
+* クラスター間での VM の移動、オフラインバックアップ、共有のために VM をエクスポートする方法
+* 起動順序、ブートソース、UEFI/Secure Boot モードを設定する方法
 
 == 前提条件
 
 VM ライフサイクル管理に取り組む前に、以下の環境が整っていることを確認してください。
 
-* OpenShift 4.18 以降と OpenShift Virtualization Operator がインストールされていること
-* ReadWriteMany アクセスモードをサポートする StorageClass が設定されていること
+* OpenShift {ocp-min-version} 以降と OpenShift Virtualization Operator がインストールされていること
+* ワークフローに必要な Access Mode を備えた StorageClass が設定されていること (ライブマイグレーションには共有ストレージが必要)
 * CLI ツールがインストールされていること: `oc`, `virtctl`, `kubectl`
 * PersistentVolumeClaims および DataVolumes に関する基本的な理解
 
-== トピック
+== ブートソースの準備
+
+xref:boot-order-boot-sources.adoc[]::
+起動順序、ブートソース (PVC、ContainerDisk、HTTP)、UEFI と BIOS のモードや Secure Boot などの起動オプションを設定します。
+
+xref:custom-golden-images.adoc[]::
+事前設定されたソフトウェアと設定を使用して、環境間で一貫した VM デプロイメントを行うための再利用可能なゴールデンイメージを作成します。
+
+xref:windows-golden-images.adoc[]::
+再現可能なイメージビルドパイプラインを使用して Windows ゴールデンイメージを構築します。
+
+xref:automated-golden-image-pipeline.adoc[]::
+自動化されたパイプラインを通じて、再利用可能なゴールデンイメージの構築、テスト、公開を行います。
 
 xref:import-qcow2-boot-volume.adoc[]::
-既存の KVM プラットフォームから qcow2 ディスクイメージをインポートし、OpenShift Virtualization でブートボリュームを作成して、スムーズな VM 移行を実現します。
-xref:custom-golden-images.adoc[]::
-事前にソフトウェアと設定が構成された再利用可能なゴールデンイメージを作成し、環境全体で一貫した VM デプロイを行います。
-xref:golden-images-troubleshooting.adoc[]::
-カスタムゴールデンイメージの作成および使用に関するトラブルシューティングガイド。検証コマンドや一般的な問題の解決策が含まれます。
+ローカル KVM プラットフォームから既存の qcow2 ディスクイメージをインポートして、OpenShift Virtualization でブートボリュームを作成します。
+
+== VM の運用、移動、復旧
+
 xref:cloning-vms.adoc[]::
-既存の VM をクローンして同一またはカスタマイズされたインスタンスを迅速にデプロイします。namespace をまたいだクローンや、cloud-init を使用したクローン後のカスタマイズも含まれます。
+既存の VM をクローンし、同じ構成またはカスタマイズしたインスタンスを迅速にデプロイします。これには、namespace 間でのクローン作成や cloud-init を使用したクローン後のカスタマイズも含まれます。
+
 xref:vm-snapshots.adoc[]::
-VM スナップショットを作成、管理、復元し、迅速なロールバック、安全な変更テスト、メンテナンス前のバックアップポイントとして活用します。
-xref:boot-order-boot-sources.adoc[]::
-VM の起動順序、起動ソース (PVC、ContainerDisk、HTTP) 、および UEFI と BIOS モードや Secure Boot を含む起動オプションを設定し、さまざまなデプロイシナリオに対応します。
+VM スナップショットを作成、管理、リストアし、迅速なロールバック、変更の安全なテスト、メンテナンス前のバックアップポイントの確保を行います。
+
+xref:vm-export-import.adoc[]::
+クラスターから VM をエクスポートし、コンテナレジストリ、オブジェクトストレージ、またはクラスター間の直接転送を介して別のクラスターにインポートすることで、クラスター間での VM の移動、オフラインバックアップ、VM の共有を実現します。
+
+xref:live-migration.adoc[]::
+ストレージおよびネットワーク設定がライブマイグレーションをサポートしている場合、実行中の VM をノード間で移動します。
+
+xref:migrate-from-vmware-mtv.adoc[]::
+Migration Toolkit for Virtualization を使用して、VMware vSphere からの VM 移行を計画および実行します。
+
+== ブートソースのトラブルシューティング
+
+xref:golden-images-troubleshooting.adoc[]::
+検証コマンドと一般的な問題の解決策を使用して、カスタムゴールデンイメージの作成と使用に関するトラブルシューティングを行います。
 
 == 関連トピック
 
 * xref:vm-configuration:index.adoc[仮想マシンの設定] - VM の一般的な設定とアクセス
 * xref:storage:index.adoc[ストレージ設定] - VM 用の永続ストレージ
 * xref:performance:index.adoc[VM パフォーマンスチューニング] - リソース制限、CPU ピニング、NUMA
+* xref:getting-started:vm-lifecycle-states.adoc[VM ライフサイクル状態] - ディスクを管理しながら VM を起動、停止、削除します
 
 == 追加リソース
 
-* link:https://docs.redhat.com/en/documentation/openshift_container_platform/4.20/html/virtualization/about#about-virt[OpenShift Virtualization Documentation,window=_blank]
+* link:https://docs.redhat.com/en/documentation/openshift_container_platform/{ocp-docs-version}/html/virtualization/about#about-virt[OpenShift Virtualization Documentation,window=_blank]
 * link:https://kubevirt.io/user-guide/[KubeVirt User Guide,window=_blank]

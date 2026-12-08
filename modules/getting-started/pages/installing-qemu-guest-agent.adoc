@@ -1,10 +1,10 @@
-= QEMU guest agent のインストール
-:navtitle: QEMU guest agent のインストール
+= QEMU Guest Agent のインストール
+:navtitle: QEMU Guest Agent のインストール
 :page-toclevels: 3
 
 == 概要
 
-このチュートリアルでは、さまざまな Linux ディストリビューションに qemu-guest-agent をインストールする方法を説明します。QEMU guest agent は、ゲスト OS 内で実行されるデーモンです。これにより、アプリケーション整合性のあるスナップショット、ゲスト OS、ファイルシステムのレポート、動的な SSH 鍵およびパスワードのインジェクション、IP アドレスのレポート、exec/ping ヘルスプローブなどが可能になります。
+このチュートリアルでは、さまざまな Linux ディストリビューションに qemu-guest-agent をインストールする方法を説明します。QEMU Guest Agent は、ゲスト OS 内で実行されるデーモンです。これにより、アプリケーション整合性のあるスナップショット、ゲスト OS、ファイルシステムのレポート、動的な SSH 鍵およびパスワードのインジェクション、IP アドレスのレポート、exec/ping ヘルス Probe などが可能になります。
 
 === 学習内容
 
@@ -53,52 +53,52 @@ oc apply -f - <<EOF
 apiVersion: kubevirt.io/v1
 kind: VirtualMachine
 metadata:
- name: fedora-virtctl
- namespace: qemu-ga-demo
+  name: fedora-virtctl
+  namespace: qemu-ga-demo
 spec:
- runStrategy: Always
- dataVolumeTemplates:
-  - metadata:
-    name: fedora-virtctl-rootdisk
-   spec:
-    storage:
-     resources:
-      requests:
-       storage: 10Gi
-     accessModes:
-      - ReadWriteOnce
-    source:
-     registry:
-      url: docker://quay.io/ocpv_cookbook/fedora-no-qga:latest
- template:
-  metadata:
-   labels:
-    app: fedora-virtctl
-  spec:
-   domain:
-    cpu:
-     cores: 2
-    memory:
-     guest: 4Gi
-    devices:
-     disks:
-      - name: rootdisk
-       disk:
-        bus: virtio
-      - name: cloudinitdisk
-       disk:
-        bus: virtio
-   volumes:
-    - name: rootdisk
-     dataVolume:
-      name: fedora-virtctl-rootdisk
-    - name: cloudinitdisk
-     cloudInitNoCloud:
-      userData: |-
-       #cloud-config
-       user: fedora
-       password: fedora
-       chpasswd: { expire: false }
+  runStrategy: Always
+  dataVolumeTemplates:
+    - metadata:
+        name: fedora-virtctl-rootdisk
+      spec:
+        storage:
+          resources:
+            requests:
+              storage: 10Gi
+          accessModes:
+            - ReadWriteOnce
+        source:
+          registry:
+            url: docker://quay.io/ocpv_cookbook/fedora-no-qga:latest
+  template:
+    metadata:
+      labels:
+        app: fedora-virtctl
+    spec:
+      domain:
+        cpu:
+          cores: 2
+        memory:
+          guest: 4Gi
+        devices:
+          disks:
+            - name: rootdisk
+              disk:
+                bus: virtio
+            - name: cloudinitdisk
+              disk:
+                bus: virtio
+      volumes:
+        - name: rootdisk
+          dataVolume:
+            name: fedora-virtctl-rootdisk
+        - name: cloudinitdisk
+          cloudInitNoCloud:
+            userData: |-
+              #cloud-config
+              user: fedora
+              password: fedora
+              chpasswd: { expire: false }
 EOF
 ----
 
@@ -114,8 +114,8 @@ TIP: `-w` フラグは継続的に監視します。STATUS が `Running` と表�
 [source,bash]
 ----
 # 出力例
-NAME        AGE  STATUS  READY
-fedora-virtctl      6h8m  Running  True
+NAME                AGE    STATUS    READY
+fedora-virtctl           6h8m   Running   True
 ----
 
 <<fedora-step-2, ステップ 2>> に進みます
@@ -188,18 +188,18 @@ systemctl status qemu-guest-agent
 # 出力例
 [fedora@fedora-virtctl ~]$ systemctl status qemu-guest-agent
 ● qemu-guest-agent.service - QEMU Guest Agent
-   Loaded: loaded (/usr/lib/systemd/system/qemu-guest-agent.service; enabled; preset: enabled)
-  Drop-In: /usr/lib/systemd/system/service.d
-       └─10-timeout-abort.conf
-   Active: active (running) since Tue 2026-06-02 21:49:02 UTC; 8s ago # <-- Active (running) に注目
+     Loaded: loaded (/usr/lib/systemd/system/qemu-guest-agent.service; enabled; preset: enabled)
+    Drop-In: /usr/lib/systemd/system/service.d
+             └─10-timeout-abort.conf
+     Active: active (running) since Tue 2026-06-02 21:49:02 UTC; 8s ago # <-- Active (running) に注目
  Invocation: e1d60262b0cc499b967d42561a6e59ff
-  Process: 1436 ExecStartPre=<<truncated>>
-  Main PID: 1438 (qemu-ga)
-   Tasks: 2 (limit: 4618)
-   Memory: 996K (peak: 1.4M)
-    CPU: 21ms
-   CGroup: /system.slice/qemu-guest-agent.service
-       └─1438 /usr/bin/qemu-ga --method=virtio-serial --path=/dev/virtio-ports/org.qemu.guest_agent.0 <<truncated>>
+    Process: 1436 ExecStartPre=<<truncated>>
+   Main PID: 1438 (qemu-ga)
+      Tasks: 2 (limit: 4618)
+     Memory: 996K (peak: 1.4M)
+        CPU: 21ms
+     CGroup: /system.slice/qemu-guest-agent.service
+             └─1438 /usr/bin/qemu-ga --method=virtio-serial --path=/dev/virtio-ports/org.qemu.guest_agent.0 <<truncated>>
 ----
 
 `ctrl+]` または `ctrl+5` を使用して VM コンソールを終了します。
@@ -227,52 +227,52 @@ oc apply -f - <<EOF
 apiVersion: kubevirt.io/v1
 kind: VirtualMachine
 metadata:
- name: debian-virtctl
- namespace: qemu-ga-demo
+  name: debian-virtctl
+  namespace: qemu-ga-demo
 spec:
- runStrategy: Always
- dataVolumeTemplates:
-  - metadata:
-    name: debian-virtctl-rootdisk
-   spec:
-    storage:
-     resources:
-      requests:
-       storage: 10Gi
-     accessModes:
-      - ReadWriteOnce
-    source:
-     registry:
-      url: docker://quay.io/ocpv_cookbook/debian-no-qga:latest
- template:
-  metadata:
-   labels:
-    app: debian-virtctl
-  spec:
-   domain:
-    cpu:
-     cores: 2
-    memory:
-     guest: 4Gi
-    devices:
-     disks:
-      - name: rootdisk
-       disk:
-        bus: virtio
-      - name: cloudinitdisk
-       disk:
-        bus: virtio
-   volumes:
-    - name: rootdisk
-     dataVolume:
-      name: debian-virtctl-rootdisk
-    - name: cloudinitdisk
-     cloudInitNoCloud:
-      userData: |-
-       #cloud-config
-       user: debian
-       password: debian
-       chpasswd: { expire: false }
+  runStrategy: Always
+  dataVolumeTemplates:
+    - metadata:
+        name: debian-virtctl-rootdisk
+      spec:
+        storage:
+          resources:
+            requests:
+              storage: 10Gi
+          accessModes:
+            - ReadWriteOnce
+        source:
+          registry:
+            url: docker://quay.io/ocpv_cookbook/debian-no-qga:latest
+  template:
+    metadata:
+      labels:
+        app: debian-virtctl
+    spec:
+      domain:
+        cpu:
+          cores: 2
+        memory:
+          guest: 4Gi
+        devices:
+          disks:
+            - name: rootdisk
+              disk:
+                bus: virtio
+            - name: cloudinitdisk
+              disk:
+                bus: virtio
+      volumes:
+        - name: rootdisk
+          dataVolume:
+            name: debian-virtctl-rootdisk
+        - name: cloudinitdisk
+          cloudInitNoCloud:
+            userData: |-
+              #cloud-config
+              user: debian
+              password: debian
+              chpasswd: { expire: false }
 EOF
 ----
 
@@ -288,8 +288,8 @@ TIP: `-w` フラグは継続的に監視します。STATUS が `Running` と表�
 [source,bash]
 ----
 # 出力例
-NAME        AGE   STATUS  READY
-debian-virtctl     5m31s  Running  True
+NAME               AGE     STATUS    READY
+debian-virtctl          5m31s   Running   True
 ----
 
 <<debian-step-2, ステップ 2>> に進みます
@@ -368,14 +368,14 @@ systemctl status qemu-guest-agent
 ----
 # 出力例
 ● qemu-guest-agent.service - QEMU Guest Agent
-   Loaded: loaded (/lib/systemd/system/qemu-guest-agent.service; static)
-   Active: active (running) since Mon 2026-06-08 19:37:00 UTC; 2s ago
-  Main PID: 1013 (qemu-ga)
-   Tasks: 2 (limit: 4657)
-   Memory: 724.0K
-    CPU: 7ms
-   CGroup: /system.slice/qemu-guest-agent.service
-       └─1013 /usr/sbin/qemu-ga
+     Loaded: loaded (/lib/systemd/system/qemu-guest-agent.service; static)
+     Active: active (running) since Mon 2026-06-08 19:37:00 UTC; 2s ago
+   Main PID: 1013 (qemu-ga)
+      Tasks: 2 (limit: 4657)
+     Memory: 724.0K
+        CPU: 7ms
+     CGroup: /system.slice/qemu-guest-agent.service
+             └─1013 /usr/sbin/qemu-ga
 ----
 
 `ctrl+]` または `ctrl+5` を使用して VM コンソールを終了します。
@@ -405,52 +405,52 @@ oc apply -f - <<EOF
 apiVersion: kubevirt.io/v1
 kind: VirtualMachine
 metadata:
- name: suse-virtctl
- namespace: qemu-ga-demo
+  name: suse-virtctl
+  namespace: qemu-ga-demo
 spec:
- runStrategy: Always
- dataVolumeTemplates:
-  - metadata:
-    name: suse-virtctl-rootdisk
-   spec:
-    storage:
-     resources:
-      requests:
-       storage: 10Gi
-     accessModes:
-      - ReadWriteOnce
-    source:
-     registry:
-      url: docker://quay.io/ocpv_cookbook/opensuse-leap-15-no-qga:latest
- template:
-  metadata:
-   labels:
-    app: suse-virtctl
-  spec:
-   domain:
-    cpu:
-     cores: 2
-    memory:
-     guest: 4Gi
-    devices:
-     disks:
-      - name: rootdisk
-       disk:
-        bus: virtio
-      - name: cloudinitdisk
-       disk:
-        bus: virtio
-   volumes:
-    - name: rootdisk
-     dataVolume:
-      name: suse-virtctl-rootdisk
-    - name: cloudinitdisk
-     cloudInitNoCloud:
-      userData: |-
-       #cloud-config
-       user: opensuse
-       password: opensuse
-       chpasswd: { expire: false }
+  runStrategy: Always
+  dataVolumeTemplates:
+    - metadata:
+        name: suse-virtctl-rootdisk
+      spec:
+        storage:
+          resources:
+            requests:
+              storage: 10Gi
+          accessModes:
+            - ReadWriteOnce
+        source:
+          registry:
+            url: docker://quay.io/ocpv_cookbook/opensuse-leap-15-no-qga:latest
+  template:
+    metadata:
+      labels:
+        app: suse-virtctl
+    spec:
+      domain:
+        cpu:
+          cores: 2
+        memory:
+          guest: 4Gi
+        devices:
+          disks:
+            - name: rootdisk
+              disk:
+                bus: virtio
+            - name: cloudinitdisk
+              disk:
+                bus: virtio
+      volumes:
+        - name: rootdisk
+          dataVolume:
+            name: suse-virtctl-rootdisk
+        - name: cloudinitdisk
+          cloudInitNoCloud:
+            userData: |-
+              #cloud-config
+              user: opensuse
+              password: opensuse
+              chpasswd: { expire: false }
 EOF
 ----
 
@@ -466,8 +466,8 @@ TIP: `-w` フラグは継続的に監視します。STATUS が `Running` と表�
 [source,bash]
 ----
 # 出力例
-NAME           AGE   STATUS  READY
-suse-virtctl  5m31s  Running  True
+NAME                      AGE     STATUS    READY
+suse-virtctl   5m31s   Running   True
 ----
 
 <<opensuse-step-2, ステップ 2>> に進みます
@@ -541,8 +541,8 @@ systemctl list-units | grep qemu
 [source,bash]
 ----
 # 出力例
-qemu-ga@virtio\x2dports-org.qemu.guest_agent.0.service  loaded active running  QEMU Guest Agent
-system-qemu\x2dga.slice                  loaded active active  system-qemu\x2dga.slice
+qemu-ga@virtio\x2dports-org.qemu.guest_agent.0.service    loaded active running   QEMU Guest Agent
+system-qemu\x2dga.slice                                   loaded active active    system-qemu\x2dga.slice
 ----
 
 次のコマンドで使用するために、最初の列から完全なサービス名 (例: `qemu-ga@virtio\x2dports-org.qemu.guest_agent.0.service`) をコピーします。
@@ -560,13 +560,13 @@ systemctl status \
 # 出力例
 > "qemu-ga@virtio\x2dports-org.qemu.guest_agent.0.service"
 ● qemu-ga@virtio\x2dports-org.qemu.guest_agent.0.service - QEMU Guest Agent
-  Loaded: loaded (/usr/lib/systemd/system/qemu-ga@.service; disabled; vendor p>
-  Active: active (running) since Wed 2026-07-08 18:37:41 UTC; 20h ago # <.>
-   Docs: http://wiki.qemu.org/Features/GuestAgent
+   Loaded: loaded (/usr/lib/systemd/system/qemu-ga@.service; disabled; vendor p>
+   Active: active (running) since Wed 2026-07-08 18:37:41 UTC; 20h ago # <.>
+     Docs: http://wiki.qemu.org/Features/GuestAgent
  Main PID: 2042 (qemu-ga)
-  Tasks: 1
-  CGroup: /system.slice/system-qemu\x2dga.slice/qemu-ga@virtio\x2dports-org.qe>
-      └─2042 /usr/bin/qemu-ga -p /dev/virtio-ports/org.qemu.guest_agent.0
+    Tasks: 1
+   CGroup: /system.slice/system-qemu\x2dga.slice/qemu-ga@virtio\x2dports-org.qe>
+           └─2042 /usr/bin/qemu-ga -p /dev/virtio-ports/org.qemu.guest_agent.0
 
 Jul 08 18:37:41 suse-virtctl systemd[1]: Started QEMU Guest Agent.
 ----
@@ -603,56 +603,56 @@ oc apply -f - <<EOF
 apiVersion: kubevirt.io/v1
 kind: VirtualMachine
 metadata:
- name: fedora-cloudinit
- namespace: qemu-ga-demo
+  name: fedora-cloudinit
+  namespace: qemu-ga-demo
 spec:
- runStrategy: Always
- dataVolumeTemplates:
-  - metadata:
-    name: fedora-cloudinit-rootdisk
-   spec:
-    storage:
-     resources:
-      requests:
-       storage: 10Gi
-     accessModes:
-      - ReadWriteOnce
-    source:
-     registry:
-      url: docker://quay.io/ocpv_cookbook/fedora-no-qga:latest
- template:
-  metadata:
-   labels:
-    app: fedora-cloudinit
-  spec:
-   domain:
-    cpu:
-     cores: 2
-    memory:
-     guest: 4Gi
-    devices:
-     disks:
-      - name: rootdisk
-       disk:
-        bus: virtio
-      - name: cloudinitdisk
-       disk:
-        bus: virtio
-   volumes:
-    - name: rootdisk
-     dataVolume:
-      name: fedora-cloudinit-rootdisk
-    - name: cloudinitdisk
-     cloudInitNoCloud:
-      userData: |-
-       #cloud-config
-       user: fedora
-       password: fedora
-       chpasswd: { expire: false }
-       packages: # <.>
-        - qemu-guest-agent
-       runcmd: # <.>
-        - systemctl enable --now qemu-guest-agent # <.>
+  runStrategy: Always
+  dataVolumeTemplates:
+    - metadata:
+        name: fedora-cloudinit-rootdisk
+      spec:
+        storage:
+          resources:
+            requests:
+              storage: 10Gi
+          accessModes:
+            - ReadWriteOnce
+        source:
+          registry:
+            url: docker://quay.io/ocpv_cookbook/fedora-no-qga:latest
+  template:
+    metadata:
+      labels:
+        app: fedora-cloudinit
+    spec:
+      domain:
+        cpu:
+          cores: 2
+        memory:
+          guest: 4Gi
+        devices:
+          disks:
+            - name: rootdisk
+              disk:
+                bus: virtio
+            - name: cloudinitdisk
+              disk:
+                bus: virtio
+      volumes:
+        - name: rootdisk
+          dataVolume:
+            name: fedora-cloudinit-rootdisk
+        - name: cloudinitdisk
+          cloudInitNoCloud:
+            userData: |-
+              #cloud-config
+              user: fedora
+              password: fedora
+              chpasswd: { expire: false }
+              packages: # <.>
+                - qemu-guest-agent
+              runcmd: # <.>
+                - systemctl enable --now qemu-guest-agent # <.>
 EOF
 ----
 
@@ -672,8 +672,8 @@ TIP: `-w` フラグは継続的に監視します。STATUS が `Running` と表�
 [source,bash]
 ----
 # 出力例
-NAME           AGE   STATUS  READY
-fedora-cloudinit  8m23s  Running  True
+NAME                     AGE     STATUS    READY
+fedora-cloudinit   8m23s   Running   True
 ----
 
 検証コマンドがこの仮想マシンに対して機能するように、`VM_NAME` 変数を設定します:
@@ -699,56 +699,56 @@ oc apply -f - <<EOF
 apiVersion: kubevirt.io/v1
 kind: VirtualMachine
 metadata:
- name: debian-cloudinit
- namespace: qemu-ga-demo
+  name: debian-cloudinit
+  namespace: qemu-ga-demo
 spec:
- runStrategy: Always
- dataVolumeTemplates:
-  - metadata:
-    name: debian-cloudinit-rootdisk
-   spec:
-    storage:
-     resources:
-      requests:
-       storage: 10Gi
-     accessModes:
-      - ReadWriteOnce
-    source:
-     registry:
-      url: docker://quay.io/ocpv_cookbook/debian-no-qga:latest
- template:
-  metadata:
-   labels:
-    app: debian-cloudinit
-  spec:
-   domain:
-    cpu:
-     cores: 2
-    memory:
-     guest: 4Gi
-    devices:
-     disks:
-      - name: rootdisk
-       disk:
-        bus: virtio
-      - name: cloudinitdisk
-       disk:
-        bus: virtio
-   volumes:
-    - name: rootdisk
-     dataVolume:
-      name: debian-cloudinit-rootdisk
-    - name: cloudinitdisk
-     cloudInitNoCloud:
-      userData: |-
-       #cloud-config
-       user: debian
-       password: debian
-       chpasswd: { expire: false }
-       packages:
-        - qemu-guest-agent
-       runcmd:
-        - systemctl enable --now qemu-guest-agent
+  runStrategy: Always
+  dataVolumeTemplates:
+    - metadata:
+        name: debian-cloudinit-rootdisk
+      spec:
+        storage:
+          resources:
+            requests:
+              storage: 10Gi
+          accessModes:
+            - ReadWriteOnce
+        source:
+          registry:
+            url: docker://quay.io/ocpv_cookbook/debian-no-qga:latest
+  template:
+    metadata:
+      labels:
+        app: debian-cloudinit
+    spec:
+      domain:
+        cpu:
+          cores: 2
+        memory:
+          guest: 4Gi
+        devices:
+          disks:
+            - name: rootdisk
+              disk:
+                bus: virtio
+            - name: cloudinitdisk
+              disk:
+                bus: virtio
+      volumes:
+        - name: rootdisk
+          dataVolume:
+            name: debian-cloudinit-rootdisk
+        - name: cloudinitdisk
+          cloudInitNoCloud:
+            userData: |-
+              #cloud-config
+              user: debian
+              password: debian
+              chpasswd: { expire: false }
+              packages:
+                - qemu-guest-agent
+              runcmd:
+                - systemctl enable --now qemu-guest-agent
 EOF
 ----
 
@@ -764,8 +764,8 @@ TIP: `-w` フラグは継続的に監視します。STATUS が `Running` と表�
 [source,bash]
 ----
 # 出力例
-NAME       AGE   STATUS  READY
-debian-cloudinit 5m31s  Running  True
+NAME              AGE     STATUS    READY
+debian-cloudinit  5m31s   Running   True
 ----
 
 検証コマンドがこの VM に対して機能するように、`VM_NAME` 変数を設定します。
@@ -779,7 +779,7 @@ VM_NAME=debian-cloudinit
 
 === openSUSE Leap
 
-cloud-init の `packages` 設定は、上記の Fedora および Debian の例と同じです。サービスは自動的に実行されるため、`runcmd` は省略されています。また、コンテナイメージ、ユーザー、および VM 名も異なります。
+cloud-init の `packages` 設定は、上記の Fedora および Debian の例と同じです。サービスは自動的に実行されるため、`runcmd` は省略されています。また、コンテナイメージ、ユーザー、VM 名も異なります。
 
 仮想マシンを作成します。
 
@@ -791,54 +791,54 @@ oc apply -f - <<EOF
 apiVersion: kubevirt.io/v1
 kind: VirtualMachine
 metadata:
- name: suse-cloudinit
- namespace: qemu-ga-demo
+  name: suse-cloudinit
+  namespace: qemu-ga-demo
 spec:
- runStrategy: Always
- dataVolumeTemplates:
-  - metadata:
-    name: suse-cloudinit-rootdisk
-   spec:
-    storage:
-     resources:
-      requests:
-       storage: 10Gi
-     accessModes:
-      - ReadWriteOnce
-    source:
-     registry:
-      url: docker://quay.io/ocpv_cookbook/opensuse-leap-15-no-qga:latest
- template:
-  metadata:
-   labels:
-    app: suse-cloudinit
-  spec:
-   domain:
-    cpu:
-     cores: 2
-    memory:
-     guest: 4Gi
-    devices:
-     disks:
-      - name: rootdisk
-       disk:
-        bus: virtio
-      - name: cloudinitdisk
-       disk:
-        bus: virtio
-   volumes:
-    - name: rootdisk
-     dataVolume:
-      name: suse-cloudinit-rootdisk
-    - name: cloudinitdisk
-     cloudInitNoCloud:
-      userData: |-
-       #cloud-config
-       user: opensuse
-       password: opensuse
-       chpasswd: { expire: false }
-       packages:
-        - qemu-guest-agent
+  runStrategy: Always
+  dataVolumeTemplates:
+    - metadata:
+        name: suse-cloudinit-rootdisk
+      spec:
+        storage:
+          resources:
+            requests:
+              storage: 10Gi
+          accessModes:
+            - ReadWriteOnce
+        source:
+          registry:
+            url: docker://quay.io/ocpv_cookbook/opensuse-leap-15-no-qga:latest
+  template:
+    metadata:
+      labels:
+        app: suse-cloudinit
+    spec:
+      domain:
+        cpu:
+          cores: 2
+        memory:
+          guest: 4Gi
+        devices:
+          disks:
+            - name: rootdisk
+              disk:
+                bus: virtio
+            - name: cloudinitdisk
+              disk:
+                bus: virtio
+      volumes:
+        - name: rootdisk
+          dataVolume:
+            name: suse-cloudinit-rootdisk
+        - name: cloudinitdisk
+          cloudInitNoCloud:
+            userData: |-
+              #cloud-config
+              user: opensuse
+              password: opensuse
+              chpasswd: { expire: false }
+              packages:
+                - qemu-guest-agent
 EOF
 ----
 
@@ -854,8 +854,8 @@ TIP: `-w` フラグは継続的に監視します。STATUS が `Running` と表�
 [source,bash]
 ----
 # 出力例
-NAME              AGE  STATUS  READY
-suse-cloudinit  39m  Running  True
+NAME                           AGE   STATUS    READY
+suse-cloudinit   39m   Running   True
 ----
 
 検証コマンドがこの VM に対して機能するように、`VM_NAME` 変数を設定します。
@@ -906,7 +906,7 @@ infoSource: domain, guest-agent # <1>
 interfaceName: enp1s0
 ipAddress: 10.130.0.22
 ipAddresses:
- - 10.130.0.22
+  - 10.130.0.22
 linkState: up
 mac: 0a:58:0a:82:00:16
 name: default
