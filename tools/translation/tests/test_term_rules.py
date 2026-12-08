@@ -431,6 +431,26 @@ class TestTermChecks(unittest.TestCase):
                      "VM template spec を確認します", "HyperConverged spec を確認します"):
             self.assertEqual(_fix(text), text)
 
+    def test_guest_agent(self):
+        for text, expected in (
+            ("QEMU guest agent をインストールします", "QEMU Guest Agent をインストールします"),
+            ("guest agent が実行されていません", "Guest Agent が実行されていません"),
+            ("Guest agent のステータス:", "Guest Agent のステータス:"),
+            ("guest agents を確認します", "Guest Agent を確認します"),
+            ("QEMU ゲストエージェントをインストールします", "QEMU Guest Agent をインストールします"),
+            ("ゲスト エージェントの接続", "Guest Agent の接続"),
+            ("xref:getting-started:installing-qemu-guest-agent.adoc[QEMU guest agent のインストール] を参照",
+             "xref:getting-started:installing-qemu-guest-agent.adoc[QEMU Guest Agent のインストール] を参照"),
+        ):
+            self.assertEqual(_fix(text), expected, text)
+        # パッケージ名、サービス名、インラインコード、フィールド名は直さない
+        for text in ("qemu-guest-agent パッケージをインストールします",
+                     "`systemctl status qemu-guest-agent` を実行します",
+                     "`guest agent` と表示されます",
+                     "guestAgent フィールドを確認します",
+                     "QEMU Guest Agent を使います"):
+            self.assertEqual(_fix(text), text)
+
     def test_hosted_control_plane_and_cluster(self):
         for text in ("hosted control plane を使います", "Hosted Control Planes を使います",
                      "Hosted control planes を使います", "ホストされたコントロールプレーンを使います",

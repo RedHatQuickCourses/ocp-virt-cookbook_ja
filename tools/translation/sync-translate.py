@@ -154,6 +154,9 @@ _TERM_GLOSSARY: tuple[tuple[str, str], ...] = (
     ("virtualization operator / virtualization operators / Virtualization Operator",
      "Virtualization Operator (「仮想化 Operator」にしない。"
      "OpenShift Virtualization Operator はそのまま)"),
+    ("guest agent / guest agents / QEMU guest agent",
+     "Guest Agent (頭文字を大文字にした単数形。QEMU guest agent は「QEMU Guest Agent」。"
+     "「ゲストエージェント」にしない。パッケージ名やサービス名の qemu-guest-agent はそのまま)"),
     ("access mode / access modes (PVC のモード。フィールド名 accessModes は除く)",
      "Access Mode (頭文字を大文字にした単数形。「アクセスモード」にしない。"
      "スイッチポートの access mode は別の語)"),
@@ -222,7 +225,8 @@ _TERM_GLOSSARY: tuple[tuple[str, str], ...] = (
      "(それぞれのリソースの spec)",
      "VM spec / VMI spec / VM template spec / Pod spec / HyperConverged spec "
      "(英語のまま、spec は小文字。「VM の仕様」「VMI 仕様」「VM スペック」"
-     "「VM テンプレートスペック」「Pod スペック」「HyperConverged スペック」にしない)"),
+     "「VM テンプレートスペック」「Pod スペック」「HyperConverged スペック」にしない。"
+     "VM spec を「VM の設定」とも訳さない。VM configuration の訳の「VM の設定」はそのまま)"),
     ("cross-cluster migration",
      "クロスクラスターマイグレーション (「クラスター間マイグレーション」にしない)"),
     ("cross-cluster mobility",
@@ -340,6 +344,9 @@ _TERM_FIXES: tuple[tuple[str, str], ...] = (
      r"(?<!デバイス)(?<!デバイス )"
      r"(?<!Pod)(?<!Pod )(?<!ポッド)(?<!ポッド )(?<!namespace)(?<!namespace )"
      r"セレクター?", "Selector"),
+    # Guest Agent。qemu-guest-agent などのハイフンでつないだ名前は直さない
+    (rf"{_EN}[Gg]uest [Aa]gents?{_EN_END}", "Guest Agent"),
+    (r"ゲスト ?エージェント", "Guest Agent"),
     # PVC の Access Mode と Volume Mode。フィールド名の accessModes /
     # volumeMode は直さない。スイッチポートの access mode (トランクモードの
     # 対) も同じ文字列なので、ネットワークのページで直ったら手で戻す
