@@ -133,7 +133,6 @@ _TERM_GLOSSARY: tuple[tuple[str, str], ...] = (
     ("namespace / namespaces / Namespace",
      "namespace (頭文字は小文字。「名前空間」にしない。コードと `kind: Namespace` などの"
      "バッククォート内はそのまま。namespace selector も小文字)"),
-    ("guest agent / QEMU guest agent", "英語のまま"),
     ("volume group", "英語のまま"),
     ("bond / bonds (ネットワークのボンディング)", "英語のまま (「ボンド」にしない)"),
     ("hosted control plane / hosted control planes / Hosted Control Planes",
@@ -415,7 +414,6 @@ _TERM_CHECKS: tuple[tuple[str, str], ...] = (
     (r"(?:トラフィック|VLAN|ルート|パケット) ?を運", "伝送する"),
     (r"ストレージクラス", "原文に合わせて StorageClass または Storage Class"),
     (r"(?:想定|予想|予期)される結果", "期待される結果 (Expected result の場合)"),
-    (r"ゲストエージェント", "guest agent"),
     (r"ボリュームグループ", "volume group"),
 )
 
