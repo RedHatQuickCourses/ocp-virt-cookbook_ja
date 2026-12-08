@@ -372,9 +372,9 @@ class TestTermChecks(unittest.TestCase):
     """_TERM_CHECKS: 直さずに報告する。"""
 
     def test_reported(self):
-        issues = _issues("ネットワークポリシーとストレージクラスを使います。")
+        issues = _issues("マルチネットワークポリシーとストレージクラスを使います。")
         self.assertEqual([(i.found, i.kind) for i in issues],
-                         [("ネットワークポリシー", "check"), ("ストレージクラス", "check")])
+                         [("マルチネットワークポリシー", "check"), ("ストレージクラス", "check")])
 
     def test_access_mode_and_volume_mode(self):
         for text, expected in (
@@ -559,6 +559,33 @@ class TestTermChecks(unittest.TestCase):
                      "`primary UDN` と表示されます",
                      "Configure a primary UDN",
                      "Primary UDN を使用したワークロードのデプロイ"):
+            self.assertEqual(_fix(text), text)
+
+    def test_network_policy(self):
+        for text, expected in (
+            ("CUDN、network policy、ライブマイグレーションの動作",
+             "CUDN、Network Policy、ライブマイグレーションの動作"),
+            ("このトラフィックを制限する network policies がある場合",
+             "このトラフィックを制限する Network Policy がある場合"),
+            ("* **Network policies** は namespace 間で異なる場合があります",
+             "* **Network Policy** は namespace 間で異なる場合があります"),
+            ("xref:networking:network-policies-vms.adoc[VM の Network Policies] で説明します",
+             "xref:networking:network-policies-vms.adoc[VM の Network Policy] で説明します"),
+            ("ネットワークポリシーを適用します", "Network Policy を適用します"),
+            ("ネットワーク ポリシーを確認します", "Network Policy を確認します"),
+        ):
+            self.assertEqual(_fix(text), expected, text)
+        # リソース種別、ファイル名、別の語の multi-network policy、インラインコード、
+        # 日本語を含まない行、すでに正しい表記は直さない
+        for text in ("NetworkPolicy を作成します",
+                     "AdminNetworkPolicy または BaselineAdminNetworkPolicy を使用します",
+                     "xref:networking:network-policies-vms.adoc[] を参照してください",
+                     "OVN-Kubernetes multi-network policy API が必要です",
+                     "|Multi-network policy のみ",
+                     "マルチネットワークポリシーを使用します",
+                     "`network policy` と表示されます",
+                     "|Network policy",
+                     "Primary UDN への Network Policy の適用"):
             self.assertEqual(_fix(text), text)
 
     def test_persistent_volume_claim(self):
@@ -798,11 +825,11 @@ class TestTermFixesInSync(unittest.TestCase):
             _init(r, EN, JA)
             r.commit(r.up, {PAGE: EN.replace("Third paragraph", "Updated third paragraph")})
             out = _run_main(r, "--branch", "translate/test", fake=_FakeAI(
-                template="訳文{n}はワーカーノードで動くネットワークポリシー。"))
+                template="訳文{n}はワーカーノードで動くマルチネットワークポリシー。"))
             ja = r.read(PAGE)
-        self.assertIn("訳文 1 は Worker Node で動くネットワークポリシー。", ja)
+        self.assertIn("訳文 1 は Worker Node で動くマルチネットワークポリシー。", ja)
         self.assertIn(f"TERMFIX     {PAGE} (1 replaced)", out)
-        self.assertIn("「ネットワークポリシー」", out)
+        self.assertIn("「マルチネットワークポリシー」", out)
         self.assertIn("TERMCHECK   1 term issue(s) left", out)
 
 

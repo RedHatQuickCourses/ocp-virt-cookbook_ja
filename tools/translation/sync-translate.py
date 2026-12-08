@@ -197,12 +197,15 @@ _TERM_GLOSSARY: tuple[tuple[str, str], ...] = (
      "serviceAccountName と system:serviceaccount はそのまま)"),
     ("probe / probes (kubelet の probe、確認用に作るリソースなど)",
      "Probe (「プローブ」にしない。例: 「kubelet Probe」「Probe リソース」)"),
+    ("network policy / network policies",
+     "Network Policy (頭文字を大文字にした単数形。「ネットワークポリシー」にしない。"
+     "リソース種別の NetworkPolicy / AdminNetworkPolicy、ファイル名の network-policies はそのまま。"
+     "multi-network policy は別の語)"),
     # ここから下は、原文の表記どおりにするもの・訳語を決めたもの
     ("virtualization API / Virtualization APIs",
      "英語のまま、原文の表記どおり (「仮想化 API」にしない)"),
-    ("network policy / network policies / multi-network policy",
-     "英語のまま、原文の表記どおり (「ネットワークポリシー」にしない。"
-     "NetworkPolicy リソースは上のリソース種別と同じく英語のまま)"),
+    ("multi-network policy (OVN-Kubernetes の MultiNetworkPolicy)",
+     "英語のまま、原文の表記どおり (「マルチネットワークポリシー」にしない)"),
     ("Layer 2 / Layer 3 (Layer 1 なども同じ)",
      "Layer 2 / Layer 3 (頭文字を大文字にする。「レイヤー 2」にしない)"),
     ("node selector / node selectors / NodeSelector (VM の配置の規則。"
@@ -457,6 +460,10 @@ _TERM_FIXES: tuple[tuple[str, str], ...] = (
     # プライマリネットワークのように UDN が続かない語は直さない
     (r"プライマリー? ?UDN", "Primary UDN"),
     (rf"{_EN}[Pp]rimary UDNs?{_EN_END}", "Primary UDN"),
+    # Network Policy。リソース種別の NetworkPolicy / AdminNetworkPolicy、
+    # ファイル名の network-policies、別の語の multi-network policy は直さない
+    (r"(?<!マルチ)(?<!マルチ )ネットワーク ?ポリシー", "Network Policy"),
+    (rf"{_EN}[Nn]etwork [Pp]olic(?:y|ies){_EN_END}", "Network Policy"),
     # Persistent Volume Claim。リソース種別の PersistentVolumeClaim は英語のまま
     # 残るので、日本語の訳は原文の persistent volume claim から来る。
     # PersistentVolumeClaim、PVC、フィールド名の persistentVolumeClaim は直さない
@@ -532,8 +539,7 @@ _TERM_FIXES: tuple[tuple[str, str], ...] = (
 # ``(正規表現, 正しい表記)``
 _TERM_CHECKS: tuple[tuple[str, str], ...] = (
     (r"ボンド", "bond"),
-    (r"(?:マルチ)?ネットワークポリシー",
-     "network policy / multi-network policy (原文の表記どおり)"),
+    (r"マルチ ?ネットワーク ?ポリシー", "multi-network policy (原文の表記どおり)"),
     (rf"仮想化 ?APIs?{_EN_END}", "virtualization API (原文の表記どおり)"),
     (r"アドレス指定|アドレッシング", "アドレスの割り当て"),
     (r"リコンサイル|リコンシル|リコンシリエーション", "整合性をとる"),
