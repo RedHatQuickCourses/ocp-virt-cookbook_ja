@@ -238,6 +238,14 @@ _TERM_GLOSSARY: tuple[tuple[str, str], ...] = (
      "フィールド名 tolerations は除く)",
      "Toleration (頭文字を大文字にした単数形。「容認」「トレレーション」にしない。"
      "動詞 tolerate の「許容する」はそのまま)"),
+    ("volume group / volume groups (LVM)",
+     "Volume Group (頭文字を大文字にした単数形。「ボリュームグループ」にしない。略称の VG はそのまま)"),
+    ("thin provisioning pool (LVM)",
+     "Thin Provisioning Pool (頭文字を大文字にした単数形。「シンプロビジョニングプール」にしない。"
+     "lvcreate の --type thin-pool や thin-pool-1 のような名前はそのまま)"),
+    ("thin pool / thin pools (LVM)",
+     "Thin Pool (頭文字を大文字にした単数形。「シンプール」にしない。"
+     "thin provisioning pool とは別の語として原文どおりに書き分ける)"),
     ("taint / taints (ノードに付ける配置の規則。フィールド名 taints とコマンドの "
      "oc adm taint は除く)",
      "Taint (頭文字を大文字にした単数形。Toleration と対にして「Taint と Toleration」。"
@@ -418,6 +426,14 @@ _TERM_FIXES: tuple[tuple[str, str], ...] = (
     (rf"{_EN}[Aa]ccess [Mm]odes?{_EN_END}", "Access Mode"),
     (r"ボリューム ?モード", "Volume Mode"),
     (rf"{_EN}[Vv]olume [Mm]odes?{_EN_END}", "Volume Mode"),
+    # LVM の Volume Group、Thin Provisioning Pool、Thin Pool。略称の VG、thin-pool
+    # (lvcreate の --type や thin-pool-1 のような名前)、VolumeGroupSnapshot は直さない
+    (rf"{_EN}[Vv]olume [Gg]roups?{_EN_END}", "Volume Group"),
+    (r"ボリューム ?グループ", "Volume Group"),
+    (rf"{_EN}[Tt]hin[ -][Pp]rovisioning [Pp]ools?{_EN_END}", "Thin Provisioning Pool"),
+    (r"シン ?プロビジョニング ?プール", "Thin Provisioning Pool"),
+    (rf"{_EN}[Tt]hin [Pp]ools?{_EN_END}", "Thin Pool"),
+    (r"シン ?プール", "Thin Pool"),
     # StorageClass のボリュームのバインディング。ネットワークのブリッジバインディング、
     # RBAC のロールバインディング、volumeBindingMode などのフィールド名は直さない
     (r"(?:ボリューム|Volume) ?バインディング ?モード", "Volume Binding Mode"),

@@ -492,6 +492,31 @@ class TestTermChecks(unittest.TestCase):
         self.assertEqual([(i.found, i.kind) for i in _issues("一致する容認を設定します。")],
                          [("容認", "check")])
 
+    def test_lvm_volume_group_and_thin_provisioning_pool(self):
+        for text, expected in (
+            ("# ノードの volume group を確認", "# ノードの Volume Group を確認"),
+            ("* **`name: vg1`**: Volume group 名", "* **`name: vg1`**: Volume Group 名"),
+            ("既存の volume groups を削除します", "既存の Volume Group を削除します"),
+            ("ボリュームグループを拡張します", "Volume Group を拡張します"),
+            ("thin provisioning pool の使用量", "Thin Provisioning Pool の使用量"),
+            ("thin-provisioning pools を確認します", "Thin Provisioning Pool を確認します"),
+            ("シンプロビジョニングプールを拡張します", "Thin Provisioning Pool を拡張します"),
+            ("# thin pool が作成されたことを確認", "# Thin Pool が作成されたことを確認"),
+            ("| LVM thin pool (ローカル NVMe)", "| LVM Thin Pool (ローカル NVMe)"),
+            ("Thin pools の管理", "Thin Pool の管理"),
+            ("# LVM シンプールの使用状況を取得", "# LVM Thin Pool の使用状況を取得"),
+        ):
+            self.assertEqual(_fix(text), expected, text)
+        # 略称、名前やオプション、インラインコード、別のリソース、すでに正しい表記は直さない
+        for text in ("VG に空きがある場合",
+                     "| LVM thin pool (local NVMe)",  # 日本語を含まない行は直さない
+                     "--type thin-pool を指定します",
+                     "`thin-pool-1` がアクティブです",
+                     "`volume group` と表示されます",
+                     "VolumeGroupSnapshot を作成します",
+                     "Volume Group、Thin Provisioning Pool、Thin Pool を確認します"):
+            self.assertEqual(_fix(text), text)
+
     def test_taint(self):
         for text, expected in (
             ("ノードに taint を追加します", "ノードに Taint を追加します"),
