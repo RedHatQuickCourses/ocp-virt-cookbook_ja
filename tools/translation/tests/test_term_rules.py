@@ -471,6 +471,27 @@ class TestTermChecks(unittest.TestCase):
                      "Service Account を使います"):
             self.assertEqual(_fix(text), text)
 
+    def test_toleration(self):
+        for text, expected in (
+            ("VM に toleration を追加します", "VM に Toleration を追加します"),
+            ("* Exists: toleration は同じキーを持つ任意の taint に一致します。",
+             "* Exists: Toleration は同じキーを持つ任意の taint に一致します。"),
+            ("tolerations を追加します", "Toleration を追加します"),
+            ("Tolerations を確認します", "Toleration を確認します"),
+            ("トレレーションを追加します", "Toleration を追加します"),
+        ):
+            self.assertEqual(_fix(text), expected, text)
+        # フィールド名、フィールドのパス、xref の対象、動詞の「許容」は直さない
+        for text in ("`tolerations` フィールドに追加します",
+                     "spec.template.spec.tolerations に追加します",
+                     "tolerations.key を確認します",
+                     "xref:vm-configuration:scheduling-tolerations-taints.adoc[スケジューリング] を参照",
+                     "taint を許容しない Pod", "Toleration を使います"):
+            self.assertEqual(_fix(text), text)
+        # 「容認」は直さずに報告する
+        self.assertEqual([(i.found, i.kind) for i in _issues("一致する容認を設定します。")],
+                         [("容認", "check")])
+
     def test_hosted_control_plane_and_cluster(self):
         for text in ("hosted control plane を使います", "Hosted Control Planes を使います",
                      "Hosted control planes を使います", "ホストされたコントロールプレーンを使います",

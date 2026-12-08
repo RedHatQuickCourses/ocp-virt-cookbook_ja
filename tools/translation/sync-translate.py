@@ -215,6 +215,10 @@ _TERM_GLOSSARY: tuple[tuple[str, str], ...] = (
     ("affinity (単独。VM の配置の規則。node selectors, affinity など)",
      "Affinity (頭文字を大文字にする。「アフィニティー」にしない。IRQ affinity mask "
      "などカーネルの affinity mask は別の語)"),
+    ("toleration / tolerations (taint に対応する VM の配置の規則。"
+     "フィールド名 tolerations は除く)",
+     "Toleration (頭文字を大文字にした単数形。「容認」「トレレーション」にしない。"
+     "動詞 tolerate の「許容する」はそのまま)"),
     ("single-worker cluster / single worker cluster",
      "単一の Worker Node を持つクラスター (「シングルワーカークラスター」にしない)"),
     ("multi-worker cluster / multi worker cluster",
@@ -320,6 +324,10 @@ _TERM_FIXES: tuple[tuple[str, str], ...] = (
      "Affinity"),
     (r"(?<!アンチ)(?<!ノード)(?<!ノード )(?<!Pod)(?<!Pod )(?<!ポッド)(?<!ポッド )"
      r"アフィニティー?(?! ?マスク)", "Affinity"),
+    # Toleration。spec.tolerations のようなフィールドのパスは直さない。
+    # 「容認」は一般語でもあるので、_TERM_CHECKS で報告だけする
+    (rf"(?<!\.){_EN}[Tt]olerations?(?!\.\w){_EN_END}", "Toleration"),
+    (r"トレ[レラ]ーション", "Toleration"),
     (r"レイヤー ?([1-7])(?![0-9])", r"Layer \1"),
     # namespace selector は namespace と同じく小文字にする (Node Selector など
     # とは違う)。フィールド名の namespaceSelector は直さない
@@ -424,6 +432,7 @@ _TERM_CHECKS: tuple[tuple[str, str], ...] = (
     (r"ストレージクラス", "原文に合わせて StorageClass または Storage Class"),
     (r"(?:想定|予想|予期)される結果", "期待される結果 (Expected result の場合)"),
     (r"ボリュームグループ", "volume group"),
+    (r"容認", "Toleration (toleration の訳の場合)"),
 )
 
 
