@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """upstream の変更を検知し、翻訳が必要なブロックを報告する。
 
-スナップショットと upstream の現在の英語をブロック単位で比較し、
-変更があったブロックを不変アンカー照合で日本語ファイルの行番号に
-マッピングして報告する。
+スナップショットと upstream の英語を版間の対応づけ (SYNC-SPEC 5.5) で比較し、
+変更があったブロックを、不変アンカー照合と合成 (5.3、5.6) で日本語ファイルの
+行番号にマッピングして報告する。あわせて、訳漏れ (MISSING) と古い訳 (STALE)
+を監査する。
 
 使い方:
   # 全ファイルをチェック
@@ -25,50 +26,42 @@ import argparse
 import difflib
 import os
 import sys
+from collections import Counter
 
-from _lib.anchor_matching import find_ja_lines_for_block, match_blocks
 from _lib.block_parser import compute_block_hash, generate_block_ids, parse_blocks
-from _lib.common import _collect_files
+from _lib.common import in_scope, is_sync_target, repo_relative
 from _lib.coverage import find_missing_block_ids, find_stale_block_ids
-from _lib.git_utils import git_fetch, git_ls_tree, git_rev_parse, git_show
+from _lib.git_utils import (
+    GitError,
+    git_fetch,
+    git_ls_tree_checked,
+    git_resolve_commit,
+    git_show,
+)
 from _lib.manifest import (
     MANIFEST_PATH,
-    get_file_entry,
-    load_manifest,
+    ManifestError,
+    load_manifest_checked,
     save_manifest,
     update_block_status,
 )
+from _lib.sync_analysis import (
+    COUNT_NAMES,
+    LABEL_ORDER,
+    FileAnalysis,
+    analyze_file,
+    select_targets,
+)
 
+SNAPSHOT_DIR = os.path.join("tools", "translation", "originals")
 
-# ---------------------------------------------------------------------------
-# ヘルパー関数
-# ---------------------------------------------------------------------------
-
-
-def _matches_paths(rel_path: str, paths: list[str]) -> bool:
-    """マニフェストのファイルパスが指定パスに該当するか判定する。
-
-    ``rel_path.startswith(path)`` で各パスをチェックし、
-    特定のファイルパスとの完全一致も許容する。
-    """
-    for p in paths:
-        if rel_path.startswith(p):
-            return True
-        # 末尾スラッシュなしでもディレクトリとして照合
-        p_norm = p.rstrip("/")
-        if rel_path == p_norm or rel_path.startswith(p_norm + "/"):
-            return True
-    return False
-
-
-def _format_ja_lines(ja_range: tuple[int, int] | None) -> str:
-    """JA 行番号範囲をフォーマットする。"""
-    if ja_range is None:
-        return "(ja: mapping not available)"
-    start, end = ja_range
-    if start == end:
-        return f"(ja: L{start})"
-    return f"(ja: L{start}-{end})"
+# 集計の行で使う名前 (``1 block outdated``、``2 blocks on hold`` など)
+_TOTAL_NAMES = {
+    "outdated": "outdated", "renamed": "renamed", "new": "new",
+    "removed": "removed", "moved": "moved", "missing": "missing",
+    "stale": "stale", "untranslated": "untranslated", "review": "to review",
+    "hold": "on hold",
+}
 
 
 def _plural(n: int, singular: str, plural_form: str) -> str:
@@ -76,10 +69,123 @@ def _plural(n: int, singular: str, plural_form: str) -> str:
     return f"{n} {singular}" if n == 1 else f"{n} {plural_form}"
 
 
+def _error(message: str) -> None:
+    print(f"Error: {message}", file=sys.stderr)
+    sys.exit(1)
+
+
+# ---------------------------------------------------------------------------
+# PR 1 の間だけ使う、旧実装と同じマニフェストの書き込み
+# ---------------------------------------------------------------------------
+
+def _legacy_updates(
+    file_entry: dict,
+    snapshot_content: str,
+    upstream_content: str | None,
+    ja_content: str | None,
+) -> int:
+    """非 dry-run の check で、PR 1 の前の実装と同じ内容をマニフェストに書く。
+
+    報告は版間の対応づけで行うが、マニフェストの version 1 の状態の意味
+    (``outdated`` / ``new`` / ``removed`` を ID で比べて書く) は PR 2 で
+    version 2 に移行するまで変えない (SYNC-TEST-SPEC CK-11)。
+
+    Returns:
+        旧実装が保存の判断に使った件数 (0 なら保存しない)。
+    """
+    blocks = file_entry.get("blocks", {})
+    if upstream_content is None:
+        for block_id in list(blocks.keys()):
+            update_block_status(file_entry, block_id, "removed")
+        return len(blocks)
+
+    upstream_blocks = parse_blocks(upstream_content)
+    generate_block_ids(upstream_blocks)
+    upstream_by_id = {b.block_id: i for i, b in enumerate(upstream_blocks)}
+
+    file_outdated: list[str] = []
+    file_removed: list[str] = []
+    for block_id in sorted(blocks.keys()):
+        info = blocks[block_id]
+        if block_id in upstream_by_id:
+            up_hash = compute_block_hash(upstream_blocks[upstream_by_id[block_id]].lines)
+            if up_hash != info["en_hash"] and info["status"] != "new":
+                file_outdated.append(block_id)
+        else:
+            file_removed.append(block_id)
+    file_new = sorted(bid for bid in upstream_by_id if bid not in blocks)
+
+    missing_ids = find_missing_block_ids(snapshot_content, ja_content)
+    file_missing = sorted(
+        bid for bid in missing_ids
+        if blocks.get(bid, {}).get("status") == "synced"
+        and bid not in file_outdated and bid not in file_removed
+    )
+    stale_ids = find_stale_block_ids(snapshot_content, ja_content)
+    file_stale = sorted(
+        bid for bid in stale_ids
+        if blocks.get(bid, {}).get("status") == "synced"
+        and bid not in file_outdated and bid not in file_removed
+        and bid not in file_missing
+    )
+
+    for block_id in file_missing + file_stale:
+        update_block_status(file_entry, block_id, "new")
+        file_entry["blocks"][block_id]["synced_at"] = None
+    for block_id in file_outdated:
+        update_block_status(file_entry, block_id, "outdated")
+    for block_id in file_removed:
+        update_block_status(file_entry, block_id, "removed")
+    for block_id in file_new:
+        up_block = upstream_blocks[upstream_by_id[block_id]]
+        file_entry["blocks"][block_id] = {
+            "type": up_block.block_type,
+            "en_hash": compute_block_hash(up_block.lines),
+            "status": "new",
+            "synced_at": None,
+        }
+    return (len(file_outdated) + len(file_new) + len(file_removed)
+            + len(file_missing) + len(file_stale))
+
+
+# ---------------------------------------------------------------------------
+# 表示
+# ---------------------------------------------------------------------------
+
+def _print_file(fa: FileAnalysis, verbose: bool) -> None:
+    counts = fa.counts
+    parts = [
+        f"{counts[COUNT_NAMES[label]]} {COUNT_NAMES[label]}"
+        for label in LABEL_ORDER if counts[COUNT_NAMES[label]]
+    ]
+    notes = fa.notes()
+    if not parts:
+        print(f"{fa.rel_path}: {notes[0] if notes else 'synced'}")
+        for note in notes[1:]:
+            print(f"  {note}")
+        return
+    print(f"{fa.rel_path}: {', '.join(parts)}")
+    for line in fa.lines:
+        print(line.render())
+        if not verbose:
+            continue
+        if line.label in ("OUTDATED", "RENAMED") and line.old is not None and line.new is not None:
+            old_lines = [ln + "\n" for ln in fa.old_blocks[line.old].lines]
+            new_lines = [ln + "\n" for ln in fa.new_blocks[line.new].lines]
+            for diff_line in difflib.unified_diff(
+                old_lines, new_lines, fromfile="snapshot", tofile="upstream"
+            ):
+                print(f"    {diff_line}", end="" if diff_line.endswith("\n") else "\n")
+        elif line.label in ("NEW", "REVIEW") and line.new is not None:
+            for text in fa.new_blocks[line.new].lines:
+                print(f"    {text}")
+    for note in notes:
+        print(f"  {note}")
+
+
 # ---------------------------------------------------------------------------
 # メイン処理
 # ---------------------------------------------------------------------------
-
 
 def main() -> None:
     parser = argparse.ArgumentParser(
@@ -95,412 +201,152 @@ def main() -> None:
     parser.add_argument(
         "--fetch",
         action="store_true",
-        help="チェック前に git fetch upstream を実行",
+        help="チェック前に remote を fetch する",
     )
     parser.add_argument(
         "--verbose",
         action="store_true",
-        help="変更ブロックの英語 diff を表示",
+        help="変更ブロックの英語 diff と、新しいブロックの英語を表示",
     )
     parser.add_argument(
         "--dry-run",
         action="store_true",
-        help="マニフェストのステータスを更新しない (レポートのみ)",
+        help="マニフェストを更新しない (レポートのみ)",
     )
     parser.add_argument(
         "--upstream-ref",
         default="upstream/main",
-        help="upstream の Git 参照 (デフォルト: upstream/main)",
+        help="比較する upstream の版 (ref またはコミット SHA。デフォルト: upstream/main)",
     )
     args = parser.parse_args()
 
-    # ------------------------------------------------------------------
-    # 1. マニフェスト読み込み
-    # ------------------------------------------------------------------
+    # 1. マニフェストの読み込み
     if not os.path.exists(MANIFEST_PATH):
-        print(
-            "Error: manifest.json not found. Run sync-init.py first.",
-            file=sys.stderr,
-        )
-        sys.exit(1)
+        _error("manifest.json not found. Run sync-init.py first.")
+    try:
+        manifest = load_manifest_checked()
+    except ManifestError as e:
+        _error(str(e))
 
-    manifest = load_manifest()
-
-    # --fetch が指定された場合、upstream をフェッチ
+    # 2. 対象版の固定 (以降はこの SHA だけを読む)
     if args.fetch:
         remote = args.upstream_ref.split("/")[0] if "/" in args.upstream_ref else "upstream"
-        print(f"Fetching {remote}...")
-        git_fetch(remote)
+        print(f"Fetching {remote}...", flush=True)
+        try:
+            git_fetch(remote)
+        except RuntimeError as e:
+            _error(str(e))
+    try:
+        sha = git_resolve_commit(args.upstream_ref)
+    except GitError as e:
+        _error(str(e))
+    print(f"TARGET    {args.upstream_ref} = {sha}")
 
-    upstream_ref = args.upstream_ref
+    # 3. 対象ページの列挙
+    try:
+        tree = git_ls_tree_checked(sha)
+    except GitError as e:
+        _error(f"cannot list files at {sha} ({e})")
+    # 管理対象のファイルの存在は、絞り込む前のツリーで判定する (旧 sync-init が
+    # 登録した pages/ 以外のファイルも、upstream にあれば削除とみなさない)
+    tree_all = set(tree)
+    scopes = [repo_relative(p) for p in args.paths]
+    files = manifest["files"]
+    managed_upstream = {entry.get("upstream_path", rel) for rel, entry in files.items()}
+    targets = select_targets(files, scopes)
+    new_pages = sorted(
+        p for p in tree_all
+        if is_sync_target(p) and p not in managed_upstream and in_scope(p, scopes)
+    )
 
-    # ------------------------------------------------------------------
-    # 2. 管理対象ファイルを処理
-    # ------------------------------------------------------------------
+    # 4. 各ファイル
     files_with_changes = 0
     files_synced = 0
-    total_outdated = 0
-    total_new = 0
-    total_removed = 0
-    total_missing = 0
-    total_stale = 0
-    total_pending = 0
+    totals: Counter = Counter()
+    deleted_pages: list[str] = []
+    legacy_changes = 0
 
-    # upstream_path の集合 (管理対象外ファイル検出用)
-    managed_upstream_paths: set[str] = set()
-
-    first_file = True
-
-    for rel_path in sorted(manifest["files"].keys()):
-        if not _matches_paths(rel_path, args.paths):
-            continue
-
-        file_entry = manifest["files"][rel_path]
+    for rel_path in targets:
+        file_entry = files[rel_path]
         upstream_path = file_entry.get("upstream_path", rel_path)
-        managed_upstream_paths.add(upstream_path)
+        snapshot_path = os.path.join(SNAPSHOT_DIR, rel_path)
+        snapshot_content = None
+        if os.path.exists(snapshot_path):
+            with open(snapshot_path, encoding="utf-8") as fh:
+                snapshot_content = fh.read()
 
-        # 2a. スナップショット読み込み
-        snapshot_path = os.path.join(
-            "tools", "translation", "originals", rel_path
-        )
-        if not os.path.exists(snapshot_path):
-            if not first_file:
-                print()
-            print(f"{rel_path}: snapshot not found (skipped)")
-            first_file = False
-            continue
-
-        with open(snapshot_path, encoding="utf-8") as f:
-            snapshot_content = f.read()
-
-        # 2b. upstream の現在の英語を取得
-        upstream_content = git_show(upstream_ref, upstream_path)
-
-        # 2c. upstream にファイルが存在しない場合
-        if upstream_content is None:
-            if not first_file:
-                print()
-            print(f"{rel_path}: deleted in upstream")
-            if not args.dry_run:
-                for block_id in list(file_entry.get("blocks", {}).keys()):
-                    update_block_status(file_entry, block_id, "removed")
-            files_with_changes += 1
-            total_removed += len(file_entry.get("blocks", {}))
-            first_file = False
-            continue
-
-        # 2d. 両方をブロック解析
-        snapshot_blocks = parse_blocks(snapshot_content)
-        generate_block_ids(snapshot_blocks)
-        upstream_blocks = parse_blocks(upstream_content)
-        generate_block_ids(upstream_blocks)
-
-        # 2e. ブロック ID で辞書を構築
-        snapshot_by_id: dict[str, int] = {}
-        for i, b in enumerate(snapshot_blocks):
-            snapshot_by_id[b.block_id] = i
-
-        upstream_by_id: dict[str, int] = {}
-        for i, b in enumerate(upstream_blocks):
-            upstream_by_id[b.block_id] = i
-
-        manifest_blocks = file_entry.get("blocks", {})
-
-        # 2f-2i. ハッシュ比較と変更検知
-        file_outdated: list[str] = []
-        file_new: list[str] = []
-        file_removed: list[str] = []
-
-        for block_id in sorted(manifest_blocks.keys()):
-            block_info = manifest_blocks[block_id]
-            if block_id in upstream_by_id:
-                idx = upstream_by_id[block_id]
-                upstream_hash = compute_block_hash(
-                    upstream_blocks[idx].lines
-                )
-                # 未翻訳 (new) のブロックは outdated に格下げしない
-                # (outdated は「既存の訳を更新する」処理になり、訳がない
-                # ブロックでは英語のまま残るおそれがあるため)
-                if (
-                    upstream_hash != block_info["en_hash"]
-                    and block_info["status"] != "new"
-                ):
-                    file_outdated.append(block_id)
+        # upstream で削除されたページ (スナップショットがなくても報告する)
+        if upstream_path not in tree_all:
+            deleted_pages.append(rel_path)
+            if snapshot_content is not None:
+                totals["removed"] += len(parse_blocks(snapshot_content))
+                # 旧実装はスナップショットのないファイルを書き換えなかった
+                if not args.dry_run:
+                    legacy_changes += _legacy_updates(file_entry, snapshot_content, None, None)
             else:
-                file_removed.append(block_id)
+                totals["removed"] += len(file_entry.get("blocks", {}))
+            continue
 
-        for block_id in upstream_by_id:
-            if block_id not in manifest_blocks:
-                file_new.append(block_id)
-        file_new.sort()
-
-        # 2j. synced なのに日本語ファイルに存在しないブロック (訳漏れ)
-        ja_content_for_audit = None
-        if os.path.exists(rel_path):
-            with open(rel_path, encoding="utf-8") as f:
-                ja_content_for_audit = f.read()
-        missing_ids = find_missing_block_ids(
-            snapshot_content, ja_content_for_audit
-        )
-        file_missing = sorted(
-            bid for bid in missing_ids
-            if manifest_blocks.get(bid, {}).get("status") == "synced"
-            and bid not in file_outdated
-            and bid not in file_removed
-        )
-
-        # 2j'. synced なのに訳が英語より古いブロック (英語にある属性参照や
-        #      URL が訳にない。例: バージョンを属性に置き換えた変更)
-        stale_ids = find_stale_block_ids(snapshot_content, ja_content_for_audit)
-        file_stale = sorted(
-            bid for bid in stale_ids
-            if manifest_blocks.get(bid, {}).get("status") == "synced"
-            and bid not in file_outdated
-            and bid not in file_removed
-            and bid not in file_missing
-        )
-
-        # 2k. 前回までに検知済みで、まだ翻訳に反映されていないブロック
-        file_pending = sorted(
-            bid for bid, info in manifest_blocks.items()
-            if info["status"] in ("new", "outdated")
-            and bid not in file_outdated
-            and bid not in file_removed
-        )
-
-        # ------------------------------------------------------------------
-        # 出力
-        # ------------------------------------------------------------------
-        if not first_file:
+        if snapshot_content is None:
             print()
-        first_file = False
-
-        if (file_outdated or file_new or file_removed or file_missing
-                or file_stale or file_pending):
-            # ファイルサマリー行
-            parts: list[str] = []
-            if file_outdated:
-                parts.append(f"{len(file_outdated)} outdated")
-            if file_new:
-                parts.append(f"{len(file_new)} new")
-            if file_removed:
-                parts.append(f"{len(file_removed)} removed")
-            if file_missing:
-                parts.append(f"{len(file_missing)} missing in JA")
-            if file_stale:
-                parts.append(f"{len(file_stale)} stale in JA")
-            if file_pending:
-                parts.append(f"{len(file_pending)} pending")
-            print(f"{rel_path}: {', '.join(parts)}")
-
-            # 3. 不変アンカー照合で JA 行番号を特定
-            ja_blocks_list = None
-            matches_list = None
-
-            if os.path.exists(rel_path):
-                with open(rel_path, encoding="utf-8") as f:
-                    ja_content = f.read()
-                ja_blocks_list = parse_blocks(ja_content)
-                generate_block_ids(ja_blocks_list)
-                matches_list = match_blocks(snapshot_blocks, ja_blocks_list)
-
-            # OUTDATED ブロック
-            for block_id in file_outdated:
-                ja_range = None
-                en_idx = snapshot_by_id.get(block_id)
-                if (
-                    en_idx is not None
-                    and matches_list is not None
-                    and ja_blocks_list is not None
-                ):
-                    ja_range = find_ja_lines_for_block(
-                        en_idx, matches_list, ja_blocks_list
-                    )
-                print(
-                    f"  OUTDATED  {block_id:<40s}"
-                    f" {_format_ja_lines(ja_range)}"
-                )
-
-                # --verbose: unified diff 表示
-                if args.verbose:
-                    snap_idx = snapshot_by_id.get(block_id)
-                    up_idx = upstream_by_id.get(block_id)
-                    if snap_idx is not None and up_idx is not None:
-                        snap_lines = [
-                            ln + "\n"
-                            for ln in snapshot_blocks[snap_idx].lines
-                        ]
-                        up_lines = [
-                            ln + "\n"
-                            for ln in upstream_blocks[up_idx].lines
-                        ]
-                        diff = difflib.unified_diff(
-                            snap_lines,
-                            up_lines,
-                            fromfile="snapshot",
-                            tofile="upstream",
-                        )
-                        for diff_line in diff:
-                            print(f"    {diff_line}", end="")
-                        # diff 末尾に改行がない場合に備える
-                        if up_lines and not up_lines[-1].endswith("\n"):
-                            print()
-
-            # NEW ブロック
-            for block_id in file_new:
-                print(
-                    f"  NEW       {block_id:<40s}"
-                    f" (ja: mapping not available)"
-                )
-
-            # REMOVED ブロック
-            for block_id in file_removed:
-                ja_range = None
-                en_idx = snapshot_by_id.get(block_id)
-                if (
-                    en_idx is not None
-                    and matches_list is not None
-                    and ja_blocks_list is not None
-                ):
-                    ja_range = find_ja_lines_for_block(
-                        en_idx, matches_list, ja_blocks_list
-                    )
-                print(
-                    f"  REMOVED   {block_id:<40s}"
-                    f" {_format_ja_lines(ja_range)}"
-                )
-
-            # MISSING ブロック (synced だが JA に存在しない)
-            for block_id in file_missing:
-                print(
-                    f"  MISSING   {block_id:<40s}"
-                    f" (not found in JA -> new)"
-                )
-
-            # STALE ブロック (synced だが訳が英語より古い)
-            for block_id in file_stale:
-                print(
-                    f"  STALE     {block_id:<40s}"
-                    f" (JA lacks EN attribute/URL -> new)"
-                )
-
-            # PENDING ブロック (前回までに検知済み・未翻訳)
-            for block_id in file_pending:
-                status = manifest_blocks[block_id]["status"]
-                print(
-                    f"  PENDING   {block_id:<40s}"
-                    f" ({status}, not yet translated)"
-                )
-
-            files_with_changes += 1
-            total_outdated += len(file_outdated)
-            total_new += len(file_new)
-            total_removed += len(file_removed)
-            total_missing += len(file_missing)
-            total_stale += len(file_stale)
-            total_pending += len(file_pending)
-
-            # 5. マニフェスト更新 (--dry-run でなければ)
-            if not args.dry_run:
-                for block_id in file_missing + file_stale:
-                    update_block_status(file_entry, block_id, "new")
-                    file_entry["blocks"][block_id]["synced_at"] = None
-                for block_id in file_outdated:
-                    update_block_status(file_entry, block_id, "outdated")
-                for block_id in file_removed:
-                    update_block_status(file_entry, block_id, "removed")
-                for block_id in file_new:
-                    up_idx = upstream_by_id[block_id]
-                    up_block = upstream_blocks[up_idx]
-                    upstream_hash = compute_block_hash(up_block.lines)
-                    file_entry["blocks"][block_id] = {
-                        "type": up_block.block_type,
-                        "en_hash": upstream_hash,
-                        "status": "new",
-                        "synced_at": None,
-                    }
-        else:
-            print(f"{rel_path}: synced")
-            files_synced += 1
-
-    # ------------------------------------------------------------------
-    # 4. 管理対象外の upstream ファイルを報告
-    # ------------------------------------------------------------------
-    upstream_files = git_ls_tree(upstream_ref)
-    unmanaged: list[str] = []
-    for f in upstream_files:
-        if not f.endswith(".adoc"):
+            print(f"{rel_path}: snapshot not found (skipped)")
             continue
-        # pages/ 内のファイルまたは nav.adoc のみ対象
-        parts = f.split("/")
-        is_page = "pages" in parts
-        is_nav = f.endswith("/nav.adoc") or f == "nav.adoc"
-        if not is_page and not is_nav:
-            continue
-        if f not in managed_upstream_paths:
-            if _matches_paths(f, args.paths):
-                unmanaged.append(f)
+        ja_content = None
+        if os.path.exists(rel_path):
+            with open(rel_path, encoding="utf-8") as fh:
+                ja_content = fh.read()
+        upstream_content = git_show(sha, upstream_path)
+        if upstream_content is None:
+            _error(f"cannot read {upstream_path} at {sha}")
 
-    if unmanaged:
+        fa = analyze_file(rel_path, file_entry, snapshot_content, upstream_content, ja_content)
         print()
-        print("--- Unmanaged upstream files (not translated) ---")
-        for f in sorted(unmanaged):
-            print(f"  {f}")
+        _print_file(fa, args.verbose)
+        if fa.lines or fa.notes():
+            files_with_changes += 1
+        else:
+            files_synced += 1
+        totals.update(fa.counts)
 
-    # ------------------------------------------------------------------
-    # 最終サマリー
-    # ------------------------------------------------------------------
-    print()
-    summary_parts: list[str] = []
-    if files_with_changes:
-        summary_parts.append(
-            _plural(
-                files_with_changes,
-                "file with changes",
-                "files with changes",
+        # 重複する ID (3.4) があるファイルは、ID で書くと別のブロックの状態を
+        # 上書きするため保存しない (HOLD として表示済み)
+        if not args.dry_run and not fa.duplicates:
+            legacy_changes += _legacy_updates(
+                file_entry, snapshot_content, upstream_content, ja_content
             )
-        )
-    if files_synced:
-        summary_parts.append(
-            _plural(files_synced, "file synced", "files synced")
-        )
-    if not summary_parts:
-        summary_parts.append("0 files checked")
-    print(", ".join(summary_parts))
 
-    block_parts: list[str] = []
-    if total_outdated:
-        block_parts.append(
-            _plural(total_outdated, "block outdated", "blocks outdated")
-        )
-    if total_new:
-        block_parts.append(
-            _plural(total_new, "block new", "blocks new")
-        )
-    if total_removed:
-        block_parts.append(
-            _plural(total_removed, "block removed", "blocks removed")
-        )
-    if total_missing:
-        block_parts.append(
-            _plural(total_missing, "block missing in JA", "blocks missing in JA")
-        )
-    if total_stale:
-        block_parts.append(
-            _plural(total_stale, "block stale in JA", "blocks stale in JA")
-        )
-    if total_pending:
-        block_parts.append(
-            _plural(total_pending, "block pending", "blocks pending")
-        )
+    # 5. 管理対象外の upstream ページと、upstream で削除されたページ
+    if new_pages or deleted_pages:
+        print()
+        for path in new_pages:
+            print(f"NEW PAGE  {path}")
+        for path in deleted_pages:
+            print(f"DELETED PAGE  {path}")
+
+    # 集計
+    print()
+    summary: list[str] = []
+    if files_with_changes:
+        summary.append(_plural(files_with_changes, "file with changes", "files with changes"))
+    if files_synced:
+        summary.append(_plural(files_synced, "file synced", "files synced"))
+    if new_pages:
+        summary.append(_plural(len(new_pages), "new page", "new pages"))
+    if deleted_pages:
+        summary.append(_plural(len(deleted_pages), "deleted page", "deleted pages"))
+    # 報告できた管理対象 (分析したファイルと削除ページ) がなければ 0 件と書く
+    if files_with_changes + files_synced + len(deleted_pages) == 0:
+        summary.insert(0, "0 files checked")
+    print(", ".join(summary))
+    block_parts = [
+        _plural(totals[key], f"block {name}", f"blocks {name}")
+        for key, name in _TOTAL_NAMES.items() if totals[key]
+    ]
     if block_parts:
         print(", ".join(block_parts))
 
-    # マニフェスト保存
-    if not args.dry_run and (
-        total_outdated or total_new or total_removed or total_missing
-        or total_stale
-    ):
+    # 6. マニフェストの保存 (PR 1 の間は旧実装と同じ内容)
+    if not args.dry_run and legacy_changes:
         save_manifest(manifest)
 
 

@@ -2,52 +2,54 @@
 """翻訳カバレッジダッシュボードスクリプト。
 
 翻訳状況の全体ダッシュボードを表示する。管理対象ファイルのステータスサマリー、
-未翻訳ファイルの一覧を出力する。
+未翻訳ファイルの一覧を出力する。各ファイルは ``sync-check.py`` と同じ版間の
+対応づけ (SYNC-SPEC 5.5) で分類する。マニフェストとスナップショットは
+書き換えない。
 
 使い方:
   # フルダッシュボード
   python3 tools/translation/sync-status.py
 
-  # サマリーのみ (ブロック詳細なし)
+  # サマリーのみ (ファイルの明細なし)
   python3 tools/translation/sync-status.py --summary
 
   # 特定ディレクトリに絞って表示
   python3 tools/translation/sync-status.py modules/networking/
 
-  # upstream ref を指定
+  # upstream の版を指定
   python3 tools/translation/sync-status.py --upstream-ref origin/main
 """
 
+from __future__ import annotations
+
 import argparse
-import re
+import os
 import sys
+import unicodedata
 
-from _lib.git_utils import git_ls_tree
-from _lib.manifest import load_manifest, MANIFEST_PATH
+from _lib.common import in_scope, is_sync_target, repo_relative
+from _lib.composition import SYNCED
+from _lib.git_utils import GitError, git_ls_tree_checked, git_resolve_commit, git_show
+from _lib.manifest import MANIFEST_PATH, ManifestError, load_manifest_checked
+from _lib.sync_analysis import analyze_file, select_targets
 
-# Pattern for page files: modules/<module>/pages/*.adoc
-_PAGE_FILE_RE = re.compile(r"^modules/[^/]+/pages/.+\.adoc$")
-# Pattern for nav.adoc files: modules/<module>/nav.adoc
-_NAV_FILE_RE = re.compile(r"^modules/[^/]+/nav\.adoc$")
-
-
-def _is_page_or_nav(path: str) -> bool:
-    """upstream のパスがページファイルまたは nav.adoc かを判定する。"""
-    return bool(_PAGE_FILE_RE.match(path) or _NAV_FILE_RE.match(path))
+SNAPSHOT_DIR = os.path.join("tools", "translation", "originals")
+_LABEL_WIDTH = 22
+_PATH_WIDTH = 55
 
 
-def _matches_scope(path: str, scopes: list[str]) -> bool:
-    """パスが指定されたスコープに含まれるかを判定する。
+def _width(text: str) -> int:
+    return sum(2 if unicodedata.east_asian_width(c) in "WF" else 1 for c in text)
 
-    スコープはプレフィックスマッチで判定する。
-    """
-    for scope in scopes:
-        # Normalize: ensure directory scopes end with /
-        if not scope.endswith("/") and not scope.endswith(".adoc"):
-            scope = scope + "/"
-        if path.startswith(scope) or path == scope:
-            return True
-    return False
+
+def _count_line(label: str, value: str) -> str:
+    """ラベルを表示幅 22 に揃え、続けて値を書く。"""
+    return label + " " * max(_LABEL_WIDTH - _width(label), 1) + value
+
+
+def _error(message: str) -> None:
+    print(f"Error: {message}", file=sys.stderr)
+    sys.exit(1)
 
 
 def main() -> None:
@@ -64,122 +66,145 @@ def main() -> None:
     parser.add_argument(
         "--summary",
         action="store_true",
-        help="ファイル単位の集計のみ表示 (ブロック詳細なし)",
+        help="件数だけを表示する (ファイルの明細と未管理のパスの一覧を出さない)",
     )
     parser.add_argument(
         "--upstream-ref",
         default="upstream/main",
-        help="upstream の git ref (デフォルト: upstream/main)",
+        help="比較する upstream の版 (ref またはコミット SHA。デフォルト: upstream/main)",
     )
     args = parser.parse_args()
 
-    # 1. Load manifest (returns empty structure if file doesn't exist)
-    manifest = load_manifest()
-    managed_files = manifest.get("files", {})
-
-    # 2. List all upstream .adoc files via git ls-tree
-    all_upstream = git_ls_tree(args.upstream_ref, "modules/")
-    if not all_upstream:
-        print(
-            f"Warning: no files found in {args.upstream_ref} under modules/",
-            file=sys.stderr,
-        )
-
-    # 3. Filter to page files and nav.adoc, then apply scope
-    upstream_pages = [
-        p for p in all_upstream
-        if _is_page_or_nav(p) and _matches_scope(p, args.paths)
-    ]
-
-    total_upstream = len(upstream_pages)
-
-    # 4. Classify each file
-    synced_files: list[str] = []
-    changed_files: list[tuple[str, int, int]] = []  # (path, outdated_count, new_count)
-    unmanaged_files: list[str] = []
-
-    total_synced_blocks = 0
-    total_tracked_blocks = 0
-
-    for upath in sorted(upstream_pages):
-        file_entry = managed_files.get(upath)
-        if file_entry is None:
-            unmanaged_files.append(upath)
-            continue
-
-        blocks = file_entry.get("blocks", {})
-        num_blocks = len(blocks)
-        total_tracked_blocks += num_blocks
-
-        outdated = 0
-        new = 0
-        synced = 0
-        for block_info in blocks.values():
-            status = block_info.get("status", "")
-            if status == "synced":
-                synced += 1
-            elif status == "outdated":
-                outdated += 1
-            elif status == "new":
-                new += 1
-            # Other statuses (e.g. "removed") count as tracked but not synced
-
-        total_synced_blocks += synced
-
-        if outdated == 0 and new == 0:
-            synced_files.append(upath)
-        else:
-            changed_files.append((upath, outdated, new))
-
-    managed_count = len(synced_files) + len(changed_files)
-    unmanaged_count = len(unmanaged_files)
-
-    # 5. Output
-    print("=== Translation Status ===")
-    print()
-
-    # Managed files summary
-    if total_upstream > 0:
-        pct = managed_count / total_upstream * 100
-        print(
-            f"管理対象ファイル:      "
-            f"{managed_count:,} / {total_upstream:,} upstream files "
-            f"({pct:.1f}%)"
-        )
+    # 1. マニフェスト (ない場合は、すべて未管理として表示する)
+    if os.path.exists(MANIFEST_PATH):
+        try:
+            manifest = load_manifest_checked()
+        except ManifestError as e:
+            _error(str(e))
     else:
-        print(f"管理対象ファイル:      {managed_count:,} / 0 upstream files")
+        manifest = {"version": 1, "files": {}}
+    files = manifest["files"]
 
-    print(f"全同期済み:           {len(synced_files):,}")
-    print(f"変更あり:              {len(changed_files):,}")
+    # 2. 対象版の固定
+    try:
+        sha = git_resolve_commit(args.upstream_ref)
+    except GitError as e:
+        _error(str(e))
 
-    if changed_files and not args.summary:
-        for path, outdated, new in changed_files:
-            parts = []
-            if outdated > 0:
-                parts.append(f"{outdated} outdated")
-            if new > 0:
-                parts.append(f"{new} new")
-            detail = ", ".join(parts)
-            print(f"  {path:<55s} {detail}")
+    # 3. 対象のファイル
+    try:
+        tree = git_ls_tree_checked(sha)
+    except GitError as e:
+        _error(f"cannot list files at {sha} ({e})")
+    if not tree:
+        print(f"Warning: no upstream files found at {sha}", file=sys.stderr)
+    # 管理対象のファイルの存在は、絞り込む前のツリーで判定する (sync-check.py と同じ)
+    tree_all = set(tree)
+    scopes = [repo_relative(p) for p in args.paths]
+    upstream_pages = sorted(p for p in tree_all if is_sync_target(p) and in_scope(p, scopes))
+    managed_upstream = {entry.get("upstream_path", rel) for rel, entry in files.items()}
+    targets = select_targets(files, scopes)
 
+    # 4. 分類
+    synced_files: list[str] = []
+    changed: list[tuple[str, str]] = []
+    untranslated: list[tuple[str, str]] = []
+    deleted: list[str] = []
+    total_synced = 0
+    total_tracked = 0
+
+    for rel_path in targets:
+        entry = files[rel_path]
+        upstream_path = entry.get("upstream_path", rel_path)
+        if upstream_path not in tree_all:
+            deleted.append(rel_path)
+            continue
+        snapshot_path = os.path.join(SNAPSHOT_DIR, rel_path)
+        if not os.path.exists(snapshot_path):
+            changed.append((rel_path, "snapshot not found"))
+            continue
+        with open(snapshot_path, encoding="utf-8") as fh:
+            snapshot = fh.read()
+        upstream = git_show(sha, upstream_path)
+        if upstream is None:
+            _error(f"cannot read {upstream_path} at {sha}")
+        ja = None
+        if os.path.exists(rel_path):
+            with open(rel_path, encoding="utf-8") as fh:
+                ja = fh.read()
+        fa = analyze_file(rel_path, entry, snapshot, upstream, ja)
+
+        total_tracked += len(fa.old_blocks)
+        total_synced += sum(
+            1 for i in range(len(fa.old_blocks)) if fa.states.get(i, SYNCED) == SYNCED
+        )
+
+        counts = fa.counts
+        # 「要反映」は英語の変化があるページ (7.5)。英語が同じで、翻訳状態や
+        # 重複 ID だけが理由の HOLD は「未訳あり」に書き添える
+        if fa.has_english_change or counts["review"]:
+            parts = [
+                f"{counts[k]} {k}"
+                for k in ("outdated", "renamed", "new", "removed", "moved", "review", "hold")
+                if counts[k]
+            ]
+            if not parts:
+                parts = fa.notes()
+            n, unlabeled = fa.to_translate()
+            if n == 0 and unlabeled:
+                suffix = "(0 to translate: xref without label)"
+            else:
+                suffix = f"({n} to translate)"
+            changed.append((rel_path, f"{', '.join(parts)} {suffix}"))
+        summary = fa.untranslated_summary()
+        held_here = counts["hold"] if not (fa.has_english_change or counts["review"]) else 0
+        if summary or held_here:
+            items = [f"{n} {text}" for text, n in sorted(summary.items())]
+            if held_here:
+                items.append(f"{held_here} hold")
+            untranslated.append((rel_path, ", ".join(items)))
+        if not fa.has_english_change and not summary and not counts["hold"]:
+            synced_files.append(rel_path)
+
+    # 件数は、範囲の中で対象 SHA にある管理対象 (日本語のパスで選んだものを
+    # 含む) と、範囲の中の未管理のページから数える
+    unmanaged = [p for p in upstream_pages if p not in managed_upstream]
+    managed_count = len(targets) - len(deleted)
+
+    # 5. 出力
+    print(f"=== Translation Status ({args.upstream_ref} = {sha[:12]}) ===")
     print()
-
-    # Unmanaged files
-    print(f"未翻訳 upstream ファイル:  {unmanaged_count:,}")
-    if unmanaged_files and not args.summary:
-        for path in unmanaged_files:
+    total = managed_count + len(unmanaged)
+    if total:
+        print(_count_line(
+            "管理対象ファイル:",
+            f"{managed_count:>3,} / {total:,} upstream files ({managed_count / total * 100:.1f}%)",
+        ))
+    else:
+        print(_count_line("管理対象ファイル:", f"{managed_count:>3,} / 0 upstream files"))
+    print(_count_line("同期済み:", f"{len(synced_files):>3,}"))
+    print(_count_line("要反映:", f"{len(changed):>3,}"))
+    if not args.summary:
+        for path, detail in changed:
+            print(f"  {path:<{_PATH_WIDTH}} {detail}")
+    print(_count_line("未訳あり:", f"{len(untranslated):>3,}"))
+    if not args.summary:
+        for path, detail in untranslated:
+            print(f"  {path:<{_PATH_WIDTH}} {detail}")
+    print(_count_line("upstream で削除:", f"{len(deleted):>3,}"))
+    if not args.summary:
+        for path in deleted:
             print(f"  {path}")
-
     print()
-
-    # Total block stats
-    if total_tracked_blocks > 0:
-        block_pct = total_synced_blocks / total_tracked_blocks * 100
+    print(_count_line("未翻訳 upstream ファイル:", f"{len(unmanaged):>3,}"))
+    if not args.summary:
+        for path in unmanaged:
+            print(f"  {path}")
+    print()
+    if total_tracked:
         print(
-            f"Total blocks: "
-            f"{total_synced_blocks:,} synced / "
-            f"{total_tracked_blocks:,} tracked "
-            f"({block_pct:.1f}%)"
+            f"Total blocks: {total_synced:,} synced / {total_tracked:,} tracked "
+            f"({total_synced / total_tracked * 100:.1f}%)"
         )
     else:
         print("Total blocks: 0 synced / 0 tracked")

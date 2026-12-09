@@ -73,14 +73,14 @@ python3 tools/translation/sync-translate.py --resume
 
 ### sync-check.py — upstream 変更検知
 
-upstream との差分をブロック単位で検出し、マニフェストのステータスを更新する。`sync-translate.py` が内部的に呼び出すため、通常は単体で実行する必要はない。
+前回の英語 (スナップショット) と upstream の英語を、ID ではなく内容で対応づけて (SYNC-SPEC 5.5)、変わったブロックを日本語の行番号つきで報告する。ラベルは `OUTDATED` (内容が変わった)、`NEW` (追加。日本語のどこに入るかを `after ja: L<n>` で示す)、`REMOVED` (削除)、`MOVED` (並べ替え)、`RENAMED` (見出しの変更)。挿入や削除で ID がずれただけのブロックは `N blocks kept (IDs shifted)` と数だけ表示し、同じ内容のブロックの並べ替えは `blocks reordered` と表示する。最初の行の `TARGET` に、比べた upstream のコミット SHA を表示する。`sync-translate.py` が内部で同様の検知を行うため、通常は単体で実行する必要はない。
 
-あわせて、マニフェストで `synced` なのに日本語ファイルに対応するブロックがないもの (訳漏れ) を `MISSING` として報告し `new` に戻す。前回までに検知済みで未翻訳のブロックは `PENDING` として報告する。隣の段落に統合されているだけのブロック (空行の削除や段落の結合) は訳漏れとして扱わない。英語にある属性参照 (`{ocp-min-version}` など) や URL が日本語にないブロック (古い訳) は `STALE` として報告し `new` に戻す。`sync-translate.py` が現在の訳をもとに英語に合わせて更新する。
+あわせて、マニフェストで `synced` なのに日本語ファイルに対応するブロックがないもの (訳漏れ) を `MISSING`、英語にある属性参照 (`{ocp-min-version}` など) や URL が日本語にないもの (古い訳) を `STALE` として報告し、`--dry-run` でなければ `new` に戻す (`sync-translate.py` が英語に合わせて訳し直す)。既に未訳のブロックは `UNTRANSLATED` と表示する。隣の段落に統合されているだけのブロック (空行の削除や段落の結合) は訳漏れとして扱わない。同じ英語の段落に異なる訳があって組み合わせを決められないブロックは `REVIEW`、日本語で統合された段落の構成員が動いて日本語を組み立てられないファイルは `HOLD` と表示する。upstream で追加・削除されたページは `NEW PAGE` / `DELETED PAGE` と表示する。
 
-翻訳せずに差分の状況だけ確認したい場合に単体実行できる。
+翻訳せずに差分の状況だけ確認したい場合に単体実行できる。`--dry-run` を付けるとマニフェストを書き換えない。
 
 ```bash
-python3 tools/translation/sync-check.py
+python3 tools/translation/sync-check.py --dry-run
 ```
 
 ### sync-init.py — スナップショット + マニフェスト初期化
@@ -101,7 +101,7 @@ python3 tools/translation/sync-mark.py
 
 ### sync-status.py — 翻訳カバレッジダッシュボード
 
-マニフェストを集計し、翻訳の進捗状況をダッシュボード形式で表示する。
+管理対象のファイルを `sync-check.py` と同じ方法で upstream と比べ、同期済み・要反映 (訳すブロックの数つき)・未訳あり・upstream で削除・未翻訳の upstream ファイルに分けて表示する。マニフェストとスナップショットは書き換えない。
 
 ```bash
 python3 tools/translation/sync-status.py

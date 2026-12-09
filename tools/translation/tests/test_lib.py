@@ -10,6 +10,7 @@ import hashlib
 import json
 import os
 import re
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -2867,6 +2868,314 @@ class TestFormatters(unittest.TestCase):
             self._format("詳細はhttps://example.com/a[説明] を参照。\n"),
             "詳細は https://example.com/a[説明] を参照。\n",
         )
+
+# =========================================================================
+# ブロック解析と ID (SYNC-TEST-SPEC 4.2、ID-01..09)
+# =========================================================================
+
+from _lib import block_parser as block_parser_mod  # noqa: E402
+from _lib.block_parser import find_duplicate_ids  # noqa: E402
+
+
+def _ids(text: str) -> list[str]:
+    blocks = parse_blocks(text)
+    generate_block_ids(blocks)
+    return [b.block_id for b in blocks]
+
+
+class TestBlockIdsV2(unittest.TestCase):
+
+    def test_id01_same_heading_twice(self):
+        """ID-01: 同名の見出しの区別"""
+        text = "== Setup\n\np1\n\n=== Sub\n\np2\n\n== Setup\n\np3\n\n=== Sub\n\np4\n"
+        ids = _ids(text)
+        self.assertEqual(ids, [
+            "setup/section_header/0", "setup/prose/0",
+            "setup/sub/section_header/0", "setup/sub/prose/0",
+            "setup~2/section_header/0", "setup~2/prose/0",
+            "setup~2/sub/section_header/0", "setup~2/sub/prose/0",
+        ])
+        self.assertEqual(len(set(ids)), len(ids))
+
+    def test_id02_avoid_earlier_explicit_anchor(self):
+        """ID-02: 前にある明示アンカーとの衝突を避ける"""
+        ids = _ids("[[setup~2]]\n== A\n\n== Setup\n\n== Setup\n")
+        self.assertEqual(ids[1:], [
+            "setup~2/section_header/0", "setup/section_header/0", "setup~3/section_header/0",
+        ])
+
+    def test_id03_avoid_later_explicit_anchor(self):
+        """ID-03: 後ろにある明示アンカーとの衝突を避ける"""
+        ids = _ids("== Setup\n\n== Setup\n\n[[setup~2]]\n== A\n")
+        self.assertEqual(ids[0], "setup/section_header/0")
+        self.assertEqual(ids[1], "setup~3/section_header/0")
+        self.assertEqual(ids[3], "setup~2/section_header/0")
+
+    def test_id10_explicit_anchor_with_parent_path(self):
+        """ID-10: 親を含むパスと同じ明示アンカーとの衝突を避ける"""
+        ids = _ids("== Parent\n=== S\n=== S\n[[parent/s~2]]\n== Other\n")
+        self.assertEqual(ids[2], "parent/s~3/section_header/0")
+        self.assertEqual(ids[4], "parent/s~2/section_header/0")
+        self.assertEqual(len(set(ids)), len(ids))
+        # 共通の祖先がある場合: [[b/s~2]] のセクションのパスは a/b/s~2
+        ids = _ids("== A\n=== B\n==== S\n==== S\n[[b/s~2]]\n=== Other\n")
+        self.assertEqual(ids[3], "a/b/s~3/section_header/0")
+        self.assertEqual(ids[5], "a/b/s~2/section_header/0")
+        self.assertEqual(len(set(ids)), len(ids))
+
+    # ID-04 の基準: 再設計の前のマニフェストと originals/ (SYNC-TEST-SPEC 4.2)
+    _ID04_BASE = "08aac8e"
+
+    def test_id04_existing_ids_unchanged(self):
+        """ID-04: 既存の ID が変わらない (基準のコミットの originals/ とマニフェスト)
+
+        作業ツリーではなく基準のコミットの内容と比べる (ID の生成とマニフェストを
+        同時に変えても、基準からのずれを見つけるため)。
+        """
+        tool = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        repo = os.path.dirname(os.path.dirname(tool))
+
+        def show(path: str) -> str | None:
+            r = subprocess.run(
+                ["git", "show", f"{self._ID04_BASE}:{path}"],
+                cwd=repo, capture_output=True, text=True, encoding="utf-8",
+            )
+            return r.stdout if r.returncode == 0 else None
+
+        manifest = show("tools/translation/manifest.json")
+        if manifest is None:
+            self.skipTest(f"{self._ID04_BASE} is not available in this clone")
+        files = json.loads(manifest)["files"]
+        self.assertGreater(len(files), 100)
+        for path, entry in sorted(files.items()):
+            text = show(f"tools/translation/originals/{path}")
+            with self.subTest(path=path):
+                self.assertIsNotNone(text)
+                blocks = parse_blocks(text)
+                generate_block_ids(blocks)
+                self.assertEqual(len(blocks), len(entry["blocks"]))
+                self.assertEqual(
+                    {b.block_id: compute_block_hash(b.lines) for b in blocks},
+                    {k: v["en_hash"] for k, v in entry["blocks"].items()},
+                )
+
+    def test_id05_duplicate_detection(self):
+        """ID-05: 解析の時点の重複の検査"""
+        text = "== Setup\n\np1\n\n== Setup\n\np1\n"
+        with mock.patch.object(
+            block_parser_mod, "_unique_section_slug",
+            lambda parent, slug, used, anchors: slug,
+        ):
+            blocks = parse_blocks(text)
+            generate_block_ids(blocks)
+        self.assertEqual(find_duplicate_ids(blocks), [
+            ("setup/section_header/0", 1, 5), ("setup/prose/0", 3, 7),
+        ])
+
+    def test_id06_two_pending_titles(self):
+        """ID-06: 待機中のタイトルが 2 つ (2.4.1)"""
+        def shape(text):
+            return [(b.block_type, b.lines[0], b.attrs, b.title) for b in parse_blocks(text)]
+
+        self.assertEqual(shape("[source,yaml]\n.A\n.B\n----\nx\n----\n"), [
+            ("block_attribute", "[source,yaml]", [], None),
+            ("block_title", ".A", [], None),
+            ("code_block", ".B", [], ".B"),
+        ])
+        self.assertEqual(shape(".A\n[source,yaml]\n.B\n----\nx\n----\n"), [
+            ("block_title", ".A", [], None),
+            ("block_attribute", "[source,yaml]", [], None),
+            ("code_block", ".B", [], ".B"),
+        ])
+        self.assertEqual(
+            [b.block_type for b in parse_blocks(".A\n[x]\n== H\n")],
+            ["block_title", "block_attribute", "section_header"],
+        )
+
+    def _assert_lines_kept(self, text):
+        blocks = parse_blocks(text)
+        lines = text.split("\n")
+        if lines and lines[-1] == "":
+            lines.pop()
+        starts = [b.start_line for b in blocks]
+        self.assertEqual(starts, sorted(starts))
+        covered = {}
+        for k, b in enumerate(blocks):
+            for n in range(b.start_line, b.end_line + 1):
+                self.assertNotIn(n, covered, f"line {n} in two blocks")
+                covered[n] = k
+        for n, line in enumerate(lines, 1):
+            if line.strip():
+                self.assertIn(n, covered, f"line {n} lost: {line!r}")
+        from collections import Counter
+        self.assertEqual(
+            Counter(l for b in blocks for l in b.lines if l.strip()),
+            Counter(l for l in lines if l.strip()),
+        )
+
+    def test_id07_no_line_lost(self):
+        """ID-07: 行が失われない (性質テスト + 現在の originals/ と modules/)"""
+        import random
+        rng = random.Random(20261209)
+        pieces = [
+            "[source,bash]", "[[a]]", "[#b]", "[NOTE]", "[cols=\"1,2\"]", ".Title",
+            ".Other", "----", "....", "====", "|===", "+", "* item", "** sub",
+            ". step", "== Head", "=== Sub", "NOTE: n", "text", "more text",
+            "term:: def", ":attr: v", "", "",
+        ]
+        for trial in range(300):
+            text = "\n".join(rng.choice(pieces) for _ in range(rng.randint(1, 30))) + "\n"
+            with self.subTest(trial=trial):
+                self._assert_lines_kept(text)
+        tool = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        repo = os.path.dirname(os.path.dirname(tool))
+        paths = []
+        for base in (os.path.join(tool, "originals", "modules"), os.path.join(repo, "modules")):
+            for dirpath, _, names in os.walk(base):
+                paths += [os.path.join(dirpath, n) for n in names if n.endswith(".adoc")]
+        self.assertGreater(len(paths), 100)
+        for path in sorted(paths):
+            with open(path, encoding="utf-8") as fh:
+                text = fh.read()
+            with self.subTest(path=path):
+                self._assert_lines_kept(text)
+
+    def test_id08_empty_slug(self):
+        """ID-08: 空になる slug"""
+        self.assertEqual(_ids("== ???\n\nbody\n\n== !!!\n\nbody\n"), [
+            "_empty/section_header/0", "_empty/prose/0",
+            "_empty~2/section_header/0", "_empty~2/prose/0",
+        ])
+
+    def test_id09_kept_behaviours(self):
+        """ID-09: 変えない動作の固定 (2.4.1、3.2、3.4)"""
+        text = (
+            "include::a.adoc[]\n\nimage::x.png[]\n\nAddress fd10:0:2::1 is used.\n\n"
+            "- x\n- y\n\n* a\n** b\n\n== X [[x]]\n\n[[ya]]\n\n== Y\n\n== A\n\n==== B\n\n"
+            ".Expected output\n[source,bash]\n----\nls\n----\n\n"
+            "[[c]]\n[source,yaml]\n----\nk: v\n----\n"
+        )
+        blocks = parse_blocks(text)
+        generate_block_ids(blocks)
+        got = [(b.block_type, b.block_id) for b in blocks]
+        self.assertEqual(got, [
+            ("list_item", "_root/list_item/0"),
+            ("list_item", "_root/list_item/1"),
+            ("list_item", "_root/list_item/2"),
+            ("prose", "_root/prose/0"),
+            ("list_item", "_root/list_item/3"),
+            ("list_item", "_root/list_item/4"),
+            ("section_header", "x-x/section_header/0"),
+            ("block_attribute", "x-x/block_attribute/0"),
+            ("section_header", "ya/section_header/0"),
+            ("section_header", "a/section_header/0"),
+            ("section_header", "a/b/section_header/0"),
+            ("code_block", "a/b/code_block/0"),
+            ("block_attribute", "a/b/block_attribute/0"),
+            ("code_block", "a/b/code_block/1"),
+        ])
+        code = blocks[11]
+        self.assertEqual(code.lines[:3], ["[source,bash]", ".Expected output", "----"])
+        self.assertEqual(code.start_line, text.split("\n").index(".Expected output") + 1)
+        self.assertEqual(blocks[13].attrs, ["[source,yaml]"])
+
+
+# =========================================================================
+# 統合先と分割の決定 (SYNC-TEST-SPEC 4.3、CO-19..22)
+# =========================================================================
+
+from _lib.anchor_matching import (  # noqa: E402
+    classify_unmatched_en_blocks_with_hosts,
+    split_absorbed_blocks,
+)
+
+
+class TestMergeHosts(unittest.TestCase):
+
+    def _parse(self, en_text, ja_text):
+        en, ja = parse_blocks(en_text), parse_blocks(ja_text)
+        return en, ja, match_blocks(en, ja)
+
+    def test_co19_either_side_goes_to_next(self):
+        """CO-19: 前後どちらにも入り得る未対応ブロックは後ろの隣に統合済み"""
+        en, ja, m = self._parse(
+            "Use oc first.\n\nThen continue.\n\nRun virtctl next.\n",
+            "oc を使います。\n補足です。\n\nvirtctl を実行します。\n続きます。\n",
+        )
+        self.assertEqual(m, [(0, 0), (2, 1)])
+        missing, absorbed = classify_unmatched_en_blocks_with_hosts(en, ja, m)
+        self.assertEqual((missing, absorbed), ([], {1: 2}))
+
+    def test_co20_one_side_only(self):
+        """CO-20: 片側だけ条件を満たす列"""
+        en, ja, m = self._parse(
+            "Use oc first.\n\nX para.\n\nY para.\n\nRun virtctl next.\n",
+            "oc を使います。\n補足です。\n\nvirtctl を実行します。\n",
+        )
+        self.assertEqual(m, [(0, 0), (3, 1)])
+        missing, absorbed = classify_unmatched_en_blocks_with_hosts(en, ja, m)
+        self.assertEqual((missing, absorbed), ([2], {1: 0}))
+
+    def test_co21_list_marker_compared_as_string(self):
+        """CO-21: リスト記号の一致は文字列で比べる
+
+        パーサはリスト記号で始まる行でブロックを分けるため、統合先で記号が
+        比べられるのは各部分の先頭行 (ここでは受け皿自身の部分)。
+        """
+        en_text = "* Run oc.\n\nThen continue.\n"
+        for marker, splits in (("*", True), ("**", False)):
+            with self.subTest(marker=marker):
+                en, ja, m = self._parse(en_text, f"{marker} oc を実行します。\n次に続けます。\n")
+                self.assertEqual(m, [(0, 0)])
+                _, absorbed = classify_unmatched_en_blocks_with_hosts(en, ja, m)
+                self.assertEqual(absorbed, {1: 0})
+                split = split_absorbed_blocks(en, ja, m)
+                if splits:
+                    self.assertEqual(split, {0: ["* oc を実行します。"], 1: ["次に続けます。"]})
+                else:
+                    self.assertEqual(split, {})
+
+    def test_co22_host_used_once(self):
+        """CO-22: 受け皿を 2 回使わない"""
+        en, ja, m = self._parse(
+            "First paragraph.\n\nUse the oc command.\n\nLast paragraph.\n",
+            "最初の段落。\noc コマンドを使います。\n",
+        )
+        self.assertEqual(m, [(1, 0)])
+        _, absorbed = classify_unmatched_en_blocks_with_hosts(en, ja, m)
+        self.assertEqual(absorbed, {0: 1, 2: 1})
+        self.assertEqual(
+            split_absorbed_blocks(en, ja, m),
+            {0: ["最初の段落。"], 1: ["oc コマンドを使います。"]},
+        )
+
+
+class TestCollectFilesDedup(unittest.TestCase):
+
+    def test_bc03_dedup_keeps_first_position(self):
+        """BC-03: 同じファイルは最初に現れた位置に 1 回だけ。存在しないパスは警告"""
+        import contextlib
+        import io
+        from _lib.common import _collect_files
+        with tempfile.TemporaryDirectory() as d:
+            pages = os.path.join(d, "modules", "foo", "pages")
+            os.makedirs(pages)
+            for name in ("a.adoc", "b.adoc"):
+                with open(os.path.join(pages, name), "w") as fh:
+                    fh.write("x\n")
+            cwd = os.getcwd()
+            os.chdir(d)
+            try:
+                err = io.StringIO()
+                with contextlib.redirect_stderr(err):
+                    got = _collect_files(
+                        ["modules/foo", "modules/foo/pages/a.adoc", "no/such/path"]
+                    )
+            finally:
+                os.chdir(cwd)
+        self.assertEqual(got, ["modules/foo/pages/a.adoc", "modules/foo/pages/b.adoc"])
+        self.assertIn("no/such/path", err.getvalue())
+
 
 if __name__ == "__main__":
     unittest.main()

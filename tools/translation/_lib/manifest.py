@@ -45,6 +45,56 @@ def load_manifest() -> dict:
         return json.load(f)
 
 
+class ManifestError(Exception):
+    """マニフェストを読めない (UTF-8 や JSON でない、必須のキーがない、型が違う)。"""
+
+
+def load_manifest_checked(path: str = MANIFEST_PATH) -> dict:
+    """マニフェストを読み込み、形を検査する。
+
+    ファイルがない場合は :class:`FileNotFoundError`。UTF-8 や JSON として
+    読めない、``version`` か ``files`` がない、ファイルに ``blocks`` がない、
+    ブロックに ``status`` か ``en_hash`` がない、値の型が違う場合は、ファイル名と理由を含む
+    :class:`ManifestError` (SYNC-SPEC 7「マニフェストの読み込みの失敗」)。
+    """
+    with open(path, "rb") as f:
+        raw = f.read()
+    try:
+        data = json.loads(raw.decode("utf-8"))
+    except UnicodeDecodeError as e:
+        raise ManifestError(f"{path}: not valid UTF-8 ({e})") from None
+    except json.JSONDecodeError as e:
+        raise ManifestError(f"{path}: not valid JSON ({e})") from None
+    if not isinstance(data, dict):
+        raise ManifestError(f"{path}: top level is not an object")
+    for key in ("version", "files"):
+        if key not in data:
+            raise ManifestError(f"{path}: missing '{key}'")
+    if not isinstance(data["version"], int) or isinstance(data["version"], bool):
+        raise ManifestError(f"{path}: 'version' is not an integer")
+    if not isinstance(data["files"], dict):
+        raise ManifestError(f"{path}: 'files' is not an object")
+    for rel, entry in data["files"].items():
+        if not isinstance(entry, dict):
+            raise ManifestError(f"{path}: files['{rel}'] is not an object")
+        if "blocks" not in entry:
+            raise ManifestError(f"{path}: files['{rel}'] has no blocks")
+        blocks = entry["blocks"]
+        if not isinstance(blocks, dict):
+            raise ManifestError(f"{path}: files['{rel}'].blocks is not an object")
+        for bid, info in blocks.items():
+            if not isinstance(info, dict):
+                raise ManifestError(f"{path}: files['{rel}'].blocks['{bid}'] is not an object")
+            for field in ("status", "en_hash"):
+                if not isinstance(info.get(field), str):
+                    raise ManifestError(
+                        f"{path}: files['{rel}'].blocks['{bid}'] has no {field}"
+                    )
+        if "upstream_path" in entry and not isinstance(entry["upstream_path"], str):
+            raise ManifestError(f"{path}: files['{rel}'].upstream_path is not a string")
+    return data
+
+
 def save_manifest(data: dict) -> None:
     """マニフェストをディスクに書き出す。
 
