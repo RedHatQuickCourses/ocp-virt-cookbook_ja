@@ -10,9 +10,10 @@ upstream リポジトリ (`RedHatQuickCourses/ocp-virt-cookbook`) の英語コ�
 
 - upstream を第2 git remote として追加し、英語コンテンツの最新状態を常にローカルに保持する
 - 翻訳時点の英語原文を **スナップショット** として `tools/translation/originals/` に保存する
-- スナップショットと upstream の現在の英語を **ブロック単位** で比較し、変更を検知する
-- 変更があったブロックを **不変アンカー照合** で日本語ファイル内の該当行にマッピングする
-- 翻訳状況は **マニフェスト JSON** でブロック単位に管理する
+- スナップショットと upstream の英語を **ブロック単位** で比較し、変更を検知する。ブロックどうしは ID ではなく内容で対応づける (**版間の対応づけ**、5.5)。セクションの途中にブロックが挿入・削除されて後ろのブロックの ID がずれても、内容が同じブロックは変更として扱わない
+- スナップショットのブロックを **不変アンカー照合** (5.3) で日本語ファイル内の該当行にマッピングする。版間の対応づけと組み合わせて、upstream の各ブロックに対応する日本語を求める
+- 翻訳状況は **マニフェスト JSON** でブロック単位に管理する。マニフェストに記録するのは、スナップショットの各ブロックに対する日本語の状態 (訳があるか) だけで、upstream での英語の変化は記録しない (毎回スナップショットと upstream から計算する)
+- 比較する upstream の版は、実行の最初に完全なコミット SHA に固定し、同じ実行の中 (`--resume` での再開を含む) では同じ SHA を使う (7.2, 7.4)
 
 ### 1.3 運用ルール
 
@@ -21,9 +22,11 @@ upstream リポジトリ (`RedHatQuickCourses/ocp-virt-cookbook`) の英語コ�
 1. **段落の統合禁止** — 英語の2段落を日本語の1段落にまとめない
 2. **段落の分割禁止** — 英語の1段落を日本語の複数段落に分けない
 3. **セクション・段落の並べ替え禁止** — 英語と同じ順序を維持する
-4. **全ブロック一括反映** — `sync-check.py` で変更が検知されたファイルは、全ての `outdated` / `new` ブロックを翻訳に反映してから `sync-mark.py` でマークする。部分的なマークは行わない
+4. **全ブロック一括反映** — `sync-check.py` で変更が検知されたファイルは、全ての変更 (`OUTDATED` / `NEW` / `REMOVED`) を翻訳に反映してから `sync-mark.py` でマークする。マークはファイル単位でだけ行う (ブロック単位のマークはない)
 
-ルール 1-3 により、英語スナップショットと日本語ファイルのブロック構造が 1:1 で対応し、位置ベースの照合が確実に機能する。ルール 4 により、スナップショットとマニフェストの整合性が常に保たれる。
+ルール 1-3 により、英語スナップショットと日本語ファイルのブロック構造が 1:1 で対応し、不変アンカー照合 (5.3) が確実に機能する。ルール 4 により、スナップショットとマニフェストの整合性が常に保たれる。
+
+旧実装は、スナップショットと upstream のブロックを ID (セクション/種別/出現順) で比べていた。セクションの途中に 1 ブロック挿入されると、後ろの同種ブロックの ID が 1 つずつずれ、内容が同じでも「変更」と判定して、別のブロックの旧訳を参考に訳し直していた (2026-12-02 の同期では 13 ページで 36 ブロック)。現在は版間の対応づけ (5.5) で内容から対応を決める。
 
 ### 1.4 前提条件
 
@@ -200,7 +203,9 @@ _root/document_header/0           ← L1-2: "= 仮想マシン向けの専用 CP
 | セクション見出し変更 | そのセクション内の全 ID が変わる |
 | 異なる種別のブロック追加 | 影響なし (ordinal は種別ごと) |
 
-ordinal のずれは `sync-check.py` がハッシュ比較で検知するため、実運用上の問題にはならない (後述のセクション 7.2 参照)。
+このため、ブロック ID は **1 つの版の中でだけ** ブロックを指す。スナップショットの ID と upstream の ID は、文字列が同じでも同じブロックとは限らない (例: セクションの先頭の段落 A が削除された `A B → B` では、スナップショットの `/prose/0` は削除された A、upstream の `/prose/0` は残った B)。版をまたぐ対応は ID ではなく版間の対応づけ (5.5) で決め、旧 ID と新 ID を別々に持つ。
+
+マニフェストのキーはスナップショットの ID であり、`sync-mark.py` がスナップショットを upstream に進めるときに、upstream の ID で辞書を作り直す (7.3)。
 
 ---
 
@@ -231,11 +236,11 @@ def compute_block_hash(lines: list[str]) -> str:
 
 ---
 
-## 5. 不変アンカー照合アルゴリズム
+## 5. ブロックの照合アルゴリズム
 
 ### 5.1 目的
 
-英語スナップショットのブロックと日本語ファイルのブロックを対応づけ、変更があった英語ブロックに対応する **日本語側の行番号** を特定する。
+英語スナップショットのブロックと日本語ファイルのブロックを対応づけ、変更があった英語ブロックに対応する **日本語側の行番号** を特定する (不変アンカー照合、5.2-5.4)。スナップショットと upstream の英語ブロックの対応は、版間の対応づけ (5.5) で求め、二つを合成して使う (5.6)。
 
 ### 5.2 不変アンカーの定義
 
@@ -281,6 +286,68 @@ JA: [anchor_A] [prose_1'] [prose_2'] [anchor_B]
 
 インデックスページはコードブロックが少ないが、定義リストの xref パスやセクション見出しがアンカーとして機能する。
 
+### 5.5 版間の対応づけ (スナップショット ↔ upstream)
+
+#### 目的
+
+スナップショット (旧) と upstream の対象版 (新) の英語ブロックを、ID ではなく内容で対応づける。`sync-check.py`、`sync-status.py`、`sync-translate.py`、`sync-mark.py` は同じ関数 (`_lib/en_alignment.py`) を使う。この関数は副作用を持たない (ファイルやマニフェストを読み書きしない)。英語どうしの比較なので、英日の照合 (5.3) とは別に行う。
+
+#### 結果
+
+旧ブロックと新ブロックを、ページ内の出現インデックスの **1 対 1 の組** で対応づける。旧・新のどのインデックスも、組に使われるのは最大 1 回。旧 ID と新 ID は別々に持つ (3.5)。
+
+| 分類 | 意味 |
+|---|---|
+| `unchanged` | 種別が同じで、全行の内容が一致する (4.2 の正規化後。属性行やタイトル行も含む)。ID (出現順) がずれただけのものもここに入る |
+| `edited` | 根拠 (後述) をもって旧ブロックと組にしたが、内容が異なる |
+| `added` | 新にだけあるブロック |
+| `deleted` | 旧にだけあるブロック |
+
+あわせて次の情報を返す:
+
+- `moved`: 組のうち、順序を保つ骨格 (後述のステップ 2) から外れたもの (本当に並べ替えられたもの)。挿入・削除で ID がずれただけのものは含めない
+- セクションの対応: 旧セクションと新セクションの組 (見出しの変更を含む)
+- 曖昧な組: 同じ内容のブロックが複数あり、どの組み合わせか英語だけでは決められなかったもの (ステップ 3)
+
+#### 手順
+
+1. **完全一致の候補**: 各ブロックのキーを (種別, 正規化した全行) とする。ハッシュ (4.2) は索引に使うが、一致の判定は本文の比較で行う。ブロック間の空行は比較しない (9.27 のレイアウトとして別に扱う)
+2. **ページ内で一意な完全一致**: 旧・新のそれぞれでページ内に 1 回だけ現れるキーを組にする。これらに対して順序を保つ最長共通部分列 (`difflib.SequenceMatcher`、`autojunk=False`) を求め、その組を **骨格** とする。骨格に入らなかった一意な組も `unchanged` とし、`moved` を付ける (セクションをまたぐ移動も含む)
+3. **重複する完全一致**: ページ内に 2 回以上現れるキー (例: `vm-export-import.adoc` の 9 個の `Expected output:`) は、手順 2 では組にしない。順序 diff で先に誤った組を作ると、残りが見かけ上「一意」になるため。重複するキーは、骨格の隣り合う 2 組に挟まれた区間ごとに、対応するセクション (手順 5) の中で、順序を保って組にする。直後のブロック (`Expected output:` の後のコードブロックなど) も組になっている候補を優先する。それでも組み合わせが 1 つに決まらないものは「曖昧な組」として返す
+4. **変更されたブロックの組**: 手順 2-3 で組にならなかった旧・新のブロックを、骨格の隣り合う 2 組に挟まれた区間ごとに、対応するセクションの中で組にする。区間の境界には `moved` の組を使わない。テキストの類似度は使わない (似ていても別の手順であることがあり、判定の確かさを保証できないため)。組にする根拠は次のどれか:
+   a. **識別子の一致**: 種別が同じで、次のどれかが一致する。参照 (xref の参照先、URL、画像、include 先) の集合、明示アンカー (`[[id]]`、`[#id]`)、コードブロックのコード本体全体 (区切り行の間の全行。`#` のコメント行も含む。タイトルや属性の変更は `edited` になる)。その識別子が、区間内の未対応の旧ブロックの中でも、新ブロックの中でも 1 つだけの場合に限る。5.3 のコードのフィンガープリントはコメント行を除くため、ここでは使わない
+   b. **1 対 1 の位置**: a の後、区間内に未対応の旧ブロックと新ブロックが同じ種別で 1 つずつだけ残っている
+   c. **矛盾の除外**: 旧と新の両方が明示アンカーまたは参照を持ち、それが異なる場合は、a・b に当てはまっても組にしない
+   d. それ以外は組にせず、旧を `deleted`、新を `added` とする。複数ブロックの置き換えを先頭から順に組にすることはしない。このため、参照を持たない段落が連続して複数編集された場合は、旧訳を参考にせず新規に訳す
+5. **セクションの対応**: 旧セクションと新セクションは、次のどれかで対応づける。
+   - 明示アンカーが同じ
+   - 見出しブロックが手順 2-4 で組になった (親セクションどうしが対応していることが前提)
+   - 旧セクションの子のうちページ内で一意な完全一致で組になったもの (2 件以上) がすべて新セクションにあり、新セクションの側も同じ (子のまとまりによる対応)。定型の段落 1 つが移動しただけでは対応とみなさない
+
+   手順 2 の結果 (一意な完全一致の見出し、明示アンカー、子のまとまり) からセクションの対応を決め、その対応を使って手順 3-4 を行う。手順 4 で見出しブロックが組になったら、そのセクションも対応に加え、未対応のブロックに手順 3-4 をもう一度行う (対応が増えなくなるまで。親セクションから子セクションへ順に決まる)。見出しが変わったセクションでは、見出しブロックは `edited` (見出しだけ訳し直す)、子は 1 つずつ手順 1-4 で比べる。子がすべて編集されて根拠がない場合は対応づけない (旧セクションの子は `deleted`、新セクションの子は `added`)
+
+#### 例
+
+`modules/vm-configuration/pages/index.adoc` で、upstream が `topics` の 8 番目の項目 (`instancetype-preference.adoc` への xref) の文を変え、その直後に `change-vm-instancetype.adoc` の項目を挿入した場合:
+
+| 旧 | 新 | 分類 |
+|---|---|---|
+| `topics/list_item/0`-`/6` | `topics/list_item/0`-`/6` | `unchanged` |
+| `topics/list_item/7` | `topics/list_item/7` | `edited` (`instancetype-preference.adoc` の xref が双方で一意) |
+| — | `topics/list_item/8` | `added` |
+| `topics/list_item/8`-`/14` | `topics/list_item/9`-`/15` | `unchanged` (ID がずれただけ。`moved` ではない) |
+
+旧実装は ID で比べたため、`/8`-`/14` の 7 項目も変更と判定し、ずれた旧訳を参考に訳し直していた。
+
+### 5.6 二つの対応の合成
+
+upstream の各ブロックに対応する日本語は、版間の対応 (5.5、新 → 旧) と英日の照合 (5.3、旧 → JA) をつないで求める。
+
+- 英日の照合は、これまでどおりスナップショットと日本語の間で行う (日本語側の欠落や統合済み段落を扱うため。9.26)。版間の対応づけで置き換えない
+- 統合済みのブロック (9.26) は、統合先の JA ブロックを分割できれば分割した部分を使う。分割できない場合、統合したブロックどうしが新でも `unchanged` のまま隣り合っていれば、これまでどおり統合先の JA を 1 回だけ出力する。片方だけが移動・削除・編集された場合は、その出力では内容が重複するか欠けるため、ファイルを **保留** (`HOLD`) にする。保留したファイルは日本語を書き換えず、マークしない。JA の段落を EN に合わせて分けてから再実行する
+- JA にだけあるアンカー (9.29) は、合成した対応で直後のブロックと一緒に移動する
+- 曖昧な組 (5.5 手順 3) は、候補の旧ブロックの日本語と翻訳状態 (6.3) がすべて同じなら、どの組み合わせでも出力は同じなので、順序を保つ組を使う。異なる場合は組にせず `added` として英語から訳し、`REVIEW` の警告を出す (どの手直し済みの訳を動かしたかを英語だけでは復元できないため)
+
 ---
 
 ## 6. マニフェスト JSON スキーマ
@@ -297,19 +364,20 @@ tools/translation/manifest.json
 
 ```json
 {
-  "version": 1,
+  "version": 2,
   "upstream_remote": "upstream",
   "upstream_branch": "main",
   "files": {
     "<relative_path>": {
       "upstream_path": "<upstream側の相対パス>",
-      "upstream_commit": "<upstream リポジトリの Git コミット SHA — 最後に sync-check.py でチェックした時点の upstream/main HEAD>",
+      "upstream_commit": "<スナップショットの英語を取得した upstream のコミット SHA (完全な 40 文字)。sync-init.py と sync-mark.py だけが書く>",
       "initialized_at": "<ISO 8601 タイムスタンプ>",
       "blocks": {
-        "<block_id>": {
+        "<スナップショットのブロック ID>": {
           "type": "<ブロック種別>",
-          "en_hash": "<英語原文のハッシュ (16文字)>",
-          "status": "synced | outdated | new | removed",
+          "en_hash": "<スナップショットの英語のハッシュ (16文字)>",
+          "status": "synced | untranslated | stale",
+          "reason": "<status が untranslated のときだけ: missing | failed>",
           "synced_at": "<ISO 8601 タイムスタンプ>"
         }
       }
@@ -318,26 +386,46 @@ tools/translation/manifest.json
 }
 ```
 
+`blocks` のキーと `en_hash` は、常にスナップショット (`originals/<path>`) のブロックと一致する。`sync-check.py` は ID やハッシュを書き換えない。
+
 ### 6.3 ステータス値
+
+ステータスは、スナップショットの各ブロックに対する **日本語の状態** を表す。upstream での英語の変化は保存しない。
 
 | ステータス | 意味 |
 |---|---|
-| `synced` | 日本語翻訳が現在の英語原文に対応済み |
-| `outdated` | upstream で英語が変更されたが、日本語に未反映 |
-| `new` | upstream で追加されたブロック (初回翻訳時には存在しなかった) |
-| `removed` | upstream でブロックが削除された |
+| `synced` | 日本語にこのブロックの訳がある |
+| `untranslated` | 日本語にこのブロックの訳がない。`reason` は `missing` (登録時または監査で欠落を検出。9.26) か `failed` (新規ページの翻訳で API が失敗し、英語のまま書き出した。9.16) |
+| `stale` | 日本語に訳はあるが、英語にある属性参照や URL が欠けている古い訳 (9.28) |
+
+`sync-check.py` が報告する英語の変化 (`OUTDATED` = 内容が変わった、`NEW` = 追加された、`REMOVED` = 削除された、`MOVED` = 並べ替えられた) は、毎回スナップショットと upstream から版間の対応づけ (5.5) で計算する。本仕様書で「`outdated` のブロック」「`new` のブロック」と書くときは、この計算結果 (`edited` / `added`) を指す。
+
+旧実装 (version 1) は英語の変化も `outdated` / `new` / `removed` としてマニフェストに保存していた。check の時点でスナップショットの ID のまま状態を書くため、`A B → B` のように削除と ID のずれが重なると、同じ ID に「削除」と「残った別のブロック」の 2 つの意味が生じて記録できなかった。また `new` は「upstream で追加された」と「スナップショットにあるが訳がない」の両方に使われていた。
 
 ### 6.4 設計上の決定事項
 
 - **日本語のハッシュは保存しない**: 本システムは「upstream の英語変更を検知する」ことが目的であり、日本語側の変更追跡は git で行う。
-- **ブロック ID が辞書キー**: O(1) ルックアップを実現する。
+- **ブロック ID が辞書キー**: O(1) ルックアップを実現する。キーはスナップショットの ID であり、版をまたぐ対応には使わない (3.5)。
+- **英語の変化は保存しない**: check と translate は、固定した対象 SHA (7.2) から同じ対応表を何度でも計算できるため、保存しなくてよい。翻訳の途中経過は進捗ファイル (9.16) に記録する。
 - **JSON のキーはソート順で出力**: `json.dump(data, sort_keys=True, indent=2)` により、git diff でのノイズを最小化する。
+- **書き込みは原子的に行う**: 一時ファイルに書いてから置き換える (`os.replace`)。中断してもマニフェストが壊れない。
+
+### 6.4.1 version 1 からの移行
+
+各スクリプトは version 1 のマニフェストを読むと、次の条件をすべて満たす場合に限り version 2 として読み替え、次に書き出すときに `version: 2` で保存する。
+
+- 全ブロックの状態が `synced` または `new`
+- 各ファイルの `blocks` のキーと `en_hash` が、スナップショットを現在のパーサで解析した結果と一致する
+
+`new` は `untranslated` (`reason: missing`) に読み替える。条件を満たさない場合 (旧実装の `sync-check.py` を実行した後のマニフェストには、`outdated` / `removed` や、upstream の ID で追加された `new` が入っている) はエラー終了し、main のマニフェストに戻すよう案内する: `Error: manifest.json has states written by the old sync-check (outdated/removed). Restore it from main: git checkout main -- tools/translation/manifest.json`。旧実装で部分的に翻訳したブランチは、旧実装で完了させてから移行する。
+
+2026-12-09 時点の main のマニフェスト (103 ファイル、13,739 ブロック、すべて `synced`) は条件を満たすため、スナップショットの再生成や `sync-init.py --force` は不要。
 
 ### 6.5 具体例
 
 ```json
 {
-  "version": 1,
+  "version": 2,
   "upstream_remote": "upstream",
   "upstream_branch": "main",
   "files": {
@@ -355,7 +443,8 @@ tools/translation/manifest.json
         "gaiyou/prose/0": {
           "type": "prose",
           "en_hash": "b2c3d4e5f6789012",
-          "status": "outdated",
+          "status": "untranslated",
+          "reason": "missing",
           "synced_at": "2026-08-12T10:30:00Z"
         },
         "suteppu-1.../code_block/0": {
@@ -426,8 +515,8 @@ python3 tools/translation/sync-init.py --dry-run
    d. マニフェストに既存かつ `--force` なしなら警告してスキップ
    e. 英語原文を `tools/translation/originals/<相対パス>` にコピー
    f. 英語原文をブロック解析し、各ブロックのハッシュを計算
-   g. 日本語ファイルを英語原文と照合し (9.26)、日本語に対応するブロックがあるものを `status: "synced"`、欠落しているものを `status: "new"` としてマニフェストにエントリを作成する (日本語ファイルがなければ全ブロック `new`)
-   h. `git rev-parse <ref>` で upstream コミット SHA を記録
+   g. 日本語ファイルを英語原文と照合し (9.26)、日本語に対応するブロックがあるものを `status: "synced"`、欠落しているものを `status: "untranslated"` (`reason: "missing"`) としてマニフェストにエントリを作成する (日本語ファイルがなければ全ブロック `untranslated`)
+   h. `git rev-parse <ref>^{commit}` で upstream コミット SHA (完全な 40 文字) を記録。英語原文の取得 (b) もこの SHA で行う
 3. マニフェストを書き出し
 
 #### 出力例
@@ -449,7 +538,7 @@ modules/networking/pages/index.adoc: initialized (23 blocks)
 
 #### 用途
 
-スナップショットと upstream の現在の英語を比較し、変更があったブロックを検知する。変更ブロックを不変アンカー照合で日本語ファイルの行番号にマッピングして報告する。
+スナップショットと upstream の英語を版間の対応づけ (5.5) で比較し、変更があったブロックを検知する。変更ブロックを不変アンカー照合で日本語ファイルの行番号にマッピングして報告する。あわせて、スナップショットと日本語を照合して訳漏れ (`MISSING`) と古い訳 (`STALE`) を監査する。
 
 #### 使い方
 
@@ -474,44 +563,53 @@ python3 tools/translation/sync-check.py --verbose
 | `paths` (位置, `nargs="*"`) | チェック範囲。デフォルト: `["modules"]` |
 | `--fetch` | チェック前に `git fetch upstream` を実行 |
 | `--verbose` | 変更ブロックの英語 diff を表示 |
-| `--dry-run` | マニフェストのステータスを更新しない (レポートのみ) |
-| `--upstream-ref` | デフォルト: `upstream/main` |
+| `--dry-run` | マニフェストを更新しない (レポートのみ) |
+| `--upstream-ref` | 比較する upstream の版 (ref またはコミット SHA)。デフォルト: `upstream/main` |
 
 #### 処理フロー
 
-1. マニフェストを読み込み
-2. 指定パスに該当する管理対象ファイルを処理:
-   a. スナップショットを `tools/translation/originals/<path>` から読み込み
-   b. 現在の upstream 英語を `git show <ref>:<path>` で取得
-   c. upstream にファイルが存在しない場合: "upstream で削除" と報告
-   d. 両方をブロック解析
-   e. ブロック ID でスナップショットと upstream のブロックを照合
-   f. 各ブロックの upstream ハッシュを計算し、マニフェストの `en_hash` と比較
-   g. ハッシュが異なるブロック → `outdated` にマーク
-   h. upstream にあるがマニフェストにないブロック → `new` で追加
-   i. マニフェストにあるが upstream にないブロック → `removed` にマーク
-3. 変更ブロックについて、不変アンカー照合を実行し日本語ファイルの行番号を特定
-4. 管理対象外の upstream ファイル (未翻訳) も別セクションで報告
-5. `--dry-run` でなければマニフェストを更新 (ステータスのみ。ハッシュとスナップショットは `sync-mark.py` が更新する)
+1. マニフェストを読み込む (version 1 なら 6.4.1 の移行)
+2. **対象版の固定**: `--fetch` があれば `git fetch upstream` を実行してから、`git rev-parse <ref>^{commit}` で完全なコミット SHA を求め、`TARGET` 行に表示する。以降の読み取り (ページの一覧、英語原文) はすべてこの SHA で行い、ref を読み直さない。表示した SHA は `sync-translate.py --upstream-ref` と `sync-mark.py --upstream-ref` にそのまま渡せる
+3. **対象ページの列挙**: 対象 SHA のツリー (`git ls-tree -r -z`) の `.adoc` と、マニフェストの各ファイルの `upstream_path` の和集合を、指定パスで絞る。ツリーを読めない場合 (Git のエラー) はエラー終了する (空の一覧として扱うと、全ページが削除されたと誤判定するため)
+4. 各管理対象ファイルについて:
+   a. スナップショットを `tools/translation/originals/<path>` から読み込む
+   b. 対象 SHA の英語を `git show <sha>:<path>` で取得する。存在しなければ `DELETED PAGE` として報告する
+   c. 両方をブロック解析し、版間の対応づけ (5.5) を行う
+   d. スナップショットと日本語を照合し (5.3)、合成する (5.6)
+   e. 英語の変化を報告する: `edited` を `OUTDATED` (新 ID。旧 ID が異なれば併記)、`added` を `NEW`、`deleted` を `REMOVED` (旧 ID)、`moved` を `MOVED`、見出しが変わったセクションを `RENAMED` とする。日本語の行番号は旧インデックスから求める。ID がずれただけのブロックは数だけ表示する (`7 blocks kept (IDs shifted)`)。ブロックの変化がなく空行だけが変わったページは `layout only` と表示する (9.27)
+   f. 監査 (9.26、9.28): `synced` なのに日本語に訳がないブロックを `MISSING`、属性参照や URL が欠けているブロックを `STALE` として報告する。既に `untranslated` / `stale` のブロックも `UNTRANSLATED` / `STALE` として表示する
+   g. 曖昧な組や保留 (5.6) があれば `REVIEW` / `HOLD` として表示する
+5. 管理対象外の upstream ページ (対象 SHA のツリーにあり、マニフェストにない) を `NEW PAGE` として別セクションで報告する
+6. `--dry-run` でなければ、監査の結果だけをマニフェストに書く: `MISSING` のブロックを `untranslated` (`reason: missing`)、`STALE` のブロックを `stale` にする。英語の変化、ID とハッシュ、スナップショット、`upstream_commit` は書き換えない (`sync-mark.py` だけが書く)。このため、check を何度実行しても英語の変化の報告は変わらない
+
+旧実装は ID でスナップショットと upstream を比べ、`outdated` / `new` / `removed` をマニフェストに書いていた (6.3)。また ref を処理の途中で何度も読み直していたため、check で確認した版と translate が翻訳する版が、知らないうちに異なることがあった。
 
 #### 出力例 (デフォルト)
 
 ```
-modules/networking/pages/linux-bridges.adoc: 3 outdated, 1 new
+TARGET    upstream/main = 9070170b8d74a9f327fa7b90bdc7262254b7267b
+
+modules/vm-configuration/pages/index.adoc: 1 outdated, 1 new
+  OUTDATED  topics/list_item/7                 (ja: L52-53)
+  NEW       topics/list_item/8                 (after ja: L53)
+  7 blocks kept (IDs shifted)
+
+modules/networking/pages/linux-bridges.adoc: 1 outdated, 1 removed, 1 missing
   OUTDATED  overview/prose/0                   (ja: L43-46)
-  OUTDATED  create-net-attach-def/prose/2      (ja: L125-129)
-  OUTDATED  create-net-attach-def/code_block/1 (ja: L148-167)
-  NEW       test-secondary-network/prose/3     (ja: mapping not available)
+  REMOVED   deprecated-section/prose/0         (ja: L210-212)
+  MISSING   test-secondary-network/prose/3
 
 modules/storage/pages/lvm-operator.adoc: synced
 
-1 file with changes, 1 file synced
-3 blocks outdated, 1 block new
+NEW PAGE  modules/vm-configuration/pages/change-vm-instancetype.adoc
+
+2 files with changes, 1 file synced, 1 new page
+2 blocks outdated, 1 block new, 1 block removed, 1 block missing
 ```
 
 #### 出力例 (--verbose)
 
-上記に加え、各 OUTDATED ブロックに英語 diff を追加:
+上記に加え、各 OUTDATED ブロックに組になった旧ブロックとの英語 diff を、各 NEW ブロックに英語の全文を追加:
 
 ```
   OUTDATED  overview/prose/0  (ja: L43-46)
@@ -528,24 +626,25 @@ modules/storage/pages/lvm-operator.adoc: synced
 
 - マニフェスト未作成: `Error: manifest.json not found. Run sync-init.py first.`
 - マニフェストにないファイル: "untracked" セクションに表示
+- 対象 SHA のツリーを読めない: `Error: cannot list files at <sha>` でエラー終了
+- version 1 のマニフェストに旧 check の状態がある: 6.4.1 のエラー
 
 ### 7.3 `sync-mark.py` — 翻訳反映済みマーク
 
 #### 用途
 
-翻訳者が日本語テキストを更新した後、該当ブロックを「反映済み」としてマークする。マニフェストのハッシュとスナップショットを現在の upstream に更新する。
+翻訳者が日本語ファイルを upstream の対象版に合わせて更新した後、ファイルを「反映済み」としてマークする。スナップショットを対象版の英語に進め、マニフェストのブロックを対象版の ID で作り直す。マークはファイル単位で行う。
+
+日本語の内容が対象版に合っているかは確認しない (監査で分かるのは、訳の有無と、属性参照・URL の欠けだけ)。日本語を更新してから実行する。
 
 #### 使い方
 
 ```bash
-# ファイル内の全 outdated/new ブロックをマーク
-python3 tools/translation/sync-mark.py modules/networking/pages/linux-bridges.adoc
-
-# 特定ブロックのみマーク
+# ファイルをマーク (sync-check.py が表示した SHA を渡すと、check と同じ版でマークする)
 python3 tools/translation/sync-mark.py modules/networking/pages/linux-bridges.adoc \
-  --blocks "overview/prose/0" "create-net-attach-def/prose/2"
+  --upstream-ref 9070170b8d74a9f327fa7b90bdc7262254b7267b
 
-# 全管理対象ファイルの全ブロックをマーク
+# 全管理対象ファイルをマーク
 python3 tools/translation/sync-mark.py --all
 
 # プレビュー
@@ -557,46 +656,52 @@ python3 tools/translation/sync-mark.py --dry-run
 | 引数 | 説明 |
 |---|---|
 | `paths` (位置, `nargs="*"`) | 対象ファイル。デフォルト: `["modules"]` |
-| `--blocks` | マークする特定のブロック ID リスト (省略時は全 outdated/new ブロック) |
 | `--all` | 全管理対象ファイルを対象にする |
 | `--dry-run` | 変更せずに結果を表示 |
+| `--upstream-ref` | マークする upstream の版 (ref またはコミット SHA)。デフォルト: `upstream/main` |
+
+旧実装にあった `--blocks` (ブロック単位のマーク) は廃止した。スナップショットを進めずにファイルの `upstream_commit` だけを進めるため、スナップショットとマニフェストが食い違った。
 
 #### 処理フロー
 
-1. 各対象ファイルについて:
-   a. 現在の upstream 英語を `git show upstream/main:<path>` で取得
-   b. ブロック解析し、新しいハッシュを計算
-   c. ファイル内の全 `outdated` / `new` ブロックについて:
-      - `en_hash` を新しいハッシュに更新
-      - `synced_at` を現在時刻に更新
-      - `status` を `synced` に設定
-      - `removed` ステータスのブロックはマニフェストから削除
-   d. 全ブロックが `synced` であることを確認し、スナップショットファイルを現在の upstream 内容で上書き
-   e. `upstream_commit` を現在の `upstream/main` HEAD に更新
-2. マニフェストを書き出し
+1. `--upstream-ref` を `git rev-parse <ref>^{commit}` で一度だけ完全な SHA に解決し、`TARGET` 行に表示する。以降はこの SHA だけを使う
+2. 各対象ファイルについて、**確定処理** (`finalize_file`) を行う。`sync-translate.py` の内部のマークも同じ処理を使う (7.4 ステップ 8):
+   a. スナップショット、対象 SHA の英語、日本語を読み込む
+   b. 版間の対応づけ (5.5) を行う。保留 (5.6 の `HOLD`) のファイルはマークせず、`HOLD` と表示する
+   c. 対象版の英語と日本語を監査する (9.26、9.28)
+   d. 対象版のブロック ID をキーとする新しい `blocks` を作る。各ブロックの状態は監査の結果で決める: 訳がなければ `untranslated` (`reason: missing`)、属性参照や URL が欠けていれば `stale`、それ以外は `synced`。`sync-translate.py` から翻訳に失敗したブロックの一覧を渡された場合 (新規ページのみ。9.16)、それらは `untranslated` (`reason: failed`) にする (英語のまま書き出した訳は、監査では訳があるように見えるため)
+   e. `synced_at`: 版間の対応づけで `unchanged` の組になり、状態が前と同じブロックは、旧ブロックの値を引き継ぐ。それ以外は現在時刻
+   f. ファイルの `blocks` を新しい辞書で置き換え (削除されたブロックの旧 ID は残らない)、`upstream_commit` を対象 SHA にして、マニフェストを書き出す (原子的に。6.4)。その後でスナップショットを対象版の英語で上書きする。並べ替えや空行の変更だけで、訳したブロックがないファイルも同じように進める
+   g. 確定処理は途中で中断してもやり直せる。マニフェストのファイルの `upstream_commit` が既に対象 SHA で、スナップショットが対象版の英語と異なる場合 (マニフェストを書いた後、スナップショットを書く前に中断した) は、d-f の計算はせず、スナップショットの書き込みだけを行う (d-e は旧スナップショットを使うため、スナップショットより先にマニフェストを書く)
+
+旧実装は、既存のキーのうち `outdated` / `new` のものにだけ新しいハッシュを入れていた。ID がずれたブロックは旧キーと旧ハッシュのまま残るため、ID のずれを扱えなかった。
 
 #### 出力例
 
 ```
-modules/networking/pages/linux-bridges.adoc: 3 blocks marked synced
-  SYNCED  overview/prose/0
-  SYNCED  create-net-attach-def/prose/2
-  SYNCED  create-net-attach-def/code_block/1
+TARGET    upstream/main = 9070170b8d74a9f327fa7b90bdc7262254b7267b
+modules/vm-configuration/pages/index.adoc: marked (45 blocks)
+  SYNCED    topics/list_item/7  (outdated)
+  SYNCED    topics/list_item/8  (new)
+  43 blocks kept (7 IDs shifted)
 
-1 file updated, 3 blocks synced
+1 file updated, 2 blocks synced
 ```
 
 ### 7.4 `sync-translate.py` — AI による自動翻訳
 
 #### 用途
 
-`sync-check.py` で検知された `outdated` / `new` ブロックを Gemini API で自動翻訳し、日本語ファイルに直接適用する。翻訳作業は main ブランチから作成した新規ローカルブランチ上で行い、人間がレビューできる状態で停止する（`git add` / `git commit` / `git push` は行わない）。
+upstream の対象版でのブロックの変化 (`OUTDATED` / `NEW` / `REMOVED`、7.2) と、未訳・古い訳 (`untranslated` / `stale`) を Gemini API で日本語ファイルに反映する。変わっていないブロックの訳はそのまま残す。翻訳作業は main ブランチから作成した新規ローカルブランチ上で行い、人間がレビューできる状態で停止する (`git add` / `git commit` / `git push` は行わない)。
 
 #### 使い方
 
 ```bash
-# 全管理対象ファイルの outdated/new ブロックを翻訳
+# 全管理対象ファイルを upstream/main に合わせて翻訳
 python3 tools/translation/sync-translate.py
+
+# sync-check.py が表示した版に合わせて翻訳 (check の後に upstream が進んでも、check と同じ版で翻訳する)
+python3 tools/translation/sync-translate.py --upstream-ref 9070170b8d74a9f327fa7b90bdc7262254b7267b
 
 # モデルを指定
 python3 tools/translation/sync-translate.py --model gemini-2.5-pro
@@ -607,7 +712,7 @@ python3 tools/translation/sync-translate.py --dry-run
 # ブランチ名を指定
 python3 tools/translation/sync-translate.py --branch translate/2026-08-12
 
-# 中断した翻訳を再開
+# 中断した翻訳を再開 (最初の実行と同じ版・同じ範囲で続ける)
 python3 tools/translation/sync-translate.py --resume
 ```
 
@@ -616,11 +721,12 @@ python3 tools/translation/sync-translate.py --resume
 | 引数 | 説明 |
 |---|---|
 | `paths` (位置, `nargs="*"`) | 翻訳対象のファイルまたはディレクトリ。省略時は全管理対象ファイルを処理 |
-| `--dry-run` | 翻訳対象のブロックを API で翻訳するが、ファイルへの書き込み・ブランチ作成・`sync-mark.py` の実行を行わない。訳文は表示せず、処理したブロック ID だけを表示する (API の料金はかかる) |
+| `--upstream-ref` | 翻訳する upstream の版 (ref またはコミット SHA)。デフォルト: `upstream/main`。開始時に完全な SHA に固定する |
+| `--dry-run` | 翻訳対象のブロックを API で翻訳するが、ファイルへの書き込み・ブランチ作成・マークを行わない。訳文は表示せず、処理したブロック ID だけを表示する (API の料金はかかる) |
 | `--model` | Gemini モデル。デフォルト: `gemini-4-hydrogen` |
 | `--thinking-level` | thinking level (`low` / `medium` / `high` / `none`)。デフォルト: `low`。`none` は thinkingConfig を送らない |
 | `--branch` | 作成するブランチ名。デフォルト: `translate/<YYYY-MM-DD>` (実行日) |
-| `--resume` | 中断した翻訳を再開する。既存の translate ブランチに切り替え、プログレスファイルから翻訳済みファイルをスキップして続行する |
+| `--resume` | 中断した翻訳を再開する。既存の translate ブランチに切り替え、プログレスファイルに記録した版と範囲で続行する。`paths` と `--upstream-ref` は指定しない (記録と異なればエラー) |
 
 #### 前提条件
 
@@ -639,41 +745,58 @@ python3 tools/translation/sync-translate.py --resume
 
 #### 処理フロー
 
-1. `--resume` でない場合: 作業ディレクトリがクリーンであることを確認 (未コミットの変更があればエラー終了)。`--resume` の場合: 既存の translate ブランチに切り替え、プログレスファイル (`tools/translation/.translate-progress.json`) を読み込む。マニフェストはブランチの切り替え (新規ブランチの作成を含む) が済んでから読み込む。切り替え前に読むと、起動時のブランチ (例: main) の古いマニフェストで翻訳ブランチの記録を上書きしてしまう
+1. `--resume` でない場合: 作業ディレクトリがクリーンであることを確認 (未コミットの変更があればエラー終了)。`--resume` の場合: 既存の translate ブランチに切り替え、プログレスファイル (`tools/translation/.translate-progress.json`、9.16) を読み込む。マニフェストはブランチの切り替え (新規ブランチの作成を含む) が済んでから読み込む。切り替え前に読むと、起動時のブランチ (例: main) の古いマニフェストで翻訳ブランチの記録を上書きしてしまう
 2. `--resume` でない場合: 現在のブランチから新規ローカルブランチを作成し切り替え (`git switch -c <branch>`)。プログレスファイルを初期化する
-3. `sync-check.py` を内部的に呼び出し、マニフェストのステータスを最新の upstream と照合して更新する (`git fetch upstream` も自動実行)。マニフェストの更新は新ブランチ上で行われるため、翻訳結果と共にレビュー対象となる
-3a. プログレスファイルに `sync_check_done: true` を記録する。`--resume` 時に `sync_check_done` が true であれば sync-check をスキップする
-4. **upstream 新規ファイル・モジュールの検出と自動登録**: upstream に存在するが日本語リポジトリに存在しない `.adoc` ファイルおよびモジュールディレクトリを検出する。新規モジュールの場合はディレクトリ構造の作成、`nav.adoc` のコピー・翻訳、`antora.yml` への追加を行う (9.15 参照)。各ページファイルは `sync-init.py` を内部的に呼び出して管理対象に登録し、全ブロックを AI API で翻訳して日本語ファイルとして新規作成する (後述の「新規ファイル翻訳」参照)。`--resume` 時はプログレスファイルの `completed_files` に含まれるファイルをスキップする。各ファイルの翻訳完了後にプログレスファイルを更新する。対応する `attachments/` および `images/` も upstream からコピーする
-5. **upstream で削除されたファイル・モジュールの削除**: upstream に対応するファイルが存在しない管理対象ファイルを検出し、日本語ファイル、マニフェストエントリ、スナップショットを削除する (9.4 参照)。モジュール全体が削除された場合はディレクトリごと削除し `antora.yml` からも除去する (9.15 参照)。upstream に一度も存在しなかった日本語独自ファイルも同様に削除する (9.12 参照)
-6. マニフェストを読み込み、`outdated` / `new` / `removed` ブロックを持つファイルを特定する。ブロックの状態に変化がなくても、upstream がスナップショットと異なるページ (空行の増減などレイアウトだけの変更) も対象にする (9.27 参照)
-7. 各ファイルについて。`--resume` 時は `completed_files` に含まれるファイルをスキップする:
-   a. スナップショット英語 (`originals/<path>`) を読み込み
-   b. 現在の upstream 英語を `git show upstream/main:<path>` で取得
-   c. 現在の日本語ファイルを読み込み
-   d. 不変アンカー照合で英語スナップショットと日本語ブロックを対応づけ
-   d2. upstream ブロック順による再構築: upstream ブロックを順にイテレートし、各ブロックについてスナップショットとの対応関係 (ステップ d のアンカー照合結果) に基づき、対応する JA ブロックを取得またはAI翻訳で生成する。upstream に存在しないブロック (JA の余剰) は自動的に出力から除外され、upstream にのみ存在するブロック (JA の欠損) は新規翻訳される。この方式により、構造不一致の修正と再アンカー照合が不要になる
-   e. コードブロック翻訳: `code_block` は upstream 原文をベースに、タイトルとコメント行 (`#` で始まる行) のみ日本語にする (コード本体は不変。9.19 参照)。`literal_block` および `block_attribute` は AI API を呼び出さず、upstream 原文を使用する (`synced` の `literal_block` は JA を残す。9.33)
-   f. `outdated` ブロック (上記以外): Gemini API で翻訳を生成し、日本語ファイル内の該当ブロックを置換 (後述のプロンプト設計参照)
-   g. `new` ブロック (上記以外): AI API で翻訳を生成し、日本語ファイル内の適切な位置に挿入
-   h. `removed` ブロック: 日本語ファイルから該当ブロックを削除
-   i. 画像ファイルの同期: upstream のページが参照する画像 (`image::`) のうち、日本語リポジトリに存在しないものを `git show upstream/main:<path>` で取得してコピーする。upstream で削除された画像 (日本語側に存在するが upstream に存在しない) は削除する
-   j. attachments/images の更新同期: 処理対象ファイル (変更ブロックを持つファイル)、新規ファイル、および削除されたファイルが属するモジュールの `attachments/` および `images/` 配下を upstream と比較し、新規ファイルの追加・既存ファイルの更新・削除済みファイルの削除を行う (9.11 参照)
-   k. 日本語ファイルを書き出し
-8. **nav.adoc の同期**: 各モジュールの `nav.adoc` を upstream と比較し、差分を反映する。新規ページへの xref 行を追加し、削除されたページの xref 行を削除する。行の順序も upstream に合わせる (9.13)。xref の表示テキスト (`[]` 内) がある場合は AI API で翻訳する
-9. **antora.yml の同期**: upstream の `antora.yml` と比較し、`nav` セクションに新規モジュールの追加・削除を反映する。`name` フィールドなどリポジトリ固有の値は変更しない
-9a. **antora-playbook.yml の同期**: upstream の `antora-playbook.yml` をベースに、JA 固有フィールド (`site.start_page` のコンポーネント名、`asciidoc.attributes.build-date`) のみ上書き保持して同期する (9.14.1 参照)
-10. 今回翻訳したファイルに用語の自動修正 (`_TERM_FIXES`、9.34) を当て、書式整形 (`_lib/formatting.py`: `convert-fullwidth-parens.py` → `add-jp-lat-spaces.py` → `add-link-macro.py` の順。全角括弧の半角化を先にしないと、半角化した括弧の前後にスペースが入らない。`add-link-macro.py` は読点などの直後にあってリンクにならない URL に `link:` を付ける) を `modules/` 配下に適用する。最後に、今回翻訳したファイルに残った用語の問題を `TERMCHECK` で表示する
-10a. 既存翻訳の事後補正 (アドモニションキーワード復元、見出し用語集適用) を全ファイルに対して実行 (9.20 参照)。このパスは sync-mark より前に動くため、今回処理したファイルはスナップショットではなく upstream の現在の英語と比べる
-10b. 今回処理したファイルで、setext 形式の見出しになる行の直後のコードブロックに `[source,text]` を補う (9.36)。行の長さで決まるため、書式整形 (10) と事後補正 (10a) の後に行う
-11. `sync-mark.py` を内部的に呼び出してマニフェストとスナップショットを更新 (`removed` ブロックはマニフェストから除去)
-11a. プログレスファイルを削除する (正常完了時のみ)
-12. 完了メッセージを表示 (レビュー手順のガイドを含む)
+3. **対象版の固定**: `--resume` でない場合は、`git fetch upstream` の後に `--upstream-ref` を完全なコミット SHA に解決し、正規化した `paths` (範囲) とともにプログレスファイルに記録する。`--resume` の場合は、記録した SHA と範囲を使う。以降のすべての処理 (ページの一覧、英語原文、nav、antora.yml、アセット、マーク) はこの SHA だけを読み、ref を読み直さない。`TARGET` 行に SHA を表示する。再開時に upstream の ref が記録した SHA から進んでいれば、`NOTE upstream/main is now <sha>; this run continues with <記録した sha>` と表示する (新しい変更は、この実行を終えた後の次の実行で反映する)
+4. **インライン check**: `sync-check.py` と同じ処理 (7.2 の処理フロー 3-6) を、固定した SHA と範囲で行う。マニフェストに書くのは監査の結果 (`MISSING` / `STALE`) だけ。再開時も毎回行う (英語の変化を保存しないので、何度行っても結果は同じ。確定済みのファイルはスナップショットが対象版になっているため、変化なしになる)。旧実装の `sync_check_done` は廃止した
+5. **upstream 新規ページ・モジュール**: 対象 SHA のツリーにあり、マニフェストにも日本語リポジトリにもない `.adoc` ページを、全ブロック翻訳して新規作成する (後述の「新規ファイル翻訳」)。新規モジュールでは、ディレクトリ構造を作成し、`antora.yml` に追加する (9.15)。`nav.adoc` はステップ 9 で作る。新規ページは、日本語を書き出した後の確定処理 (ステップ 8h と同じ) で初めてスナップショットとマニフェストに登録する。翻訳に失敗したブロックは英語のまま書き出し、確定処理に失敗の一覧を渡して `untranslated` (`reason: failed`) で登録する (9.16)。対応する `attachments/` および `images/` も upstream からコピーする
+6. **upstream で削除されたページ・モジュール**: 範囲内のマニフェストの `upstream_path` のうち、対象 SHA のツリーにないものについて、日本語ファイル (あれば)、マニフェストのエントリ、スナップショットを削除する (9.4)。日本語ファイルが既にない場合も、マニフェストとスナップショットを片付ける。モジュール全体が削除された場合はディレクトリごと削除し `antora.yml` からも除去する (9.15)。upstream に一度も存在しなかった日本語独自ファイルも同様に削除する (9.12)。ツリーを読めない場合はエラー終了する (7.2)
+7. **処理対象の特定**: 範囲内の管理対象ページ (`nav.adoc` を除く) のうち、次のどれかに当てはまるものを処理する。版間の対応づけで `edited` / `added` / `deleted` / `moved` か見出しの変更がある、対象版の英語がスナップショットと異なる (空行だけの変更を含む。9.27)、`untranslated` / `stale` のブロックがある。プログレスファイルで確定済み (`finalized`) のファイルは飛ばす
+8. **既存ページの更新**: 各ファイルについて:
+   a. スナップショット (`originals/<path>`)、対象 SHA の英語 (`git show <sha>:<path>`)、日本語ファイルを読み込む。初回はスナップショットと日本語のファイルハッシュをプログレスファイルに記録する。再開時に記録と異なれば (再開前に手で直した場合など)、`NOTE` を出して対応を計算し直す
+   b. 再開時に、プログレスファイルでこのファイルが書き込み中 (`writing`) なら、9.16 の規則で確定処理だけを行うか、最初から処理し直す
+   c. 版間の対応づけ (5.5)、英日の照合 (5.3)、合成 (5.6) を行う。保留 (`HOLD`) になったファイルは書き換えず、マークしない
+   d. 対象版の各ブロックの扱いを決める:
+      - **保持** (`unchanged` で、旧ブロックが `synced`): 現在の日本語をそのまま使う。AI API は呼ばない。見出し、コードブロック (9.19)、リテラルブロック (9.33) も同じ。保持したブロックに後から加えてよい変更は「保持したブロックへの変更」(後述) に限る
+      - **更新** (`edited`): `outdated` 用プロンプトで訳す。旧英語は組になった旧ブロック、現在の日本語訳はその旧ブロックの JA。JA が旧英語の訳として妥当でなければ (`_ja_reference_fits`、9.30)、参考にせず英語から訳す
+      - **新規翻訳** (`added`、または `unchanged` で旧ブロックが `untranslated`): `new` 用プロンプトで英語から訳す。英語のまま書き出した失敗ブロックがあっても参考にしない
+      - **訳し直し** (`unchanged` で旧ブロックが `stale`): 現在の訳をもとに英語に合わせて更新するプロンプト (`_build_refresh_prompt`、9.28) で訳す
+      - `deleted` の旧ブロックは出力しない (AI API は呼ばない)
+   e. コードブロック: `code_block` は upstream 原文をベースに、タイトルとコメント行 (`#` で始まる行) のみ日本語にする (コード本体は不変。9.19)。`literal_block` および `block_attribute` は AI API を呼び出さず、upstream 原文を使用する (保持する `literal_block` は JA を残す。9.33)
+   f. **AI の呼び出しとキャッシュ**: 訳すブロックをバッチにまとめて呼び出す (9.21.2)。成功した結果は、バッチごとにプログレスファイルのキャッシュに保存する (原子的に)。キーは、対象 SHA、ファイル、新ブロックの ID、種類 (本文 / タイトル / コメント)、入力のダイジェスト。ダイジェストは、そのブロックの入力 (組になった旧英語、新英語、参考にした JA、セクション名、前後の JA) と、プロンプトの指示部分 (用語集を含む)、モデル名、thinking level から計算する。呼び出す前にキャッシュを引き、キーが一致する結果があれば API を呼ばずに使う。入力が変われば (旧訳や前後の訳が変わった場合も) キーが変わるため、以前の結果は使わない
+   g. **失敗の扱い**: API エラー、応答の解析の失敗、コードブロックのタイトルの翻訳の失敗は、そのファイルの失敗として数える。1 つでも失敗したファイルは **日本語を書き換えず、マークもしない**。成功した結果はキャッシュに残り、`--resume` (または次回の実行) で再利用する。`INCOMPLETE <file> (<n> blocks failed; JA left unchanged)` と表示する。旧実装は失敗ブロックを英語のまま新しい順序で書き出し、スナップショットは古い順序のまま残したため、再開時に旧訳の取り違えが起きた
+   h. **組み立てと確定**: すべて成功したら、対象版の順にブロックを並べる (ブロック間の空行は EN に合わせる。9.27。JA にだけあるアンカーは直後のブロックと一緒に移動する。9.29)。今回訳したブロックにだけ、用語の自動修正 (`_TERM_FIXES`、9.34)、書式整形 (`_lib/formatting.py`: `convert-fullwidth-parens.py` → `add-jp-lat-spaces.py` → `add-link-macro.py` の順。全角括弧の半角化を先にしないと、半角化した括弧の前後にスペースが入らない。`add-link-macro.py` は読点などの直後にあってリンクにならない URL に `link:` を付ける)、重複した訳の訳し直し (9.30。この呼び出しもキャッシュを使い、失敗は g の失敗として数える) を行う。ファイル全体に、構文の補修 (見出しレベル 9.22・9.25、セクション重複の除去 9.22、ページ内参照の修復 9.29、setext 見出しを防ぐ `[source,text]` 9.36) を行う。最終的な内容のハッシュを `writing` としてプログレスファイルに記録してから、日本語ファイルを書き出し (原子的に)、確定処理 (7.3 の処理フロー 2) を対象 SHA で行う。確定したら `finalized` を記録する
+   i. 画像ファイルの同期: upstream のページが参照する画像 (`image::`) のうち、日本語リポジトリに存在しないものを `git show <sha>:<path>` で取得してコピーする。upstream で削除された画像 (日本語側に存在するが upstream に存在しない) は削除する
+   j. attachments/images の更新同期: 処理対象ファイル (変更ブロックを持つファイル)、新規ファイル、および削除されたファイルが属するモジュールの `attachments/` および `images/` 配下を対象 SHA と比較し、新規ファイルの追加・既存ファイルの更新・削除済みファイルの削除を行う (9.11)
+9. **nav.adoc の同期**: 範囲内の各モジュールの `nav.adoc` を対象 SHA と比較し、差分を反映する (9.13)。nav.adoc を書くのはこのステップだけ (新規モジュールの nav.adoc の作成を含む)。nav.adoc はステップ 7-8 のページの処理を通さない。xref の表示テキスト (`[]` 内) の翻訳に失敗したモジュールは、nav.adoc を書き換えずに失敗として数える。成功したら、マニフェストで管理している nav.adoc を確定処理でマークする
+10. **antora.yml の同期**: 対象 SHA の `antora.yml` と比較し、`nav` セクションに、範囲内のモジュールの追加・削除を反映する。`name` フィールドなどリポジトリ固有の値は変更しない
+10a. **antora-playbook.yml の同期**: 範囲を指定しない実行でだけ、対象 SHA の `antora-playbook.yml` をベースに、JA 固有フィールド (`site.start_page` のコンポーネント名、`asciidoc.attributes.build-date`) のみ上書き保持して同期する (9.14.1)
+11. **既存翻訳の事後補正** (9.20): 範囲内の全ページで、アドモニションキーワードを英語に戻す (構文の補修)。見出し用語集は今回訳した見出しにだけ当て (訳したときに当ててある)、保持した見出しで用語集と異なるものは `TERMCHECK ... (heading)` として報告する。今回処理したファイルに残った用語の問題を `TERMCHECK` で表示する
+12. 失敗 (`INCOMPLETE`) と保留 (`HOLD`) がなければ、プログレスファイルを削除する。あれば残し、`--resume` での再開を案内する
+13. 完了メッセージを表示 (レビュー手順のガイドを含む)
 
-**注意**: ステップ 12 の後、`git add` / `git commit` / `git push` は一切行わない。翻訳結果はワーキングツリー上の未ステージ変更として残る。翻訳者が `git diff` でレビューした後、手動でコミット・プッシュする。
+処理するページがなくても、nav.adoc、antora.yml、antora-playbook.yml、アセットに差分があれば、ステップ 9-10a を行う。`No changes found. Nothing to translate.` を表示して終了するのは、これらのどれにも差分がない場合だけ。旧実装は、マニフェストで変化のあるファイルと新規・削除ページがなければ、アセットや antora.yml だけの変更でも早期に終了した。
+
+##### 保持したブロックへの変更
+
+保持したブロック (8d) の本文は、最終的なファイルまで変えない。加えてよい変更は次のものだけ:
+
+- ブロック間の空行を EN に合わせる (9.27)
+- 見出しレベルを EN に合わせる (9.22 対策 1、9.25)
+- 内容を失わないセクション重複の除去 (9.22)
+- 解決できないページ内参照の修復のためのアンカーの追加と参照の書き換え (9.29)
+- setext 見出しを防ぐ `[source,text]` の追加 (9.36)
+- 日本語になったアドモニションキーワードを英語に戻す (9.20)
+
+用語の自動修正、書式整形、見出し用語集、重複した訳の訳し直しは、保持したブロックには当てない。用語の規則を変えた後で既存の訳に当てるときは `check-terms.py --fix` を使う (9.34)。旧実装はこれらをファイル全体 (書式整形は `modules/` 全体) に当てていたため、変わっていないブロックの訳も書き換わることがあった。
+
+**注意**: ステップ 13 の後、`git add` / `git commit` / `git push` は一切行わない。翻訳結果はワーキングツリー上の未ステージ変更として残る。翻訳者が `git diff` でレビューした後、手動でコミット・プッシュする。
 
 #### プロンプト設計
 
 ##### `outdated` ブロック用プロンプト
+
+`edited` のブロック (8d の「更新」) に使う。旧英語は版間の対応づけ (5.5) で組になった旧ブロック、現在の日本語翻訳はその旧ブロックに対応する JA (5.6)。ID が同じブロックではない。
 
 ```
 あなたは技術文書の翻訳者です。OpenShift Virtualization に関する英語ドキュメントの日本語翻訳を更新してください。
@@ -703,6 +826,8 @@ python3 tools/translation/sync-translate.py --resume
 
 ##### `new` ブロック用プロンプト
 
+`added` のブロックと、`untranslated` のブロック (8d の「新規翻訳」) に使う。前後のブロックは、合成した対応 (5.6) で求めた、前後で最も近い保持ブロックの JA。未訳のブロックや曖昧な組のブロックは使わない。
+
 ```
 あなたは技術文書の翻訳者です。OpenShift Virtualization に関する英語ドキュメントを日本語に翻訳してください。
 
@@ -730,25 +855,27 @@ python3 tools/translation/sync-translate.py --resume
 
 コードブロック (`code_block`) のコメント行 (`#` で始まる行) は翻訳対象とし、コード本体は不変とする。`literal_block` および `block_attribute` は翻訳しない。以下のルールで処理する:
 
-- **コードブロック (`code_block`)**: `synced` のブロックは現在の日本語をそのまま使う (AI API は呼び出さず、EN の行にも戻さない)。`outdated` / `new` のブロックは、コード本体 (コマンド、YAML キー・値、変数、出力) に upstream の行を使い、タイトルとコメント行だけを日本語にする。コメントは AI API で翻訳する (既存の訳があれば参考にする)。詳細は 9.19。
-- **リテラルブロック (`literal_block`)**: AI API は呼び出さない。`synced` のブロックは現在の日本語をそのまま使う (図で訳した本文や、JA で直した桁揃えを残す。9.33)。`outdated` / `new` のブロックは upstream の英語原文を使う (訳し直しは手で行う)。
+- **コードブロック (`code_block`)**: 保持するブロックは現在の日本語をそのまま使う (AI API は呼び出さず、EN の行にも戻さない)。更新・新規翻訳のブロックは、コード本体 (コマンド、YAML キー・値、変数、出力) に upstream の行を使い、タイトルとコメント行だけを日本語にする。コメントは AI API で翻訳する (既存の訳があれば参考にする)。詳細は 9.19。
+- **リテラルブロック (`literal_block`)**: AI API は呼び出さない。保持するブロックは現在の日本語をそのまま使う (図で訳した本文や、JA で直した桁揃えを残す。9.33)。更新・新規翻訳のブロックは upstream の英語原文を使う (訳し直しは手で行う)。
 - **block_attribute**: upstream の英語原文をそのまま使用する。
-- **リスト項目の中のコードブロック** (`+` の後): リスト項目ごと AI API で翻訳した後、コードを upstream の行に戻す (9.32)。`synced` のリスト項目は、中のコードブロックも含めて現在の日本語をそのまま使う。
+- **リスト項目の中のコードブロック** (`+` の後): リスト項目ごと AI API で翻訳した後、コードを upstream の行に戻す (9.32)。保持するリスト項目は、中のコードブロックも含めて現在の日本語をそのまま使う。
 
 コードブロック翻訳用プロンプトでは、コメント (`#` で始まる行と、行末の `#` 以降) のみを翻訳し、それ以外の部分は一切変更しないことを明示的に指示する。
 
-##### 新規ファイル翻訳 (処理フロー ステップ 4)
+##### 新規ファイル翻訳 (処理フロー ステップ 5)
 
-upstream に存在するが日本語リポジトリに存在しないファイルは、ファイル全体を翻訳して新規作成する。処理手順:
+対象 SHA に存在するが日本語リポジトリに存在しないファイルは、ファイル全体を翻訳して新規作成する。処理手順:
 
-1. `sync-init.py` を内部的に呼び出し、スナップショットとマニフェストに登録
-2. upstream 英語ファイルをブロック解析
-3. 各ブロックを種別に応じて処理:
+1. 対象 SHA の英語ファイルをブロック解析
+2. 各ブロックを種別に応じて処理 (AI の呼び出しはステップ 8f と同じくキャッシュを使う):
    - コードブロック (`code_block`): コメント行とタイトルのみ翻訳 (コード本体は不変。9.19 参照)
    - リテラルブロック / block_attribute: 英語原文をそのままコピー
    - セクション見出し / 散文 / リスト / テーブル等: AI API で翻訳
-4. 翻訳結果を日本語ファイルとして `modules/<module>/pages/` に書き出し
+3. 翻訳結果を日本語ファイルとして `modules/<module>/pages/` に書き出し (失敗したブロックは英語のまま)。書き出す前に、ステップ 8h と同じく内容のハッシュを `writing` として記録する
+4. 確定処理 (7.3 の処理フロー 2) で、スナップショットとマニフェストに登録する。失敗したブロックは `untranslated` (`reason: failed`) になる
 5. 対応する `attachments/` および `images/` 配下のファイルも upstream からコピー
+
+既存ページと違い、新規ページは失敗したブロックがあっても書き出す。最初から対象版の順序で書くため、スナップショットとの食い違いが起きない。
 
 ```
 あなたは技術文書の翻訳者です。OpenShift Virtualization に関する英語ドキュメントを日本語に翻訳してください。
@@ -768,8 +895,9 @@ upstream に存在するが日本語リポジトリに存在しないファイ�
 #### 出力例
 
 ```
-CHECKED     sync-check.py executed (fetched upstream, 1 file with changes)
 BRANCH      Created branch 'translate/2026-08-13' from main
+TARGET      upstream/main = 9070170b8d74a9f327fa7b90bdc7262254b7267b
+CHECKED     2 files with changes, 24 new pages
 
 NEW FILE    modules/agentic-vm-management/pages/index.adoc (32 blocks translated)
 NEW FILE    modules/agentic-vm-management/pages/getting-started.adoc (48 blocks translated)
@@ -778,11 +906,15 @@ COPIED      modules/agentic-vm-management/attachments/getting-started/mcps.json
 DELETED     modules/LABENV/pages/index.adoc (no upstream counterpart)
 
 modules/networking/pages/linux-bridges.adoc:
-  TRANSLATED  overview/prose/0  (outdated → synced)
-  TRANSLATED  create-net-attach-def/prose/2  (outdated → synced)
+  TRANSLATED  overview/prose/0  (outdated)
+  TRANSLATED  create-net-attach-def/prose/2  (outdated)
   TRANSLATED  create-net-attach-def/code_block/1  (code block comments translated)
-  TRANSLATED  test-secondary-network/prose/3  (new → synced)
+  TRANSLATED  test-secondary-network/prose/3  (new)
   REMOVED     deprecated-section/prose/0  (removed from upstream)
+  KEPT        52 blocks (3 IDs shifted)
+  FINALIZED   linux-bridges.adoc
+modules/vm-configuration/pages/index.adoc:
+  INCOMPLETE  1 block failed; JA left unchanged
 
 IMAGE SYNC  modules/networking/images/layer2-secondary-topology.png: copied from upstream
 IMAGE SYNC  modules/performance/images/performance-tuning-ladder.svg: copied from upstream
@@ -794,10 +926,9 @@ NAV SYNC    modules/getting-started/nav.adoc: +4 xref lines added
 NAV SYNC    modules/networking/nav.adoc: +3 xref lines added
 NAV SYNC    modules/agentic-vm-management/nav.adoc: created (new module)
 ANTORA      antora.yml: +1 module added (agentic-vm-management)
-FORMATTED   12 files (fullwidth parens, JA/Latin spacing)
-MARKED      sync-mark.py executed
 
-24 new files translated, 1 file updated, 3 blocks translated, 1 code block comments translated, 1 block removed, 16 images copied, 17 attachments updated
+24 new files translated, 1 file updated, 1 file incomplete, 3 blocks translated, 1 code block comments translated, 1 block removed, 52 blocks kept, 16 images copied, 17 attachments updated
+1 file incomplete. Successful translations are saved; rerun with --resume to retry the failed blocks.
 
 Review your changes:
   git diff
@@ -808,11 +939,13 @@ When satisfied, commit and push manually.
 #### 出力例 (--resume)
 
 ```
-RESUME      Resuming on branch 'translate/2026-08-13' (5 files already completed)
-SKIP        modules/agentic-vm-management/pages/ai-skill-chaining.adoc (already translated)
-SKIP        modules/agentic-vm-management/pages/ai-vm-lifecycle.adoc (already translated)
+RESUME      Resuming on branch 'translate/2026-08-13' (5 files already finalized)
+TARGET      9070170b8d74a9f327fa7b90bdc7262254b7267b (recorded)
+NOTE        upstream/main is now 1a2b3c4d5e6f; this run continues with 9070170b8d74
+SKIP        modules/agentic-vm-management/pages/ai-skill-chaining.adoc (already finalized)
+SKIP        modules/agentic-vm-management/pages/ai-vm-lifecycle.adoc (already finalized)
   ...
-  TRANSLATING ai-vm-rebalance.adoc (134 blocks)..........
+  TRANSLATING ai-vm-rebalance.adoc (134 blocks, 120 cached)..........
 NEW FILE    modules/agentic-vm-management/pages/ai-vm-rebalance.adoc (134 blocks translated)
   ...
 ```
@@ -825,9 +958,11 @@ NEW FILE    modules/agentic-vm-management/pages/ai-vm-rebalance.adoc (134 blocks
 - `--resume` 時にプログレスファイルが存在しない: `Error: Progress file not found. The previous run may have completed successfully.`
 - API キー未設定: `Error: GEMINI_API_KEY environment variable not set`
 - API レート制限 (429): `Retry-After` ヘッダーまたは指数バックオフで待機。3 回連続時はバッチサイズを半減して再試行 (9.21.3 参照)
-- API エラー: 該当ブロックをスキップし、スキップされたブロックの一覧を最後に表示。スキップがあった場合は `sync-mark.py` を実行しない
+- API エラー: 既存ページは日本語を書き換えず、マークしない (8g)。新規ページは失敗したブロックを英語のまま書き出し、`untranslated` (`reason: failed`) で登録する。失敗したファイルとブロックの一覧を最後に表示し、プログレスファイルを残す
+- `--resume` 時に `paths` や `--upstream-ref` が記録と異なる: `Error: --resume continues the recorded run (<sha>, <paths>). Do not pass different paths or --upstream-ref.`
+- 対象 SHA のツリーを読めない: `Error: cannot list files at <sha>` でエラー終了 (削除の判定をしない)
 - マニフェスト未作成: `Error: manifest.json not found. Run sync-init.py first.`
-- 変更対象ブロックなし: `No outdated or new blocks found. Nothing to translate.`
+- 変更なし (ページ、nav.adoc、antora.yml、antora-playbook.yml、アセットのどれにも差分がない): `No changes found. Nothing to translate.`
 
 ### 7.5 `sync-status.py` — 翻訳カバレッジダッシュボード
 
@@ -851,39 +986,41 @@ python3 tools/translation/sync-status.py --summary
 |---|---|
 | `paths` (位置, `nargs="*"`) | 範囲。デフォルト: `["modules"]` |
 | `--summary` | ファイル単位の集計のみ表示 (ブロック詳細なし) |
-| `--upstream-ref` | デフォルト: `upstream/main` |
+| `--upstream-ref` | 比較する upstream の版 (ref またはコミット SHA)。デフォルト: `upstream/main` |
 
 #### 処理フロー
 
-1. マニフェストを読み込み
-2. `git ls-tree -r --name-only <ref> modules/` で upstream の全 `.adoc` ページファイルを列挙
-3. 各ファイルを分類:
-   - **管理対象 & 全同期済み**: マニフェストに存在し、全ブロックが `synced`
-   - **管理対象 & 変更あり**: マニフェストに存在し、`outdated` または `new` のブロックあり
-   - **未管理**: マニフェストに存在しない (未翻訳)
-4. 集計を出力
+1. マニフェストを読み込む
+2. `--upstream-ref` を完全なコミット SHA に解決して表示する。以降はこの SHA だけを読む
+3. 対象 SHA のツリーの `.adoc` ページと、マニフェストの `upstream_path` の和集合を列挙する (7.2 の処理フロー 3。ツリーを読めなければエラー終了)
+4. 各ファイルを、`sync-check.py` と同じ版間の対応づけ (5.5) で分類する:
+   - **同期済み**: 英語の変化がなく、全ブロックが `synced`
+   - **要反映**: 英語の変化がある。訳すブロックの数 (`outdated` + `new`) と、削除・並べ替え・空行だけの変化を分けて表示する。並べ替えや空行だけの変化は「要反映、翻訳 0 件」になる
+   - **未訳あり**: `untranslated` または `stale` のブロックがある (要反映と重なることがある)
+   - **upstream で削除**: マニフェストにあるが、対象 SHA のツリーにない
+   - **未管理**: 対象 SHA のツリーにあり、マニフェストに存在しない (未翻訳)
+5. 集計を出力
+
+旧実装は upstream に現存するパスだけを調べ、`outdated` と `new` が 0 なら同期済みとしていた。このため、upstream で削除されたページが表示されず、ブロックの削除だけがあったページも同期済みになっていた。
 
 #### 出力例
 
 ```
-=== Translation Status ===
+=== Translation Status (upstream/main = 9070170b8d74) ===
 
-管理対象ファイル:      53 / 77 upstream files (68.8%)
-全同期済み:           47
-変更あり:              6
-  modules/networking/pages/linux-bridges.adoc          3 outdated, 1 new
-  modules/storage/pages/lvm-operator.adoc              1 outdated
-  modules/vm-lifecycle/pages/cloning-vms.adoc          2 outdated
-  modules/performance/pages/cpu-pinning.adoc           1 outdated
-  modules/getting-started/pages/prerequisites.adoc     5 outdated
-  modules/api/pages/api-component-overview.adoc        1 new
+管理対象ファイル:      103 / 104 upstream files (99.0%)
+同期済み:             100
+要反映:                 2
+  modules/vm-configuration/pages/index.adoc            1 outdated, 1 new (2 to translate)
+  modules/vm-configuration/nav.adoc                    1 new (0 to translate: xref without label)
+未訳あり:               1
+  modules/networking/pages/linux-bridges.adoc          1 untranslated (missing)
+upstream で削除:        0
 
-未翻訳 upstream ファイル:  24
-  modules/agentic-vm-management/pages/index.adoc
-  modules/agentic-vm-management/pages/getting-started.adoc
-  ...
+未翻訳 upstream ファイル:  1
+  modules/vm-configuration/pages/change-vm-instancetype.adoc
 
-Total blocks: 2,847 synced / 2,860 tracked (99.5%)
+Total blocks: 13,738 synced / 13,739 tracked (99.9%)
 ```
 
 ### 7.6 `validate-structure.py` — 構造一致バリデーション
@@ -957,12 +1094,13 @@ tools/translation/
   sync-status.py                     # 新規
   validate-structure.py              # 新規
   manifest.json                      # 新規 (自動生成、Git 管理)
-  .translate-progress.json           # 翻訳進捗 (実行中のみ存在、完了時に削除)
+  .translate-progress.json           # 翻訳進捗 (対象 SHA、範囲、ファイルごとの段階、訳のキャッシュ。完了時に削除。9.16)
   _lib/                              # 新規 — 共有ライブラリ
     __init__.py
     block_parser.py                  # ブロック解析 (セクション2)
     manifest.py                      # マニフェスト読み書き (セクション6)
-    anchor_matching.py               # 不変アンカー照合 (セクション5)
+    anchor_matching.py               # 不変アンカー照合 (5.2-5.4)
+    en_alignment.py                  # 版間の対応づけ (5.5)。副作用なし
     git_utils.py                     # Git 操作
     common.py                        # _collect_files(), 出力ヘルパー
   originals/                         # 新規 — スナップショットディレクトリ (Git 管理)
@@ -989,34 +1127,35 @@ tools/translation/
 
 ### 9.1 upstream でセクションが追加された場合
 
-- `sync-check.py` が新しいブロック ID を `new` ステータスで検出
+- `sync-check.py` が版間の対応づけ (5.5) で新しいセクションのブロックを `NEW` (`added`) として報告する
 - 翻訳者はセクションを翻訳して追加した後、`sync-mark.py` でマーク
-- 既存セクション内のブロック ordinal には影響しない (セクションスコープで独立)
+- 既存セクション内のブロック ordinal には影響しない (セクションスコープで独立)。同じセクションの途中にブロックが挿入されて ordinal がずれた場合も、内容が同じブロックは `unchanged` になる
 
 ### 9.2 upstream でセクションが削除された場合
 
-- `sync-check.py` がマニフェスト上のブロックを `removed` ステータスにマーク
+- `sync-check.py` が削除されたブロックを `REMOVED` (`deleted`) として報告する (マニフェストには書かない)
 - `sync-translate.py` が日本語ファイルから該当ブロックを自動的に削除する
-- `sync-mark.py` (内部実行) により、`removed` ブロックがマニフェストから除去される
+- 確定処理 (7.3) でマニフェストの `blocks` を対象版の ID で作り直すため、削除されたブロックの旧 ID は残らない
 
 ### 9.3 upstream でファイルが追加された場合
 
 - `sync-translate.py` が自動的に検出し、以下を実行する:
-  1. `sync-init.py` を内部的に呼び出してスナップショットとマニフェストに登録
-  2. 全ブロックを AI API で翻訳し、日本語ファイルとして新規作成
+  1. 全ブロックを AI API で翻訳し、日本語ファイルとして新規作成
+  2. 確定処理 (7.3) でスナップショットとマニフェストに登録 (失敗したブロックは `untranslated`)
   3. 対応する `attachments/` および `images/` 配下のファイルも upstream からコピー
-  4. 該当モジュールの `nav.adoc` に xref 行を追加 (upstream の nav.adoc に合わせる)
+  4. 該当モジュールの `nav.adoc` に xref 行を追加 (upstream の nav.adoc に合わせる。9.13)
 - 以降は既存ファイルと同様に管理対象として追跡される
 - 新規モジュールの追加は 9.15 を参照
 
 ### 9.4 upstream でファイルが削除された場合
 
 - `sync-translate.py` が自動的に検出し、以下を実行する:
-  1. 日本語ファイルを削除
+  1. 日本語ファイルを削除 (既にない場合も 2-3 を行う)
   2. マニフェストから該当ファイルのエントリを除去
   3. スナップショット (`originals/` 配下) の対応ファイルを削除
   4. 該当モジュールの `nav.adoc` から対応する xref 行を削除
   5. 対応する `attachments/` および `images/` のうち、他のページから参照されていないファイルを削除
+- 削除の判定は、対象 SHA のツリーとマニフェストの `upstream_path` を比べて行う。ツリーを読めない場合 (Git のエラー) は削除の判定をせずにエラー終了する。旧実装はエラーのときに空の一覧を返したため、全ページが削除されたと判定するおそれがあった
 - モジュール全体の削除は 9.15 を参照
 
 ### 9.5 upstream でファイルがリネームされた場合
@@ -1026,14 +1165,14 @@ tools/translation/
 
 ### 9.6 upstream でセクション見出しが変更された場合
 
-- ブロック ID が変更される (セクションパスが変わるため)
-- `sync-check.py` では旧 ID のブロックが `removed`、新 ID のブロックが `new` として報告される
-- `sync-translate.py` は以下の順序で自動処理する:
-  1. `removed` と `new` のペアを不変アンカー照合で突き合わせる。旧セクション配下のコードブロックや block_attribute などの不変要素が新セクション配下と一致する場合、**セクション見出しのリネーム** と判定する
-  2. リネームと判定された場合: セクション見出しのみ AI API で翻訳し、配下のブロックは既存の日本語翻訳をそのまま維持する (無駄な再翻訳を回避)
-  3. リネームと判定されなかった場合 (配下ブロック構造が大きく異なる): `removed` ブロックを削除し、`new` ブロックを通常通り新規翻訳する
+- ブロック ID が変更される (セクションパスが変わるため)。版間の対応づけは ID を使わないため、影響を受けない
+- 版間の対応づけ (5.5 手順 5) で旧セクションと新セクションを対応づける。根拠は、明示アンカー、見出しブロックの組 (親セクションどうしの対応が前提)、子のまとまり (ページ内で一意な完全一致の子 2 件以上がすべて新セクションにある)。定型の段落 1 つが移動しただけでは対応とみなさない
+- 対応したセクションでは、見出しブロックを `edited` (`RENAMED`) として見出しだけ訳し直し、子は 1 つずつ比べる。変わっていない子は既存の訳を保持し、内容が変わった子は更新する
+- 対応しなかった場合 (子がすべて編集されて根拠がない場合など): 旧セクションの子を削除し、新セクションの子を新規に翻訳する
 
-**具体例**: `getting-started/index.adoc` で `== What You'll Learn` → `== What You Will Learn` + `== Learning Path` が追加されたケース。`What You'll Learn` 配下のブロックが `What You Will Learn` 配下と一致すれば、見出しのみ翻訳し配下は流用する。`Learning Path` は新セクションとして新規翻訳する。
+**具体例**: `getting-started/index.adoc` で `== What You'll Learn` → `== What You Will Learn` + `== Learning Path` が追加されたケース。`What You'll Learn` 配下の子が `What You Will Learn` 配下と一致すれば、見出しのみ翻訳し配下は保持する。配下の 1 項目だけ文が変わっていれば、その項目だけ更新する。`Learning Path` は新セクションとして新規翻訳する。
+
+旧実装 (`_detect_section_renames`) は、コード・属性・テーブルのフィンガープリントの **集合** が一致する旧セクションを選び、配下を種別と出現順で旧訳からコピーしていた。見出しの変更と本文の修正が同時に起きると、修正された本文まで旧訳のまま `synced` になっていた。
 
 ### 9.7 コードブロックが upstream で変更された場合
 
@@ -1046,13 +1185,14 @@ tools/translation/
 ### 9.8 部分更新 (ファイル内の一部ブロックのみ翻訳反映)
 
 - 運用ルール (セクション 1.3 ルール 4) により、部分更新は行わない
-- `sync-check.py` で変更が検知されたファイルは、全 `outdated` / `new` ブロックを翻訳に反映した上で `sync-mark.py` を実行する
-- これにより `sync-mark.py` は常にファイル内の全ブロックを `synced` に更新し、スナップショットも最新の upstream に一括更新する
-- `sync-mark.py --blocks` オプションは残すが、運用上は使用しない (デバッグ・例外対応用)
+- `sync-check.py` で変更が検知されたファイルは、全ての変更を翻訳に反映した上で `sync-mark.py` を実行する
+- `sync-mark.py` は常にファイル単位で、マニフェストの `blocks` を対象版の ID で作り直し、スナップショットを対象版に一括更新する (7.3)
+- `sync-translate.py` も、既存ページは全ブロックの翻訳が成功するまで日本語を書き換えない (7.4 ステップ 8g)
+- 旧実装の `sync-mark.py --blocks` (ブロック単位のマーク) は廃止した
 
 ### 9.9 マニフェスト未作成状態での各スクリプト実行
 
-- `sync-init.py`: マニフェストを新規作成 (`version: 1`, `files: {}`)
+- `sync-init.py`: マニフェストを新規作成 (`version: 2`, `files: {}`)
 - `sync-check.py`: エラー終了 (`manifest.json not found`)
 - `sync-mark.py`: エラー終了 (`manifest.json not found`)
 - `sync-status.py`: マニフェストなしでも動作し、全ファイルを "未翻訳" として表示
@@ -1061,23 +1201,24 @@ tools/translation/
 ### 9.10 `nav.adoc` ファイル
 
 - ナビゲーションファイルはリスト項目 (xref) のみで構成される単純な構造
-- 通常のページファイルと同様に管理対象にできる
+- マニフェストで管理対象にできる (スナップショットとブロックの状態を持つ)
 - ブロック種別は `list_item` が主体
+- `sync-translate.py` では、nav.adoc を書くのは nav の同期 (7.4 ステップ 9、9.13) だけ。ページの処理 (ステップ 7-8) は通さない。旧実装は、nav.adoc に未処理のブロックがあると、ページと同じ処理で AI を呼んで書き出した後、nav の同期でもう一度書き直していた
 
 ### 9.11 `attachments/` および `images/` 配下のファイル
 
 これらのファイルは翻訳対象ではなく、upstream と同一であるべき。`sync-translate.py` が以下のタイミングで自動的に同期する:
 
-- **新規ファイル翻訳時 (ステップ 4)**: 新規ページに対応する `attachments/` および `images/` を upstream からコピー
-- **既存ファイル処理時 (ステップ 7i)**: upstream の変更でページに `image::` 参照が追加された場合、参照先の画像ファイルを upstream からコピー。upstream で削除された画像は日本語側からも削除
-- **既存 attachments/images の更新同期 (ステップ 7j)**: upstream に存在する全管理対象モジュール内の `attachments/` および `images/` ファイルを upstream と比較し、内容が異なるファイルを upstream の内容で上書きする。upstream で削除されたファイルは日本語側からも削除する。変更ブロックの有無に関わらず全モジュールを対象とする
-- **モジュール削除時 (ステップ 5)**: モジュールディレクトリごと削除する際に `attachments/` および `images/` も含めて削除
+- **新規ファイル翻訳時 (ステップ 5)**: 新規ページに対応する `attachments/` および `images/` を upstream からコピー
+- **既存ファイル処理時 (ステップ 8i)**: upstream の変更でページに `image::` 参照が追加された場合、参照先の画像ファイルを upstream からコピー。upstream で削除された画像は日本語側からも削除
+- **既存 attachments/images の更新同期 (ステップ 8j)**: upstream に存在する全管理対象モジュール内の `attachments/` および `images/` ファイルを upstream と比較し、内容が異なるファイルを upstream の内容で上書きする。upstream で削除されたファイルは日本語側からも削除する。変更ブロックの有無に関わらず全モジュールを対象とする
+- **モジュール削除時 (ステップ 6)**: モジュールディレクトリごと削除する際に `attachments/` および `images/` も含めて削除
 
 ### 9.12 日本語リポジトリ独自ファイル
 
 upstream に対応するファイルが存在しない日本語ファイルは、翻訳対象ではないため削除する。
 
-- `sync-translate.py` 実行時 (処理フロー ステップ 5) に、日本語リポジトリの `modules/` 配下にある `.adoc` ファイルのうち、upstream に対応するファイルが存在しないものを検出する
+- `sync-translate.py` 実行時 (処理フロー ステップ 6) に、日本語リポジトリの `modules/` 配下にある `.adoc` ファイルのうち、upstream に対応するファイルが存在しないものを検出する
 - 該当ファイルを日本語リポジトリから削除する
 - マニフェストにエントリがあれば除去する
 - 該当ファイルを参照している `nav.adoc` の xref 行も削除する
@@ -1091,11 +1232,12 @@ upstream に対応するファイルが存在しない日本語ファイルは�
 
 `nav.adoc` は upstream と日本語リポジトリ間で xref 行の構成を一致させる必要がある。
 
-- `sync-translate.py` 実行時 (処理フロー ステップ 8) に、各モジュールの `nav.adoc` を upstream と比較する
-- upstream で追加された xref 行は、日本語側の `nav.adoc` にも追加する。`[]` 内の表示テキストがある場合は AI API で翻訳する
+- `sync-translate.py` 実行時 (処理フロー ステップ 9) に、範囲内の各モジュールの `nav.adoc` を対象 SHA と比較する。nav.adoc を書くのはこの処理だけ (9.10)
+- upstream で追加された xref 行は、日本語側の `nav.adoc` にも追加する。`[]` 内の表示テキストがある場合は AI API で翻訳する (キャッシュは 7.4 ステップ 8f と同じ)。表示テキストが空の xref は AI を呼ばない
 - upstream で削除された xref 行は、日本語側からも削除する
-- upstream で新規モジュールが追加された場合、そのモジュールの `nav.adoc` を upstream からコピーし、表示テキストを翻訳する
-- `nav.adoc` 自体もマニフェストで管理対象にできるが、xref 行の追加削除は構造変更に該当するため、ステータス管理ではなく upstream との直接比較で同期する
+- upstream で新規モジュールが追加された場合、そのモジュールの `nav.adoc` を upstream からコピーし、表示テキストを翻訳する (旧実装の新規モジュール用の別経路は廃止した)
+- 表示テキストの翻訳に 1 つでも失敗したモジュールは、nav.adoc を書き換えず、失敗として数える (7.4 ステップ 8g と同じ)。旧実装は失敗した表示テキストを英語のまま書き出し、再開時には同じ xref が JA にあるだけでその表示テキストを訳として使っていた
+- `nav.adoc` 自体もマニフェストで管理対象にできるが、xref 行の追加削除は構造変更に該当するため、ステータス管理ではなく upstream との直接比較で同期する。同期に成功したら、管理対象の nav.adoc を確定処理 (7.3) でマークする
 - 行の順序と構成 (リスト記号の階層を含む) は upstream に合わせる。項目の追加や削除がなくても、内容が違えば書き直し、ログに `reordered to match upstream` を出す。旧実装は追加か削除があるときだけ書き込んでいたため、upstream で項目を並べ替えても JA に反映されなかった (例: `agentic-vm-management` の最後の 2 項目)
 - xref の行は、EN の行に、JA で同じ参照先を持つ行の表示名 (訳) を入れる。同じページを 2 か所から参照する nav がある (例: `storage` の `storage-profiles.adoc`) ため、参照先ごとに出現順で対応させる。upstream で同じ参照先の行が増えた場合、JA より多い分は新しい xref として表示名を AI API で訳す
 - xref でない見出しの行 (`*` のリスト項目、`.` のタイトル) は、行頭の記号と、その後の最初の xref の参照先が同じ JA の行を使う。順番では対応させない。upstream でセクションを入れ替えると、見出しが別のセクションに付くため。この手がかりが EN か JA で重複している場合や、対応する JA の行がない場合は、EN の行を使い、`WARNING ... had no matching JA line and were left in EN` を出す
@@ -1105,15 +1247,15 @@ upstream に対応するファイルが存在しない日本語ファイルは�
 
 `antora.yml` はサイト構成ファイルであり、upstream でモジュールが追加・削除された際に同期が必要。
 
-- `sync-translate.py` 実行時 (処理フロー ステップ 9) に、upstream の `antora.yml` の `nav` セクションと比較する
-- upstream で追加されたモジュールの nav エントリを日本語側にも追加する
-- upstream で削除されたモジュールの nav エントリを日本語側からも削除する
+- `sync-translate.py` 実行時 (処理フロー ステップ 10) に、対象 SHA の `antora.yml` の `nav` セクションと比較する
+- upstream で追加されたモジュールの nav エントリを日本語側にも追加する (範囲内のモジュールだけ)
+- upstream で削除されたモジュールの nav エントリを日本語側からも削除する (範囲内のモジュールだけ)
 - `name` フィールドはリポジトリ固有の値 (`ocp-virt-cookbook_ja`) であり、upstream と異なる値を維持する
 - `title`, `version` 等は upstream に合わせて更新する
 
 ### 9.14.1 antora-playbook.yml の同期
 
-`antora-playbook.yml` はサイトレベルの構成ファイルであり、ブロック単位の翻訳管理 (マニフェスト) の範囲外とする。ただし、upstream で追加・変更された設定 (拡張機能、UI、AsciiDoc 属性等) を日本語リポジトリに反映するため、`sync-translate.py` 実行時 (処理フロー ステップ 9a) に同期を行う。
+`antora-playbook.yml` はサイトレベルの構成ファイルであり、ブロック単位の翻訳管理 (マニフェスト) の範囲外とする。ただし、upstream で追加・変更された設定 (拡張機能、UI、AsciiDoc 属性等) を日本語リポジトリに反映するため、`sync-translate.py` 実行時 (処理フロー ステップ 10a。範囲を指定しない実行だけ) に同期を行う。
 
 #### 同期方針
 
@@ -1231,16 +1373,38 @@ upstream から削除されたモジュール (日本語側に存在するが up
 
 ### 9.16 翻訳の中断と再開
 
-翻訳実行中にプロセスが中断された場合 (API タイムアウト、手動 kill、Ctrl+C 等):
+翻訳実行中にプロセスが中断された場合 (API タイムアウト、手動 kill、Ctrl+C 等) や、API エラーで一部のブロックが失敗した場合は、`--resume` で再開する。
 
-- 翻訳済みファイルは translate ブランチ上のディスクに残る
-- プログレスファイル (`tools/translation/.translate-progress.json`) に翻訳済みファイルのリストが記録されている
-- `--resume` フラグで再開すると、翻訳済みファイルをスキップして続行する
-- プログレスの粒度はファイル単位。翻訳途中のファイル (全ブロック完了前に中断) は最初から再翻訳する
-- 翻訳に失敗したブロック (API エラー等) を含むファイルは完了扱いにしない。失敗ブロックは英語のまま書き出され、マニフェストでは `new` / `outdated` のまま残るため、`--resume` (または次回の実行) で再翻訳される。`status: "new"` のブロックは、JA 側に対応ブロック (英語のまま残った失敗ブロック) があっても使わず、新規ブロックとして翻訳する
-- 実行の最後の sync-mark は、今回 (と `--resume` 前の実行) で翻訳を完了したファイルだけを対象にする。パス指定の範囲外のファイルや、失敗ブロックを含むファイルは synced にしない
-- プログレスファイルは正常完了時に自動削除される
+#### プログレスファイル
+
+`tools/translation/.translate-progress.json` (Git 管理外。8.1) に次のものを記録する。書き込みは原子的に行う。
+
+| 項目 | 内容 |
+|---|---|
+| `target_sha` | 固定した対象版の完全な SHA (7.4 ステップ 3) |
+| `paths` | 正規化した範囲。引数なしの実行は `["modules"]` |
+| `files.<path>.stage` | ファイルの段階: `pending` (処理中。訳はキャッシュにだけある) → `writing` (最終的な内容のハッシュを記録した。日本語を書いている途中かもしれない) → `finalized` (日本語を書き、マニフェストとスナップショットを確定した) |
+| `files.<path>.snapshot_hash` / `ja_hash` | 最初に処理したときのスナップショットと日本語のファイルハッシュ |
+| `files.<path>.output_hash` | `writing` のときの、書き出す内容のハッシュ |
+| `cache` | 成功した AI の結果。キーは 7.4 ステップ 8f |
+
+#### 再開の規則
+
+- 再開時は、記録した `target_sha` と `paths` で続ける。引数で別の範囲や版を指定するとエラーにする。`translate modules/X` の後に引数なしの `--resume` を実行して、範囲が全体に広がる事故を防ぐため。範囲外のページのスナップショットと状態は変えない (次にそのページを処理するときの基準として残す)
+- upstream の ref が記録した SHA から進んでいても、記録した SHA で続ける (`NOTE` を表示する)。開始後に upstream に追加されたページは、次の実行で扱う
+- `finalized` のファイルは飛ばす
+- `pending` のファイルは、対応づけから計算し直す。AI の呼び出しはキャッシュを引き、キーが一致すれば API を呼ばない (費用を二重にかけない)。スナップショットか日本語のハッシュが記録と異なれば (再開前に手で直した場合など) `NOTE` を出す。キャッシュのキーには入力のダイジェストが入るため、手直しで参考の訳が変わったブロックだけが訳し直しになる
+- `writing` のファイルは、日本語ファイルのハッシュで判断する:
+  - `output_hash` と一致する: 書き出しは終わっている。確定処理だけを行う (訳し直さない)
+  - `ja_hash` (処理前) と一致する: 書き出す前に中断した。`pending` と同じく処理し直す (訳はキャッシュから)
+  - どちらとも異なる: 書き出した後に手で変えたか、書き出しが途中で壊れた。そのファイルは処理せずエラーとして報告し、手で確認するよう案内する (`ERROR <file> changed after it was written; check it and run sync-mark.py --upstream-ref <sha> <file>, or restore it and rerun --resume`)
+- 新規ページも同じ段階で管理する。確定処理の前に中断した新規ページはマニフェストにまだないため、再開時は新規ページとして処理し直す (訳はキャッシュから)
+- 既存ページで失敗したブロックがあるファイルは、日本語を書き換えずに `pending` のまま残る (7.4 ステップ 8g)。再開で失敗したブロックだけ API を呼び直し、すべて成功したら書き出して確定する
+- 新規ページで失敗したブロックは、英語のまま書き出され、`untranslated` (`reason: failed`) で登録される。再開 (または次回の実行) では、既存ページの未訳ブロックとして英語から訳す。英語のまま残った失敗ブロックは参考にしない
+- 失敗と保留がなければ、プログレスファイルは正常完了時に自動削除される
 - 完全にやり直したい場合は translate ブランチを削除してから `--resume` なしで実行する
+
+旧実装は、翻訳済みファイルの一覧 (`completed_files`) だけを記録していた。失敗ブロックを含む既存ページは新しい順序で書き出す一方、スナップショットは古い順序のまま残ったため、再開時に旧訳を取り違えることがあった。また再開のたびに ref を読み直したため、途中で upstream の ref が進むと、別の版で続きを翻訳していた。
 
 ### 9.17 アドモニションキーワードの保護
 
@@ -1320,7 +1484,7 @@ EN が前回の同期から変わっていない (`synced`) ブロックは組�
 
 #### 同期済みのブロック
 
-旧実装は、`synced` のブロックも、ページを処理するたびにこの方式で組み立て直していた。さらに step 10a の事後補正 (9.20、9.20.1) が、処理しないページも含めて全ページのコードブロックを EN と照らし合わせていた。
+旧実装は、`synced` のブロックも、ページを処理するたびにこの方式で組み立て直していた。さらに旧 step 10a の事後補正 (9.20、9.20.1) が、処理しないページも含めて全ページのコードブロックを EN と照らし合わせていた。
 
 この処理で JA が変わるのは、JA のコードが EN と違うときだけである。この方式で組み立てたブロックは、すでに EN の行になっている。違いが残るのは、この方式より前の翻訳や、manifest を作り直したとき (sync-init) に内容を比べずに `synced` にしたブロックだけで、一度直せば以後は変わらない。一方で、組み立て直しには次の問題があった。
 
@@ -1341,16 +1505,16 @@ EN が前回の同期から変わっていない (`synced`) ブロックは組�
 
 #### 処理内容
 
-`sync-translate.py` の処理フローに **ステップ 10a** (ステップ 10 の書式整形後、ステップ 11 の sync-mark 前) を追加する:
+`sync-translate.py` の処理フローの **ステップ 11** (各ファイルの確定の後) で行う:
 
-1. `modules/*/pages/*.adoc` の全ファイルを走査する
-2. 各ファイルをブロックパーサで解析する。比較する英語は、今回の実行で処理したファイルでは upstream の現在の内容、それ以外では `originals/` のスナップショット (このパスは sync-mark より前に動くため、処理したファイルのスナップショットは古い)
+1. 範囲内の `modules/*/pages/*.adoc` の全ファイルを走査する
+2. 各ファイルをブロックパーサで解析し、`originals/` のスナップショットと比べる (確定したファイルはスナップショットが対象版になっている。失敗して書き換えなかったファイルは、日本語もスナップショットも前のまま)
 3. 各ブロックに対して以下を適用する:
    - `admonition_inline` ブロック: `_ensure_admonition_prefix` を適用し、日本語に翻訳されたアドモニションキーワードを英語に復元する
    - `prose` ブロック: 先頭行が日本語アドモニションキーワード (`重要:`, `ヒント:`, `注:`, `警告:`, `注意:`, `注記:`) で始まる場合、対応する英語キーワードに復元し、ブロック種別を `admonition_inline` に変更する。ブロックパーサは日本語キーワードを認識しないため `prose` として解析されるが、本来は `admonition_inline` であるべきブロック
    - `admonition_inline` / `prose` ブロックのキーワードの大文字・小文字: 9.23 対策 2 の方式で、英語の同じ位置のキーワードに合わせる
-   - `section_header` ブロック: まず現在の JA 見出しテキストを用語集で照合する。一致しない場合、英語見出しを取得し、英語テキストが用語集に一致すればその訳語を適用する (JA の見出しにだけあったアンカーは残す)
-   - `code_block` ブロック: 変更しない。EN が変わったブロックは step 7 で 9.19 の方式で組み立ててある。旧実装はここでコードを EN に戻していた (9.20.1)
+   - `section_header` ブロック: 今回訳した見出しは、訳したときに用語集を当ててある (9.18)。それ以外の見出し (保持した見出し、今回処理していないファイルの見出し) は書き換えない。英語見出しが用語集に一致するのに JA が用語集の訳語と異なるものは `TERMCHECK ... (heading)` として報告する。見出しを書き換えると自動 ID が変わり、ページ内参照が切れることがあるため (旧実装は全ファイルの見出しに用語集の訳語を当てていた)
+   - `code_block` ブロック: 変更しない。EN が変わったブロックは step 8 で 9.19 の方式で組み立ててある。旧実装はここでコードを EN に戻していた (9.20.1)
 4. いずれかのブロックが変更された場合のみファイルを書き出す。ブロック間の空行は JA ファイルのものをそのまま使う (旧実装は固定の規則で空行を入れ直していたため、修正のたびにレイアウトが崩れた)
 
 #### 冪等性
@@ -1369,7 +1533,7 @@ POSTFIX     modules/networking/pages/static-ip-configuration.adoc (2 blocks corr
 
 ### 9.20.1 コードブロック内容の事後検証 (廃止)
 
-旧実装は、step 10a で全ページのコードブロックを EN と照らし合わせていた。今回処理したファイルでは 9.19 の方式で結合し、それ以外のファイルでは `originals/` の EN と行ごとに比べて、差分がコード行の 30% 以下なら EN の行に戻していた (`_verify_code_block_content`)。新規ファイル翻訳でコード本体が訳されたもの (`CRITICAL: This restore is permanent.` → `重要: このリストアは元に戻せません。`) を直すためだった。
+旧実装は、旧 step 10a で全ページのコードブロックを EN と照らし合わせていた。今回処理したファイルでは 9.19 の方式で結合し、それ以外のファイルでは `originals/` の EN と行ごとに比べて、差分がコード行の 30% 以下なら EN の行に戻していた (`_verify_code_block_content`)。新規ファイル翻訳でコード本体が訳されたもの (`CRITICAL: This restore is permanent.` → `重要: このリストアは元に戻せません。`) を直すためだった。
 
 EN が変わっていないコードブロックを EN に戻さない方針 (9.19 の「同期済みのブロック」) にしたため、廃止した。新規ファイル翻訳 (`_translate_new_file`) は、訳したコードブロックを自分で 9.19 の方式で組み立てる。処理していないページのずれは `check-code.py` で調べる (9.35)。
 
@@ -1606,7 +1770,7 @@ def _ensure_heading_level(en_lines: list[str], ja_lines: list[str]) -> list[str]
 
 事後補正パス (9.20) にもセクション重複検出を追加する。これにより、過去の翻訳で発生した重複セクションも修正できる:
 
-1. 各 `.adoc` ファイルについて、JA と EN (9.20 と同じく、今回処理したファイルは upstream、それ以外は `originals/`) のセクション見出し総数を比較する
+1. 各 `.adoc` ファイルについて、JA と EN (9.20 と同じく `originals/` のスナップショット) のセクション見出し総数を比較する
 2. JA のセクション数が EN 以下の場合はスキップする
 3. JA のセクション数が EN を超える場合、対策 2 と同じ規則 (`_dedup_section_indices`) で、内容を失わない重複だけを除去する
 4. 重複除去が行われた場合、ログに出力する
@@ -1662,20 +1826,19 @@ AI 翻訳時に以下の意図しない変換が発生する:
 `_process_file` の synced パスで section_header ブロックを保持する際、以下の検証を行う:
 
 1. `_ensure_heading_level` を適用し、JA 見出しレベルを EN と一致させる
-2. JA 見出しテキスト (レベルプレフィックス除去後) が用語集 `_HEADING_GLOSSARY` の値 (他の EN 見出しの翻訳) と一致し、かつ対応する EN 見出しテキストがその用語集エントリのキーと異なる場合、**誤訳として再翻訳する**
+2. JA 見出しテキスト (レベルプレフィックス除去後) が用語集 `_HEADING_GLOSSARY` の値 (他の EN 見出しの翻訳) と一致し、かつ対応する EN 見出しテキストがその用語集エントリのキーと異なる場合、**取り違えの疑いとして報告する** (`WARNING ... heading may belong to another section (review needed)`)。旧実装はここで AI に訳し直させていたが、正当な訳 (例: Requirements を「前提条件」) でも毎回 AI を呼ぶことになり、保持したブロックを変えない規則 (7.4「保持したブロックへの変更」) にも反するため、報告だけにする。取り違えの原因だった ID による照合は、版間の対応づけ (5.5) で置き換えた
 
 ```python
 # synced パスの section_header 処理
 kept_lines = list(ja_blocks[ja_idx].lines)
 kept_lines = _ensure_heading_level(list(up_block.lines), kept_lines)
 
-# 誤訳検出: JA テキストが別の EN 見出しの用語集翻訳と重複
+# 取り違えの疑い: JA テキストが別の EN 見出しの用語集翻訳と重複
 ja_text = _heading_text(kept_lines)
 en_text = _heading_text(list(up_block.lines))
 expected_ja = _HEADING_GLOSSARY.get(en_text)
 if expected_ja is None and ja_text in _HEADING_GLOSSARY.values():
-    # 用語集にない EN 見出しなのに JA が用語集翻訳と一致 → 誤訳
-    # → AI で再翻訳
+    # 用語集にない EN 見出しなのに JA が用語集翻訳と一致 → 報告だけ (訳し直さない)
 ```
 
 #### 対策 2: ポスト再構築の見出し構造検証
@@ -1720,8 +1883,8 @@ def _enforce_heading_structure(new_contents, up_blocks):
 マニフェストの `synced` は「日本語ファイルに訳が存在する」ことを意味しなければならない。日本語を確認せずに `synced` で登録すると、訳漏れを sync-check で検出できなくなる (2026-09 に 16 ファイル・46 セクションの訳漏れが発生した原因)。
 
 - 判定: 英語 (スナップショット) と日本語のブロックを `match_blocks` (5.3) で照合し、対応のない英語ブロックを候補とする。候補のうち、隣の英語ブロックに対応する日本語ブロックへ内容が統合されているもの (空行を消して結合したため、行数が「隣の英語ブロック + 候補」の行数以上になっている。文字数の比率では判定しない。JA の段落が長いのは統合のせいとは限らず、比率で判定すると本当の訳漏れを隠すため) は「統合済み」として除外し、残りを「欠落」とする (`_lib/anchor_matching.classify_unmatched_en_blocks`)
-- 登録時 (`sync-init.py`、`sync-translate.py` の新規ファイル登録): 欠落ブロックを `new` で登録する。新規ファイルは翻訳前に全ブロック `new` で登録し、翻訳に成功したブロックだけを `synced` にする
-- 検知時 (`sync-check.py`、`sync-translate.py` のインライン sync-check): `synced` なのに欠落しているブロックを `MISSING` として報告し `new` に戻す。既に `new` のブロックは upstream で変更されても `outdated` に格下げしない (`outdated` は既存の訳を更新する処理であり、訳がないと英語のまま残るため)
+- 登録時 (`sync-init.py`、確定処理 7.3): 欠落ブロックを `untranslated` (`reason: missing`) で登録する。新規ファイルは翻訳に失敗したブロックを `untranslated` (`reason: failed`) にする (英語のまま書き出したブロックは、照合では訳があるように見えるため、失敗の一覧で指定する)
+- 検知時 (`sync-check.py`、`sync-translate.py` のインライン sync-check): `synced` なのに欠落しているブロックを `MISSING` として報告し `untranslated` (`reason: missing`) にする。`untranslated` のブロックは、upstream で内容が変わっても (`edited`) 更新のプロンプトは使わず、英語から訳す (更新は既存の訳を直す処理であり、訳がないと英語のまま残るため)
 - 更新時 (`_process_file`): 「統合済み」のブロックは、統合先の JA ブロックを行の境界で分割できる場合 (行数が統合された EN ブロックの合計と一致し、各部分の先頭のリスト記号も一致する) は分割して EN と同じブロック構成に戻し、ログに `SPLIT` を出す (`_lib/anchor_matching.split_absorbed_blocks`)。例: 説明文の直後に空行なしで `- ` の箇条書きが続き、1 つの段落として表示されていたもの。分割できないものは出力しない (翻訳して挿入すると内容が重複するため)
 
 既知の限界: 手がかり (アンカー・英数字語) のない段落が、日本語側で順序を入れ替えられている場合や、`<<...>>` 形式のページ内リンクの書き方が翻訳で変わっている目次では、対応づけを誤ることがある。翻訳後のレビューで確認する。
@@ -1734,21 +1897,22 @@ def _enforce_heading_structure(new_contents, up_blocks):
 
 - AI の訳に、EN のブロックにはない空行が入った場合は除く (`_strip_inner_blank_lines`)。空行が入ると、`+` によるリストの継続が切れるなど、1 つのブロックが 2 つに分かれるため
 - `- ` で始まる行だけの段落 (`- ` の箇条書きはブロック解析では段落として扱う) の訳で、リスト記号が落ちたり `・` に置き換わったりした場合は補う (`_ensure_dash_list`)
-- upstream で空行だけが変わった場合、ブロックのハッシュは変わらないためブロックの状態は `synced` のままになる。処理フローのステップ 6 で、upstream がスナップショットと異なるページも処理対象にし、JA の空行を EN に合わせてスナップショットを更新する。AI API は呼び出さない
+- upstream で空行だけが変わった場合、ブロックのハッシュは変わらないためブロックの状態は `synced` のままになる。処理フローのステップ 7 で、upstream がスナップショットと異なるページも処理対象にし、JA の空行を EN に合わせてスナップショットを更新する。AI API は呼び出さない
 
 ### 9.28 古い訳の検出 (STALE)
 
 upstream でバージョンなどを属性参照 (`{ocp-min-version}`) に置き換えた変更は、英語の内容が変わるため `outdated` として訳が更新されるはずだが、スナップショットの更新だけが先に行われた場合などに、日本語にだけ古い値 (`4.18`) が残ることがある。マニフェストの状態は `synced` のままになるため、旧実装では検出できなかった。
 
 - 判定: スナップショットの英語と日本語のブロックを照合し、英語にある属性参照 (`{nbsp}` などの組み込み属性を除く) と URL が日本語にないブロックを「古い訳」とする (`_lib/coverage.find_stale_block_ids`)。コード スパンやアンカーは、見出しへの参照などで正当に訳されることがあるため判定に使わない
-- 検知時 (`sync-check.py`、`sync-translate.py` のインライン sync-check): `synced` のブロックを `STALE` として報告し `new` に戻す (`audit_stale_blocks`)
-- 更新時 (`_process_file`): 現在の訳をもとに、英語に合わせて更新する専用のプロンプト (`_build_refresh_prompt`) で訳し直す。属性参照と URL は英語と同じ表記で含めるよう指示する。訳し直しても欠けている場合は `WARNING ... review needed` を出す
+- 検知時 (`sync-check.py`、`sync-translate.py` のインライン sync-check): `synced` のブロックを `STALE` として報告し `stale` にする (`audit_stale_blocks`)。旧実装は `new` に戻していたため、訳がないブロックと区別できなかった
+- 更新時 (`_process_file`): 現在の訳をもとに、英語に合わせて更新する専用のプロンプト (`_build_refresh_prompt`) で訳し直す。属性参照と URL は英語と同じ表記で含めるよう指示する。upstream で内容も変わったブロック (`edited`) は、更新のプロンプトで同じ指示を加える
+- 訳し直しても欠けている場合は `WARNING ... still stale (review needed)` を出す。確定処理の監査 (7.3) で再び `stale` と判定されるため、マニフェストには `stale` のまま残り、次の check でも報告される。旧実装は警告だけで `synced` にしていた
 
 ### 9.29 JA にだけあるアンカーとページ内参照の修復
 
 日本語の見出しは Asciidoctor の自動 ID (`_storage_profile_parameters` など) が英語と異なるため、英語の見出しテキスト (`<<Quick Health Checks>>`) や自動 ID で参照している箇所は、日本語では参照先が見つからない。日本語では見出しにアンカーを付けて参照しているが、旧実装は英語のブロックだけを出力していたため、そのアンカーが消えていた。
 
-- 見出しの直前の行にあるアンカー (`[[quick-health-check]]`) で、英語に対応するブロックがないものは、直後のブロックと一緒に引き継ぐ (`_ja_only_anchor_blocks`)
+- 見出しの直前の行にあるアンカー (`[[quick-health-check]]`) で、英語に対応するブロックがないものは、直後のブロックと一緒に引き継ぐ (`_ja_only_anchor_blocks`)。直後のブロックが upstream で移動した場合は、合成した対応 (5.6) で移動先に付ける
 - 見出しを訳し直したときは、日本語の見出しの末尾にだけあったアンカー (`== 日本語の見出し [[id]]`) を付け直す (`_keep_ja_heading_anchor`)
 - ファイルを書き出す前に、解決できないページ内参照 (`<<id>>`) を探す。見出しの数が英語と同じ場合に限り、同じ位置の日本語の見出しにアンカーを付け、英語の見出しテキストによる参照は ID による参照に書き換える (`_repair_xref_anchors`)。表示テキストのない参照は ID だけにし、日本語の見出しが表示されるようにする。修復できない参照は `WARNING unresolved reference` として報告する
 
@@ -1756,8 +1920,8 @@ upstream でバージョンなどを属性参照 (`{ocp-min-version}`) に置き
 
 手がかり (アンカー・英数字語) のない箇条書きでは、照合を取り違えて、隣の項目の訳を更新の参考として渡すことがある。その結果、同じ訳が 2 回現れ、本来の項目の訳が欠ける。
 
-- `outdated` のブロックの現在の訳が、その英語ブロックの訳として妥当か確かめる。日本語に残っている英数字語の半分以上が英語にも現れなければ、参考にせず英語から訳す (`_ja_reference_fits`)。ログに `REFSKIP` を出す
-- ファイルを組み立てた後、英語の内容が異なるのに日本語が同じになったブロック (12 文字を超えるもの) を英語から訳し直す (`_find_conflicting_duplicates`)。ログに `RETRANSLATE` を出す。英語が言い回しだけ異なる場合 (文字の一致率 0.7 以上。例: `Verify the filesystem reflects ...` と `Confirm the filesystem now reflects ...`) は同じ訳で正しいため対象外
+- `outdated` のブロックの現在の訳 (版間の対応づけで組になった旧ブロックの JA) が、旧英語の訳として妥当か確かめる。日本語に残っている英数字語の半分以上が英語にも現れなければ、参考にせず英語から訳す (`_ja_reference_fits`)。ログに `REFSKIP` を出す
+- ファイルを組み立てた後、英語の内容が異なるのに日本語が同じになったブロック (12 文字を超えるもの) を英語から訳し直す (`_find_conflicting_duplicates`)。訳し直すのは今回訳したブロックだけで、保持したブロックは対象にしない (今回訳したブロックが保持したブロックと同じ訳になった場合は、今回訳した方を訳し直す)。ログに `RETRANSLATE` を出す。英語が言い回しだけ異なる場合 (文字の一致率 0.7 以上。例: `Verify the filesystem reflects ...` と `Confirm the filesystem now reflects ...`) は同じ訳で正しいため対象外
 
 ### 9.31 日本語や空白を含むパス
 
@@ -1796,9 +1960,9 @@ EN が変わったブロック (`outdated`) では、古い訳を残さずに EN
 
 - 規則は `sync-translate.py` の用語集の隣に置く。`_TERM_FIXES` は機械的に直せるもの (`(正規表現, 置換)`。例: 「ワーカーノード」→ `Worker Node`、「レイヤー 2」→ `Layer 2`、長音符の有無)。`_TERM_CHECKS` は、原文や文脈によって直し方が変わるため報告だけするもの (例: 「ストレージクラス」は原文のスペースの有無で `StorageClass` か `Storage Class` に、「ネットワークポリシー」は原文の表記どおりに)。用語集を変えたら、この 2 つも合わせて変える
 - 規則を当てる範囲は `_lib/terms.py` が決める。日本語を含む行だけを対象にし、コードブロック (コメントを訳す言語 `_COMMENT_LANGS` の、日本語のコメントは対象)、バッククォートの中 (二重バッククォートを含む)、URL、xref / link / image の参照先、`<<id`、`[[id]]`、属性参照、日本語を含まない引用は除く。行末のコメントは、空白の後にあり引用符の外にある `#` から始まるものだけを認める (`echo "a # b"` の `#` はコマンドの一部)
-- 規則は、変化がなくなるまで繰り返し当てる (最大 5 回)。規則の順序によっては 1 回で直りきらないものがあるため (例: 「仮想化オペレーター」)。置き換えた英語と日本語の間にはスペースを入れる。コードのコメントは書式整形 (step 10) の対象外のため
+- 規則は、変化がなくなるまで繰り返し当てる (最大 5 回)。規則の順序によっては 1 回で直りきらないものがあるため (例: 「仮想化オペレーター」)。置き換えた英語と日本語の間にはスペースを入れる。コードのコメントは書式整形 (step 8h) の対象外のため
 - 見出しは自動では直さない。直すと自動 ID が変わり、ページ内参照が切れることがあるため。`TERMCHECK ... (heading)` として報告する
-- step 10 で、今回翻訳したファイル (`completed_files | processed_files`) に `_TERM_FIXES` を当て、置き換えたファイルを `TERMFIX` で表示する。置き換えた英語の前後のスペースは、続く書式整形で入る。整形の後、同じファイルに残った問題 (見出しの中のものと `_TERM_CHECKS` に当たるもの) を `TERMCHECK` で表示する
+- 7.4 ステップ 8h (新規ページはステップ 5) で、今回訳したブロックにだけ `_TERM_FIXES` を当て、置き換えたファイルを `TERMFIX` で表示する。保持したブロックには当てない (7.4「保持したブロックへの変更」)。置き換えた英語の前後のスペースは、続く書式整形で入る。ステップ 11 で、今回処理したファイルに残った問題 (見出しの中のものと `_TERM_CHECKS` に当たるもの) を `TERMCHECK` で表示する
 - `check-terms.py` は、同じ規則を任意のファイルに当てる (`--fix` で直す。`--changed main` で main から変えたページだけ)。手で直した後や、翻訳後の確認に使う
 - コードブロックの中の日本語は、翻訳で EN のコメントを訳したものに限られる (EN に日本語はなく、コメント以外の行は、EN が変わったブロックを組み立てるときに EN の行になる。9.19)。そのため、コメントの中の用語を直しても、EN のコードは変わらない。以前の翻訳でコメント以外の行に日本語が残っているものは、`check-code.py` が報告する (9.35)
 
@@ -1856,8 +2020,8 @@ Asciidoctor は、段落の 1 行目の直後に下線の行があると、2 行
 
 #### 処理
 
-- 組み立て直し (step 7): EN のコードブロックに属性行がなく、JA に `[source,text]` があり、JA の直前の行が段落の行 (`_is_text_line`) なら、`[source,text]` を残す (`_keeps_ja_attrs`)。ほかの属性行は残さない。EN で消えた古い属性行 (`[source,bash,role=execute]` を出力例から外したもの、など) を残さないため。外したことで見出しになる行には、step 10b が `[source,text]` を補う。直前の行はページのブロックをすべて訳し終えるまで決まらないため、書き出す前に当てる。`synced` のブロックは JA をそのまま使うため、属性行も残る
-- 補完 (step 10b): 今回処理したファイルで、見出しになる行 (`_setext_title_delims`) の直後のコードブロックに `[source,text]` を補い、`SETEXT` と表示する。CRLF の行に補うときは CRLF にし、ほかの行の改行コードは変えない。行の長さで決まるため、書式整形 (10) と事後補正 (10a) の後に行う (訳文「例1」は、整形で「例 1」になってから見出しになる長さになる)。リスト継続の後とデリミタ付きブロックの中は区別せずに補う (補っても害はない)。EN でも同じ位置のコードブロックの直前の行が見出しになるものは補わない。`----` を下線にした本物の見出しが 2 つあると、2 つの下線をコードブロックの開始と終了と取り違えるため。EN と JA でコードブロックの数が違い、位置を対応づけられないときは、EN に見出しになる形が 1 つもなければすべて補い (JA のものはどれも偶然できたもの)、あれば補わずに `WARNING` (`may be read as a heading`) で報告する
+- 組み立て直し (step 8): EN のコードブロックに属性行がなく、JA に `[source,text]` があり、JA の直前の行が段落の行 (`_is_text_line`) なら、`[source,text]` を残す (`_keeps_ja_attrs`)。ほかの属性行は残さない。EN で消えた古い属性行 (`[source,bash,role=execute]` を出力例から外したもの、など) を残さないため。外したことで見出しになる行には、step 8h の補完が `[source,text]` を補う。直前の行はページのブロックをすべて訳し終えるまで決まらないため、書き出す前に当てる。`synced` のブロックは JA をそのまま使うため、属性行も残る
+- 補完 (step 8h。新規ページは step 5): 今回処理したファイルで、見出しになる行 (`_setext_title_delims`) の直後のコードブロックに `[source,text]` を補い、`SETEXT` と表示する。CRLF の行に補うときは CRLF にし、ほかの行の改行コードは変えない。行の長さで決まるため、書式整形の後、書き出す直前に行う (訳文「例1」は、整形で「例 1」になってから見出しになる長さになる)。リスト継続の後とデリミタ付きブロックの中は区別せずに補う (補っても害はない)。EN でも同じ位置のコードブロックの直前の行が見出しになるものは補わない。`----` を下線にした本物の見出しが 2 つあると、2 つの下線をコードブロックの開始と終了と取り違えるため。EN と JA でコードブロックの数が違い、位置を対応づけられないときは、EN に見出しになる形が 1 つもなければすべて補い (JA のものはどれも偶然できたもの)、あれば補わずに `WARNING` (`may be read as a heading`) で報告する
 - `check-code.py` (9.35): 組み立て直しと同じ条件で、JA の `[source,text]` をずれとみなさない。EN の行に戻すと直前の行が見出しになるブロック (JA の別の属性行を外すとき、JA に属性行がないとき) は、戻した結果に `[source,text]` を入れる。JA に属性行がなく、ほかは EN と同じものは「見出しとして読まれる」と報告する。`--fix` が見出しを作らないため。EN でも直前の行が見出しになるもの (本物の見出し) には入れない
 
 `[source,text]` は、日本語版のほかの出力例でも使っている形で、ハイライトはされない。
@@ -1898,7 +2062,7 @@ python3 tools/translation/check-code.py --fix
 
 ### 10.3 各ステップの説明
 
-**ステップ 2** により、fork 時点の英語原文がスナップショットとして保存される。日本語ファイルと照合し (9.26)、対応する訳があるブロックは `synced`、欠落しているブロックは `new` として登録される。
+**ステップ 2** により、fork 時点の英語原文がスナップショットとして保存される。日本語ファイルと照合し (9.26)、対応する訳があるブロックは `synced`、欠落しているブロックは `untranslated` として登録される。
 
 **ステップ 3 (参考)** により、AI 翻訳時に欠落したセクション (例: `vm-lifecycle-states.adoc` の `== See Also`) や余剰ブロック (例: `vm-templates.adoc` の余分な NOTE ブロック)、コードブロック内コメントの誤翻訳を事前に確認できる。ステップ 4 で全て自動修正されるため、手動対応は不要。
 
@@ -1935,3 +2099,30 @@ sync-translate.py 実行後:
 - `--upstream-ref 70218468` は **初回の初期化時のみ** 使用する。以降の `sync-check.py` / `sync-mark.py` は `upstream/main` (デフォルト) を使用する。
 - fork 後にこのリポジトリ側でレビュー・修正を加えたファイル (例: `first_review` ブランチでの変更) は、日本語テキストが更新されているが、スナップショットの基準は fork 時点の英語のままとなる。これは正しい動作であり、upstream 側の変更のみを追跡する設計に合致する。
 - AI 翻訳時の構造不一致 (欠損セクション、余剰ブロック) は `sync-translate.py` が自動修正する。`synced` のコードブロックのずれは `check-code.py` で調べて直す (ステップ 5)。
+
+---
+
+## 11. 受け入れ条件と回帰テスト (版間の対応づけ)
+
+版間の対応づけ (5.5、5.6) と、それに合わせた check・translate・mark・再開の変更は、次の条件を満たすことを `tests/` で確かめる。AI は既存の `_FakeAI` (呼び出しを記録する偽物) に置き換える。
+
+### 11.1 受け入れ条件
+
+1. **挿入と編集が隣り合う場合** (`vm-configuration/pages/index.adoc` を縮小した E2E): スナップショットに 15 項目、upstream で 8 番目の項目の文を変え、その直後に 1 項目を挿入する。
+   - check: `OUTDATED topics/list_item/7`、`NEW topics/list_item/8` だけを報告し、後ろの 7 項目は `kept (IDs shifted)` に数える。`--verbose` の diff は旧 `/7` と新 `/7` の組、日本語の行番号は旧 `/7` のもの
+   - translate: AI の呼び出しは 2 ブロックだけ。更新のプロンプトに渡す旧英語と JA は旧 `/7` のもの。旧 `/8`-`/14` の JA に入れておいた手直しが、新 `/9`-`/15` に行単位でそのまま残る
+   - mark 後: マニフェストの全 ID とハッシュが新しいスナップショットと一致し、`synced_at` は保持した項目で前の値のまま
+   - 同じ版でもう一度 translate を実行すると、AI の呼び出しは 0 件
+2. **途中で失敗した後に upstream が進む場合**: 挿入と並べ替えのあるページで API を 1 ブロックだけ失敗させる。
+   - 日本語ファイルは書き換わらず、マニフェストとスナップショットも前のまま
+   - upstream の ref を新しいコミットに進めてから `--resume` すると、記録した SHA で続け、成功していたブロックは API を呼ばずにキャッシュから使う。失敗したブロックだけを呼び直し、書き出しと確定は記録した SHA で行う
+
+### 11.2 回帰テスト
+
+- **対応表の単体テスト**: 先頭・中央・末尾への挿入と削除、隣り合うブロックの入れ替え、セクションをまたぐ移動、種別の変更、見出しの変更と本文の編集の同時発生、同じ内容のブロック (`Expected output:` など) に異なる手訳や異なる状態がある場合。旧・新の各インデックスが最大 1 回しか組に使われないこと、根拠のない旧ブロックを組にしないこと、`A B → B` で旧 `/0` (削除) と新 `/0` (旧 `/1` と同じ内容) を区別することを確かめる
+- **英日の照合との合成**: 移動したブロックに JA にだけあるアンカー、統合済み段落、訳したコード例が付いている場合。分割できない統合段落の片方だけが移動・削除された場合は、内容を二重に出力したり一緒に削除したりせず `HOLD` になること
+- **状態と再実行**: check を 2 回実行した後の translate (2 回目の check の報告が 1 回目と同じこと)、移動する `untranslated` / `stale` のブロック、挿入と並べ替えのあるページでの API の失敗と `--resume`、確定処理の途中での中断とやり直し (`writing` の 3 つの場合)、並べ替えだけのページの mark
+- **nav.adoc**: nav.adoc だけが変わった場合に nav の同期が 1 回だけ動き、ページの処理を通らないこと。表示テキストのない xref の追加では AI を呼ばないこと。表示テキストの翻訳に失敗したら nav.adoc を書き換えないこと
+- **保持したブロックの保護**: 用語の規則や書式に合わない保持ブロック (例: 「名前空間」、全角括弧) が、translate の後も変わらないこと。今回訳したブロックには規則が当たること
+- **削除の判定**: `git ls-tree` が失敗した場合に、ページを削除せずにエラー終了すること。日本語ファイルが既にないページの、マニフェストとスナップショットが片付くこと
+- **version 1 の移行**: すべて `synced` / `new` で ID とハッシュがスナップショットと一致するマニフェストは読み替えられ、`outdated` / `removed` を含むものはエラーになること
