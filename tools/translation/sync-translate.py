@@ -333,7 +333,11 @@ _TERM_GLOSSARY: tuple[tuple[str, str], ...] = (
     ("web console", "Web コンソール"),
     ("golden image", "ゴールデンイメージ"),
     ("boot source", "ブートソース"),
-    ("instance type", "インスタンスタイプ"),
+    ("instance type / instancetype (KubeVirt の instancetype も)",
+     "インスタンスタイプ (本文の instancetype も英語のまま書かない。"
+     "リソース種別の VirtualMachineInstancetype / VirtualMachineClusterInstancetype、"
+     "YAML のフィールドとパス (spec.instancetype)、API グループ (instancetype.kubevirt.io)、"
+     "名前 (u1.medium、change-vm-instancetype など)、UI の表示 (Edit Instancetype) はそのまま)"),
     ("agentic (AI agent による)", "AI エージェント"),
 )
 # 長音符の有無 (既存訳の表記に合わせる)
@@ -564,6 +568,15 @@ _TERM_FIXES: tuple[tuple[str, str], ...] = (
     (r"マルチ ?ワーカー ?クラスター?", "複数の Worker Node を持つクラスター"),
     (r"実稼働環境", "本番環境"),
     (r"SSH ?キー", "SSH 鍵"),
+    # instance type と instancetype は「インスタンスタイプ」。日本語との間の
+    # スペースも取る。リソース種別 (VirtualMachineClusterInstancetype)、
+    # フィールドのパス (spec.instancetype)、API グループ (instancetype.kubevirt.io)、
+    # ハイフンでつないだ名前 (change-vm-instancetype)、コンソールのメニューの
+    # InstanceTypes、ダイアログ名の Edit Instancetype は直さない
+    (rf"(?:(?<=[^\x00-\x7F]) )?(?<!\.)(?<![Ee]dit ){_EN}"
+     rf"(?:[Ii]nstancetypes?|[Ii]nstance [Tt]ypes?)(?!\.\w){_EN_END}"
+     r"(?: (?=[^\x00-\x7F]))?", "インスタンスタイプ"),
+    (r"インスタンス[・ ]タイプ", "インスタンスタイプ"),
     # cross-cluster mobility は「クラスター間での VM の移動」と訳す
     (r"クラスター?間 ?の? ?(?:モビリティー?|移動性)|クロス ?クラスター? ?モビリティー?",
      "クラスター間での VM の移動"),

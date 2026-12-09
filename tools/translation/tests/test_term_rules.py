@@ -676,6 +676,37 @@ class TestTermChecks(unittest.TestCase):
                      "Taint と Toleration を使います"):
             self.assertEqual(_fix(text), text)
 
+    def test_instancetype(self):
+        for text, expected in (
+            ("Instancetype と Preference は", "インスタンスタイプと Preference は"),
+            ("クラスタースコープの instancetype と preference のセット",
+             "クラスタースコープのインスタンスタイプと preference のセット"),
+            ("`u1.medium` instancetype と `fedora` preference を使用します",
+             "`u1.medium` インスタンスタイプと `fedora` preference を使用します"),
+            ("instancetype/preference で定義された VM", "インスタンスタイプ/preference で定義された VM"),
+            ("* **instancetype** は、コンピュートサイズを定義します",
+             "* **インスタンスタイプ** は、コンピュートサイズを定義します"),
+            ("(CPU 割り当ては instancetypes または手動の編集により処理されます)",
+             "(CPU 割り当てはインスタンスタイプまたは手動の編集により処理されます)"),
+            ("VM の instance type を変更します", "VM のインスタンスタイプを変更します"),
+            ("インスタンス タイプを確認します", "インスタンスタイプを確認します"),
+            ("# 新しい instancetype を確認", "# 新しいインスタンスタイプを確認"),
+        ):
+            self.assertEqual(_fix(text), expected, text)
+        # リソース種別、フィールドのパス、API グループ、ハイフンでつないだ名前、
+        # コンソールのメニューとダイアログ名、xref の対象、バッククォートの中は直さない
+        for text in ("**VirtualMachineClusterInstancetype** -- クラスタースコープです",
+                     "VirtualMachineInstancetype を作成します",
+                     "spec.instancetype を確認します",
+                     "instancetype.kubevirt.io/v1beta1 の API を使います",
+                     "instancetype-change-demo プロジェクトを選択します",
+                     "fedora-instancetype-change を開きます",
+                     "**InstanceTypes** メニューを開きます",
+                     "*Edit Instancetype* を開きます",
+                     "xref:change-vm-instancetype.adoc[変更] を参照",
+                     "`instancetype` フィールドを確認します"):
+            self.assertEqual(_fix(text), text)
+
     def test_default_storage_class(self):
         for text, expected in (
             ("デフォルト Storage Class を設定します", "Default Storage Class を設定します"),
