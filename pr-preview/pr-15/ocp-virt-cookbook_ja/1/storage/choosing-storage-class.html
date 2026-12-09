@@ -1,0 +1,1579 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>VM ディスクに最適な Storage Class の選択 :: OpenShift Virtualization cookbook</title>
+    <link rel="prev" href="index.html">
+    <link rel="next" href="creating-managing-storage-class.html">
+    <meta name="generator" content="Antora 3.2.0-alpha.12">
+    <link rel="stylesheet" href="../../../_/css/site.css">
+    <link rel="stylesheet" href="../../../_/css/vendor/tabs.css">
+    <link rel="stylesheet" href="../../../_/css/vendor/collapsible.css">
+    <link rel="stylesheet" href="../../../_/css/vendor/reading-time.css">
+    <link rel="stylesheet" href="../../../_/css/vendor/audio-transcript.css">
+    <link rel="stylesheet" href="../../../_/css/vendor/diagram-font.css">
+    <script>var uiRootPath = '../../../_'</script>
+  </head>
+  <body class="article">
+<header class="header">
+  <nav class="navbar">
+    <div class="navbar-brand">
+      <a class="navbar-item" href="https://www.redhat.com" target="_blank"><img src="../../../_/img/redhat-logo.png" height="40px" alt="Red Hat"></a>
+      <a class="navbar-item" style="font-size: 24px; color: white" href="../../..">OpenShift Virtualization cookbook</a>
+      <button class="navbar-burger" data-target="topbar-nav">
+        <span></span>
+        <span></span>
+        <span></span>
+      </button>
+    </div>
+    <div id="topbar-nav" class="navbar-menu">
+      <div class="navbar-end">
+        <a class="navbar-item" href="https://github.com/RedHatQuickCourses/REPLACEREPONAME/issues" target="_blank">Report Issues</a>
+      </div>
+    </div>
+  </nav>
+</header>
+<div class="body">
+<div class="nav-container" data-component="ocp-virt-cookbook_ja" data-version="1">
+  <aside class="nav">
+    <div class="panels">
+<div class="nav-panel-menu is-active" data-panel="menu">
+  <nav class="nav-menu">
+    <h3 class="title"><a href="../index.html">OpenShift Virtualization cookbook</a></h3>
+<ul class="nav-list">
+  <li class="nav-item" data-depth="0">
+<ul class="nav-list">
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="../index.html">はじめに</a>
+  </li>
+</ul>
+  </li>
+  <li class="nav-item" data-depth="0">
+<ul class="nav-list">
+  <li class="nav-item" data-depth="1">
+    <button class="nav-item-toggle"></button>
+    <a class="nav-link" href="../getting-started/index.html">スタートガイド</a>
+<ul class="nav-list">
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../getting-started/vm-quick-start.html">クイックスタート</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../getting-started/prerequisites.html">前提条件</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../getting-started/architecture-overview.html">アーキテクチャの概要</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../getting-started/install-openshift-virtualization.html">OpenShift Virtualization のインストール</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../getting-started/default-storage-class.html">ストレージ設定</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../getting-started/create-vm-web-console.html">Web コンソールを使用した VM の作成</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../getting-started/create-vm-cli-yaml.html">CLI からの VM の作成</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../getting-started/vm-lifecycle-states.html">VM ライフサイクルの状態</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../getting-started/virtctl-basics.html">Virtctl の基礎</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../getting-started/cloud-init-fundamentals.html">cloud-init の基礎</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../getting-started/cloud-init-deep-dive.html">Cloud-init 詳細解説</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../getting-started/installing-qemu-guest-agent.html">QEMU Guest Agent のインストール</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../getting-started/hosted-control-planes.html">Hosted Control Plane</a>
+  </li>
+</ul>
+  </li>
+</ul>
+  </li>
+  <li class="nav-item" data-depth="0">
+<ul class="nav-list">
+  <li class="nav-item" data-depth="1">
+    <button class="nav-item-toggle"></button>
+    <a class="nav-link" href="index.html">ストレージ設定</a>
+<ul class="nav-list">
+  <li class="nav-item is-current-page" data-depth="2">
+    <a class="nav-link" href="choosing-storage-class.html">Storage Class の選択</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="creating-managing-storage-class.html">Storage Class の作成と管理</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="storage-profiles.html">Storage Profile</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="lvm-operator.html">LVM Operator のインストール</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="odf-ceph-storage.html">ODF/Ceph Storage</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="hostpath-provisioner.html">HostPath Provisioner</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="lvm-troubleshooting.html">LVM のトラブルシューティング</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="multi-disk-configuration.html">マルチディスク VM</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="expanding-vm-disk-size.html">VM ディスクサイズの拡張</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="cdi-operations.html">CDI Operations</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="disk-io-tuning.html">ディスク I/O チューニング</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="storage-profiles.html">Storage Profile</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="nfs-storage.html">VM 向け NFS ストレージ</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="live-migration-storage.html">ライブマイグレーションストレージ</a>
+  </li>
+</ul>
+  </li>
+</ul>
+  </li>
+  <li class="nav-item" data-depth="0">
+<ul class="nav-list">
+  <li class="nav-item" data-depth="1">
+    <button class="nav-item-toggle"></button>
+    <a class="nav-link" href="../networking/index.html">ネットワーク構成</a>
+<ul class="nav-list">
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/static-ip-configuration.html">静的 IP の設定</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/dual-stack-vms.html">デュアルスタック IPv4/IPv6 VM</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/cloud-init-troubleshooting.html">cloud-init トラブルシューティング</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/udn-primary-networks.html">UDN プライマリネットワーク</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/udn-deep-dive.html">UDN の詳細</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/layer2-secondary.html">Layer 2 セカンダリーネットワーク</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/localnet-secondary.html">CUDN を使用した Localnet セカンダリーネットワーク</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/localnet-vlan.html">NAD を使用した VLAN 対応の localnet セカンダリーネットワーク</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/cudn-localnet-vlan.html">CUDN を使用した VLAN 対応の localnet セカンダリーネットワーク</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/linux-bridges.html">Linux bridge</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/sriov-secondary.html">SR-IOV セカンダリーネットワーク</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/network-policies-vms.html">VM の Network Policy</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/metallb-loadbalancer.html">VM 向け MetalLB ロードバランサー</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/vm-ingress-routes.html">VM Ingress および Routes</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/ovs-bridge-troubleshooting.html">Localnet ネットワークのトラブルシューティング</a>
+  </li>
+</ul>
+  </li>
+</ul>
+  </li>
+  <li class="nav-item" data-depth="0">
+<ul class="nav-list">
+  <li class="nav-item" data-depth="1">
+    <button class="nav-item-toggle"></button>
+    <a class="nav-link" href="../vm-configuration/index.html">仮想マシンの設定</a>
+<ul class="nav-list">
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/remote-access-linux-vms.html">Linux 仮想マシンへのリモートアクセス</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/remote-access-windows-vms.html">RDP を使用した Windows VM へのリモートアクセス</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/ssh-access-windows-vms.html">SSH 経由での Windows VM へのリモートアクセス</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/vm-file-transfer.html">VM ファイル転送</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/internal-dns-for-vms.html">VM の内部 DNS</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/remote-access-linux-troubleshooting.html">Linux VM リモートアクセスのトラブルシューティング</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/vm-templates.html">仮想マシンテンプレート</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/instancetype-preference.html">インスタンスタイプと Preference</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/windows-vm-virtio-drivers.html">VirtIO ドライバーを使用した Windows VM のデプロイ</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/legacy-windows-versions.html">レガシー Windows バージョン</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/infrastructure-node-placement.html">Infrastructure 配置戦略</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/node-placement-affinity.html">ノードの配置と Affinity</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/scheduling-tolerations-taints.html">Toleration と Taint を使用したスケジューリング</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/hyperconverged-configuration.html">HyperConverged の設定</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/hotplug-volumes-interfaces.html">ボリュームとインターフェースのホットプラグ詳細解説</a>
+  </li>
+</ul>
+  </li>
+</ul>
+  </li>
+  <li class="nav-item" data-depth="0">
+<ul class="nav-list">
+  <li class="nav-item" data-depth="1">
+    <button class="nav-item-toggle"></button>
+    <a class="nav-link" href="../performance/index.html">VM パフォーマンスチューニング</a>
+<ul class="nav-list">
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../performance/resource-limits-qos.html">Resource limits と QoS</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../performance/cpu-pinning.html">専用 CPU 配置</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../performance/numa-hugepages.html">NUMA と Hugepages</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../performance/realtime-vms.html">リアルタイム VM</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../performance/vm-monitoring-metrics.html">VM のモニタリングとメトリクス</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../performance/nested-virtualization.html">Nested Virtualization</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../performance/windows-vm-optimization.html">Windows VM の最適化</a>
+  </li>
+</ul>
+  </li>
+</ul>
+  </li>
+  <li class="nav-item" data-depth="0">
+<ul class="nav-list">
+  <li class="nav-item" data-depth="1">
+    <button class="nav-item-toggle"></button>
+    <a class="nav-link" href="../vm-lifecycle/index.html">VM のライフサイクル管理</a>
+<ul class="nav-list">
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-lifecycle/boot-order-boot-sources.html">VM のブート順序とブートソース</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-lifecycle/custom-golden-images.html">カスタムゴールデンイメージ</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-lifecycle/windows-golden-images.html">Windows ゴールデンイメージ</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-lifecycle/automated-golden-image-pipeline.html">自動化されたゴールデンイメージパイプライン</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-lifecycle/import-qcow2-boot-volume.html">qcow2 ブートボリュームのインポート</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-lifecycle/cloning-vms.html">VM のクローン作成</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-lifecycle/vm-snapshots.html">VM スナップショット</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-lifecycle/vm-export-import.html">VM のエクスポートとインポート</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-lifecycle/live-migration.html">ライブマイグレーション</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-lifecycle/migrate-from-vmware-mtv.html">VMware からの移行 (MTV)</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-lifecycle/golden-images-troubleshooting.html">ゴールデンイメージトラブルシューティング</a>
+  </li>
+</ul>
+  </li>
+</ul>
+  </li>
+  <li class="nav-item" data-depth="0">
+<ul class="nav-list">
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="../manifests/index.html">マニフェスト</a>
+  </li>
+</ul>
+  </li>
+  <li class="nav-item" data-depth="0">
+<ul class="nav-list">
+  <li class="nav-item" data-depth="1">
+    <button class="nav-item-toggle"></button>
+    <a class="nav-link" href="../api/index.html">API ガイド</a>
+<ul class="nav-list">
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../api/api-component-overview.html">API コンポーネントの概要</a>
+  </li>
+</ul>
+  </li>
+</ul>
+  </li>
+  <li class="nav-item" data-depth="0">
+<ul class="nav-list">
+  <li class="nav-item" data-depth="1">
+    <button class="nav-item-toggle"></button>
+    <a class="nav-link" href="../agentic-vm-management/index.html">AI エージェントによる VM 管理</a>
+<ul class="nav-list">
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../agentic-vm-management/getting-started.html">rh-virt の開始</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../agentic-vm-management/natural-language-vm-create.html">自然言語による VM 作成</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../agentic-vm-management/ai-vm-lifecycle.html">AI VM ライフサイクル操作</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../agentic-vm-management/vm-clone.html">VM のクローン作成</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../agentic-vm-management/ai-vm-snapshot-management.html">VM スナップショット管理</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../agentic-vm-management/ai-vm-rebalance.html">VM のリバランスとライブマイグレーション</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../agentic-vm-management/ai-skill-chaining.html">Day-2 スキルチェイニング</a>
+  </li>
+</ul>
+  </li>
+</ul>
+  </li>
+  <li class="nav-item" data-depth="0">
+<ul class="nav-list">
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="../appendix/glossary.html">Glossary</a>
+  </li>
+</ul>
+  </li>
+</ul>
+  </nav>
+</div>
+<div class="nav-panel-explore" data-panel="explore">
+  <div class="context">
+    <span class="title">OpenShift Virtualization cookbook</span>
+    <span class="version">1</span>
+  </div>
+  <ul class="components">
+    <li class="component is-current">
+      <a class="title" href="../index.html">OpenShift Virtualization cookbook</a>
+      <ul class="versions">
+        <li class="version is-current is-latest">
+          <a href="../index.html">1</a>
+        </li>
+      </ul>
+    </li>
+  </ul>
+</div>
+    </div>
+  </aside>
+</div>
+<main class="article">
+<div class="toolbar" role="navigation">
+<button class="nav-toggle"></button>
+  <a href="../index.html" class="home-link"></a>
+<nav class="breadcrumbs" aria-label="breadcrumbs">
+  <ul>
+    <li><a href="../index.html">OpenShift Virtualization cookbook</a></li>
+    <li><a href="index.html">ストレージ設定</a></li>
+    <li><a href="choosing-storage-class.html">Storage Class の選択</a></li>
+  </ul>
+</nav>
+</div>
+  <div class="content">
+<aside class="toc sidebar" data-title="Contents" data-levels="2">
+  <div class="toc-menu"></div>
+</aside>
+<article class="doc">
+<h1 class="page">VM ディスクに最適な Storage Class の選択</h1>
+<div class="sect1">
+<h2 id="_概要"><a class="anchor" href="#_概要"></a>概要</h2>
+<div class="sectionbody">
+<div class="paragraph">
+<p>VM ディスクの背後にある StorageClass は、ディスクの速度、VM がライブマイグレーションできるかどうか、スナップショットやクローンを作成できるかどうか、後から拡張できるかどうかを決定します。多数の VM が稼働した後にその決定を変更するとデータのコピーが必要になるため、最初から適切に選択することが重要です。</p>
+</div>
+<div class="paragraph">
+<p>このガイドでは、OpenShift Virtualization で利用可能なストレージオプション (<code>Block</code> および <code>Filesystem</code> Volume Mode、<code>ReadWriteOnce</code> および <code>ReadWriteMany</code> Access Mode、CSI ドライバー、HostPath Provisioner) を比較します。最後に、判断マトリックスと、自身のクラスターに対して実行して StorageClass が実際にサポートしている内容を確認できる一連のコマンドを紹介します。</p>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="_学習内容"><a class="anchor" href="#_学習内容"></a>学習内容</h2>
+<div class="sectionbody">
+<div class="ulist">
+<ul>
+<li>
+<p>OpenShift Virtualization が StorageProfile を介して StorageClass を VM ディスクに変換する方法</p>
+</li>
+<li>
+<p><code>volumeMode: Block</code> を使用すべき場面と <code>Filesystem</code> が許容される場面</p>
+</li>
+<li>
+<p>Access Mode がライブマイグレーションを制御する仕組み</p>
+</li>
+<li>
+<p>VM にとって重要な CSI 機能: スナップショット、クローン、拡張、<code>ReadWriteOncePod</code></p>
+</li>
+<li>
+<p>HostPath Provisioner が適している場面と適していない場面</p>
+</li>
+<li>
+<p>Volume Mode、Access Mode、拡張サポートについて StorageClass を調査する方法</p>
+</li>
+</ul>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="_前提条件"><a class="anchor" href="#_前提条件"></a>前提条件</h2>
+<div class="sectionbody">
+<div class="ulist">
+<ul>
+<li>
+<p>OpenShift Virtualization Operator がインストールされた <strong>OpenShift 4.18+</strong></p>
+</li>
+<li>
+<p><strong>クラスター管理者アクセス</strong> (<code>system:admin</code> または同等)</p>
+</li>
+<li>
+<p>インストール済みでログインしている <strong><code>oc</code> CLI</strong></p>
+</li>
+<li>
+<p>動作する CSI プロビジョナーを備えた <strong>少なくとも 1 つの StorageClass</strong></p>
+</li>
+<li>
+<p>オプションの VM 検証ステップ用のターゲット StorageClass 内の <strong>約 35Gi の空き容量</strong></p>
+</li>
+</ul>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="_storageclass_が_vm_ディスクになる仕組み"><a class="anchor" href="#_storageclass_が_vm_ディスクになる仕組み"></a>StorageClass が VM ディスクになる仕組み</h2>
+<div class="sectionbody">
+<div class="paragraph">
+<p>VM ディスクは DataVolume または PVC として開始し、<code>virt-launcher</code> Pod にアタッチされたブロックデバイスまたはディスクイメージファイルとして終了します。Containerized Data Importer (CDI) は、StorageClass の StorageProfile を読み取ることで、マニフェストで省略された項目を補完します。</p>
+</div>
+<div class="listingblock">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-text hljs" data-lang="text">VirtualMachine
+  └── dataVolumeTemplates[].spec.storage
+        │  storageClassName, accessModes, volumeMode (all optional)
+        ▼
+   StorageProfile  ──►  claimPropertySets: defaults for this provisioner
+        │                cloneStrategy, snapshotClass
+        ▼
+      PVC  ──►  CSI driver  ──►  PV
+        │
+        ▼
+  virt-launcher pod
+     volumeDevices  (volumeMode: Block)     → /dev/&lt;disk&gt;
+     volumeMounts   (volumeMode: Filesystem) → /disk.img on a mounted filesystem</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>このフローからは、次の 2 つの結果が生じます。</p>
+</div>
+<div class="ulist">
+<ul>
+<li>
+<p><code>accessModes</code> または <code>volumeMode</code> を省略すると、CDI は StorageProfile の <code>claimPropertySets</code> リストの最初のエントリを使用します。デフォルトはプロビジョナーによって異なるため、Ceph 上でブロック RWX ディスクを生成するマニフェストが、別の環境ではファイルシステム RWO ディスクを生成する場合があります。</p>
+</li>
+<li>
+<p>マニフェストで <code>accessModes</code> と <code>volumeMode</code> を明記すると、バックエンドがその組み合わせをサポートしている限り、すべてのクラスターでディスクが同じように動作するようになります。</p>
+</li>
+</ul>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="_volume_mode_block_または_filesystem"><a class="anchor" href="#_volume_mode_block_または_filesystem"></a>Volume Mode: Block または Filesystem</h2>
+<div class="sectionbody">
+<div class="paragraph">
+<p><code>volumeMode</code> は、2 つの値を持つ PVC フィールドです。</p>
+</div>
+<div class="sect2">
+<h3 id="_block"><a class="anchor" href="#_block"></a>Block</h3>
+<div class="paragraph">
+<p>PV は raw デバイスとして Pod に渡されます。QEMU はデバイスに直接書き込みを行い、パス内にファイルシステムや <code>disk.img</code> ファイルは存在しません。</p>
+</div>
+<div class="ulist">
+<ul>
+<li>
+<p>ゲストとデバイスの間にファイルシステム層がないため、コピー回数が減り、メタデータのオーバーヘッドも少なくなります</p>
+</li>
+<li>
+<p>ほとんどの CSI ドライバーでの <code>ReadWriteMany</code> ライブマイグレーションに必要</p>
+</li>
+<li>
+<p>追加設定なしで <code>virtio-blk</code> と <code>virtio-scsi</code> をサポート</p>
+</li>
+<li>
+<p>ホスト側から通常のファイルツールで参照できません</p>
+</li>
+</ul>
+</div>
+</div>
+<div class="sect2">
+<h3 id="_ファイルシステム"><a class="anchor" href="#_ファイルシステム"></a>ファイルシステム</h3>
+<div class="paragraph">
+<p>PV が Pod にマウントされ、ディスクはその内部に <code>disk.img</code> ファイルとして配置されます。</p>
+</div>
+<div class="ulist">
+<ul>
+<li>
+<p>ゲストディスクはファイルであるため、スパースイメージは要求された容量よりも少ないスペースを消費できます</p>
+</li>
+<li>
+<p>CDI はファイルシステムのオーバーヘッドを予約する必要があるため、使用可能なディスク容量は PVC の要求よりも小さくなります (デフォルトのオーバーヘッドは 5.5% です)</p>
+</li>
+<li>
+<p>すべてのゲスト I/O 操作にホストファイルシステムレイヤーを追加します</p>
+</li>
+<li>
+<p>ほとんどの NFS ストレージなど、raw ブロックボリュームを提供しないバックエンドでの唯一のオプションです</p>
+</li>
+</ul>
+</div>
+</div>
+<div class="sect2">
+<h3 id="_どちらを使用するか"><a class="anchor" href="#_どちらを使用するか"></a>どちらを使用するか</h3>
+<div class="paragraph">
+<p>ディスクパフォーマンスが重要な VM、およびライブマイグレーションが必要な VM には <code>Block</code> を使用します。バックエンドにブロックモードがない場合、スパース割り当てを使用したい場合、またはイメージファイルを直接検査する必要がある場合は <code>Filesystem</code> を使用します。</p>
+</div>
+<div class="admonitionblock note">
+<table>
+<tr>
+<td class="icon">
+<i class="fa icon-note" title="Note"></i>
+</td>
+<td class="content">
+CephFS や NFS などの共有ファイルシステム上の <code>Filesystem</code> PVC でも <code>ReadWriteMany</code> をサポートできるため、ライブマイグレーションは可能です。トレードオフとなるのは、マイグレーションの可否ではなく I/O レイテンシーです。
+</td>
+</tr>
+</table>
+</div>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="_access_mode_とライブマイグレーション"><a class="anchor" href="#_access_mode_とライブマイグレーション"></a>Access Mode とライブマイグレーション</h2>
+<div class="sectionbody">
+<div class="paragraph">
+<p>Access Mode は、同時にいくつのノードがボリュームをアタッチできるかを表します。これにより、VM がライブマイグレーションできるかどうかが決まります。</p>
+</div>
+<table class="tableblock frame-all grid-all stretch">
+<colgroup>
+<col style="width: 20%;">
+<col style="width: 20%;">
+<col style="width: 60%;">
+</colgroup>
+<thead>
+<tr>
+<th class="tableblock halign-left valign-top">Access Mode</th>
+<th class="tableblock halign-left valign-top">略称</th>
+<th class="tableblock halign-left valign-top">VM での動作</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">ReadWriteOnce</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">RWO</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">一度に 1 つのノードのみ。VM は実行されますが、移行元と移行先の <code>virt-launcher</code> Pod が 2 つのノードで同時にボリュームを必要とするため、ライブマイグレーションは拒否されます。</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">ReadWriteMany</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">RWX</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">同時に複数のノード。ライブマイグレーションに必須です。ハンドオーバー中の書き込みは、ストレージではなくハイパーバイザーが調停します。</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">ReadOnlyMany</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">ROX</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">複数のノード、読み取り専用。共有ブートイメージや CD-ROM 形式のディスクに使用され、書き込み可能な VM ディスクには使用されません。</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">ReadWriteOncePod</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">RWOP</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">クラスター全体で単一の Pod のみ。同じノード上であっても、2 つ目の Pod がボリュームをアタッチするのをブロックします。二重マウントされてはならないデータディスクに有用ですが、ライブマイグレーションはできなくなります。</p></td>
+</tr>
+</tbody>
+</table>
+<div class="paragraph">
+<p>RWO ディスクが接続されている VM はマイグレーションできません。推測するのではなく、状態を確認してください。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc get vmi -A -o custom-columns='NAME:.metadata.name,NAMESPACE:.metadata.namespace,MIGRATABLE:.status.conditions[?(@.type=="LiveMigratable")].status,REASON:.status.conditions[?(@.type=="LiveMigratable")].reason'</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>RWO ディスクをバッキングとする VMI は、理由 <code>DisksNotLiveMigratable</code> とともに <code>MIGRATABLE=False</code> を報告します。</p>
+</div>
+<div class="admonitionblock important">
+<table>
+<tr>
+<td class="icon">
+<i class="fa icon-important" title="Important"></i>
+</td>
+<td class="content">
+クラスターのアップグレード中のノードドレインでは、VM が Evict されます。RWO ディスクを使用している場合、Eviction Strategy はマイグレーションではなくシャットダウンにフォールバックするため、これらの VM についてはメンテナンスウィンドウを計画してください。
+</td>
+</tr>
+</table>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="_vm_にとって重要な_csi_ドライバーの機能"><a class="anchor" href="#_vm_にとって重要な_csi_ドライバーの機能"></a>VM にとって重要な CSI ドライバーの機能</h2>
+<div class="sectionbody">
+<div class="paragraph">
+<p>実用的な VM StorageClass と、そうでないものとを分ける 4 つの機能があります。</p>
+</div>
+<div class="sect2">
+<h3 id="_スナップショット"><a class="anchor" href="#_スナップショット"></a>スナップショット</h3>
+<div class="paragraph">
+<p>VM スナップショット (<code>VirtualMachineSnapshot</code>) は CSI ボリュームスナップショットに依存しています。同じプロビジョナーにバインドされた VolumeSnapshotClass がない場合、実行中の VM のスナップショットは失敗するか、オフラインコピーにフォールバックします。StorageProfile の <code>status.snapshotClass</code> フィールドは、CDI が検出した内容を示します。</p>
+</div>
+</div>
+<div class="sect2">
+<h3 id="_クローン"><a class="anchor" href="#_クローン"></a>クローン</h3>
+<div class="paragraph">
+<p>CDI はゴールデンイメージを各新規 VM ディスクにクローンします。StorageProfile の <code>status.cloneStrategy</code> フィールドは、どの方式が使用されているかを報告します。</p>
+</div>
+<div class="ulist">
+<ul>
+<li>
+<p><code>snapshot</code> — ボリュームスナップショットを作成し、新しい PVC にリストアします。高速であり、Ceph RBD では通常の選択肢です。</p>
+</li>
+<li>
+<p><code>csi-clone</code> — CSI ドライバーにネイティブのボリュームクローンを要求します。ドライバーがこれを実装している場合は高速です。</p>
+</li>
+<li>
+<p><code>copy</code> — ヘルパー Pod を起動し、データをブロック単位でコピーします。常に機能しますが、コピー時間はディスクサイズに比例します。</p>
+</li>
+</ul>
+</div>
+<div class="paragraph">
+<p>100Gi のゴールデンイメージで <code>copy</code> ストラテジーを使用すると、新しい VM ごとに 100Gi 全体のコピーが完了するまで待機することになります。</p>
+</div>
+</div>
+<div class="sect2">
+<h3 id="_ボリュームの拡張"><a class="anchor" href="#_ボリュームの拡張"></a>ボリュームの拡張</h3>
+<div class="paragraph">
+<p>StorageClass で <code>allowVolumeExpansion: true</code> を設定すると、PVC リクエストを編集して VM ディスクを拡張できます。これがない場合、ディスクを拡張するには、より大きなディスクを作成してデータをコピーする必要があります。実行中の VM で拡張するには、ドライバーがオンライン拡張をサポートしている必要もあります。サポートしていない場合は、VM を停止する必要があります。</p>
+</div>
+</div>
+<div class="sect2">
+<h3 id="_バックエンド別の機能概要"><a class="anchor" href="#_バックエンド別の機能概要"></a>バックエンド別の機能概要</h3>
+<table class="tableblock frame-all grid-all stretch">
+<colgroup>
+<col style="width: 28.5714%;">
+<col style="width: 14.2857%;">
+<col style="width: 14.2857%;">
+<col style="width: 14.2857%;">
+<col style="width: 14.2857%;">
+<col style="width: 14.2858%;">
+</colgroup>
+<thead>
+<tr>
+<th class="tableblock halign-left valign-top">バックエンド</th>
+<th class="tableblock halign-left valign-top">ブロック</th>
+<th class="tableblock halign-left valign-top">RWX</th>
+<th class="tableblock halign-left valign-top">スナップショット</th>
+<th class="tableblock halign-left valign-top">クローン戦略</th>
+<th class="tableblock halign-left valign-top">拡張</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Ceph RBD (ODF)</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">はい</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">はい</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">はい</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>snapshot</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">はい</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">CephFS (ODF)</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">いいえ</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">はい</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">はい</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>snapshot</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">はい</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">LVM Storage (topolvm)</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">はい</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">いいえ</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">はい</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>copy</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">はい</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">HostPath Provisioner</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">いいえ</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">いいえ</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">いいえ</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>copy</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">いいえ</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">NFS CSI</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">いいえ</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">はい</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">ドライバー依存</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>copy</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">ドライバー依存</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Cloud block (EBS、Azure Disk、GCE PD)</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">はい</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">いいえ</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">はい</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>csi-clone</code> または <code>snapshot</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">はい</p></td>
+</tr>
+</tbody>
+</table>
+<div class="paragraph">
+<p>この表は出発点として扱ってください。ドライバーのバージョンやクラスターの設定によって結果が異なるため、以下の手順のコマンドを使用して自身のクラスターで確認してください。</p>
+</div>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="_hostpath_provisioner"><a class="anchor" href="#_hostpath_provisioner"></a>HostPath Provisioner</h2>
+<div class="sectionbody">
+<div class="paragraph">
+<p>HostPath Provisioner (HPP) は、ノードのローカルディスク上のディレクトリから PV を作成します。これは OpenShift Virtualization に同梱されており、ストレージアレイを必要としません。</p>
+</div>
+<div class="sect2">
+<h3 id="_適用場面"><a class="anchor" href="#_適用場面"></a>適用場面</h3>
+<div class="ulist">
+<ul>
+<li>
+<p>そもそもマイグレーション先が存在しない Single-node OpenShift</p>
+</li>
+<li>
+<p>外部依存なしで動作するストレージを必要とする開発およびテストクラスター</p>
+</li>
+<li>
+<p>コンテンツを再構築できるスクラッチディスクまたはキャッシュディスク</p>
+</li>
+<li>
+<p>高速なローカル NVMe を備え、共有ストレージのないベアメタルラボ</p>
+</li>
+</ul>
+</div>
+</div>
+<div class="sect2">
+<h3 id="_制限事項"><a class="anchor" href="#_制限事項"></a>制限事項</h3>
+<div class="ulist">
+<ul>
+<li>
+<p>RWO のみであるため、ライブマイグレーションは不可</p>
+</li>
+<li>
+<p><code>Filesystem</code> Volume Mode のみ</p>
+</li>
+<li>
+<p>CSI スナップショットがないため、<code>VirtualMachineSnapshot</code> オブジェクトは機能しない</p>
+</li>
+<li>
+<p>ボリューム拡張は不可</p>
+</li>
+<li>
+<p>ボリュームは 1 つのノードに固定されます。そのノードが失われると、データは失われます。</p>
+</li>
+<li>
+<p>容量はノードパスに残っている空き容量であり、他のワークロードが容量を使い切ることを防ぐものは何もありません</p>
+</li>
+</ul>
+</div>
+<div class="paragraph">
+<p>インストール手順については、<a href="hostpath-provisioner.html" class="xref page">HostPath Provisioner</a> を参照してください。</p>
+</div>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="_判断マトリックス"><a class="anchor" href="#_判断マトリックス"></a>判断マトリックス</h2>
+<div class="sectionbody">
+<div class="paragraph">
+<p>ワークロードから始めて、次に設定を選択します。</p>
+</div>
+<table class="tableblock frame-all grid-all stretch">
+<colgroup>
+<col style="width: 25%;">
+<col style="width: 25%;">
+<col style="width: 12.5%;">
+<col style="width: 12.5%;">
+<col style="width: 25%;">
+</colgroup>
+<thead>
+<tr>
+<th class="tableblock halign-left valign-top">ワークロード</th>
+<th class="tableblock halign-left valign-top">推奨バックエンド</th>
+<th class="tableblock halign-left valign-top">Volume Mode</th>
+<th class="tableblock halign-left valign-top">Access Mode</th>
+<th class="tableblock halign-left valign-top">理由</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">ライブマイグレーションが必要な本番環境 VM</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Ceph RBD またはその他の RWX ブロック CSI</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Block</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">RWX</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">マイグレーションでは、2 つのノードで同時にボリュームが必要になるため。</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">本番環境 VM、マイグレーション不要</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">任意の CSI ブロックドライバー</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Block</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">RWO</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">完全なブロックパフォーマンスを備えた最もシンプルな構成。</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">データベース VM、レイテンシー重視</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">LVM Storage 経由のローカル NVMe</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Block</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">RWO</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">最小のレイテンシー。マイグレーションの不可を許容するか、アプリケーションレベルのレプリケーションを使用します。</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">スナップショットと高速クローニングが必要な VM</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">VolumeSnapshotClass を備えた CSI ドライバー</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Block</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">RWX または RWO</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>snapshot</code> または <code>csi-clone</code> ストラテジーにより、フルコピークローンを回避できます。</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">ゴールデンイメージおよびテンプレートストレージ</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">スナップショットをサポートする CSI ドライバー</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Block</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">RWX</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">クローンターゲットは任意のノードに配置できます。</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Single-node OpenShift、任意の VM</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">LVM Storage または HostPath</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Block または Filesystem</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">RWO</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">2 つ目のノードがないため、RWO でもコストはかかりません。</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">開発およびテスト用 VM、使い捨て</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">HostPath Provisioner</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Filesystem</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">RWO</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">外部ストレージは不要です。</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">VM 間で共有されるデータディスク</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">CephFS または NFS</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Filesystem</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">RWX</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">共有ファイルシステムが同時アクセスを処理します。</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Sysprep およびテンプレートを使用する Windows VM</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">スナップショットを備えた CSI ブロック</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Block</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">RWX</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">テンプレートのクローニングがプロビジョニング時間の大部分を占めます。</p></td>
+</tr>
+</tbody>
+</table>
+<div class="paragraph">
+<p>残りのケースのほとんどは、次の 2 つのルールでカバーされます。</p>
+</div>
+<div class="ulist">
+<ul>
+<li>
+<p>ライブマイグレーションが要件である場合は、RWX から始めて逆算してください。それ以外の要素はすべて後から調整できますが、RWO ディスクにマイグレーション機能を追加するにはコピーが必要になります。</p>
+</li>
+<li>
+<p>ワークロードがデータベースや、小ブロックの書き込みパターンを持つその他のものである場合は、可用性要件を満たす範囲で最もレイテンシーの低いバックエンド上の <code>Block</code> Volume Mode から始めてください。</p>
+</li>
+</ul>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="_ステップ_1_storage_class_のインベントリ作成"><a class="anchor" href="#_ステップ_1_storage_class_のインベントリ作成"></a>ステップ 1: Storage Class のインベントリ作成</h2>
+<div class="sectionbody">
+<div class="paragraph">
+<p>VM ディスクに重要なフィールドを含むすべての StorageClass を一覧表示します:</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc get storageclass -o custom-columns='NAME:.metadata.name,PROVISIONER:.provisioner,EXPANSION:.allowVolumeExpansion,BINDING:.volumeBindingMode,RECLAIM:.reclaimPolicy,DEFAULT:.metadata.annotations.storageclass\.kubernetes\.io/is-default-class'</code></pre>
+</div>
+</div>
+<div class="listingblock">
+<div class="title">出力例</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-text hljs" data-lang="text">NAME       PROVISIONER   EXPANSION   BINDING                RECLAIM   DEFAULT
+lvms-vg1   topolvm.io    true        WaitForFirstConsumer   Delete    true</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>行は次のように読み取ります:</p>
+</div>
+<div class="ulist">
+<ul>
+<li>
+<p><code>EXPANSION: true</code> は、VM ディスクをインプレースで拡張できることを意味します。</p>
+</li>
+<li>
+<p><code>BINDING: WaitForFirstConsumer</code> は、Pod がスケジュールされるまでプロビジョニングを遅延させます。ローカルおよびトポロジー対応のバックエンドではこれが必要です。また、コンシューマーのない PVC は <code>Pending</code> のままになりますが、これはエラーではなく正常な動作です。</p>
+</li>
+<li>
+<p><code>RECLAIM: Delete</code> は、PVC が削除されるとバッキングボリュームを削除します。誤って VM を削除して失うことのできないデータには <code>Retain</code> を使用してください。</p>
+</li>
+</ul>
+</div>
+<div class="paragraph">
+<p>登録されている CSI ドライバーを確認します:</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc get csidrivers</code></pre>
+</div>
+</div>
+<div class="listingblock">
+<div class="title">出力例</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-text hljs" data-lang="text">NAME         ATTACHREQUIRED   PODINFOONMOUNT   STORAGECAPACITY   TOKENREQUESTS   REQUIRESREPUBLISH   MODES        AGE
+topolvm.io   false            true             true              &lt;unset&gt;         false               Persistent   88d</code></pre>
+</div>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="_ステップ_2_storageprofile_の確認"><a class="anchor" href="#_ステップ_2_storageprofile_の確認"></a>ステップ 2: StorageProfile の確認</h2>
+<div class="sectionbody">
+<div class="paragraph">
+<p>CDI は StorageClass ごとに 1 つの StorageProfile を作成し、VM ディスクに適用するデフォルト値を入力します:</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc get storageprofile -o custom-columns='NAME:.metadata.name,PROVISIONER:.status.provisioner,CLONE:.status.cloneStrategy,SNAPCLASS:.status.snapshotClass'</code></pre>
+</div>
+</div>
+<div class="listingblock">
+<div class="title">出力例</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-text hljs" data-lang="text">NAME       PROVISIONER   CLONE   SNAPCLASS
+lvms-vg1   topolvm.io    copy    lvms-vg1</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>CDI がこのクラスに対して有効と見なす Volume Mode と Access Mode の組み合わせを一覧表示します:</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc get storageprofile lvms-vg1 -o jsonpath='{range .status.claimPropertySets[*]}{.volumeMode}{"\t"}{.accessModes}{"\n"}{end}'</code></pre>
+</div>
+</div>
+<div class="listingblock">
+<div class="title">出力例</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-text hljs" data-lang="text">Block	["ReadWriteOnce"]
+Filesystem	["ReadWriteOnce"]</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>最初のエントリがデフォルトです。ここでは、<code>volumeMode</code> と <code>accessModes</code> を省略した DataVolume には <code>Block</code> RWO ディスクが割り当てられ、RWX は一切提供されないため、このクラス上の VM はライブマイグレーションできないことが事前にわかります。</p>
+</div>
+<div class="admonitionblock tip">
+<table>
+<tr>
+<td class="icon">
+<i class="fa icon-tip" title="Tip"></i>
+</td>
+<td class="content">
+プロファイルに <code>Recognized: False</code> と表示されている場合、CDI はプロビジョナーを認識していません。CDI が推測を停止するように、StorageProfile の <code>spec.claimPropertySets</code> を手動で設定してください。
+</td>
+</tr>
+</table>
+</div>
+<div class="paragraph">
+<p>条件も確認する必要がある場合は、プロファイル全体を確認してください。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc get storageprofile lvms-vg1 -o yaml</code></pre>
+</div>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="_ステップ_3_スナップショットのサポートの確認"><a class="anchor" href="#_ステップ_3_スナップショットのサポートの確認"></a>ステップ 3: スナップショットのサポートの確認</h2>
+<div class="sectionbody">
+<div class="paragraph">
+<p>同じドライバーに対して VolumeSnapshotClass が存在する必要があります。存在しない場合、VM スナップショットおよびスナップショットベースのクローンは使用できません。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc get volumesnapshotclass</code></pre>
+</div>
+</div>
+<div class="listingblock">
+<div class="title">出力例</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-text hljs" data-lang="text">NAME       DRIVER       DELETIONPOLICY   AGE
+lvms-vg1   topolvm.io   Delete           88d</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p><code>DRIVER</code> 列とステップ 2 の <code>PROVISIONER</code> の値を照合します。一致する行がない場合、StorageClass は <code>VirtualMachineSnapshot</code> オブジェクトをバッキングできません。</p>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="_ステップ_4_volume_mode_と_access_mode_のサポートの_probe"><a class="anchor" href="#_ステップ_4_volume_mode_と_access_mode_のサポートの_probe"></a>ステップ 4: Volume Mode と Access Mode のサポートの Probe</h2>
+<div class="sectionbody">
+<div class="paragraph">
+<p>StorageProfile は CDI が認識している内容を報告します。このステップでは、ドライバーが実際に何を行うかを確認します。Probe 用の namespace を作成します:</p>
+</div>
+<div class="paragraph">
+<p><a href="_attachments/choosing-storage-class/namespace-storage-selection-demo.yaml" class="xref attachment">namespace-storage-selection-demo.yaml をダウンロード</a></p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc create namespace storage-selection-demo</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>3 つの小さな PVC を作成します。最初は block RWO を要求します:</p>
+</div>
+<div class="paragraph">
+<p><a href="_attachments/choosing-storage-class/pvc-block-probe.yaml" class="xref attachment">pvc-block-probe.yaml をダウンロード</a></p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc apply -f - &lt;&lt;EOF
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: probe-block
+  namespace: storage-selection-demo
+spec:
+  accessModes:
+    - ReadWriteOnce
+  volumeMode: Block
+  resources:
+    requests:
+      storage: 1Gi
+  storageClassName: lvms-vg1
+EOF</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>2 つ目はファイルシステム RWO を要求します:</p>
+</div>
+<div class="paragraph">
+<p><a href="_attachments/choosing-storage-class/pvc-filesystem-probe.yaml" class="xref attachment">pvc-filesystem-probe.yaml をダウンロード</a></p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc apply -f - &lt;&lt;EOF
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: probe-filesystem
+  namespace: storage-selection-demo
+spec:
+  accessModes:
+    - ReadWriteOnce
+  volumeMode: Filesystem
+  resources:
+    requests:
+      storage: 1Gi
+  storageClassName: lvms-vg1
+EOF</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>3 つ目は、ライブマイグレーションに必要な組み合わせであるブロック RWX を要求します:</p>
+</div>
+<div class="paragraph">
+<p><a href="_attachments/choosing-storage-class/pvc-rwx-probe.yaml" class="xref attachment">pvc-rwx-probe.yaml をダウンロード</a></p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc apply -f - &lt;&lt;EOF
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: probe-rwx
+  namespace: storage-selection-demo
+spec:
+  accessModes:
+    - ReadWriteMany
+  volumeMode: Block
+  resources:
+    requests:
+      storage: 1Gi
+  storageClassName: lvms-vg1
+EOF</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p><code>WaitForFirstConsumer</code> クラスでは、Pod が PVC を使用するまで PVC は <code>Pending</code> のままになるため、2 つの RWO 要求に対してコンシューマー Pod をスケジュールします:</p>
+</div>
+<div class="paragraph">
+<p><a href="_attachments/choosing-storage-class/pod-probe-consumer.yaml" class="xref attachment">pod-probe-consumer.yaml のダウンロード</a></p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc apply -f - &lt;&lt;EOF
+apiVersion: v1
+kind: Pod
+metadata:
+  name: probe-consumer
+  namespace: storage-selection-demo
+spec:
+  restartPolicy: Never
+  containers:
+    - name: probe
+      image: registry.access.redhat.com/ubi9/ubi-minimal:latest
+      command:
+        - sleep
+        - "600"
+      volumeMounts:
+        - name: fs
+          mountPath: /mnt/fs
+      volumeDevices:
+        - name: blk
+          devicePath: /dev/probe
+  volumes:
+    - name: fs
+      persistentVolumeClaim:
+        claimName: probe-filesystem
+    - name: blk
+      persistentVolumeClaim:
+        claimName: probe-block
+EOF</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>Pod を待機してから、クレームを確認します。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc wait --for=condition=Ready pod/probe-consumer -n storage-selection-demo --timeout=180s
+oc get pvc -n storage-selection-demo -o custom-columns='NAME:.metadata.name,MODE:.spec.volumeMode,ACCESS:.spec.accessModes,STATUS:.status.phase'</code></pre>
+</div>
+</div>
+<div class="listingblock">
+<div class="title">出力例</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-text hljs" data-lang="text">NAME               MODE         ACCESS            STATUS
+probe-block        Block        [ReadWriteOnce]   Bound
+probe-filesystem   Filesystem   [ReadWriteOnce]   Bound
+probe-rwx          Block        [ReadWriteMany]   Pending</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>両方の RWO クレームがバインドされているため、このドライバーはブロックとファイルシステムの Volume Mode をサポートしています。次に、RWX クレームにコンシューマーを指定して、プロビジョナーが強制的に処理するようにします。</p>
+</div>
+<div class="paragraph">
+<p><a href="_attachments/choosing-storage-class/pod-probe-rwx-consumer.yaml" class="xref attachment">pod-probe-rwx-consumer.yaml のダウンロード</a></p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc apply -f - &lt;&lt;EOF
+apiVersion: v1
+kind: Pod
+metadata:
+  name: probe-rwx-consumer
+  namespace: storage-selection-demo
+spec:
+  restartPolicy: Never
+  containers:
+    - name: probe
+      image: registry.access.redhat.com/ubi9/ubi-minimal:latest
+      command:
+        - sleep
+        - "600"
+      volumeDevices:
+        - name: blk
+          devicePath: /dev/probe
+  volumes:
+    - name: blk
+      persistentVolumeClaim:
+        claimName: probe-rwx
+EOF</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>RWX クレームのイベントを調べます。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc describe pvc probe-rwx -n storage-selection-demo | tail -8</code></pre>
+</div>
+</div>
+<div class="listingblock">
+<div class="title">出力例</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-text hljs" data-lang="text">Events:
+  Type     Reason                Age   From                          Message
+  ----     ------                ----  ----                          -------
+  Normal   ExternalProvisioning  20s   persistentvolume-controller   Waiting for a volume to be created either by the external provisioner 'topolvm.io' or manually by the system administrator.
+  Normal   Provisioning          20s   topolvm.io_lvms-operator      External provisioner is provisioning volume for claim "storage-selection-demo/probe-rwx"
+  Warning  ProvisioningFailed    20s   topolvm.io_lvms-operator      failed to provision volume with StorageClass "lvms-vg1": rpc error: code = InvalidArgument desc = unsupported access mode: MULTI_NODE_MULTI_WRITER</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p><code>MULTI_NODE_MULTI_WRITER</code> は RWX の CSI 名です。この拒否により、この StorageClass 上の VM はライブマイグレーションできないことが確認できます。Ceph RBD などの RWX 対応バックエンドでは、代わりにクレームがバインドされます。</p>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="_ステップ_5_拡張サポートの確認"><a class="anchor" href="#_ステップ_5_拡張サポートの確認"></a>ステップ 5: 拡張サポートの確認</h2>
+<div class="sectionbody">
+<div class="paragraph">
+<p>ファイルシステム Probe のクレームを 1Gi から 2Gi に拡張します:</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc patch pvc probe-filesystem -n storage-selection-demo --type merge \
+  -p '{"spec":{"resources":{"requests":{"storage":"2Gi"}}}}'</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>拡張は非同期で行われます。ステータス容量が追いつくまでポーリングします:</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc get pvc probe-filesystem -n storage-selection-demo -w \
+  -o custom-columns='NAME:.metadata.name,REQUESTED:.spec.resources.requests.storage,ACTUAL:.status.capacity.storage'</code></pre>
+</div>
+</div>
+<div class="listingblock">
+<div class="title">出力例</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-text hljs" data-lang="text">NAME               REQUESTED   ACTUAL
+probe-filesystem   2Gi         1Gi
+probe-filesystem   2Gi         2Gi</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>監視を停止するには <code>Ctrl+C</code> を押します。<code>ACTUAL</code> が変化しない場合は、イベントを確認してください:</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc describe pvc probe-filesystem -n storage-selection-demo | tail -6</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>オンライン拡張が成功すると、<code>Resizing</code>、次に <code>FileSystemResizeRequired</code>、次に <code>FileSystemResizeSuccessful</code> が報告されます。オフライン拡張のみをサポートするドライバーは、コンシューマーの Pod が再起動するまで、要求を <code>FileSystemResizePending</code> のままにします。</p>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="_ステップ_6_vm_を使用した選択の検証"><a class="anchor" href="#_ステップ_6_vm_を使用した選択の検証"></a>ステップ 6: VM を使用した選択の検証</h2>
+<div class="sectionbody">
+<div class="paragraph">
+<p>StorageProfile のデフォルトに依存する代わりに、ストレージ設定を明示的に固定する VM をデプロイします。</p>
+</div>
+<div class="paragraph">
+<p><a href="_attachments/choosing-storage-class/vm-storage-choice.yaml" class="xref attachment">vm-storage-choice.yaml のダウンロード</a></p>
+</div>
+<div class="admonitionblock warning">
+<table>
+<tr>
+<td class="icon">
+<i class="fa icon-warning" title="Warning"></i>
+</td>
+<td class="content">
+この例の cloud-init パスワードはデモ専用です。本番環境では SSH 鍵または強力で一意のパスワードを使用してください。
+</td>
+</tr>
+</table>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc apply -f - &lt;&lt;EOF
+apiVersion: kubevirt.io/v1
+kind: VirtualMachine
+metadata:
+  name: storage-choice-vm
+  namespace: storage-selection-demo
+spec:
+  instancetype:
+    name: u1.small
+  preference:
+    name: rhel.9
+  runStrategy: Always
+  template:
+    metadata:
+      labels:
+        kubevirt.io/domain: storage-choice-vm
+    spec:
+      domain:
+        devices:
+          disks:
+            - disk:
+                bus: virtio
+              name: rootdisk
+            - disk:
+                bus: virtio
+              name: cloudinitdisk
+          interfaces:
+            - masquerade: {}
+              name: default
+      networks:
+        - name: default
+          pod: {}
+      volumes:
+        - name: rootdisk
+          dataVolume:
+            name: storage-choice-rootdisk
+        - name: cloudinitdisk
+          cloudInitNoCloud:
+            userData: |
+              #cloud-config
+              password: redhat
+              chpasswd:
+                expire: false
+  dataVolumeTemplates:
+    - apiVersion: cdi.kubevirt.io/v1beta1
+      kind: DataVolume
+      metadata:
+        name: storage-choice-rootdisk
+      spec:
+        sourceRef:
+          kind: DataSource
+          name: rhel9
+          namespace: openshift-virtualization-os-images
+        storage:
+          accessModes:
+            - ReadWriteOnce
+          volumeMode: Block
+          resources:
+            requests:
+              storage: 30Gi
+          storageClassName: lvms-vg1
+EOF</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>VM が起動するまで待ちます:</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc wait --for=condition=Ready vm/storage-choice-vm -n storage-selection-demo --timeout=900s</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>ディスクが要求されたプロパティで作成されたことを確認します:</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc get pvc storage-choice-rootdisk -n storage-selection-demo \
+  -o custom-columns='NAME:.metadata.name,MODE:.spec.volumeMode,ACCESS:.spec.accessModes,CLASS:.spec.storageClassName,STATUS:.status.phase'</code></pre>
+</div>
+</div>
+<div class="listingblock">
+<div class="title">出力例</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-text hljs" data-lang="text">NAME                      MODE    ACCESS            CLASS      STATUS
+storage-choice-rootdisk   Block   [ReadWriteOnce]   lvms-vg1   Bound</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>この設定でのマイグレーションの判定結果を確認します:</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc get vmi storage-choice-vm -n storage-selection-demo \
+  -o jsonpath='{.status.conditions[?(@.type=="LiveMigratable")].status}{"\t"}{.status.conditions[?(@.type=="LiveMigratable")].reason}{"\n"}'</code></pre>
+</div>
+</div>
+<div class="listingblock">
+<div class="title">出力例</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-text hljs" data-lang="text">False	DisksNotLiveMigratable</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>これがエンドツーエンドの確認結果です。バックエンドが何であれ、RWO ディスクを使用すると、ライブマイグレーションできない VM が作成されます。クラスターに StorageClass を追加するたびに、このチェックを繰り返してください。</p>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="_よくある間違い"><a class="anchor" href="#_よくある間違い"></a>よくある間違い</h2>
+<div class="sectionbody">
+<div class="ulist">
+<ul>
+<li>
+<p><strong>クラスター間でデフォルト値に依存すること。</strong> <code>volumeMode</code> が指定されていないマニフェストは、バックエンドによって異なるディスクを生成します。明示的に設定してください。</p>
+</li>
+<li>
+<p><strong>ローカル Storage Class で RWX を要求すること。</strong> PVC は <code>unsupported access mode</code> のまま <code>Pending</code> 状態になります。最初に StorageProfile を確認してください。</p>
+</li>
+<li>
+<p><strong>VolumeSnapshotClass なしで VM スナップショットを期待すること。</strong> スナップショットオブジェクトは作成されますが、準備完了になりません。</p>
+</li>
+<li>
+<p><strong>ファイルシステムディスクのサイズをゲストの要件とまったく同じに設定すること。</strong> CDI がファイルシステムのオーバーヘッドを予約するため、使用可能なディスクは PVC の要求サイズよりも小さくなります。余裕を持たせるか、<code>Block</code> を使用してください。</p>
+</li>
+<li>
+<p><strong>2 つの StorageClass をデフォルトとしてマークすること。</strong> <code>storageClassName</code> が指定されていない PVC のバインドが予測不能になります。<a href="../getting-started/default-storage-class.html" class="xref page">Default Storage Class の設定</a> で説明されているように、デフォルトは 1 つだけにしてください。</p>
+</li>
+</ul>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="_クリーンアップ"><a class="anchor" href="#_クリーンアップ"></a>クリーンアップ</h2>
+<div class="sectionbody">
+<div class="paragraph">
+<p>probe namespace とその中のすべてを削除します:</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc delete namespace storage-selection-demo</code></pre>
+</div>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="_まとめ"><a class="anchor" href="#_まとめ"></a>まとめ</h2>
+<div class="sectionbody">
+<div class="paragraph">
+<p>このガイドでは、以下の内容を学習しました:</p>
+</div>
+<div class="ulist">
+<ul>
+<li>
+<p>CDI が StorageProfile の <code>claimPropertySets</code> デフォルトを通じて StorageClass を VM ディスクに変換する方法</p>
+</li>
+<li>
+<p><code>Block</code> Volume Mode が適切な選択となる場合と、<code>Filesystem</code> が許容される場合</p>
+</li>
+<li>
+<p>ライブマイグレーションに RWX が必要な理由と、VM ディスクに対する RWO、ROX、RWOP の動作</p>
+</li>
+<li>
+<p>VM にとって重要な CSI 機能: スナップショット、クローン戦略、ボリューム拡張</p>
+</li>
+<li>
+<p>HostPath Provisioner が適しているケースと、本番環境の VM では除外される制限事項</p>
+</li>
+<li>
+<p>ワークロードをストレージ設定にマッピングするための決定マトリックスの読み方</p>
+</li>
+<li>
+<p>PVC とコンシューマー Pod を使用して、StorageClass の Volume Mode、Access Mode、拡張サポートを調査する方法</p>
+</li>
+</ul>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="_参照"><a class="anchor" href="#_参照"></a>参照</h2>
+<div class="sectionbody">
+<div class="ulist">
+<ul>
+<li>
+<p><a href="hostpath-provisioner.html" class="xref page">HostPath Provisioner</a></p>
+</li>
+<li>
+<p><a href="lvm-operator.html" class="xref page">LVM Storage Operator</a></p>
+</li>
+<li>
+<p><a href="odf-ceph-storage.html" class="xref page">Ceph を使用した OpenShift Data Foundation</a></p>
+</li>
+<li>
+<p><a href="disk-io-tuning.html" class="xref page">VM ディスク I/O パフォーマンスのチューニング</a></p>
+</li>
+<li>
+<p><a href="expanding-vm-disk-size.html" class="xref page">VM ディスクサイズの拡張</a></p>
+</li>
+<li>
+<p><a href="../vm-lifecycle/live-migration.html" class="xref page">仮想マシンのライブマイグレーション</a></p>
+</li>
+<li>
+<p><a href="../vm-lifecycle/vm-snapshots.html" class="xref page">VM スナップショット</a></p>
+</li>
+<li>
+<p><a href="https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/virtualization/storage" target="_blank" rel="noopener">OpenShift Virtualization - ストレージ</a></p>
+</li>
+<li>
+<p><a href="https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/storage/using-container-storage-interface-csi" target="_blank" rel="noopener">OpenShift - Container Storage Interface</a></p>
+</li>
+</ul>
+</div>
+</div>
+</div>
+<nav class="pagination">
+  <span class="prev"><a href="index.html">ストレージ設定</a></span>
+  <span class="next"><a href="creating-managing-storage-class.html">Storage Class の作成と管理</a></span>
+</nav>
+</article>
+  </div>
+</main>
+</div>
+<footer class="footer">
+  <img src="../../../_/img/rhl-logo-red.png" height="40px" alt="Red Hat"  href="https://redhat.com" >
+</footer><script id="site-script" src="../../../_/js/site.js" data-ui-root-path="../../../_"></script>
+<script async src="../../../_/js/vendor/highlight.js"></script>
+<script defer src="../../../_/js/vendor/tabs.js"></script>
+<script defer src="../../../_/js/vendor/reading-time.js"></script>
+<script src="../../../_/js/vendor/lunr.js"></script>
+<script src="../../../_/js/search-ui.js" id="search-ui-script" data-site-root-path="../../.." data-snippet-length="100" data-stylesheet="../../../_/css/search.css"></script>
+<script async src="../../../search-index.js"></script>
+  </body>
+</html>
