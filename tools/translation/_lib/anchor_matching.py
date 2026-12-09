@@ -562,7 +562,14 @@ def split_absorbed_blocks_with_hosts(
             ):
                 if not part:
                     continue
-                if nb not in en_to_ja or en_to_ja[nb] in used_hosts:
+                # 受け皿は、統合先の決定と同じく prose か list_item だけ
+                # (コード例などを行数だけで切り分けないため)
+                if (
+                    nb not in en_to_ja
+                    or en_to_ja[nb] in used_hosts
+                    or en_blocks[nb].block_type not in _MERGEABLE_TYPES
+                    or ja_blocks[en_to_ja[nb]].block_type not in _MERGEABLE_TYPES
+                ):
                     ok = False
                     break
                 got = slices(ids, ja_blocks[en_to_ja[nb]].lines, nb)

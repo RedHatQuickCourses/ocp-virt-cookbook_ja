@@ -2917,6 +2917,11 @@ class TestBlockIdsV2(unittest.TestCase):
         self.assertEqual(ids[2], "parent/s~3/section_header/0")
         self.assertEqual(ids[4], "parent/s~2/section_header/0")
         self.assertEqual(len(set(ids)), len(ids))
+        # 共通の祖先がある場合: [[b/s~2]] のセクションのパスは a/b/s~2
+        ids = _ids("== A\n=== B\n==== S\n==== S\n[[b/s~2]]\n=== Other\n")
+        self.assertEqual(ids[3], "a/b/s~3/section_header/0")
+        self.assertEqual(ids[5], "a/b/s~2/section_header/0")
+        self.assertEqual(len(set(ids)), len(ids))
 
     # ID-04 の基準: 再設計の前のマニフェストと originals/ (SYNC-TEST-SPEC 4.2)
     _ID04_BASE = "08aac8e"

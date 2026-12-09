@@ -693,11 +693,12 @@ class TestCheckReport(unittest.TestCase):
 class TestCheckTargets(unittest.TestCase):
     """CK-12..16: 管理対象の選び方、削除の判定、保存の対象、集計。"""
 
-    def _move_entry(self, r: _Repos, old: str, new: str) -> None:
-        """マニフェストの日本語のパスを ``new`` に変える (``upstream_path`` は ``old``)。"""
+    def _move_entry(self, r: _Repos, old: str, new: str, upstream: str | None = None) -> None:
+        """マニフェストの日本語のパスを ``new`` に変える (``upstream_path`` は
+        ``upstream``、省略時は ``old``)。"""
         data = r.manifest()
         entry = data["files"].pop(old)
-        entry["upstream_path"] = old
+        entry["upstream_path"] = upstream or old
         data["files"][new] = entry
         snap = os.path.join(r.ja, "tools", "translation", "originals")
         os.makedirs(os.path.dirname(os.path.join(snap, new)), exist_ok=True)
@@ -709,22 +710,32 @@ class TestCheckTargets(unittest.TestCase):
         r.commit(r.ja, {}, "move entry")
 
     def test_ck12_existence_uses_whole_tree(self):
-        """CK-12: pages/ の外の管理対象と、日本語のパスが upstream と異なる管理対象"""
+        """CK-12: pages/ の外、modules/ の外の管理対象と、日本語のパスが upstream と異なる管理対象"""
         att = "modules/m/attachments/a.adoc"
         ja_path = "modules/m/pages/ja-name.adoc"
+        guide = "modules/m/pages/guide.adoc"
+        guide_up = "modules/m/pages/guide-src.adoc"
         with tempfile.TemporaryDirectory() as tmp:
             r = _Repos(tmp)
-            r.init_pages({PAGE: (EN, JA_FULL), att: (EN, JA_FULL), NEW_PAGE: (EN, JA_FULL)})
+            r.init_pages({PAGE: (EN, JA_FULL), att: (EN, JA_FULL), NEW_PAGE: (EN, JA_FULL),
+                          guide_up: (EN, JA_FULL)})
             self.assertIn(att, r.manifest()["files"])
             self._move_entry(r, NEW_PAGE, ja_path)
+            # upstream_path が modules/ の外 (USAGEGUIDE.adoc)
+            _git(r.up, "mv", guide_up, "USAGEGUIDE.adoc")
+            r.commit(r.up, {}, "move guide")
+            self._move_entry(r, guide_up, guide, upstream="USAGEGUIDE.adoc")
             out = r.run_script("sync-check.py", "--dry-run").stdout
             self.assertNotIn("DELETED PAGE", out)
             self.assertIn(f"{att}: synced", out)
             self.assertIn(f"{ja_path}: synced", out)
-            for scope in ([], [ja_path], [NEW_PAGE]):
+            self.assertIn(f"{guide}: synced", out)
+            for scope, managed in (([], 4), ([ja_path], 1), ([NEW_PAGE], 1), ([guide], 1)):
                 with self.subTest(scope=scope):
                     status = r.run_script("sync-status.py", *scope).stdout
                     self.assertRegex(status, r"upstream で削除:\s+0\n")
+                    self.assertRegex(status, rf"管理対象ファイル:\s+{managed} / {managed} upstream")
+                    self.assertRegex(status, rf"同期済み:\s+{managed}\n")
                     check = r.run_script("sync-check.py", "--dry-run", *scope).stdout
                     self.assertNotIn("DELETED PAGE", check)
             before = r.manifest()
@@ -790,30 +801,92 @@ class TestCheckTargets(unittest.TestCase):
             out = r.run_script("sync-check.py", "--dry-run", NEW_PAGE).stdout
             self.assertIn(f"NEW PAGE  {NEW_PAGE}", out)
             self.assertIn("0 files checked, 1 new page", out)
+            # スナップショットのない管理対象 (スキップ) と未管理のページだけ
+            os.remove(os.path.join(r.ja, "tools", "translation", "originals", PAGE))
+            out = r.run_script("sync-check.py", "--dry-run").stdout
+            self.assertIn(f"{PAGE}: snapshot not found (skipped)", out)
+            self.assertIn("0 files checked, 1 new page", out)
 
     def test_ck16_layout_with_audit_and_trailing_space(self):
         """CK-16: 空行の変化と訳漏れが重なるページ、行末の空白だけが変わったページ"""
         blank = "modules/m/pages/blank.adoc"
         space = "modules/m/pages/space.adoc"
+        attr = "modules/m/pages/attr.adoc"
+        head = "modules/m/pages/head.adoc"
+        code_en = EN + "\n[source,sh]\n----\noc get vm\n----\n"
+        code_ja = JA_FULL + "\n[source,sh]\n----\noc get vm\n----\n"
         with tempfile.TemporaryDirectory() as tmp:
             r = _Repos(tmp)
-            r.init_pages({blank: (EN, JA_MISSING), space: (EN, JA_FULL)})
+            r.init_pages({blank: (EN, JA_MISSING), space: (EN, JA_FULL),
+                          attr: (code_en, code_ja), head: (EN, JA_FULL)})
             r.commit(r.up, {
                 blank: EN.replace("\n\nThird", "\n\n\nThird"),
                 space: EN.replace("`virtctl`.", "`virtctl`.  "),
+                attr: code_en.replace("[source,sh]", "[source,sh] "),
+                head: EN.replace("== Intro", "== Intro "),
             })
             out = r.run_script("sync-check.py", "--dry-run").stdout
             self.assertIn(f"{blank}: 1 untranslated", out)
             self.assertIn("  layout only", out)
             self.assertIn(f"{space}: synced", out)
+            # 属性行の行末の空白は属性行のまま (2.4.1)
+            self.assertIn(f"{attr}: synced", out)
+            # 見出しの行末の空白は slug に残る (既存の ID を変えない)。訳すブロックはない
+            self.assertIn(f"{head}: 4 blocks kept (IDs shifted)", out)
+            status = r.run_script("sync-status.py").stdout
+            changed = sorted(_status_section(status, "要反映:"))
+            self.assertEqual(len(changed), 2)
+            self.assertTrue(changed[0].startswith(blank), changed)
+            self.assertTrue(changed[0].endswith("layout only (0 to translate)"), changed)
+            self.assertTrue(changed[1].startswith(head), changed)
+            self.assertTrue(changed[1].endswith("4 blocks kept (IDs shifted) (0 to translate)"),
+                            changed)
+            self.assertTrue(any(line.startswith(blank)
+                                for line in _status_section(status, "未訳あり:")))
+            self.assertRegex(status, r"同期済み:\s+2\n")
+
+
+class TestReorderAndHold(unittest.TestCase):
+    """CK-17、ST-09: moved の付かない並べ替えと、状態だけが理由の HOLD。"""
+
+    def test_ck17_reorder_of_duplicates(self):
+        """CK-17: 重複するブロックの並べ替えを layout only と取り違えない"""
+        en = ("= T\n\nNote about `oc`.\n\nNote about `oc`.\n\n"
+              "* Item for `virtctl`.\n* Item for `virtctl`.\n")
+        new = ("= T\n\n* Item for `virtctl`.\n* Item for `virtctl`.\n\n"
+               "Note about `oc`.\n\nNote about `oc`.\n")
+        ja = ("= T\n\n`oc` についての注記。\n\n`oc` についての注記。\n\n"
+              "* `virtctl` の項目。\n* `virtctl` の項目。\n")
+        with tempfile.TemporaryDirectory() as tmp:
+            r = _Repos(tmp)
+            r.init_pages({PAGE: (en, ja)})
+            r.commit(r.up, {PAGE: new})
+            out = r.run_script("sync-check.py", "--dry-run").stdout
+            self.assertIn(f"{PAGE}: blocks reordered", out)
+            self.assertNotIn("layout only", out)
+            self.assertEqual(_report(out), [])
             status = r.run_script("sync-status.py").stdout
             changed = _status_section(status, "要反映:")
             self.assertEqual(len(changed), 1)
-            self.assertTrue(changed[0].startswith(blank), changed)
-            self.assertTrue(changed[0].endswith("layout only (0 to translate)"), changed)
-            self.assertTrue(any(line.startswith(blank)
-                                for line in _status_section(status, "未訳あり:")))
-            self.assertRegex(status, r"同期済み:\s+1\n")
+            self.assertTrue(changed[0].endswith("blocks reordered (0 to translate)"), changed)
+
+    def test_st09_hold_from_state_only(self):
+        """ST-09: 英語が同じで、統合段落の構成員が未訳なだけの HOLD は「未訳あり」"""
+        en = "= T\n\nUse `oc` first.\n\nThen continue.\n"
+        ja = "= T\n\n`oc` を使います。\n続けます。\nさらに続けます。\n"
+        with tempfile.TemporaryDirectory() as tmp:
+            r = _Repos(tmp)
+            r.init_pages({PAGE: (en, ja)})
+            r.set_status(PAGE, {"_root/prose/1": {"status": "new"}})
+            check = r.run_script("sync-check.py", "--dry-run").stdout
+            holds = [x for x in _report(check) if x[0] == "HOLD"]
+            self.assertEqual(len(holds), 1)
+            self.assertIn("a member is not synced", holds[0][2])
+            status = r.run_script("sync-status.py").stdout
+            self.assertEqual(_status_section(status, "要反映:"), [])
+            body = _status_section(status, "未訳あり:")
+            self.assertEqual(len(body), 1)
+            self.assertTrue(body[0].endswith("1 hold"), body)
 
 
 class TestCheckLegacyManifest(unittest.TestCase):
@@ -1112,6 +1185,8 @@ class TestCheckStatusBehaviourChanges(unittest.TestCase):
                 PAGE: {"blocks": {"intro/prose/0": {"status": "synced"}}}}}),
                 "has no en_hash"),
             "not utf-8": (b'{"version": 1, "files": {"\xff": {}}}', "not valid UTF-8"),
+            "entry without blocks": (json.dumps({"version": 1, "files": {PAGE: {}}}),
+                                     "has no blocks"),
         }
         with tempfile.TemporaryDirectory() as tmp:
             r = _Repos(tmp)

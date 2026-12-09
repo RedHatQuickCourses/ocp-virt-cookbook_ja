@@ -53,8 +53,8 @@ def load_manifest_checked(path: str = MANIFEST_PATH) -> dict:
     """マニフェストを読み込み、形を検査する。
 
     ファイルがない場合は :class:`FileNotFoundError`。UTF-8 や JSON として
-    読めない、``version`` か ``files`` がない、ブロックに ``status`` か
-    ``en_hash`` がない、値の型が違う場合は、ファイル名と理由を含む
+    読めない、``version`` か ``files`` がない、ファイルに ``blocks`` がない、
+    ブロックに ``status`` か ``en_hash`` がない、値の型が違う場合は、ファイル名と理由を含む
     :class:`ManifestError` (SYNC-SPEC 7「マニフェストの読み込みの失敗」)。
     """
     with open(path, "rb") as f:
@@ -77,7 +77,9 @@ def load_manifest_checked(path: str = MANIFEST_PATH) -> dict:
     for rel, entry in data["files"].items():
         if not isinstance(entry, dict):
             raise ManifestError(f"{path}: files['{rel}'] is not an object")
-        blocks = entry.get("blocks", {})
+        if "blocks" not in entry:
+            raise ManifestError(f"{path}: files['{rel}'] has no blocks")
+        blocks = entry["blocks"]
         if not isinstance(blocks, dict):
             raise ManifestError(f"{path}: files['{rel}'].blocks is not an object")
         for bid, info in blocks.items():

@@ -32,8 +32,8 @@ ROOT = -1  # 仮想のルートセクション
 
 _RE_HEADING = re.compile(r"^(={2,5})\s")
 _RE_INLINE_ANCHOR = re.compile(r"\[\[([^\]]+)\]\]")
-_RE_BRACKET_ANCHOR = re.compile(r"^\[\[([^\]]+)\]\]$")
-_RE_SHORTHAND_ANCHOR = re.compile(r"^\[#([^\]]+)\]$")
+_RE_BRACKET_ANCHOR = re.compile(r"^\[\[([^\]]+)\]\]\s*$")
+_RE_SHORTHAND_ANCHOR = re.compile(r"^\[#([^\]]+)\]\s*$")
 _RE_CODE_DELIM = re.compile(r"^----\s*$")
 
 
@@ -173,8 +173,10 @@ def explicit_anchors(blocks: list[Block]) -> list[str | None]:
     return result
 
 
-def _code_body(block: Block) -> tuple[bool, str] | None:
+def _code_body(block: Block) -> tuple[bool, tuple[str, ...]] | None:
     """コードブロックの本体: ``(閉じているか, 最初と最後の ``----`` の間の全行)``。
+
+    行はタプルで返す (本体が 0 行のものと、空行 1 行のものを区別するため)。
 
     ``#`` の行も含む。閉じる ``----`` がない (ファイルの終わりまで続く) ものは
     最初の ``----`` の後の全行を本体とし、閉じたものと区別する (閉じていない
@@ -188,7 +190,7 @@ def _code_body(block: Block) -> tuple[bool, str] | None:
         return None
     closed = len(delims) >= 2
     end = delims[-1] if closed else len(block.lines)
-    return closed, "\n".join(line.rstrip() for line in block.lines[delims[0] + 1 : end])
+    return closed, tuple(line.rstrip() for line in block.lines[delims[0] + 1 : end])
 
 
 def _identifiers(

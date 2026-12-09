@@ -85,6 +85,7 @@ class FileAnalysis:
     kept_shifted: int
     layout_only: bool
     duplicates: list[tuple[str, int, int]] = field(default_factory=list)
+    reordered: bool = False
 
     @property
     def counts(self) -> Counter:
@@ -96,8 +97,21 @@ class FileAnalysis:
         return (
             any(line.label in ENGLISH_LABELS for line in self.lines)
             or self.kept_shifted > 0
+            or self.reordered
             or self.layout_only
         )
+
+    def notes(self) -> list[str]:
+        """ブロックの行のほかに表示する、ファイル単位の英語の変化。"""
+        out = []
+        if self.kept_shifted:
+            n = self.kept_shifted
+            out.append(f"{n} block{'s' if n != 1 else ''} kept (IDs shifted)")
+        if self.reordered:
+            out.append("blocks reordered")
+        if self.layout_only:
+            out.append("layout only")
+        return out
 
     def to_translate(self) -> tuple[int, int]:
         """訳すブロックの数と、そのうち表示テキストのない nav の xref の数。
@@ -254,9 +268,16 @@ def analyze_file(
 
     duplicates = find_duplicate_ids(new_blocks) + find_duplicate_ids(old_blocks)
     lines, kept = _report_lines(alignment, view, comp, states, new_missing, new_stale, duplicates)
-    # 空行だけの変化: 英語のブロックの変化がなく、行末の空白を除いたテキストが
-    # 異なる (行末の空白はキーでも無視する。4.2)。監査の結果とは独立に決める
-    english_block_change = kept > 0 or any(line.label in ENGLISH_LABELS for line in lines)
+    # moved の付かない組の並べ替え (同じ区間の中の重複するブロックや、識別子
+    # で組にしたブロックの入れ替え。手順 5-6 の組は moved にならない)
+    unmoved = [p.old for p in comp.pairs if not p.moved]
+    reordered = any(a > b for a, b in zip(unmoved, unmoved[1:]))
+    # 空行だけの変化: 英語のブロックの変化も並べ替えもなく、行末の空白を除いた
+    # テキストが異なる (行末の空白はキーでも無視する。4.2)。監査の結果とは
+    # 独立に決める
+    english_block_change = (
+        kept > 0 or reordered or any(line.label in ENGLISH_LABELS for line in lines)
+    )
     layout_only = (
         not english_block_change
         and _strip_trailing(snapshot_text) != _strip_trailing(upstream_text)
@@ -276,6 +297,7 @@ def analyze_file(
         kept_shifted=kept,
         layout_only=layout_only,
         duplicates=duplicates,
+        reordered=reordered,
     )
 
 

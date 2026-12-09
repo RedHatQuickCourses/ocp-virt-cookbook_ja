@@ -70,7 +70,7 @@ _RE_TABLE_DELIM = re.compile(r"^\|===\s*$")
 _RE_SECTION_HEADER = re.compile(r"^(={2,5})\s")
 _RE_DOCUMENT_HEADER = re.compile(r"^= \S")
 _RE_ATTRIBUTE_ENTRY = re.compile(r"^:[a-zA-Z].*:")
-_RE_BLOCK_ATTRIBUTE = re.compile(r"^\[.*\]$")
+_RE_BLOCK_ATTRIBUTE = re.compile(r"^\[.*\]\s*$")
 _RE_BLOCK_TITLE = re.compile(r"^\.[A-Za-z　-鿿]")
 _RE_ADMONITION_INLINE = re.compile(
     r"^(NOTE|WARNING|IMPORTANT|CAUTION|TIP): "
@@ -86,8 +86,8 @@ _RE_ADMONITION_ATTR = re.compile(
 )
 
 # アンカー抽出用
-_RE_ANCHOR_BRACKET = re.compile(r"^\[\[([^\]]+)\]\]$")
-_RE_ANCHOR_SHORTHAND = re.compile(r"^\[#([^\]]+)\]$")
+_RE_ANCHOR_BRACKET = re.compile(r"^\[\[([^\]]+)\]\]\s*$")
+_RE_ANCHOR_SHORTHAND = re.compile(r"^\[#([^\]]+)\]\s*$")
 
 
 # ---------------------------------------------------------------------------
@@ -728,9 +728,12 @@ def _unique_section_slug(
     while True:
         candidate = f"{slug}~{k}"
         path = "/".join(parent + [candidate])
-        # 明示アンカーとは、slug としても、親を含むパスとしても比べる
-        # (``/`` を含むアンカー ``[[parent/s~2]]`` がパスと同じになるため)
-        if candidate not in anchors and path not in anchors and path not in used_paths:
+        # 明示アンカーのセクションのパスは「その親のパス/アンカー」になるため、
+        # パスの末尾 (成分の境界) がアンカーと一致する番号は使わない
+        # (``/`` を含むアンカー ``[[b/s~2]]`` も、祖先を含めて比べる)
+        if path not in used_paths and not any(
+            path == a or path.endswith("/" + a) for a in anchors
+        ):
             return candidate
         k += 1
 

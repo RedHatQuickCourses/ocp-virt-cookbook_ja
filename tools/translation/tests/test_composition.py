@@ -360,6 +360,15 @@ class TestBuildJaView(unittest.TestCase):
         self.assertEqual((view.refs[1].lines, view.refs[1].line_range()), (("次に進む。",), "L2"))
         self.assertEqual(view.refs[2].line_range(), "L4-6")
 
+    def test_co26_code_block_is_not_a_split_host(self):
+        """CO-26: コード例を、行数だけで統合段落の受け皿にしない"""
+        en = "----\ncmd\n----\n\nNext.\n\nRun virtctl.\n"
+        ja = "----\n# 補足\ncmd\n----\n\n次へ。\nvirtctl を実行。\n説明。\n"
+        view = self._view(en, ja)
+        self.assertEqual(view.refs[0].line_range(), "L1-4")
+        self.assertEqual(view.refs[0].lines, ("----", "# 補足", "cmd", "----"))
+        self.assertEqual(view.merges[1].members, (1, 2))
+
     def test_ja_only_anchor_attaches_to_group_head(self):
         """統合先の直前の JA にだけあるアンカーは、構成員の先頭に付く"""
         view = self._view(

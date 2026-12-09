@@ -140,16 +140,16 @@ def main() -> None:
         )
 
         counts = fa.counts
-        if fa.has_english_change or counts["review"] or counts["hold"]:
+        # 「要反映」は英語の変化があるページ (7.5)。英語が同じで、翻訳状態や
+        # 重複 ID だけが理由の HOLD は「未訳あり」に書き添える
+        if fa.has_english_change or counts["review"]:
             parts = [
                 f"{counts[k]} {k}"
                 for k in ("outdated", "renamed", "new", "removed", "moved", "review", "hold")
                 if counts[k]
             ]
-            if not parts and fa.layout_only:
-                parts.append("layout only")
-            elif not parts and fa.kept_shifted:
-                parts.append(f"{fa.kept_shifted} kept (IDs shifted)")
+            if not parts:
+                parts = fa.notes()
             n, unlabeled = fa.to_translate()
             if n == 0 and unlabeled:
                 suffix = "(0 to translate: xref without label)"
@@ -157,20 +157,24 @@ def main() -> None:
                 suffix = f"({n} to translate)"
             changed.append((rel_path, f"{', '.join(parts)} {suffix}"))
         summary = fa.untranslated_summary()
-        if summary:
-            untranslated.append((
-                rel_path, ", ".join(f"{n} {text}" for text, n in sorted(summary.items()))
-            ))
+        held_here = counts["hold"] if not (fa.has_english_change or counts["review"]) else 0
+        if summary or held_here:
+            items = [f"{n} {text}" for text, n in sorted(summary.items())]
+            if held_here:
+                items.append(f"{held_here} hold")
+            untranslated.append((rel_path, ", ".join(items)))
         if not fa.has_english_change and not summary and not counts["hold"]:
             synced_files.append(rel_path)
 
+    # 件数は、範囲の中で対象 SHA にある管理対象 (日本語のパスで選んだものを
+    # 含む) と、範囲の中の未管理のページから数える
     unmanaged = [p for p in upstream_pages if p not in managed_upstream]
-    managed_count = len(upstream_pages) - len(unmanaged)
+    managed_count = len(targets) - len(deleted)
 
     # 5. 出力
     print(f"=== Translation Status ({args.upstream_ref} = {sha[:12]}) ===")
     print()
-    total = len(upstream_pages)
+    total = managed_count + len(unmanaged)
     if total:
         print(_count_line(
             "管理対象ファイル:",

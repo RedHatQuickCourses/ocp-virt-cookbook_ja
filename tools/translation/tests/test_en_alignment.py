@@ -348,6 +348,10 @@ class TestIdentifiers(_Base):
         self.assertEqual(r.old_blocks[1].block_type, "code_block")
         self.assertEqual(r.new_blocks[0].block_type, "code_block")
         self.assertAlignment(r, "0→1 U", "-1", "+0")
+        # 本体が 0 行のものと空行 1 行のものも区別する
+        r = en_alignment.align_texts("p\n\n----\n----\n", "----\n\n----\n\np\n")
+        self.assertEqual(r.new_blocks[0].block_type, "code_block")
+        self.assertAlignment(r, "0→1 U", "-1", "+0")
 
     def test_al23_identifier_conflict(self):
         """AL-23: 識別子の競合"""

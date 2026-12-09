@@ -142,21 +142,27 @@ class GitError(RuntimeError):
     """Git コマンドの失敗。メッセージに Git の標準エラーを含む。"""
 
 
-def git_ls_tree_checked(ref: str, path: str = "modules/") -> list[str]:
-    """:func:`git_ls_tree` と同じ一覧を返す。失敗したら :class:`GitError`。
+def git_ls_tree_checked(ref: str, path: str | None = None) -> list[str]:
+    """``ref`` のツリーのファイルの一覧 (``path`` を省くとツリー全体)。
 
-    空の一覧として扱うと、全ページが削除されたと誤判定するため、読めない
-    場合はエラーにする (SYNC-SPEC 7.2 の処理フロー 3)。
+    失敗したら :class:`GitError`。空の一覧として扱うと、全ページが削除された
+    と誤判定するため、読めない場合はエラーにする (SYNC-SPEC 7.2 の処理
+    フロー 3)。管理対象の ``upstream_path`` は ``modules/`` の外のこともある
+    ため、存在の判定にはツリー全体を使う。
     """
+    cmd = ["git", "ls-tree", "-r", "-z", "--name-only", ref]
+    if path is not None:
+        cmd.append(path)
     result = subprocess.run(
-        ["git", "ls-tree", "-r", "-z", "--name-only", ref, path],
+        cmd,
         capture_output=True,
         text=True,
         encoding="utf-8",
     )
     if result.returncode != 0:
+        where = f" {path}" if path is not None else ""
         raise GitError(
-            f"git ls-tree {ref} {path} failed: {result.stderr.strip()}"
+            f"git ls-tree {ref}{where} failed: {result.stderr.strip()}"
         )
     return [p for p in result.stdout.split("\0") if p]
 

@@ -158,14 +158,11 @@ def _print_file(fa: FileAnalysis, verbose: bool) -> None:
         f"{counts[COUNT_NAMES[label]]} {COUNT_NAMES[label]}"
         for label in LABEL_ORDER if counts[COUNT_NAMES[label]]
     ]
+    notes = fa.notes()
     if not parts:
-        if fa.kept_shifted:
-            print(f"{fa.rel_path}: {_plural(fa.kept_shifted, 'block kept', 'blocks kept')}"
-                  " (IDs shifted)")
-        elif fa.layout_only:
-            print(f"{fa.rel_path}: layout only")
-        else:
-            print(f"{fa.rel_path}: synced")
+        print(f"{fa.rel_path}: {notes[0] if notes else 'synced'}")
+        for note in notes[1:]:
+            print(f"  {note}")
         return
     print(f"{fa.rel_path}: {', '.join(parts)}")
     for line in fa.lines:
@@ -182,10 +179,8 @@ def _print_file(fa: FileAnalysis, verbose: bool) -> None:
         elif line.label in ("NEW", "REVIEW") and line.new is not None:
             for text in fa.new_blocks[line.new].lines:
                 print(f"    {text}")
-    if fa.kept_shifted:
-        print(f"  {_plural(fa.kept_shifted, 'block kept', 'blocks kept')} (IDs shifted)")
-    elif fa.layout_only:
-        print("  layout only")
+    for note in notes:
+        print(f"  {note}")
 
 
 # ---------------------------------------------------------------------------
@@ -307,7 +302,7 @@ def main() -> None:
         fa = analyze_file(rel_path, file_entry, snapshot_content, upstream_content, ja_content)
         print()
         _print_file(fa, args.verbose)
-        if fa.lines or fa.kept_shifted or fa.layout_only:
+        if fa.lines or fa.notes():
             files_with_changes += 1
         else:
             files_synced += 1
@@ -339,7 +334,8 @@ def main() -> None:
         summary.append(_plural(len(new_pages), "new page", "new pages"))
     if deleted_pages:
         summary.append(_plural(len(deleted_pages), "deleted page", "deleted pages"))
-    if not targets or not summary:
+    # 報告できた管理対象 (分析したファイルと削除ページ) がなければ 0 件と書く
+    if files_with_changes + files_synced + len(deleted_pages) == 0:
         summary.insert(0, "0 files checked")
     print(", ".join(summary))
     block_parts = [
