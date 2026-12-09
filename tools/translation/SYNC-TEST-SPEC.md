@@ -113,7 +113,7 @@
 | AL-37 | 手順 5-6 の組は `moved` にならない | AL-08、AL-17、AL-24 | — | 手順 5-6 で作った組に `M` が付かない |
 | AL-38 | 1 対 1 の不変条件 (性質テスト) | 乱数 (シード固定) で作ったブロック列と、その挿入・削除・入れ替え・編集 | — | どの旧・新インデックスも組に 1 回まで、`U` の組は種別と全行が一致、明示アンカーが異なる組がない、曖昧な候補が組に使われていない、見出しの組とセクションの対応が一致する |
 
-### 4.2 ブロック ID (3.4) — ID
+### 4.2 ブロック解析と ID (2、3.4) — ID
 
 種類 L、PR 1 (パーサの変更のため)。
 
@@ -124,6 +124,10 @@
 | ID-03 | 後ろにある明示アンカーとの衝突を避ける | `== Setup` / `== Setup` / `[[setup~2]]` + `== A` | 生成する番号が `setup~3` になる (明示アンカーはページ全体から先に集める) |
 | ID-04 | 既存の ID が変わらない | 現在の `originals/` の全ファイル | コミット `08aac8e` のマニフェストの ID と、新しいパーサで解析した ID が全ファイルで一致する |
 | ID-05 | 解析の時点の重複の検査 | ID の候補を作る処理で衝突を起こす (重複の検査は差し替えない) | 重複を検出し、重複した ID と両方の行番号を返す |
+| ID-06 | 待機中のタイトルが 2 つ (2.4.1) | (1) `[source,yaml]` / `.A` / `.B` / `----` / `x` / `----` (2) `.A` / `[source,yaml]` / `.B` / `----` / `x` / `----` (3) `.A` / `[x]` / `== H` | (1) `block_attribute` (`[source,yaml]`)、`block_title` (`.A`)、タイトル `.B` 付きの `code_block` (属性なし) (2) `block_title` (`.A`)、`block_attribute`、`.B` 付きの `code_block` (3) `block_title`、`block_attribute`、`section_header` の順 (行の順) |
+| ID-07 | 行が失われない (性質テスト) | 乱数 (シード固定) で、属性行、タイトル行、デリミタ、リスト継続、見出しを混ぜたページ。あわせて現在の `originals/` と `modules/` の全ファイル | 空でない行はどれも、ちょうど 1 つのブロックに入る。ブロックの並びは開始行の順 |
+| ID-08 | 空になる slug | `== ???` / 本文 / `== !!!` / 本文 | `_empty/section_header/0`、`_empty/prose/0`、`_empty~2/section_header/0`、`_empty~2/prose/0` |
+| ID-09 | 変えない動作の固定 (2.4.1、3.2、3.4) | 1 ページに次を並べる: `include::a.adoc[]` の行、`image::x.png[]` の行、`fd10:0:2::1` を含む本文の行、`- x` / `- y`、`* a` / `** b`、`== X [[x]]`、`[[a]]` / 空行 / `== Y`、`== A` / `==== B`、`.Expected output` / `[source,bash]` / `----` / `ls` / `----`、`[[c]]` / `[source,yaml]` / `----` / `k: v` / `----` | 前の 3 つは `list_item`。`- x` / `- y` は 1 つの `prose`。`* a` と `** b` は 2 つの `list_item`。`== X [[x]]` の ID は `x-x/...` (行の中のアンカーは使わない)。`== Y` は `a/...`、アンカーのブロックは前のセクションの ID。`==== B` は `a/b/...`。出力例のコードブロックの行は `[source,bash]`、`.Expected output`、`----` の順で、開始行はタイトルの行。`[[c]]` は単独の `block_attribute` で、コードブロックの属性は `[source,yaml]` だけ |
 
 ### 4.3 合成 (5.6) — CO
 
@@ -153,6 +157,15 @@
 | CO-16 | 訳したコード例の移動 | `H2:S1 C:t/B H2:S2 P:p` / タイトルと `#` コメントを訳したコード例 | `H2:S1 H2:S2 P:p C:t/B` | 新 `3` に、訳したタイトルとコメントの JA が付く |
 | CO-17 | `NEW` の位置 | `P:a P:b` / `訳:a` (L1)、`訳:b` (L3) | (1) `P:x P:a P:b` (2) `P:a P:x P:b` (3) `P:b P:x P:a` | (1) `before ja: L1` (2) `after ja: L1` (3) `ja: mapping not available` (前後の組の JA の行が逆順) |
 | CO-18 | `NEW` の位置、JA に対応のある組がない | `P:a` / 訳なし (`untranslated`) | `P:a P:x` | `ja: mapping not available` |
+
+統合先と分割の決定 (9.26) は、次のケースを種類 L で確かめる。入力は実際の AsciiDoc で、英日の照合 (5.3) が想定どおりの組を作ったこと (下の「未対応」) を先に確かめる。
+
+| ID | 内容 | 入力 | 期待結果 |
+|---|---|---|---|
+| CO-19 | 前後どちらにも入り得る未対応ブロック | EN の段落 `a`、`x`、`b` (各 1 行)。JA は `a` の訳と `b` の訳の 2 段落で、どちらも 2 行。`x` は未対応 | `x` は統合済みで、統合先は `b` の JA ブロック (同数なら後ろの隣) |
+| CO-20 | 片側だけ条件を満たす列 | EN の段落 `a`、`x`、`y`、`b` (各 1 行)。JA は `a` の訳 (2 行) と `b` の訳 (1 行)。`x`、`y` は未対応 | `x` は `a` に統合済み、`y` は欠落 |
+| CO-21 | リスト記号の一致は文字列で比べる | EN の段落 `intro` と `* a` の `list_item`。JA は 1 ブロック 2 行で、2 行目が (1) `* a` の訳 (2) `** a` の訳 | (1) 分割する (2) 分割しない (分割できない統合として返さない) |
+| CO-22 | 受け皿を 2 回使わない | EN の段落 `x1`、`a`、`x2` (各 1 行)。JA は `x1` の訳と `a` の訳を空行なしでつないだ 1 ブロック (2 行) だけ。`x1`、`x2` は未対応 | 統合先の決定では、行数の条件 (以上) を満たすため `x1` も `x2` も `a` に統合済み。分割は `x1` と `a` だけを返し、`x2` は返さない (同じ受け皿の行を 2 回使わない。`x2` は 5.6 の分割できない統合になる) |
 
 ### 4.4 check (7.2) — CK
 
@@ -262,7 +275,44 @@ PR 2。
 | TR-42 | E | `untranslated` (`reason: failed` / `missing`) のブロックを訳し直して成功 | `synced` になり、`reason` が残らない |
 | TR-43 | E | 用語の修正で `期待される出力:` が `出力例:` (短い行) になり、直後に `----` がある、今回訳したブロック | setext の補完で `[source,text]` が入る (既存の `test_expected_output_label_becomes_output_example_without_a_heading` から、今回訳したブロックの場合として分ける) |
 
-### 4.8 中断と復旧 (9.16) — RC
+### 4.8 現行からの動作の変更 — BC
+
+仕様書で「変更: 現行は …」と書いた動作を確かめる。パーサの変更は ID-06、ID-08、マニフェストとプログレスファイルの原子的な書き込みは RC-16 で確かめる。PR の列の「補助」は、PR 2 の後の補助ツールの PR (仕様書 11 の PR の分け方) を指す。
+
+| ID | PR | 種類 | 内容 | 期待結果 |
+|---|---|---|---|---|
+| BC-01 | 1 | E | `modules/foo` と `modules/foobar` があるリポジトリで、check と status に `modules/foo`、`./modules/foo/`、`modules/foo` の絶対パスを渡す | どれも `modules/foo` の配下だけを扱い、3 つの結果が同じ |
+| BC-02 | 2 | E | BC-01 と同じことを init、mark、translate (`--dry-run`) で。init には絶対パスでファイルを渡す | `modules/foobar` を扱わない。init は絶対パスのファイルも登録する (スキップしない) |
+| BC-03 | 1 | L | ファイルの収集に `modules/foo modules/foo/pages/a.adoc no/such/path` を渡す | `a.adoc` は 1 回だけ、最初に現れた位置に並ぶ。存在しないパスは標準エラーに警告し、ほかは集める |
+| BC-04 | 1 | E | upstream に `modules/foo/attachments/x.adoc` と `modules/foo/images/pages/y.adoc` を加える | check と status は、どちらもページとして扱わない (`NEW PAGE` にしない) |
+| BC-05 | 1 | E | check の `--fetch` で fetch を失敗させる | `Fetching <remote>...` の後、Git の標準エラーの内容を含めて終了コード 1 で終わる。Python のトレースバックを出さない。マニフェストは変わらない |
+| BC-06 | 2 | L | translate の前提の確認で、remote の一覧、作業ツリーがクリーンかどうか、現在のブランチを調べる Git コマンドを 1 つずつ失敗させる | どれも Git のエラーとして終わる (「remote がない」「uncommitted changes」とは表示しない)。ブランチを作らない |
+| BC-07 | 1 | E | マニフェストを (1) JSON として読めない内容 (2) `files` がない (3) `files` が配列、にして check と status を実行 | ファイル名と理由を表示して終了コード 1。トレースバックを出さない |
+| BC-08 | 2 | E | 引数の組み合わせ: mark の `--all` と `paths`、translate の `--resume` と `--branch`、`--resume` と `--dry-run` | どれも引数の誤り (終了コード 2)。ブランチを切り替えず、ファイルを書かない |
+| BC-09 | 2 | E | mark の範囲に、マニフェストにあって日本語ファイルがないページと、通常のページを入れる | 前者は `ERROR <file> (JA file not found)` でマークしない。後者はマークする。終了コード 1 |
+| BC-10 | 2 | E | ブロックの削除を含むページを mark | `REMOVED` の数は `blocks synced` に入らず、`<n> blocks removed` として別に出る |
+| BC-11 | 2 | E | upstream に新規モジュール `modules/new` (ページ 2 つ) を加え、translate に `modules/new/pages/a.adoc` だけを渡す | `Error: modules/new is a new module; pass modules/new to create it` で終わる。`modules/new` を渡すと、モジュール、nav、2 ページを作る |
+| BC-12 | 2 | E | translate の範囲に、マニフェストにあって日本語ファイルがないページを入れる | `ERROR <file> (JA file not found)`、失敗として数え、プログレスファイルが残る。終了コード 1 |
+| BC-13 | 2 | E | translate の終わり方を 4 通り: 全部成功 / `INCOMPLETE` が残る / `HOLD` が残る / 復旧エラーが残る | 終了コードは 0 / 1 / 1 / 1。check が英語の変化を見つけた場合と status が未訳を見つけた場合は 0 |
+| BC-14 | 2 | E | 1 回の translate で、本文の更新 1、コードのコメントだけの訳 1、用語集の見出し 1、重複の訳し直し 1、画像の追加 1、添付の更新 1、nav の更新、antora.yml の更新 | 集計は `2 blocks translated` (本文の更新と用語集の見出し)、`1 code block comments translated`、`1 images copied`、`1 attachments updated`、`1 nav files updated`、`antora.yml updated`。0 の項目は出ない |
+| BC-15 | 2 | L | AI の応答が (1) JSON として読めない (2) `candidates` が空 (3) `parts` が空 (4) 訳が空白だけ | どれも例外で止まらず、その呼び出しの失敗になる。再試行しない (`_ScriptedAI` の呼び出し回数が 1) |
+| BC-16 | 2 | L | レート制限のヘッダーが、1 回目の応答になく、2 回目の応答で RPM と TPM の上限が両方わかる | バッチサイズを 2 回目の応答で計算する |
+| BC-17 | 2 | L | 3 回とも失敗する呼び出し | 3 回目の失敗の後に待たない (待ちの関数の呼び出しは 2 回)。`Failed after 3 attempts` |
+| BC-18 | 2 | L | 超過数 (JA − EN) が 1 で、重複したセクションが子セクションを 1 つ持つ | そのセクションを除去しない (除去すると 2 つの見出しが消えて上限を超える)。未解決の警告を出す |
+| BC-19 | 2 | E | 今回訳す `document_header` に重複した属性があり、本文の途中に同じ名前の `attribute_entry` がある。同じ実行で処理しないページにも重複した属性を置く | 文書ヘッダーの中の重複だけを除く。本文の `attribute_entry` は残る。処理しないページはバイト単位で変わらない |
+| BC-20 | 2 | E | 日本語の見出しに既存のアンカー `[[a]]` があり、それを使う参照が 2 つある。別の参照の修復で、同じ見出しに ID が必要になる | 既存の `[[a]]` を置き換えない。2 つの参照は切れない |
+| BC-21 | 2 | E | upstream の `antora.yml` で `nav` は同じで `title` (または `version`) だけが変わる | 日本語の `antora.yml` の `title` (`version`) が更新され、`name` は変わらない。`antora.yml updated` |
+| BC-22 | 2 | E | 範囲を指定しない translate で、(1) 対象版に `antora-playbook.yml` がない (2) 日本語の `antora.yml` の `name` を読めない | どちらも `WARNING` を出し、`antora-playbook.yml` を書かない |
+| BC-23 | 2 | E | `--resume` で、プログレスファイルが (1) JSON として読めない (2) `branch` がない (3) 旧形式 (`completed_files` がある) (4) 空のオブジェクト | (1) (2) ファイル名と理由を表示して終了コード 1 (3) 旧形式のエラーメッセージ (4) `Progress file not found` と同じ扱い。どれもブランチを切り替えない |
+| BC-24 | 補助 | E | 検査ツールの終了コード: `check-code.py` と `check-terms.py` で `--changed` の Git を失敗させる / 対象の `.adoc` がない。`validate-structure.py` でマニフェストがない。`find-duplicates.py` に存在しない `--base` / 作業ツリーにないパスを渡す。それぞれ、問題がある入力とない入力も | 検査を始められない場合は終了コード 2 で、Git の失敗は Git の標準エラーを含めて表示する (トレースバックを出さない)。問題が見つかれば 1、なければ 0 |
+| BC-25 | 補助 | E | `validate-structure.py`: (1) `./modules/x` と絶対パスでの指定 (2) 存在しないパス (3) スナップショットか日本語ファイルがない管理対象ファイル (4) 見出しの直前に JA にだけあるアンカー (5) タイトルを訳したコードブロック | (1) `modules/x` と同じ結果 (2) `Error: <path> not found`、終了コード 2 (3) `not checked (...)` と表示して集計に数え、`--strict` で終了コード 1 (4) (5) 違反にならない。種別の数の違反の区間名は日本語の slug |
+| BC-26 | 補助 | L | `check-diagrams.py`: `----` のブロックの中の罫線図に `....` の行がある | その行も図の行として扱い、枠の検出と行番号がずれない |
+| BC-27 | 補助 | L | `find-duplicates.py`: `----` のブロックの中に `....` の行があり、ブロックの後に重複した追加行がある。開始デリミタの行末に空白がある (`---- `) | ブロックの中の行は比べず、ブロックの後の重複を報告する |
+| BC-28 | 補助 | L | `add-jp-lat-spaces.py`: `API・CLI`、`「サイズ」(説明)`、`_(デフォルト)_`、`foo(bar)` | 前の 3 つは変わらない。`foo(bar)` は `foo (bar)`。2 回当てても同じ |
+| BC-29 | 補助 | L | `convert-fullwidth-parens.py`: バッククォートの中と外の `（` `）` | 中は変わらず、外だけ半角になる |
+| BC-30 | 2 | L | `format_text`: 訳したブロックだけを整形する。CRLF の行を含むブロック、デリミタで始まるブロックを含む | ファイル全体を `format_file` で整形した結果の、そのブロックの部分と同じ。各行の改行コードが変わらない |
+
+### 4.9 中断と復旧 (9.16) — RC
 
 すべて種類 E、PR 2。中断ありの実行と中断なしの実行を、複製した同じ初期状態から行い、最後の状態 (日本語、マニフェスト、スナップショットのバイト列) を比べる。時計は、中断ありの実行の再開時に翌日の時刻を返す。復旧だけを行うケースでは、訳すブロックが 0 であることも確かめる。失敗・保留・エラーがあればプログレスファイルが残り、解消すれば消えることも確かめる。
 
@@ -285,7 +335,7 @@ PR 2。
 | RC-15 | nav.adoc を書き出した直後 (`after_ja_write`) に中断 | 確定処理だけを行う。表示テキストを訳し直さない |
 | RC-16 | マニフェストとプログレスファイルの原子的な書き込みで、置き換え (`os.replace`) を失敗させる | 元のファイルが完全な JSON として読める |
 
-### 4.9 version 1 からの移行 (6.4.1) — MG
+### 4.10 version 1 からの移行 (6.4.1) — MG
 
 PR 2。
 
@@ -328,6 +378,14 @@ PR 2。
 | `test_lib.py` `TestProcessFileCoverage.test_new_status_block_is_retranslated_even_if_english_remains` | 状態を `untranslated` (`reason: failed`) に |
 | `test_lib.py` `TestSyncedHeaderValidation.test_retranslation_fallback_on_ai_failure`、`TestSyncedPathRetranslationFlow` の 4 件、`TestGlossaryPreemptsSyncedPath` の 3 件 | これらは関数を直接呼ぶテストや、テストの中に旧実装の分岐を書き直したテストで、実際のページの処理を通らない。取り違えの検出、見出しレベルの補正、用語集の関数の正しい動作を確かめる部分は残し、AI による訳し直しと保持した見出しへの用語集の適用を前提にする部分は削る。保持した見出しが変わらないこと、`WARNING` / `TERMCHECK` を出すこと、AI を呼ばないことは、実際のページの処理で TR-16 と TR-19 が確かめる |
 | `test_lib.py` `TestAssetSync.test_ja_generated_pdf_is_kept` | `git_ls_tree` の差し替えで、空の一覧 (成功) と例外 (失敗) を区別する。実際の Git のラッパーで、成功した空の一覧と、終了コードが 0 でない場合を区別するテストを加える (現行の `git_ls_tree` はどちらも `[]` を返す) |
+
+### 5.3 補助ツールの PR
+
+| テスト | 変更 |
+|---|---|
+| `test_lib.py` `TestValidateStructure.test_code_block_content_mismatch_detected` | コードブロックの内容は比べなくなる (7.6) ため削除し、BC-25 (5) に置き換える。コードの違いは `test_check_code.py` が確かめる |
+
+`check-code.py` と `check-terms.py` の既存のテストが確かめる終了コード 1 (ずれや指摘が残った場合、スナップショットがないページ) は変わらない。`check-diagrams.py` の終了コード 2 のテストもそのまま通る。
 
 上記以外の既存のテスト (パーサ、英日の照合、コードブロックの結合、setext、空行、アンカー、用語の規則など) は、期待値を変えずに通ること。
 

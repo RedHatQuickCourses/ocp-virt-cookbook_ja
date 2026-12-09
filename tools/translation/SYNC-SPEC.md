@@ -45,22 +45,28 @@ upstream リポジトリ (`RedHatQuickCourses/ocp-virt-cookbook`) の英語コ�
 
 **ブロック** とは、AsciiDoc ファイル内の意味的に独立した最小単位である。ファイルはブロックの線形シーケンスとして解析される。空行はブロック区切りとして扱い、ブロック自体には含めない。
 
+- 入力は LF で行に分ける。ファイル末尾の改行による最後の空要素は 1 つだけ除く。空のファイルはブロックを持たない。
+- 行番号は 1 始まりで、ブロックの終了行を含む。属性行やタイトル行をまとめたブロック (2.3) の開始行は、属性・タイトル・本体の開始行のうち最小のものである。
+- ブロックの行は、ファイル上の順序にかかわらず、属性行 → タイトル行 → 本体の順に持つ。ハッシュ (4.1) も、書き出す訳文もこの順になる。例えば英語の `.Expected output` の次に `[source,bash]` がある場合、日本語のページは `[source,bash]` の次に `.出力例` になる (2026-12-09 時点のスナップショットで 107 か所)。AsciiDoc ではどちらの順でも同じ意味である。ファイル上の順序に揃えると、この 107 ブロックの `en_hash` が変わり、すべて変更ありと判定されるため、現行の順序を変えない。
+
 ### 2.2 ブロック種別
 
 | ブロック種別 | 開始パターン | 終了条件 | 翻訳対象 |
 |---|---|---|---|
-| `document_header` | 1行目の `= タイトル` | 連続する `:attr:` 行の末尾まで | タイトルと一部属性値 |
+| `document_header` | 物理的な 1 行目が `^= \S` (`= ` の直後に空白以外の文字) | 直後に続く `attribute_entry` の形の行の末尾まで。空行、コメント行、その他の行で終わる | タイトルと一部属性値 |
 | `section_header` | `^={2,5}\s` | 単一行 | 見出しテキスト (用語集に一致すれば用語集を優先) |
 | `prose` | 他の種別に該当しない非空行 | 空行または他の種別の開始 | 全文 |
 | `code_block` | `[source,...]\n----` または単独の `----` | 対応する `----` 閉じデリミタ | コメント行のみ翻訳 (コード本体は不変) |
 | `literal_block` | `....` | 対応する `....` 閉じデリミタ | 翻訳しない (`synced` なら JA を残す。9.33) |
-| `admonition_inline` | `^(NOTE\|WARNING\|IMPORTANT\|CAUTION\|TIP): ` | 空行 | 本文 (キーワードは不変) |
+| `admonition_inline` | `^(NOTE\|WARNING\|IMPORTANT\|CAUTION\|TIP): ` | 空行または他の種別の開始 | 本文 (キーワードは不変) |
 | `example_block` | `[NOTE]\n====` 等、または単独の `====` | 対応する `====` 閉じデリミタ | 内容 (アドモニションキーワードは不変) |
 | `table` | `\|===` | 対応する `\|===` 閉じデリミタ | セル内容 |
-| `list_item` | `^(\*+\|\.+)\s` または `^.+::` | 空行または同レベル以上の次リスト項目 | テキスト部分 |
-| `block_title` | `^\.[A-Za-z　-鿿]` (`.` + 非空白、`....` ではない) | 単一行 | 全文 |
+| `list_item` | `^(\*+\|\.+)\s` または `^.+::` (`::` は行の途中でも一致する。2.4.1) | 空行、次のリスト項目 (深さを問わない)、または他の種別の開始 | テキスト部分 |
+| `block_title` | `^\.[A-Za-z　-鿿]` (`.` の直後が ASCII 英字、または U+3000-U+9FFF の文字。`....` ではない) | 単一行 | 全文 |
 | `block_attribute` | `^\[.*\]$` (source/cols 等の属性行) | 単一行 | 不変 |
 | `attribute_entry` | `^:[a-zA-Z].*:` | 単一行 | 値のみ (キーは不変) |
+
+NORMAL 状態では、2.4 の上から順に判定する。1 行目の文書見出しの後に現れる `= テキスト` の行と、`=` が 6 個以上の行は見出しではなく `prose` である。`.` の直後が数字、バッククォート、全角英字のタイトル風の行や、`:!name:` のような属性の解除は、それぞれの種別に一致せず `prose` になる。`- ` で始まる行はリスト項目ではなく `prose` であり、続けて書いた `- x` と `- y` は 1 つの `prose` になる。
 
 ### 2.3 グルーピングルール
 
@@ -74,7 +80,9 @@ upstream リポジトリ (`RedHatQuickCourses/ocp-virt-cookbook`) の英語コ�
 状態: NORMAL
   行を読む:
     空行               → 現在のブロックを確定、NORMAL のまま
-    ^={1,5} テキスト   → 現在のブロックを確定、section_header を確定
+    ^\+$ (list_item の後) → リスト継続 (2.4.1)
+    1 行目の ^= \S     → document_header (後続の :attr: 行を含む)
+    ^={2,5}\s          → 現在のブロックを確定、待機中の属性・タイトルを単独ブロックとして確定、section_header を確定
     ^[source,...]      → block_attribute を蓄積、EXPECT_DELIMITED へ
     ^[NOTE] 等         → block_attribute を蓄積、EXPECT_DELIMITED へ
     ^----\s*$          → IN_CODE_BLOCK へ (block_attribute があれば付与)
@@ -85,7 +93,9 @@ upstream リポジトリ (`RedHatQuickCourses/ocp-virt-cookbook`) の英語コ�
     ^\[.*\]$ (上記以外)→ block_attribute を蓄積、EXPECT_DELIMITED へ
     ^NOTE: 等          → admonition_inline ブロック開始、NORMAL のまま
     ^.テキスト         → block_title を蓄積、EXPECT_TITLED_BLOCK へ
-    その他             → prose または list_item ブロックに蓄積
+    ^:name: 値         → attribute_entry を確定
+    リスト項目の開始   → 現在のブロックを確定し、list_item を開始
+    その他             → 蓄積中の prose・admonition_inline・list_item に追加。なければ prose を開始
 
 状態: IN_CODE_BLOCK
   ^----\s*$ (対応する閉じ) → ブロック確定、NORMAL へ
@@ -128,7 +138,19 @@ upstream リポジトリ (`RedHatQuickCourses/ocp-virt-cookbook`) の英語コ�
 
 **リスト継続中のデリミタブロック**: `+` (リスト継続) の後に出現する `----`, `....`, `|===` はそれぞれ対応する閉じデリミタまでを list_item ブロック内に含める。テーブル (`|===`) も同様に、開き・閉じデリミタとその間の全行を list_item ブロックの一部として蓄積する。
 
-**EOF でのブロック確定**: ファイル末尾に到達した時点で IN_CODE_BLOCK, IN_LITERAL_BLOCK, IN_EXAMPLE_BLOCK, IN_TABLE の各状態にある場合は、蓄積中の内容を対応するブロック種別 (code_block, literal_block, example_block, table) として確定する。内容をサイレントに破棄してはならない。
+**EOF でのブロック確定**: ファイル末尾に到達した時点で IN_CODE_BLOCK, IN_LITERAL_BLOCK, IN_EXAMPLE_BLOCK, IN_TABLE の各状態にある場合は、蓄積中の内容を対応するブロック種別 (code_block, literal_block, example_block, table) として確定する。内容をサイレントに破棄してはならない。EXPECT_DELIMITED、EXPECT_TITLED_BLOCK で EOF に達した場合は、待機中の属性行とタイトル行をそれぞれ単独ブロックとして確定する。
+
+#### 2.4.1 境界の動作
+
+次の動作は、ID の番号やブロックの区切りに影響する。「変更」と書いたもの以外は現行の動作であり、変えない。変えると、既存のページで種別ごとの番号がずれ、マニフェストのキーと合わなくなるためである。
+
+- **連続する属性行**: EXPECT_DELIMITED で次の属性行が来ると、それまでの属性行は単独の `block_attribute` として確定し、新しい行から蓄積し直す。デリミタブロックに付くのは最後の属性行 (とタイトル) だけである。例えば `[[a]]`、`[source,yaml]`、`----` は、`[[a]]` の単独ブロックと、`[source,yaml]` 付きのコードブロックになる。
+- **待機中のタイトルが 2 つ**: EXPECT_TITLED_BLOCK で次のタイトル行が来ると、前のタイトルは単独の `block_title` として確定する。EXPECT_DELIMITED (属性行の後) でタイトル行が既に待機しているときに次のタイトル行が来た場合も、待機中の属性行とタイトル行をそれぞれ単独ブロックとして確定し、新しいタイトル行を再処理する (変更: 現行は前のタイトル行を上書きし、その行はどのブロックにも残らない。翻訳でも報告でも失われる)。2026-12-09 時点のページには該当がないため、既存の ID は変わらない。
+- **リスト項目の区切り**: 次のリスト項目が来ると、深さにかかわらず現在の項目を確定する。`* a` と `** b` は 2 つの `list_item` になる。`+` がなくても、他の種別の開始に当たらない行 (折り返した行、定義リストの説明) は現在の項目に追加する。
+- **リスト継続 (`+`)**: `+` の後は、空行または次のリスト項目まで、他の種別の開始に見える行 (見出し、属性行、タイトル行、`====`) も含めてすべて現在の項目に追加する。`----`、`....`、`|===` で始まる部分だけは、対応する閉じデリミタまで空行やリスト記号も内容として扱う。`====` にはこの扱いがなく、内部の空行で項目が終わる。2026-12-09 時点のページには、継続の中の見出しや `====` はない。
+- **行の途中の `::`**: `^.+::` は行の途中の `::` にも一致する。`include::...[]` と `image::...[]` の行 (スナップショット、日本語ともに 69 ブロック) と、本文中に IPv6 アドレスを書いた行 (`dual-stack-vms.adoc` の L92、L425) は `list_item` になる。
+- **単独ブロックとして確定する順序**: 待機中の属性行とタイトル行を単独ブロックとして確定するとき (見出し、その他の行、EOF、上の 2 つ目のタイトル) は、ファイル上の行の順に並べる。ブロックの並びは常に開始行の順になる (変更: 現行は属性行を先に、タイトル行を後に並べるため、`.A`、`[x]` の順の行が見出しの直前にあると、ブロックの並びが行の順と食い違う。2026-12-09 時点のページに該当はない)。
+- **アドモニションと段落の終わり**: `admonition_inline` と `prose` は、空行に加えて、見出し、属性行、デリミタ、別のアドモニション、タイトル行、属性エントリ、リスト項目の開始でも終わる。
 
 ### 2.5 このリポジトリで確認されたパターンへの対応
 
@@ -164,6 +186,8 @@ upstream リポジトリ (`RedHatQuickCourses/ocp-virt-cookbook`) の英語コ�
 - **block_type**: 2.2 で定義した種別名
 - **ordinal**: 同一セクション内で同一種別のブロックの出現順序 (0始まり)
 
+階層パスは、その時点で有効な見出しレベル (2-5) の slug を、レベルの小さい順に `/` でつないだものである。存在しないレベルは補わない (`== A` の下の `==== B` は `a/b`)。見出しが現れると、そのレベルの slug を置き換え、それより深いレベルの slug を捨てる。見出しブロック自身の ID は、その見出しが始めるセクションのパスを使う (`a/b/section_header/0`)。番号は見出しのたびに 0 から数え直す。
+
 ### 3.3 具体例
 
 `modules/performance/pages/cpu-pinning.adoc` の場合:
@@ -185,14 +209,15 @@ _root/document_header/0           ← L1-2: "= 仮想マシン向けの専用 CP
 
 セクション見出しテキスト (英語または日本語) を ID に変換する際のルール:
 
-1. `[[anchor_id]]` がある場合はそれをそのまま使用 (最優先)
+1. `[[anchor_id]]` がある場合はそれをそのまま使用 (最優先)。アンカーは、ブロックの並びで見出しの直前にある `block_attribute` ブロックの行全体が `[[...]]` か `[#...]` の場合だけ使う。間に空行があってもよい。パーサは見出しの前の待機中の属性行を単独ブロックとして確定するため (2.4)、見出しブロック自身は属性行を持たない。アンカーのブロックは、見出しより前にあるので、前のセクションのパスの ID を持つ (`_root/block_attribute/0`)。括弧の中の文字列をそのまま使う (`[[id,表示名]]` の表示名や `[#id.role]` のロールも ID に入る。2026-12-09 時点のページに該当はない)。見出しの行の中や末尾のアンカー (`== Virtualization APIs [[virtualization_apis]]`) は ID には使わず、見出しテキストの一部として slug 化する (`virtualization-apis-virtualizationapis`。スナップショットに 64 か所)。版間の対応づけ (5.5 手順 3-4) と不変アンカー (5.2) は行の中のアンカーも読むが、ID の規則は変えない。変えると、この 64 の見出しの配下の ID がすべて変わるため
 2. ない場合、見出しテキストから:
    - 先頭の `=` 記号とスペースを除去
    - 全角英数字を半角に変換
    - 小文字化
    - 空白を `-` に置換
    - `[a-z0-9぀-鿿-]` 以外の文字を除去
-   - 50文字で切り詰め
+   - 50 文字で切り詰め (スナップショットの 100 の見出しが該当。切り詰めで同じ slug になったものは 3 で区別する)
+   - 結果が空になる場合 (許可された文字を含まない見出し) は `_empty` を使う (変更: 現行は空文字のまま、`a//prose/0` や `/prose/0` のような ID になる。2026-12-09 時点のページに該当はない)
 3. 同じページで、同じセクションパスが 2 回目以降に現れた場合 (同じ親の下の同名の見出し、slug の衝突) は、その階層の slug の末尾に `~2`、`~3` ... を付ける (例: 2 つ目の `== Setup` は `setup~2`)。付けた結果が、ページ内の明示アンカーやそれまでに使ったパスと同じになる場合は、衝突しない最小の番号を使う。ブロック ID の重複は解析の時点で検査し、それでも重複があれば (想定外の入力)、書き込みの前にそのファイルを保留 (`HOLD`) にして、重複した行を報告する。配下のセクションパスもこれを引き継ぐ。旧実装は付けなかったため、見出しのたびに出現順を数え直すと、2 つの `setup/prose/0` ができ、マニフェストの辞書で後のブロックが前のブロックを上書きした。2026-12-09 時点の 103 ファイルには衝突がないため、既存の ID は変わらない
 
 ### 3.5 安定性の特性
@@ -249,11 +274,16 @@ def compute_block_hash(lines: list[str]) -> str:
 
 | 要素 | 不変部分 | フィンガープリント |
 |---|---|---|
-| セクション見出し | `=` レベル + `[[anchor_id]]` (あれば) | `("section", level, anchor_id_or_None)` |
-| コードブロック | コード本体 (コメント行を除くコード行) | `("code", content_hash[:16])` |
-| block_attribute | `[source,yaml]` 等の全文 | `("attr", raw_text)` |
+| セクション見出し | `=` の数 + 見出しの行の中の最初の `[[...]]` の中身 (なければ `None`)。前の行の独立したアンカーは見ない (そのアンカーは自身の `block_attribute` のフィンガープリントで照合される) | `("section", level, anchor_id_or_None)` |
+| コードブロック | 最初と最後の `----` の間の行から、先頭の空白を除いて `#` で始まる行を除いたもの (言語や shebang にかかわらず除く。行末のコメントは残す)。ハッシュは 4.2 と同じ | `("code", content_hash[:16])` |
+| リテラルブロック | 最初と最後の `....` の間の全行 (`#` の行も残す) | `("code", content_hash[:16])` (コードブロックと同じ形なので、コードブロックとリテラルブロックも一致し得る) |
+| block_attribute (単独) | 1 行目の全文 | `("attr", raw_text)` |
 | admonition キーワード | `NOTE:`, `WARNING:` 等 | `("admonition", keyword)` |
-| テーブル構造 | `[cols=...]` 属性 + `\|===` デリミタ | `("table", cols_attr)` |
+| テーブル構造 | 最初の `[cols` で始まる属性行 (なければ空文字) | `("table", cols_attr)` |
+| アドモニションの example_block | `[NOTE]` などの属性行 | `("attr", "[NOTE]")` (それ以外の example_block はフィンガープリントを持たない) |
+| 参照を含む prose / list_item | xref 先、URL、画像、include 先の集合 (5.3 の末尾) | `("refs", block_type, refs)` |
+
+デリミタが閉じていない (片方しかない) コードブロックとリテラルブロックは、本体を空としてハッシュする。ここでの `#` 行の判定は照合用であり、訳すコメントの判定 (9.19) とは異なる。
 
 ### 5.3 照合アルゴリズム
 
@@ -261,16 +291,21 @@ def compute_block_hash(lines: list[str]) -> str:
 
 1. 英語スナップショットと日本語ファイルをそれぞれブロック列に解析する
 2. 各ブロックから不変フィンガープリントを抽出する (不変要素を持たないブロックは `None`)
-3. 両ファイルのフィンガープリント列に対して **最長共通部分列 (LCS)** を計算する (`difflib.SequenceMatcher` を使用)
-4. LCS で一致したペアが、英語ブロックインデックスと日本語ブロックインデックスの対応を確立する
+3. フィンガープリントを持つブロックだけの列どうしを `difflib.SequenceMatcher(None, en, ja, autojunk=False)` で比較する。`get_matching_blocks()` は、最長の連続一致を左右に再帰的に求めたもので、厳密な最長共通部分列とは限らない。`autojunk=False` にするのは、同じフィンガープリント (`("attr", "[source,bash]")` など) が多い列で、頻出する要素が比較から外れないようにするため
+4. 一致したペアが、英語ブロックインデックスと日本語ブロックインデックスの対応を確立する。先頭の前と末尾の後に番兵を置き、隣り合うペアの間を **ギャップ** とする。パス 1 で一致しなかったフィンガープリントを持つブロックも、ギャップに入ってパス 2 の対象になる
 
 #### パス2: ギャップ内の位置照合
 
 一致したアンカーペア間の「ギャップ」(= アンカーでないブロック群) を、順序を保って対応づける。対応づけるのは同じブロック種別どうし (インライン/ブロック形式のアドモニションは同一視) に限り、スコア合計が最大になる組み合わせを動的計画法で求める。スコアは 1 + 2 × (JA 側の英数字語のうち EN にも現れる割合)。同点の場合は前の位置どうしを対応づける (従来の位置照合と同じ結果)。
 
+- **英数字語**: `[A-Za-z][A-Za-z0-9_.-]*[A-Za-z0-9_]` (英字で始まる 2 文字以上の語。途中の `_`、`.`、`-` を含み、語末は英数字か `_`) と `\d+(?:\.\d+)*` (整数と小数) に一致する文字列を、小文字にした集合。同じ語が何度現れても 1 つと数える。語末の `.` と `-` を含めないのは、英語の文末の `results.` と日本語に残った `results` を一致させるため
+- **スコア**: 種別が異なる組は 0 で、対応づけない。インラインのアドモニションとアドモニションの example_block の組は、種類 (`NOTE` と `WARNING` など) が違っても同じ種別とみなす。JA 側に英数字語がなければスコアは 1
+- **同点**: 先頭から順にたどり、`|差| < 1e-9` を同点とみなす。対角 (組にする) が最適なら組にし、そうでなければ JA 側を 1 つ進めるのが最適なら JA を、どちらでもなければ EN を進める
+- **戻り値**: EN インデックスの昇順に並べた `(en_index, ja_index)` の組だけを返す。ギャップの大きさの違いや構造の不一致は返さない (構造の検査は 9.35 の `validate-structure.py` が別に行う)
+
 種別を見ずに位置だけで対応づけると、JA で欠落したブロックが別種別のブロックと対応づいて欠落を見逃し、upstream で段落が追加された位置以降の対応がずれて、訳が存在するブロックを欠落と誤判定する。英数字語 (製品名・リソース名・コマンド・数値) は訳文にもそのまま残るため、位置の補正に使える。
 
-なお、xref 先・URL・画像・include 先を含む prose / list_item は、それらの参照 (ソート済み) をフィンガープリント `("refs", block_type, refs)` としてパス 1 のアンカーに使う。
+なお、xref 先・URL・画像・include 先を含む prose / list_item は、それらの参照 (ソート済み) をフィンガープリント `("refs", block_type, refs)` としてパス 1 のアンカーに使う。参照は `xref:先[`、`https?://` から空白・`[`・`]` の前まで、`image:` / `image::` の `先[`、`include::先[` から取り出した文字列の集合である。同じ参照が何度現れても 1 つと数え、マクロの種類 (xref か include か) はキーに含めない。ブロックの全行を対象にするため、リスト項目に含まれるコードの中の URL も参照になる。
 
 ```
 EN: [anchor_A] [prose_1] [prose_2] [anchor_B]
@@ -279,7 +314,7 @@ JA: [anchor_A] [prose_1'] [prose_2'] [anchor_B]
            位置で対応     位置で対応
 ```
 
-ギャップ内の英語ブロック数と日本語ブロック数が異なる場合は **構造不一致** としてフラグを立てる (→ `validate-structure.py` の守備範囲)。
+ギャップ内の英語ブロック数と日本語ブロック数が異なる場合の **構造不一致** は、照合関数では判定しない (→ `validate-structure.py` の守備範囲。9.35)。
 
 ### 5.4 アンカー密度
 
@@ -318,7 +353,7 @@ JA: [anchor_A] [prose_1'] [prose_2'] [anchor_B]
 
 1. **完全一致のキー**: 各ブロックのキーを (種別, 正規化した全行) とする。ハッシュ (4.2) は索引に使うが、一致の判定は本文の比較で行う。ブロック間の空行は比較しない (9.27 のレイアウトとして別に扱う)
 2. **骨格**: 旧・新のそれぞれでページ内に 1 回だけ現れるキーを組にする (一意な完全一致、`unchanged`)。これらの組を旧インデックスの順に並べ、新インデックスの列の **最長増加部分列** を **骨格** とする。同じ長さの候補が複数あるときは、新インデックスの列が辞書順で最も小さいものを選ぶ。骨格に入らなかった一意な組には `moved` を付ける (セクションをまたぐ移動も含む)。骨格の前後に番兵 (先頭の前と末尾の後) を置き、骨格の隣り合う 2 組 (番兵を含む) に挟まれた旧・新の範囲を **区間** とする。骨格が空なら、ページ全体が 1 つの区間になる
-3. **ページ全体で一意な識別子**: 手順 2 で組にならなかったブロックのうち、種別が同じで、次の識別子のどれかが一致し、その識別子がページ全体の未対応の同じ種別の旧ブロックの中でも新ブロックの中でも 1 つだけのものを、組の候補とする (1 つだけかどうかは種別ごとに数える)。全ての識別子について候補を先に列挙し、旧・新の双方で候補の相手が 1 つだけの組を採用する (`edited`)。相手が複数ある (例: 旧のコード例のアンカーは新の A を、コード本体は新の B を指す) ブロックは組にせず、手順 5-6 の対象からも外す (`deleted` / `added`)。識別子は、参照 (xref の参照先、URL、画像、include 先) の集合 (空の集合は識別子にしない)、明示アンカー (`[[id]]`、`[#id]`。見出しの直前の行にあるアンカーは、パーサでは別の `block_attribute` ブロックになるが、ID の生成 (3.4) と同じく、その見出しの明示アンカーとしても扱う)、コードブロックのコード本体全体 (区切り行の間の全行。`#` のコメント行も含む。タイトルや属性の変更は `edited` になる)。5.3 のコードのフィンガープリントはコメント行を除くため、ここでは使わない。旧と新の両方が明示アンカーを持ち、それが異なる場合は組にしない。旧と新が同じ区間にない組には `moved` を付ける
+3. **ページ全体で一意な識別子**: 手順 2 で組にならなかったブロックのうち、種別が同じで、次の識別子のどれかが一致し、その識別子がページ全体の未対応の同じ種別の旧ブロックの中でも新ブロックの中でも 1 つだけのものを、組の候補とする (1 つだけかどうかは種別ごとに数える)。全ての識別子について候補を先に列挙し、旧・新の双方で候補の相手が 1 つだけの組を採用する (`edited`)。相手が複数ある (例: 旧のコード例のアンカーは新の A を、コード本体は新の B を指す) ブロックは組にせず、手順 5-6 の対象からも外す (`deleted` / `added`)。識別子は、参照 (xref の参照先、URL、画像、include 先) の集合 (空の集合は識別子にしない)、明示アンカー (`[[id]]`、`[#id]`。見出しの前の行にあるアンカーは、パーサでは別の `block_attribute` ブロックになるが、ID の生成 (3.4) と同じく、見出しの直前のブロックのアンカーを、その見出しの明示アンカーとしても扱う。間に空行があっても直前のブロックを見る。見出しの行の中の最初の `[[id]]` も、その見出しの明示アンカーとする。両方あれば直前のブロックのアンカーを使う)、コードブロックのコード本体全体 (区切り行の間の全行。`#` のコメント行も含む。タイトルや属性の変更は `edited` になる)。5.3 のコードのフィンガープリントはコメント行を除くため、ここでは使わない。旧と新の両方が明示アンカーを持ち、それが異なる場合は組にしない。旧と新が同じ区間にない組には `moved` を付ける
 4. **セクションの対応**: 旧セクションと新セクションを、次の根拠で 1 対 1 に対応づける。
    a. 明示アンカーが同じ
    b. 見出しブロックが手順 2 か 3 で組になった
@@ -423,8 +458,9 @@ tools/translation/manifest.json
 - **日本語のハッシュは保存しない**: 本システムは「upstream の英語変更を検知する」ことが目的であり、日本語側の変更追跡は git で行う。
 - **ブロック ID が辞書キー**: O(1) ルックアップを実現する。キーはスナップショットの ID であり、版をまたぐ対応には使わない (3.5)。
 - **英語の変化は保存しない**: check と translate は、固定した対象 SHA (7.2) から同じ対応表を何度でも計算できるため、保存しなくてよい。翻訳の途中経過は進捗ファイル (9.16) に記録する。
-- **JSON のキーはソート順で出力**: `json.dump(data, sort_keys=True, indent=2)` により、git diff でのノイズを最小化する。
-- **書き込みは原子的に行う**: 一時ファイルに書いてから置き換える (`os.replace`)。中断してもマニフェストが壊れない。
+- **JSON のキーはソート順で出力**: `json.dump(data, sort_keys=True, indent=2, ensure_ascii=False)` により、git diff でのノイズを最小化する。UTF-8 で書き、日本語の文字は `\uXXXX` にせずそのまま書く。末尾に改行 (LF) を 1 つ付ける。親ディレクトリがなければ作る。
+- **時刻の書式**: `initialized_at` と `synced_at` は UTC の ISO 8601 で、末尾を `+00:00` ではなく `Z` にする (`2026-08-20T02:40:15.527555Z`)。小数秒はマイクロ秒の 6 桁で、マイクロ秒が 0 のときは小数部を書かない (Python の `isoformat()` の動作)。1 回の登録 (sync-init.py の 1 ファイル) では、`initialized_at` と全ブロックの `synced_at` に同じ時刻を使う。
+- **書き込みは原子的に行う**: 一時ファイルに書いてから置き換える (`os.replace`)。中断してもマニフェストが壊れない (変更: 現行はマニフェストを直接上書きする)。
 - **キーの数はブロックの数と一致する**: ID の重複は 3.4 の規則 3 で防ぎ、解析の時点で検査する (重複があれば、書き込みの前にそのファイルを保留にする)。確定処理でも、辞書を作る前にブロック数とキー数を比べ、異なればエラーにする。
 
 ### 6.4.1 version 1 からの移行
@@ -498,9 +534,43 @@ tools/translation/manifest.json
 - `argparse` + `RawDescriptionHelpFormatter` + `__doc__` を description に使用
 - 位置引数 `paths` (`nargs="*"`, デフォルト `["modules"]`)
 - `--dry-run` フラグ (`action="store_true"`)
-- ファイル収集: `_collect_files()` (`glob.glob` + `**/*.adoc`)
 - 標準ライブラリのみ使用
 - 出力形式: `<ファイル>: <サマリー>` + 最終行にトータル集計
+
+#### ファイルの収集
+
+`paths` の各引数について、ディレクトリなら配下の `.adoc` を再帰的に集めてパス順に並べ、ファイルなら拡張子にかかわらずそのまま加える (`_lib/common.py`)。引数の順を保つ。同じファイルが複数の引数から集まった場合は、最初の 1 回だけにする (変更: 現行は重複したまま処理する)。存在しないパスは標準エラーに警告を出し、ほかの引数の処理を続ける。
+
+#### パスの正規化と範囲の判定
+
+スクリプトが受け取ったパスは、リポジトリのルートからの相対パスに直してから使う (絶対パス、`./` で始まるパス、末尾の `/` を含む)。範囲 (`paths`) とページの照合は、パスの成分の境界で行う。`modules/foo` は `modules/foo` 自身とその配下に一致し、`modules/foobar` には一致しない。`sync-init.py`、`sync-check.py`、`sync-mark.py`、`sync-status.py`、`sync-translate.py` は同じ関数で判定する (変更: 現行の `sync-check.py` と `sync-status.py` は文字列の前方一致で、`modules/foo` が `modules/foobar` にも一致する。`sync-init.py` は文字列が `modules/` で始まるかだけを見るため、同じファイルでも絶対パスや `./modules/...` で指定するとスキップする)。
+
+#### 同期の対象になる upstream のファイル
+
+upstream のツリーのうち、同期するページは `modules/<module>/pages/` 配下の `.adoc` と、モジュール直下の `nav.adoc` だけ。`attachments/` や `images/` にある `.adoc` はページとして扱わず、アセット (9.11) として扱う。check、status、translate は同じ条件を使う (変更: 現行の `sync-check.py` はパスの成分のどこかに `pages` があるものをページとし、`sync-status.py` は上の条件を使う)。
+
+#### `--changed BASE`
+
+`check-code.py`、`check-terms.py` などの `--changed BASE` は、`git diff BASE -- modules` に現れるファイル (ステージ済みと未ステージの変更) と、ignore されていない未追跡のファイルの和集合のうち、存在する `.adoc` を、重複なくパス順に並べたもの。`pages/` 以外 (`nav.adoc` など) も含み、削除したファイルは含まない。Git の実行に失敗した場合はエラー終了する。
+
+#### Git の失敗
+
+fetch、ref の解決、ブランチの作成に失敗した場合は、Git の標準エラーの内容を含めてエラー終了する。remote の一覧、作業ツリーがクリーンかどうか、ブランチの有無、現在のブランチを調べる Git コマンドが失敗した場合も、Git のエラーとして終了する (変更: 現行は、remote の一覧の失敗を「remote がない」、クリーンかどうかの失敗を「クリーンでない」として扱い、現在のブランチの取得は終了コードを見ない)。ブランチの有無は、ローカルのブランチ (`refs/heads`) で調べる。
+
+#### マニフェストの読み込みの失敗
+
+マニフェストが JSON として読めない、`version` か `files` がない、値の型が違う場合は、ファイル名と理由を表示してエラー終了する (変更: 現行は Python の例外のまま終了する)。version 1 の読み替えは 6.4.1、書き出しの形式は 6.4 による。
+
+#### 終了コード
+
+| コード | 意味 |
+|---|---|
+| 0 | 正常に終わった (`sync-check.py` と `sync-status.py` が英語の変化や未訳を見つけた場合も 0) |
+| 1 | エラーで終わった。`sync-translate.py` では、`INCOMPLETE`、`HOLD`、復旧エラーのファイルが残った場合も 1。検査ツール (7.6-7.8、9.34、9.35) では、直すべき問題が見つかった場合 |
+| 2 | 引数の誤り (`argparse` の既定)。検査ツール (7.6-7.8、9.34、9.35) では、検査を始められなかった場合 (存在しないパス、対象の `.adoc` がない、Git の実行の失敗、マニフェストがない・読めない、upstream の参照が見つからない) も 2。1 は「検査して、直すべきものが見つかった」だけに使う (変更: 現行の検査ツールは、Git の失敗を Python の例外のまま終了コード 1 で終わり、マニフェストがない場合と対象の `.adoc` がない場合も 1 を返すため、問題が見つかった場合と区別できない。`check-diagrams.py` は既に、存在しないパスと見つからない参照を 2 にしている) |
+| 130 | Ctrl+C で中断した (`sync-translate.py`、9.16) |
+
+各スクリプトの節に、これと異なる点だけを書く。
 
 ### 7.1 `sync-init.py` — スナップショット + マニフェスト初期化
 
@@ -535,26 +605,33 @@ python3 tools/translation/sync-init.py --dry-run
 
 #### 処理フロー
 
-1. 指定された日本語 `.adoc` ファイルを収集
-2. 各ファイルについて:
-   a. upstream パスを決定 (同一相対パス)
-   b. `git show <ref>:<path>` で英語原文を取得
-   c. upstream にファイルが存在しなければ警告してスキップ
-   d. マニフェストに既存かつ `--force` なしなら警告してスキップ
-   e. 英語原文を `tools/translation/originals/<相対パス>` にコピー
-   f. 英語原文をブロック解析し、各ブロックのハッシュを計算
-   g. 日本語ファイルを英語原文と照合し (9.26)、日本語に対応するブロックがあるものを `status: "synced"`、欠落しているものを `status: "untranslated"` (`reason: "missing"`) としてマニフェストにエントリを作成する (日本語ファイルがなければ全ブロック `untranslated`)
-   h. `git rev-parse <ref>^{commit}` で upstream コミット SHA (完全な 40 文字) を記録。英語原文の取得 (b) もこの SHA で行う
-3. マニフェストを書き出し
+1. remote を確かめる。`--upstream-ref` に `/` があれば最初の成分 (例: `upstream/main` の `upstream`) を、なければ (SHA やタグ) `upstream` を remote とみなし、その remote がなければエラー終了する。続いて `--upstream-ref` を完全なコミット SHA に解決する (解決できなければエラー終了)
+2. 指定された日本語 `.adoc` ファイルを収集する (7 の共通規約)。1 つもなければ、標準エラーに `No .adoc files found.` を出して終了する (終了コード 0)
+3. 各ファイルについて、次の順に確かめてから処理する:
+   a. `modules/` 配下でなければ、警告してスキップする (パスは正規化してから判定する。7 の共通規約)
+   b. マニフェストにあり、`--force` がなければ、`<file>: already in manifest (use --force to re-initialize)` を標準エラーに出してスキップする
+   c. upstream パスを決定 (同一相対パス)
+   d. `git show <sha>:<path>` で英語原文を取得 (1 で解決した SHA)
+   e. upstream にファイルが存在しなければ警告してスキップ
+   f. 英語原文を `tools/translation/originals/<相対パス>` にコピー
+   g. 英語原文をブロック解析し、各ブロックのハッシュを計算
+   h. 日本語ファイルを英語原文と照合し (9.26)、日本語に対応するブロックがあるものを `status: "synced"`、欠落しているものを `status: "untranslated"` (`reason: "missing"`) としてマニフェストにエントリを作成する (日本語ファイルがなければ全ブロック `untranslated`)
+   i. 1 で解決した SHA (完全な 40 文字) を `upstream_commit` に記録する
+4. 1 つ以上のファイルを初期化した場合だけ、マニフェストを書き出す (`--dry-run` では書かない)。全件をスキップした場合は、集計を出さずに終わる
+
+`--dry-run` でも、書き込み以外は同じ処理を行い、同じ件数を表示する。
 
 #### 出力例
 
 ```
 modules/networking/pages/linux-bridges.adoc: initialized (47 blocks)
-modules/networking/pages/index.adoc: initialized (23 blocks)
+modules/networking/pages/index.adoc: initialized (23 blocks, 2 untranslated)
 
 2 files initialized, 70 blocks tracked
+2 blocks not found in JA files were registered as untranslated (run sync-translate.py to translate them)
 ```
+
+日本語に訳がないブロックがあるファイルは、その数を `untranslated` として括弧の中に出し、最後に合計と `sync-translate.py` の案内を出す (旧実装の表示は `not found in JA -> new` と `registered as new`)。
 
 #### エラー処理
 
@@ -589,7 +666,7 @@ python3 tools/translation/sync-check.py --verbose
 | 引数 | 説明 |
 |---|---|
 | `paths` (位置, `nargs="*"`) | チェック範囲。デフォルト: `["modules"]` |
-| `--fetch` | チェック前に `git fetch upstream` を実行 |
+| `--fetch` | チェック前に remote を fetch する。remote は `--upstream-ref` に `/` があれば最初の成分、なければ `upstream` (7.1 と同じ)。`Fetching <remote>...` と表示してから実行し、失敗したら Git のエラーとして終了する (変更: 現行は失敗の例外を捕まえない) |
 | `--verbose` | 変更ブロックの英語 diff を表示 |
 | `--dry-run` | マニフェストを更新しない (レポートのみ) |
 | `--upstream-ref` | 比較する upstream の版 (ref またはコミット SHA)。デフォルト: `upstream/main` |
@@ -597,8 +674,8 @@ python3 tools/translation/sync-check.py --verbose
 #### 処理フロー
 
 1. マニフェストを読み込む。version 1 なら 6.4.1 の移行
-2. **対象版の固定**: `--fetch` があれば `git fetch upstream` を実行してから、`git rev-parse <ref>^{commit}` で完全なコミット SHA を求め、`TARGET` 行に表示する。以降の読み取り (ページの一覧、英語原文) はすべてこの SHA で行い、ref を読み直さない。表示した SHA は `sync-translate.py --upstream-ref` と `sync-mark.py --upstream-ref` にそのまま渡せる
-3. **対象ページの列挙**: 対象 SHA のツリー (`git ls-tree -r -z`) の `.adoc` と、マニフェストの各ファイルの `upstream_path` の和集合を、指定パスで絞る。ツリーを読めない場合 (Git のエラー) はエラー終了する (空の一覧として扱うと、全ページが削除されたと誤判定するため)。続いて、マニフェストとスナップショットの整合性を確かめる (6.4.2)
+2. **対象版の固定**: `--fetch` があれば remote を fetch してから、`git rev-parse <ref>^{commit}` で完全なコミット SHA を求め、`TARGET` 行に表示する。以降の読み取り (ページの一覧、英語原文) はすべてこの SHA で行い、ref を読み直さない。表示した SHA は `sync-translate.py --upstream-ref` と `sync-mark.py --upstream-ref` にそのまま渡せる
+3. **対象ページの列挙**: 対象 SHA のツリー (`git ls-tree -r -z`) にある同期の対象のファイル (7 の共通規約: `pages/` 配下の `.adoc` と `nav.adoc`) と、マニフェストの各ファイルの `upstream_path` の和集合を、指定パスで絞る (パスの成分の境界で比べる)。管理対象かどうかは、日本語のパスではなく `upstream_path` で判定する。ツリーを読めない場合 (Git のエラー) はエラー終了する (空の一覧として扱うと、全ページが削除されたと誤判定するため)。続いて、マニフェストとスナップショットの整合性を確かめる (6.4.2)
 4. 各管理対象ファイルについて:
    a. スナップショットを `tools/translation/originals/<path>` から読み込む
    b. 対象 SHA の英語を `git show <sha>:<path>` で取得する。存在しなければ `DELETED PAGE` として報告する
@@ -607,6 +684,7 @@ python3 tools/translation/sync-check.py --verbose
    e. 英語の変化を報告する: `edited` を `OUTDATED` (新 ID。旧 ID が異なれば併記)、`added` を `NEW`、`deleted` を `REMOVED` (旧 ID)、`moved` を `MOVED`、見出しが変わったセクションを `RENAMED` とする。日本語の行番号は旧インデックスから求める。`NEW` の位置は、新で最も近い前 (なければ後) の、日本語に対応のある組から `after ja: L<n>` (`before ja: L<n>`) と表示する。そのような組がない場合や、前後の組の日本語の行が逆順になっている場合 (例: `A B → B X A` の `X`。旧の日本語には「B の後かつ A の前」の位置がない) は `ja: mapping not available` と表示する。ID がずれただけのブロックは数だけ表示する (`7 blocks kept (IDs shifted)`)。ブロックの変化がなく空行だけが変わったページは `layout only` と表示する (9.27)
    f. 監査 (9.26、9.28): `synced` なのに日本語に訳がないブロックを `MISSING`、属性参照や URL が欠けているブロックを `STALE` として報告する。既に `untranslated` / `stale` のブロックも `UNTRANSLATED` / `STALE` として表示する
    g. 曖昧な組や保留 (5.6) があれば `REVIEW` / `HOLD` として表示する
+   h. 1 つのブロックは 1 回だけ数える。英語の変化があるブロック (`OUTDATED` / `NEW`) が `untranslated` か `stale` でもある場合は、英語の変化のラベルで表示し、括弧の中に状態を書き添える (例: `OUTDATED  <id>  (ja: L10-12; untranslated)`)。監査のラベル (`MISSING` / `STALE` / `UNTRANSLATED`) は、英語の変化がないブロックにだけ使う。旧実装の `PENDING <id> (<status>, not yet translated)` (以前の check が `new` / `outdated` にしたブロック) は廃止し、`UNTRANSLATED` / `STALE` で表す
 5. 管理対象外の upstream ページ (対象 SHA のツリーにあり、マニフェストにない) を `NEW PAGE` として別セクションで報告する
 6. `--dry-run` でなければ、監査の結果だけをマニフェストに書く: `MISSING` のブロックを `untranslated` (`reason: missing`)、`STALE` のブロックを `stale` にする。英語の変化、ID とハッシュ、スナップショット、`upstream_commit` は書き換えない (`sync-mark.py` だけが書く)。このため、check を何度実行しても英語の変化の報告は変わらない。監査の表示は、1 回目の `MISSING` が保存された後の 2 回目では `UNTRANSLATED` になる
 
@@ -652,6 +730,13 @@ NEW PAGE  modules/vm-configuration/pages/change-vm-instancetype.adoc
     +is cluster-scoped, meaning it does not reside in any namespace.
 ```
 
+#### 出力の書式
+
+- ブロックの行は、ラベルの後に ID を幅 40 で左に寄せて書き、続けて括弧の中に日本語の行番号を書く。行番号は、1 行なら `L<n>`、複数行なら `L<n>-<m>`
+- ファイルの間に空行を 1 つ入れる。ファイルの行の件数 (`1 outdated, 1 new` など) は 0 のものを省く
+- 範囲の中に管理対象のファイルがなければ `0 files checked` と表示する
+- 英語の変化や未訳を見つけても、終了コードは 0 (7 の共通規約)
+
 #### エラー処理
 
 - マニフェスト未作成: `Error: manifest.json not found. Run sync-init.py first.`
@@ -686,9 +771,11 @@ python3 tools/translation/sync-mark.py --dry-run
 | 引数 | 説明 |
 |---|---|
 | `paths` (位置, `nargs="*"`) | 対象ファイル。デフォルト: `["modules"]` |
-| `--all` | 全管理対象ファイルを対象にする |
+| `--all` | 全管理対象ファイルを対象にする (マニフェストのキーの順)。`paths` と一緒に指定するとエラー (変更: 現行は `--all` を優先する) |
 | `--dry-run` | 変更せずに結果を表示 |
 | `--upstream-ref` | マークする upstream の版 (ref またはコミット SHA)。デフォルト: `upstream/main` |
+
+`paths` を指定した場合は、範囲の中の管理対象ファイル (マニフェストの日本語のパスで判定する) を対象にする。範囲の中に管理対象ファイルがなければ、標準エラーに `No managed files found.` を出して終了する (終了コード 0)。管理対象なのに日本語ファイルがないファイルは、`ERROR <file> (JA file not found)` と表示してマークしない (変更: 現行は、ローカルにあるファイルだけを集めるため、黙って対象から外れる)。対象 SHA に英語がないファイル (upstream で削除されたページ) は、警告してマークしない (削除は `sync-translate.py` が行う)。マークしなかったファイルがあれば、終了コードは 1。
 
 旧実装にあった `--blocks` (ブロック単位のマーク) は廃止した。スナップショットを進めずにファイルの `upstream_commit` だけを進めるため、スナップショットとマニフェストが食い違った。
 
@@ -712,12 +799,19 @@ python3 tools/translation/sync-mark.py --dry-run
 ```
 TARGET    upstream/main = 9070170b8d74a9f327fa7b90bdc7262254b7267b
 modules/vm-configuration/pages/index.adoc: marked (45 blocks)
-  SYNCED    topics/list_item/7  (outdated)
-  SYNCED    topics/list_item/8  (new)
+  SYNCED    topics/list_item/7  (edited)
+  SYNCED    topics/list_item/8  (added)
   43 blocks kept (7 IDs shifted)
 
 1 file updated, 2 blocks synced
 ```
+
+- `SYNCED <新 ID> (edited | added)`: 英語が変わったか追加されたブロックで、監査の結果 `synced` になったもの
+- `REMOVED <旧 ID>`: 削除されたブロック。`blocks synced` の数には入れず、最後の集計に `<n> blocks removed` として別に出す (変更: 現行は削除の数も `synced` の数に足す)
+- `UNTRANSLATED <新 ID> (missing | failed)` / `STALE <新 ID>`: 監査の結果、`synced` にならなかったブロック
+- `<n> blocks kept (<m> IDs shifted)`: 英語が変わらず、状態も変わらなかったブロックの数
+- 並べ替えや空行だけが変わったファイルは `marked (layout only)` と表示する
+- マークしたファイルが 1 つもなければ、最後の集計を出さない
 
 ### 7.4 `sync-translate.py` — AI による自動翻訳
 
@@ -756,8 +850,14 @@ python3 tools/translation/sync-translate.py --resume
 | `--dry-run` | 翻訳対象のブロックを API で翻訳するが、ファイルへの書き込み・ブランチ作成・マークを行わない。訳文は表示せず、処理したブロック ID だけを表示する (API の料金はかかる) |
 | `--model` | Gemini モデル。デフォルト: `gemini-4-hydrogen` |
 | `--thinking-level` | thinking level (`low` / `medium` / `high` / `none`)。デフォルト: `low`。`none` は thinkingConfig を送らない |
-| `--branch` | 作成するブランチ名。デフォルト: `translate/<YYYY-MM-DD>` (実行日) |
+| `--branch` | 作成するブランチ名。デフォルト: `translate/<YYYY-MM-DD>` (実行日)。`--resume` と一緒に指定するとエラー (再開はプログレスファイルに記録したブランチで行う。変更: 現行は黙って無視する) |
 | `--resume` | 中断した翻訳を再開する。既存の translate ブランチに切り替え、プログレスファイルに記録した版と範囲で続行する。`paths` と `--upstream-ref` は指定しない (記録と異なればエラー) |
+
+#### オプションの組み合わせと範囲
+
+- `--dry-run` は、作業ツリーがクリーンかどうかと、ブランチが既にあるかどうかを確かめない (ブランチを作らないため)。API キーとマニフェストは必要。fetch とインライン check は行う (インライン check も書き込まない)
+- `--resume` と `--dry-run` を一緒に指定するとエラー (変更: 現行は、記録したブランチに実際に切り替えてから dry-run を行う)
+- `paths` で範囲を指定した場合、範囲の判定は 7 の共通規約による。新規モジュール (upstream にあり、日本語にないモジュール) は、範囲がモジュール全体を含む場合 (範囲の指定なし、`modules/`、`modules/<module>`) だけ作る。新規モジュールの中のページだけを指定した場合は、`Error: modules/<module> is a new module; pass modules/<module> to create it` でエラー終了する (変更: 現行は、新規モジュールの中のページを新規ページの候補から外した後、モジュール自身のパスで範囲を判定するため、ページだけを指定するとどちらの候補にもならず、黙って何もしない)
 
 #### 前提条件
 
@@ -833,6 +933,13 @@ python3 tools/translation/sync-translate.py --resume
 **注意**: ステップ 13 の後、`git add` / `git commit` / `git push` は一切行わない。翻訳結果はワーキングツリー上の未ステージ変更として残る。翻訳者が `git diff` でレビューした後、手動でコミット・プッシュする。
 
 #### プロンプト設計
+
+プロンプトに入れる値:
+
+- `{section_title}`: ブロックが属するセクションの見出しテキスト。`_root` のブロックは `(document root)`、見出しが見つからない場合はセクションパス
+- 前後のブロック (文体の参考): ない側は `(なし)`。重複の訳し直し (9.30) では、前後を両方 `(なし)` にする (保持した訳に引かれて同じ訳を返さないように)
+- 全てのプロンプトに、用語集とカタカナ語の表記の表を入れる (9.34)
+- これらの値は、キャッシュのキーのダイジェストにも入る (処理フロー 8e)
 
 ##### `outdated` ブロック用プロンプト
 
@@ -968,7 +1075,7 @@ NAV SYNC    modules/networking/nav.adoc: +3 xref lines added
 NAV SYNC    modules/agentic-vm-management/nav.adoc: created (new module)
 ANTORA      antora.yml: +1 module added (agentic-vm-management)
 
-24 new files translated, 1 file updated, 1 file incomplete, 3 blocks translated, 1 code block comments translated, 1 block removed, 52 blocks kept, 16 images copied, 17 attachments updated
+24 new files translated, 1 file updated, 1 file incomplete, 3 blocks translated, 1 code block comments translated, 1 block removed, 52 blocks kept, 16 images copied, 17 attachments updated, 3 nav files updated, antora.yml updated
 1 file incomplete. Successful translations are saved; rerun with --resume to retry the failed blocks.
 
 Review your changes:
@@ -976,6 +1083,65 @@ Review your changes:
   git diff --stat
 When satisfied, commit and push manually.
 ```
+
+#### ページごとの結果
+
+- マニフェストにあるのに日本語ファイルがないページは、`ERROR <file> (JA file not found)` と表示し、失敗として数える (プログレスファイルを残し、終了コードは 1)。変更: 現行は `SKIP ... (JA file not found)` と表示して成功として扱うため、ほかに失敗がなければプログレスファイルが消える
+- 英語のブロックが 0 のページ (空のファイル) は、日本語も空にして確定する
+
+#### ログのラベル
+
+| ラベル | 意味 |
+|---|---|
+| `BRANCH` / `RESUME` | ブランチの作成 / 再開 |
+| `TARGET` / `NOTE` | 対象 SHA / 補足 (再開時に ref が進んだ、モデルを変えた、など) |
+| `CHECKED` | インライン check の結果の要約 |
+| `NEW FILE` / `TRANSLATING` | 新規ページの翻訳 / その進捗 |
+| `UNTRACKED` | マニフェストにない日本語ファイルがあり、新規ページを作らなかった |
+| `DELETED` | upstream で削除されたページやモジュールを削除した |
+| `TRANSLATED` / `REMOVED` / `KEPT` | ブロックを訳した / 削除した / 保持した数 |
+| `GLOSSARY` | 見出しを用語集で訳した (9.18) |
+| `SPLIT` / `MERGED` | 統合済みの JA を分割した / 統合済みで出力しなかった (9.26) |
+| `REFSKIP` | 旧 JA を参考にせず英語から訳した (9.30) |
+| `RETRANSLATE` | 重複した訳を訳し直した (9.30) |
+| `FINALIZED` | 日本語を書き、確定した |
+| `INCOMPLETE` / `HOLD` / `ERROR` | 失敗 / 保留 / 復旧エラーや入力の欠け。日本語を書き換えない |
+| `REVIEW` | 曖昧な候補を英語から訳した (5.6) |
+| `HEADFIX` / `DEDUP` / `POSTFIX` | 見出しレベルの補正 / セクション重複の除去 / 事後補正 (9.20、9.22、9.25) |
+| `SETEXT` | setext 見出しを防ぐ `[source,text]` を入れた (9.36) |
+| `TERMFIX` / `TERMCHECK` | 用語の自動修正 / 残った用語の問題 (9.34) |
+| `FORMATTED` | 書式整形 (`_lib/formatting.py` の 3 つの処理) で変わったファイルの数 |
+| `IMAGE SYNC` / `ASSET SYNC` | `images/` / `attachments/` の同期 (9.11) |
+| `NAV SYNC` / `ANTORA` / `PLAYBOOK` | nav.adoc / antora.yml / antora-playbook.yml の同期 |
+| `RATE LIMIT` | レート制限の状態 (9.21.3) |
+| `WARNING` | 確認が必要なもの (`(review needed)` など) |
+
+旧実装の `MARKED`、`CODEFIX` (翻訳の中の。9.32)、`CHECKED sync-check skipped (already done)` は廃止した。再開時に確定済みのファイルを飛ばすときは `SKIP <file> (already finalized)` と表示する。
+
+#### 進捗と集計
+
+- 新規ページの進捗は `TRANSLATING <file> (<n> blocks, <m> cached)`。`n` は、出力するブロックのうち `literal_block` と `block_attribute` を除いた数。処理したブロックごとに `.` を 1 つ出す (AI を呼ばないコードブロックや、用語集で訳した見出しも含む)。警告は `.` の列の後にまとめて出す
+- 最後の集計は、0 の項目を省いて 1 行で出す。項目と数え方:
+
+  | 項目 | 数え方 |
+  |---|---|
+  | `new files translated` | 確定した新規ページ |
+  | `files updated` | 確定した既存ページ |
+  | `files incomplete` / `files on hold` | `INCOMPLETE` / `HOLD` のページ |
+  | `blocks translated` | 既存ページで本文を訳したブロック (更新、新規翻訳、訳し直し、用語集による見出し)。新 ID ごとに 1 回。重複の訳し直しは数を増やさない |
+  | `code block comments translated` | コメントかタイトルを訳したコードブロック |
+  | `blocks removed` / `blocks kept` | 削除した / 保持したブロック |
+  | `images copied` / `attachments updated` | `images/` / `attachments/` で追加・更新・削除したファイル (別々に数える) |
+  | `nav files updated` / `antora.yml updated` / `playbook updated` | nav.adoc / antora.yml / antora-playbook.yml を書き換えた |
+
+  変更: 現行は、コメント、タイトル、用語集の見出し、重複の訳し直しを `blocks translated` に足し、画像を `attachments updated` に合算し、nav と設定ファイルの更新を集計に出さない。使われていない `code_copied` の表示は削除する
+
+#### 終わり方
+
+- 失敗したブロックがあれば、`Failed blocks (<n>)` に続けて `<file>: <ID>` を 1 行ずつ出す (旧実装の表示は `Skipped blocks`)
+- `INCOMPLETE`、`HOLD`、`ERROR` のファイルが残った場合は、`--resume` の案内を出し、プログレスファイルを残して、終了コード 1 で終わる (変更: 現行は終了コード 0)
+- `--dry-run` でなければ、最後にレビューの案内 (`git diff` など) を出す。失敗があっても出す。`--dry-run` では出さない
+- 何もすることがない場合は `No changes found. Nothing to translate.` を出し、`--resume` ならプログレスファイルを消して、終了コード 0 で終わる
 
 #### 出力例 (--resume)
 
@@ -1002,6 +1168,9 @@ NEW FILE    modules/agentic-vm-management/pages/ai-vm-rebalance.adoc (134 blocks
 - API エラー: 既存ページは日本語を書き換えず、マークしない (8g)。新規ページは失敗したブロックを英語のまま書き出し、`untranslated` (`reason: failed`) で登録する。失敗したファイルとブロックの一覧を最後に表示し、プログレスファイルを残す
 - `--resume` 時に `paths` や `--upstream-ref` が記録と異なる: `Error: --resume continues the recorded run (<sha>, <paths>). Do not pass different paths or --upstream-ref.`
 - 対象 SHA のツリーを読めない: `Error: cannot list files at <sha>` でエラー終了 (削除の判定をしない)
+- Ctrl+C (SIGINT): `--dry-run` でなければ、標準エラーに再開のコマンド (`sync-translate.py --resume`) を出して、終了コード 130 ですぐに終わる。プログレスファイルとキャッシュは、それまでに記録したものが残る (9.16)
+- プログレスファイルが旧形式 (`completed_files` や `sync_check_done` があり、`target_sha` や `files` がない): `Error: the progress file was written by the previous tool version. Finish that run with the previous version, or delete <path> to start over.` でエラー終了する
+- プログレスファイルを JSON として読めない、または `branch` がない: ファイル名と理由を表示してエラー終了する (変更: 現行は例外のまま止まる。空のオブジェクトは「プログレスファイルなし」として扱う)
 - マニフェスト未作成: `Error: manifest.json not found. Run sync-init.py first.`
 - 変更なし (ページ、nav.adoc、antora.yml、antora-playbook.yml、アセットのどれにも差分がない): `No changes found. Nothing to translate.`
 
@@ -1026,14 +1195,14 @@ python3 tools/translation/sync-status.py --summary
 | 引数 | 説明 |
 |---|---|
 | `paths` (位置, `nargs="*"`) | 範囲。デフォルト: `["modules"]` |
-| `--summary` | ファイル単位の集計のみ表示 (ブロック詳細なし) |
+| `--summary` | 件数だけを表示する。要反映・未訳あり・upstream で削除のファイルの明細と、未管理のファイルのパスの一覧を出さない。ファイル数とブロック数の集計は出す |
 | `--upstream-ref` | 比較する upstream の版 (ref またはコミット SHA)。デフォルト: `upstream/main` |
 
 #### 処理フロー
 
 1. マニフェストを読み込む
 2. `--upstream-ref` を完全なコミット SHA に解決して表示する。以降はこの SHA だけを読む
-3. 対象 SHA のツリーの `.adoc` ページと、マニフェストの `upstream_path` の和集合を列挙する (7.2 の処理フロー 3。ツリーを読めなければエラー終了)
+3. 対象 SHA のツリーの同期の対象のファイル (7 の共通規約) と、マニフェストの `upstream_path` の和集合を列挙する (7.2 の処理フロー 3。ツリーを読めなければエラー終了。読めて空だった場合は `Warning: no upstream files found at <sha>` を出して続ける)
 4. 各ファイルを、`sync-check.py` と同じ版間の対応づけ (5.5) で分類する:
    - **同期済み**: 英語の変化がなく、全ブロックが `synced`
    - **要反映**: 英語の変化がある。訳すブロックの数 (`outdated` + `new`) と、削除・並べ替え・空行だけの変化を分けて表示する。並べ替えや空行だけの変化は「要反映、翻訳 0 件」になる
@@ -1041,6 +1210,8 @@ python3 tools/translation/sync-status.py --summary
    - **upstream で削除**: マニフェストにあるが、対象 SHA のツリーにない
    - **未管理**: 対象 SHA のツリーにあり、マニフェストに存在しない (未翻訳)
 5. 集計を出力
+
+数は 3 桁ごとにカンマで区切る。割合は小数 1 桁で、分母が 0 のときは割合を出さない (例: `0 / 0 upstream files`)。明細のパスは幅 55 で左に寄せる。
 
 旧実装は upstream に現存するパスだけを調べ、`outdated` と `new` が 0 なら同期済みとしていた。このため、upstream で削除されたページが表示されず、ブロックの削除だけがあったページも同期済みになっていた。
 
@@ -1087,21 +1258,78 @@ python3 tools/translation/validate-structure.py --strict
 
 | 引数 | 説明 |
 |---|---|
-| `paths` (位置, `nargs="*"`) | 範囲。デフォルト: `["modules"]` |
-| `--strict` | 違反があれば終了コード 1 で終了 (CI 用) |
+| `paths` (位置, `nargs="*"`) | 範囲。デフォルト: `["modules"]`。マニフェストの日本語のパスで判定する |
+| `--strict` | 違反のファイルか、検査不能のファイルが 1 つでもあれば、終了コード 1 で終わる (CI 用)。変更: 現行は違反だけを見る |
+
+#### 対象のファイル
+
+- リポジトリのルートで実行する。マニフェスト (`tools/translation/manifest.json`) とスナップショット (`tools/translation/originals/`) は、カレントディレクトリからの相対パスで読む
+- 対象は、マニフェストの `files` のキー (日本語のパス) のうち、範囲に入るもの。キーの順 (パス順) に処理する
+- 範囲の判定は 7 の「パスの正規化と範囲の判定」による (変更: 現行は引数を正規化せず、キーが引数と等しいか、`<引数>/` で始まるかだけを見る。このため `./modules/...` や絶対パスで指定すると何にも一致しない)
+- 作業ツリーにもマニフェストにもないパスを指定した場合は、標準エラーに `Error: <path> not found` を出して終わる (終了コードは 7 の表による。変更: 現行は何にも一致しないだけで、次の「管理対象ファイルがない」になり、終了コード 0 で終わる)
+- 範囲の中に管理対象ファイルがなければ、標準エラーに `No managed files found for the specified paths.` を出して終了コード 0 で終わる
 
 #### 処理フロー
 
-1. 各管理対象ファイルについて:
-   a. スナップショット英語を `tools/translation/originals/<path>` から読み込み
-   b. 日本語ファイルを `modules/` から読み込み
-   c. 両方をブロック解析
-   d. セクションごとにブロック種別の数を比較:
-      - 一致すれば OK
-      - 不一致なら WARNING (どのセクションで何が何個ずれているか)
-   e. セクション見出しの順序と階層レベルが一致するか検証
-   f. コードブロックのコード本体が同一か検証 (コメント行 `#` は翻訳対象のため比較から除外する)
-2. 結果を出力
+1. マニフェストを読む。マニフェストがなければ `Error: tools/translation/manifest.json not found. Run sync-init.py first to initialize the manifest.`、`files` が空なら `Error: manifest contains no file entries. Run sync-init.py first to register files.` を標準エラーに出して終わる (終了コードは 7 の表による。変更: 現行は 1)
+2. 対象の各ファイルについて:
+   a. スナップショット `tools/translation/originals/<path>` を読む。なければ、このファイルを検査不能 (`snapshot not found`) とし、次のファイルへ進む
+   b. 日本語ファイル `<path>` を読む。なければ検査不能 (`JA file not found`) とし、次のファイルへ進む
+   c. 両方をブロック解析し (2 章)、ブロック ID を付ける (3 章)
+   d. 見出しを比べる (後述の「見出しの検査」)
+   e. 区間ごとにブロック種別の数を比べる (後述の「ブロック種別の数の検査」)
+   f. ファイルの結果を出す (後述の「出力」)
+3. 集計を出す
+
+比べる英語はスナップショット、つまり日本語が対応している版 (マニフェストの `upstream_commit`) の英語。upstream の新しい版とは比べない。
+
+#### 見出しの検査
+
+- 英日それぞれの `section_header` のブロックを、出現順に並べる
+- 数が違えば、`section heading count` の違反を 1 件出す。この場合、レベルは比べない
+- 数が同じなら、同じ順番の見出しどうしでレベル (`=` の数。2-5) を比べ、違えば `section heading #<k>` の違反を出す。`k` は 1 始まりの順番
+- 見出しの文は比べない (訳すため)
+
+#### ブロック種別の数の検査
+
+- 英日それぞれのブロックの列を、`section_header` の位置で区間に分ける。見出しのブロックは、その見出しで始まる区間に入る。最初の見出しより前にブロックがあれば、それを `_root` の区間にする (ブロックがなければ `_root` の区間は作らない)
+- 英日の区間を、出現順に組にする。セクションパスは英日で違う (日本語の見出しから作る) ため、名前では組にしない。区間の数が違う場合は、少ない方の数まで比べる (余った区間は、見出しの数の違反で分かる)
+- 各組で、`section_header` を除く種別ごとにブロックの数を数え、種別の名前の順に比べる。数が違う種別ごとに、違反を 1 件出す
+- アンカーだけの `block_attribute` (すべての行が `[[id]]` か `[#id]` の形のもの) は、英日とも数えない (変更: 現行は数える。JA にだけあるアンカー (9.29) は見出しの直前の行にあり、前の区間のブロックになるため、違反として出る。2026-12-09 時点の main では 17 件の違反が、どれもこのアンカーによるものだった)
+- 区間の表示名は、日本語の区間のセクションパス (日本語の見出しから作った slug。3.4)。日本語の区間が `_root` のときは、英語の区間の名前
+
+この検査で分かることと、分からないこと:
+
+- 分かる: 段落の統合と分割 (同じ区間の同じ種別の数が変わる)、見出しの欠落と追加 (見出しの数)、見出しのレベルの違い
+- 分からない: 同じ区間の中の並べ替え、種別の数とレベルが同じ区間どうしの入れ替え、同じ区間で統合と分割が 1 つずつ起きて数が変わらない場合、内容の違い (訳漏れは 9.26 の監査で、コードは 9.35 の `check-code.py` で調べる)
+- 片方にだけ `_root` の区間があると、以降の区間の組が 1 つずつずれる
+
+#### コードブロック
+
+コードブロックの内容は比べない。`check-code.py` (9.35) が、タイトルとコメントの訳、意図して訳した図 (9.33)、JA にだけある `[source,text]` (9.36)、リスト項目の中のコードブロックを区別して比べる (変更: 現行は、同じ区間の独立した `code_block` を先頭から組にして (多い側の残りは比べない)、言語を問わず行頭 (インデント可) が `#` の行を除いた残りの行 (属性行、タイトル行、デリミタ、行末のコメントを含む) のハッシュを比べ、違えば `code_block/<i> content differs` (`i` は区間の中の 0 始まりの順番) を出す。タイトルの訳、行末のコメントの訳、`[source,text]` も違いになるため、2026-12-09 時点の main の 151 件のうち 140 件はタイトルの訳か `[source,text]` によるもので、残りも行末のコメントの訳や、意図して訳した図・直した図だった)
+
+#### 出力
+
+ファイルごとに、次のどれか 1 つを出し、その後に空行を 1 行出す。
+
+| 結果 | 表示 |
+|---|---|
+| OK | `<file>: OK (<n> blocks)`。`n` は日本語のブロックの数 |
+| 違反 | `<file>: <n> violations` の後に、違反を 1 件ずつ (`n` は違反の数。1 でも `violations`) |
+| 検査不能 | `<file>: not checked (snapshot not found)` か `<file>: not checked (JA file not found)` (変更: 現行は標準エラーに `Warning: snapshot not found for '<file>', skipping` か `Warning: JA file not found: '<file>', skipping` を出し、どの数にも入れない) |
+
+違反の書式 (2 行目は 11 個の空白で字下げする):
+
+| 違反 | 書式 |
+|---|---|
+| 見出しの数 | `  WARNING  section heading count: EN has <n>, JA has <m>` (1 行) |
+| 見出しのレベル | `  WARNING  section heading #<k>: EN level <a>, JA level <b>` と `           (ja: L<行>)`。行は日本語の見出しの行 |
+| 種別の数 | `  WARNING  section "<表示名>": EN has <n> <種別>, JA has <m>` と `           (ja: <範囲> -- paragraph may have been <split か merged>)` |
+
+- 種別の数の違反の `<範囲>` は、日本語の区間にあるその種別の、最初のブロックの開始行から最後のブロックの終了行まで (`L<開始>-<終了>`。ブロックが 1 つでも `L13-13` の形)。日本語にその種別のブロックがなければ `N/A`。日本語の方が多ければ `split`、少なければ `merged`
+- 違反は、見出しの検査、種別の数の検査の順に出す
+
+最後に、`<n> files with violations`、`<n> files OK`、`<n> files not checked` を、この順に `, ` でつないで 1 行で出す。0 の項目は省く。`n` が 1 のときは `file` にする。
 
 #### 出力例
 
@@ -1109,12 +1337,410 @@ python3 tools/translation/validate-structure.py --strict
 modules/networking/pages/linux-bridges.adoc: OK (47 blocks)
 
 modules/storage/pages/lvm-operator.adoc: 2 violations
-  WARNING  section "prerequisites": EN has 3 prose, JA has 4
+  WARNING  section heading #4: EN level 3, JA level 2
+           (ja: L89)
+  WARNING  section "前提条件": EN has 3 prose, JA has 4
            (ja: L15-28 -- paragraph may have been split)
-  WARNING  section "step-2": code_block/1 content differs
-           (ja: L89 -- code block may have been modified)
 
-1 file with violations, 1 file OK
+modules/storage/pages/lvm-troubleshooting.adoc: not checked (JA file not found)
+
+1 file with violations, 1 file OK, 1 file not checked
+```
+
+#### 終了コード
+
+| 条件 | 終了コード |
+|---|---|
+| `--strict` で、違反のファイルか検査不能のファイルがある | 1 (変更: 現行は検査不能を数えないため、全ファイルが検査不能でも 0) |
+| 上以外 (`--strict` がなければ、違反や検査不能があっても 0) | 0 |
+| マニフェストがない・空、作業ツリーにもマニフェストにもないパス | 7 の表による |
+
+### 7.7 `check-diagrams.py` — 罫線図の表示幅の検査
+
+#### 用途
+
+コードブロックとリテラルブロックの中の罫線図 (`┌───┐`、`│ … │`、`└───┘`) で、枠の罫線が同じ桁に並んでいない箇所と、枠の中の全角文字を報告する。サイトの CSS (`supplemental-ui/css/vendor/diagram-font.css`) は罫線を英数字と同じ幅で表示するため、桁がずれた枠はブラウザで崩れる。ずれはソースでは気づきにくいため、桁を数えて見つける。
+
+9.33 (訳した図の本文の保持) と 9.35 (`check-code.py`) とは目的が違う。この 2 つは、JA が EN と同じか、意図して訳したものかを見る。この検査は、JA の図がブラウザで正しく表示されるかを見る。EN は、upstream の英語にも同じずれがある箇所を区別するためだけに読む。
+
+#### 使い方
+
+```bash
+# modules/ 配下
+python3 tools/translation/check-diagrams.py
+
+# ディレクトリやファイルを指定
+python3 tools/translation/check-diagrams.py modules/networking
+python3 tools/translation/check-diagrams.py modules/a/pages/x.adoc modules/b/pages/y.adoc
+
+# 比べる upstream の版を指定 (翻訳の後は TARGET の SHA を渡す。10.6)
+python3 tools/translation/check-diagrams.py --upstream-ref 9070170b8d74a9f327fa7b90bdc7262254b7267b
+```
+
+#### 引数
+
+| 引数 | 説明 |
+|---|---|
+| `paths` (位置, `nargs="*"`) | ファイルかディレクトリ。デフォルト: `["modules"]`。ディレクトリは配下の `.adoc` を再帰的にパス順に集め、ファイルは拡張子にかかわらず加える |
+| `--upstream-ref` | upstream の同じずれを探す版 (ref かコミット SHA)。デフォルト: `upstream/main` |
+
+ファイルを書き換えないため、`--dry-run` はない。
+
+#### 処理フロー
+
+1. `paths` を順に調べる。存在しないパスがあれば、標準エラーに `<path>: ファイルもディレクトリもありません` を出し、終了コード 2 で終わる (残りの引数は調べない。7 の「ファイルの収集」と異なる)
+2. `--upstream-ref` がコミットに解決できるかを確かめる。最初の `paths` の引数があるディレクトリから `git rev-parse --show-toplevel` でリポジトリを求め、そこで `git rev-parse --verify --quiet <ref>^{commit}` を実行する。解決できなければ (リポジトリの外の場合を含む)、標準エラーに `--upstream-ref <ref> が見つかりません (git fetch upstream が必要かもしれません)` を出し、終了コード 2 で終わる。対象のファイルが 0 件でも確かめる
+3. 各ファイルについて:
+   a. 枠をすべて見つけ (後述の「枠の検出」)、各枠の行を調べる (後述の「行の検査」)
+   b. ずれのある枠も、全角文字のある枠もなければ、何も出さずに次のファイルへ進む
+   c. upstream の同じパスのファイルを読む。ファイルのあるリポジトリのルートからの相対パス (シンボリックリンクを解決したもの) で `git show <ref>:<path>` を実行するため、カレントディレクトリや、絶対パスかどうかにかかわらず引ける。読めなければ (upstream にないファイル、Git のエラー) 比べない
+   d. 読めた場合は、upstream の同じ枠と比べて印を付ける (後述の「upstream との比較」)
+   e. ファイルの結果を出す
+4. 集計を出す
+
+比べる英語は `--upstream-ref` の版で、スナップショット (`originals/`) ではない。
+
+#### 対象の範囲
+
+- `-` か `.` が 4 つ以上だけの行 (行末の空白は可) で始まり、同じ文字列の行で閉じるブロックの中の行。閉じないブロックは調べない。ブロックの外の罫線図は調べない
+- ブロックの中にある、開始と違うデリミタの形の行 (`----` のブロックの中の `....` や `-----`) も、図の行として扱う (変更: 現行はその行を飛ばすため、前後の行が隣り合うものとして枠をたどり、全角文字の行の行番号もずれる)
+
+#### 桁の数え方
+
+- 行末の空白を除いた行を、表示上の桁 (1 始まり) の列にする
+- 東アジアの文字幅 (`unicodedata.east_asian_width`) が `W` か `F` の文字は 2 桁。2 桁目は空の桁とし、罫線としては数えない。それ以外の文字 (罫線、幅が `A` の文字を含む) は 1 桁
+- 結合文字 (`unicodedata.combining` が 0 でないもの) と、一般カテゴリが `Mn`、`Me`、`Cf` の文字は 0 桁
+- タブは、次の 4 の倍数の桁まで空白で埋める (サイトの CSS の `tab-size: 4`)
+
+#### 枠の検出
+
+| 役割 | 文字 |
+|---|---|
+| 左上の角 | `┌` `╔` `╭` |
+| 右上の角 | `┐` `╗` `╮` |
+| 左下の角 | `└` `╚` `╰` |
+| 右下の角 | `┘` `╝` `╯` |
+| 上端と下端の線 | `─` `━` `═` `┬` `┴` `┼` `╤` `╧` `╪` `╦` `╩` `╬` |
+| 左端と右端の罫線 | `│` `║` `┃` `├` `┤` `╟` `╢` `╠` `╣` `┼` |
+| 表の仕切り (上端の文字) | `┬` `╤` `╦` `┼` |
+
+ブロックごとに:
+
+1. 上端: 各行で左上の角を探し、その右に上端の線が 0 個以上続いて、右上の角で終わるものを上端とする。左上の角の桁を `L`、右上の角の桁を `R` とする。角の種類 (単線、二重線、丸角) の組み合わせは問わない
+2. 左端をたどる: 上端の次の行から順に、`L` の桁の文字を見る (行が短ければ空白とみなす)。左端・右端の罫線なら次の行へ進む。左下の角なら、その右に下端の線が続いて右下の角で終わるかを見る。終われば、その行を下端とする。終わらなければ (下端が閉じていない形) 枠ではない。それ以外の文字か、ブロックの終わりに着いたら、左端が途切れたとする
+3. 左端が途切れた行に `L` の桁があり (行が `L` より短くなく)、その文字が左下の角でなければ、ずれた下端を探す (前の枠の幅が変わって、枠ごとずれた行のため)。途切れた行から最大 60 行 (ブロックの終わりまで) の各行で、`L` の前後 16 桁の範囲を、`L` に近い順 (同じ距離なら左が先) に調べる。上端と同じ幅 (右下の角の桁 − 左下の角の桁 = `R` − `L`) の閉じた下端で、ほかの枠が使っていないものがあれば、それを下端とする。その行で見つからず、その行の `L` と `R` の前後 16 桁の範囲に左端・右端の罫線が 1 つもなければ、探すのをやめる (枠ではない)。途切れた行がブロックの終わりか、`L` より短いか、`L` の文字が左下の角なら、探さない (枠ではない)
+4. 左端が途切れずに下端に着いた枠の下端を先に決め、ずれた下端の探索には使わせない。ずれた下端は、上端の位置の順 (上の行が先、同じ行では左が先) に探し、見つけた下端は以後の探索に使わせない
+5. 見つけた枠を、上端の位置の順に並べる
+
+#### 行の検査
+
+各枠について、次をずれとして記録する。ずれは、行、上端からの行数、辺 (左端・仕切り・右端)、期待する桁、実際の桁 (見つからなければなし) を持つ。
+
+- 下端: 左下の角の桁が `L` でなければ、左端のずれ (期待 `L`、実際は左下の角の桁)。右下の角の桁が `R` でないか、左下の角の桁が `L` でなければ、右端のずれ (期待 `R`、実際は右下の角の桁)
+- 上端と下端の間の各行: その行にかかる全ての枠 (上端より下で下端より上の行に、その行があるもの。横に並んだ枠と入れ子の枠を含む) の左端と右端の桁と、各枠の仕切りの桁 (上端で仕切りの文字がある桁) を、期待する桁として集める。行にある左端・右端の罫線の文字の桁を、実際の桁として左から並べる (枠に属さない罫線の文字も含む)。次の順に突き合わせる
+  1. 期待する桁 (左端、右端、仕切り) をすべて桁の順に並べた数が、実際の罫線の数と同じなら、順に組にし、桁が違う組をずれとする
+  2. 1 の数が違い、左端と右端だけを桁の順に並べた数が実際の罫線の数と同じなら、それで同じように組にする
+  3. どちらの数も違えば、各枠の左端と右端の桁に罫線があるかを 1 つずつ調べ、なければずれとする。実際の桁は、範囲の中で期待する桁に最も近い罫線の桁 (同じ距離なら左)。範囲は、右端は枠の左端の次の桁から行の終わりまで、左端は期待する桁の前後 16 桁。見つからなければ、実際の桁はなし。仕切りは調べない
+- 全角文字: 上端から下端までの各行 (両端を含む) で、`R` より左 (枠の左の外を含む) にある全角文字を、上端からの行数ごとに記録する。桁が揃っていても報告する。全角文字の表示幅は英数字 2 文字分と完全には一致せず、ブラウザでは崩れるため。図の中は英語のままにする。枠の右にある文字 (矢印やラベル。`│ VM │──► Running`) は問わない
+- ずれも全角文字もない枠は報告しない。ただし、upstream との比較の順番には数える
+- 1 つの枠のずれは、行の順 (同じ行では左端、仕切り、右端の順) に並べる
+
+#### upstream との比較
+
+- 上端の罫線 (左上の角から右上の角までの文字列) が同じ枠を、ファイルの中で出現順に数え、順番 (0 始まり) を付ける。英日で、上端の罫線と順番が同じ枠を「同じ枠」とする。罫線は訳さないため、ブロックが増減しても対応がとれる
+- 上端の罫線が同じ枠の数が英日で違う場合は、その罫線の枠は比べない (対応が分からないため)
+- 同じ枠で、ずれの (上端からの行数、辺、期待する桁 − 枠の `L`、ずれの幅 (実際 − 期待。実際の桁がなければ「なし」)) の組が upstream の枠のずれにもあれば、そのずれに `upstream にもあり` の印を付ける
+- 全角文字は、上端からの行数が同じ行に同じ全角文字の列 (行の中の全角文字をつなげたもの) があれば、その行に `upstream にもあり` の印を付ける
+- 印のないずれか、印のない全角文字の行がある枠を、「直す枠」とする。印のあるものだけの枠 (upstream と同じずれだけの枠) は直す枠に数えない。日本語版で直してもよいが、直した図は `check-code.py` が EN とのずれとして報告する (9.35)
+
+#### 出力
+
+ファイルごと (報告する枠があるファイルだけ):
+
+```
+<file>: <n> 件[、うち upstream と同じずれだけ <m> 件][ (upstream にファイルがないため比較なし)]
+  <上端の行番号>: <枠の内容>
+```
+
+- `n` は報告する枠の数。`m` (`n` − 直す枠の数) が 0 なら `、うち …` を省く
+- `(upstream にファイルがないため比較なし)` は、upstream のファイルを読めなかったときに付ける (Git のエラーでも同じ表示)
+- 枠の内容は、次の項目を `。` でつないだもの
+  - 辺ごと (右端、左端、仕切りの順)、期待する桁ごと (桁の順) に、`<右端 か 左端 か 仕切り> <期待する桁> 桁目からずれた行: <行>, <行>, ...`。各 `<行>` は `<行番号> 行 (<実際の桁> 桁)`。実際の桁がなければ `?`。印のあるずれは `<行番号> 行 (<実際の桁> 桁、upstream にもあり)`
+  - 全角文字があれば、`全角文字のある行 (桁が揃っていてもブラウザでは崩れる): <行番号> 行, ...`。印のある行は `<行番号> 行、upstream にもあり`
+
+集計:
+
+- 直す枠があれば、空行の後に `<n> 件の枠を直してください`
+- なければ `直す必要のある枠はありません` (前に空行を入れない)
+- upstream と同じずれだけの枠があれば、どちらの後にも ` (upstream と同じずれだけの枠 <m> 件は upstream で直す)` を付ける
+
+#### 出力例
+
+ファイル名と内容は架空のもの。
+
+```
+modules/example/pages/diagram-a.adoc: 2 件
+  4: 右端 8 桁目からずれた行: 5 行 (9 桁、upstream にもあり), 6 行 (10 桁)。全角文字のある行 (桁が揃っていてもブラウザでは崩れる): 6 行
+  11: 右端 15 桁目からずれた行: 12 行 (19 桁), 13 行 (14 桁)。左端 10 桁目からずれた行: 13 行 (9 桁)
+modules/example/pages/diagram-new.adoc: 1 件 (upstream にファイルがないため比較なし)
+  4: 右端 8 桁目からずれた行: 5 行 (9 桁)
+
+3 件の枠を直してください
+```
+
+upstream と同じずれだけの場合:
+
+```
+modules/example/pages/diagram-b.adoc: 1 件、うち upstream と同じずれだけ 1 件
+  4: 右端 8 桁目からずれた行: 5 行 (9 桁、upstream にもあり)
+直す必要のある枠はありません (upstream と同じずれだけの枠 1 件は upstream で直す)
+```
+
+#### 終了コード
+
+| 条件 | 終了コード |
+|---|---|
+| 直す枠がある | 1 |
+| 直す枠がない (upstream と同じずれだけの枠があっても) | 0 |
+| 存在しないパス、`--upstream-ref` が見つからない | 2 |
+
+#### 既知の限界
+
+- 罫線の文字だけを見る。ASCII の記号 (`+---+`、`|`) で書いた図は調べない
+- 下端が閉じていない形 (ループ状の矢印、角だけの線) と木の形 (`├──`) は枠とみなさない
+- 罫線の数がどの並べ方とも合わない行では、仕切りを調べない
+
+### 7.8 `find-duplicates.py` — 追加した行の重複の検査
+
+#### 用途
+
+翻訳で追加した行のうち、同じファイルの中に同じ行がほかにもあるものを報告する。照合の取り違え (手がかりのない箇条書きなど) で、既存の訳と同じ内容が重複して挿入され、その近くで別の項目が欠ける誤りを、翻訳の後に見つける。
+
+翻訳の中で行う重複の検出 (9.30) とは別の検査:
+
+| | 9.30 (翻訳の中) | `find-duplicates.py` |
+|---|---|---|
+| 時点 | ファイルを組み立てた後、書き出す前 | 翻訳の後 (作業ツリー) |
+| 単位 | ブロック (段落、リスト項目、インラインのアドモニション) | 行 |
+| 英語 | 英語が違うのに日本語が同じものだけ (英語の一致率 0.7 以上は対象外) | 見ない (英語自体の重複も報告する) |
+| 対象 | 今回訳したブロック | 基準から追加した行 |
+| 結果 | 訳し直す (`RETRANSLATE`) | 報告だけ |
+
+#### 使い方
+
+```bash
+# main との差分で追加した行と、未追跡の新規ページを調べる
+python3 tools/translation/find-duplicates.py
+
+# 比べる基準を指定する
+python3 tools/translation/find-duplicates.py --base translate/2026-12-02
+
+# 範囲を指定する
+python3 tools/translation/find-duplicates.py modules/networking
+```
+
+#### 引数
+
+| 引数 | 説明 |
+|---|---|
+| `paths` (位置, `nargs="*"`) | 範囲。Git の pathspec として渡す。デフォルト: `["modules"]` |
+| `--base` | 比べる基準 (ref かコミット)。デフォルト: `main` |
+
+#### 処理フロー
+
+1. 対象のファイルを集める。リポジトリのルートで実行する
+   - 変更したファイル: `git diff -z --name-only <base> -- <paths>` のうち `.adoc`。基準と作業ツリーの差のため、ステージ済みと未ステージの変更を含む
+   - 未追跡のファイル: `git ls-files -z --others --exclude-standard -- <paths>` のうち `.adoc`
+   - どちらも NUL 区切りで読む (9.31)。変更したファイル (Git の出力の順)、未追跡のファイルの順に処理する
+2. 各ファイルについて:
+   a. ファイルを読む。なければ (削除したファイル) 飛ばす
+   b. 追加した行の集合を求める。未追跡のファイルは全行。変更したファイルは、`git diff -U0 <base> -- <file>` の `+` で始まる行から、先頭の `+` を除いたもの (`+++` で始まる行は除く)
+   c. 現在のファイルの全行から、比べない行 (後述) を除き、同じ内容の行ごとに行番号を集める
+   d. 2 回以上現れ、かつ追加した行の集合に入っている行を報告する。報告する行番号は、追加した行に限らず、その行が現れるすべての行
+3. 集計を出す
+
+#### 比べない行
+
+- コードブロックの中の行: `-` か `.` が 4 つ以上だけの行 (行末の空白は可) で始まり、同じ文字列の行で閉じる (変更: 現行は、`-` か `.` が 4 つ以上だけの行 (行末の空白は不可) が現れるたびに内外を切り替えるため、`----` のブロックの中の `....` の行で外に出たとみなし、以後の内外が逆になる)
+- 次のどれかに行全体が一致する行
+  - 空白だけ (空行を含む)
+  - `-`、`.`、`=` のどれかが 4 つ以上だけ (デリミタ)
+  - `|===`、`+`
+  - `[` で始まり `]` で終わる (属性行、アンカー)
+  - `<数字>` で始まる (コールアウト)
+  - 12 文字以下 (「出力例:」など)
+
+#### 一致の単位
+
+- 行は、改行を除いた文字列の完全一致で比べる (行頭と行末の空白も含める)。行の区切りは Python の `str.splitlines()` と同じ
+- 表のセル、example ブロック (`====`) の中、コメントブロック (`////`) の中の行も比べる
+
+#### 出力
+
+- 重複した行ごとに `<file>:<行番号>,<行番号>,...: <行の先頭 100 文字>`。ファイルの中では、その行が最初に現れた順に出す
+- 最後に、見つかれば空行の後に `<n> duplicated lines found`、なければ `no duplicated lines found`。`n` は重複した行の種類の数 (同じ行が 3 回現れても 1)。`n` が 1 でも `lines`
+
+#### 出力例
+
+```
+modules/networking/pages/linux-bridges.adoc:45,52: * ブリッジを作るノードを、NodeNetworkConfigurationPolicy の nodeSelector で選ぶ。
+modules/networking/nav.adoc:12,30: * xref:udn-deep-dive.adoc[UDN の詳細]
+
+2 duplicated lines found
+```
+
+#### 終了コード
+
+| 条件 | 終了コード |
+|---|---|
+| 重複した行がある | 1 |
+| ない | 0 |
+| Git の実行に失敗した (存在しない `--base` など) | 7 の表による。標準エラーに `Error: ...` (Git の標準エラーを含める) を出す (変更: 現行は Python の例外のまま 1) |
+| 作業ツリーにない `paths` | 7 の表による (変更: 現行は Git が何も返さないため、`no duplicated lines found` で 0) |
+
+#### 既知の限界
+
+- 英語の原文自体が重複している行 (nav.adoc の同じ xref など) も報告する。英語の原文を見て判断する
+- 追加した行の内容が `++` で始まると、diff の見出し行 (`+++`) と区別せずに除くため、追加した行に数えない (12 文字を超える行だけが影響を受ける)
+
+### 7.9 書式整形 — `_lib/formatting.py` と 3 つのスクリプト
+
+#### 用途
+
+日本語の本文の書式を、このリポジトリの表記の規則に合わせる。3 つの処理を、決まった順に当てる。
+
+| 順 | スクリプト | 処理 |
+|---|---|---|
+| 1 | `convert-fullwidth-parens.py` | 全角の `（` `）` を半角の `(` `)` にする |
+| 2 | `add-jp-lat-spaces.py` | 和欧間と半角括弧の前後に半角スペースを入れ、`。` `、` の前の空白を除く |
+| 3 | `add-link-macro.py` | 日本語の句読点などの直後にあってリンクにならない URL に `link:` を付ける |
+
+順序の理由は 7.4 ステップ 8g による (全角括弧を先に半角にしないと、括弧の前後にスペースが入らない。`link:` は最後に付け、和欧間スペースが入って自動でリンクになる URL には付けない)。
+
+呼び出し元と、当てる範囲:
+
+| 呼び出し元 | 範囲 |
+|---|---|
+| `sync-translate.py` (7.4 ステップ 8g。新規ページはステップ 5) | 今回訳したブロックだけ |
+| `check-terms.py --fix` (9.34) | 用語を置き換えたファイルの全体 |
+| 編集フック (8.2) | Claude Code で編集したファイルの全体 |
+| 各スクリプトの単体実行 | 指定したファイルの全体 |
+
+#### 共通の関数 (`_lib/formatting.py`)
+
+| 名前 | 動作 |
+|---|---|
+| `FORMATTER_SCRIPTS` | 3 つのスクリプトのファイル名を、当てる順に並べたもの。順序はここでだけ決める |
+| `format_text(text) -> str` | テキストに 3 つの処理を順に当てた結果を返す。保護する範囲 (後述) は、渡したテキストの中だけで判定する (先頭はどのブロックの中でもないとみなす)。改行コードは行ごとに保つ (変更: 現行にはない。7.4 ステップ 8g で、今回訳したブロックだけを整形するために加える。現行の翻訳は、ファイル単位の関数で `modules/` 全体を整形している) |
+| `format_file(path) -> bool` | ファイルに 3 つの処理を順に当てる。各処理は、変更があればその都度ファイルに書き戻す。前の処理で変更がなくても、3 つとも当てる。どれかが変更したら `True` |
+| `format_paths(paths) -> list[str]` | 引数ごとに、ディレクトリなら配下の `.adoc` を再帰的にパス順に、ファイルなら拡張子にかかわらず集めて `format_file` を当て、変更したファイルを集めた順に返す。存在しないパスは警告せずに飛ばす |
+
+- 各スクリプトは、ファイルのパスから読み込む (ファイル名に `-` があり、`import` できないため)。読み込んだものは、同じプロセスの中で使い回す
+- 各スクリプトの `process_file(path, *, dry_run=False)` は、変更した行の `(行番号, 元の行, 新しい行)` のリストを返す。`dry_run` でなく、変更があれば、ファイルを書き戻す
+- ブロック単位で整形した結果は、ファイル全体を整形した結果のそのブロックの部分と同じになる。翻訳のブロックは、デリミタで始まるブロックをその中で閉じるため
+
+#### 保護する範囲
+
+| 範囲 | `convert-fullwidth-parens.py` | `add-jp-lat-spaces.py` | `add-link-macro.py` |
+|---|---|---|---|
+| `----` と `....` のブロック | 変えない | 変えない | 変えない |
+| `++++` (パススルー) と `////` (コメント) のブロック | 変える | 変える | 変えない |
+| `//` で始まる行 | 変える | 変える | 変えない |
+| バッククォートの中 | 変えない (変更: 現行は変える。README は 3 つとも変えないと書いている) | 変えない | 変えない |
+| 表、属性の定義、ブロックマクロの行 | 変える | 変える | 変える |
+
+- ブロックの判定: ブロックの外で、行末の改行を除いた行の全体が、`-` か `.` (`add-link-macro.py` はさらに `+` か `/`) の 4 つ以上の繰り返しなら、ブロックの開始とする。行末に空白がある行は区切りとみなさない。開始と同じ文字列の行で閉じる (`-----` の中の `----` はブロックの中身)。開始と終了の行は変えない。閉じないブロックは、ファイルの終わりまで続くものとする
+- バッククォートの範囲: 行ごとに、左から順に、二重バッククォート (` `` ` で囲んだ 1 文字以上。最短で閉じる) か、単一バッククォート (バッククォートで囲んだ、バッククォートを含まない 1 文字以上) を探す。行をまたぐ範囲は作らない
+
+#### `convert-fullwidth-parens.py` の規則
+
+- 保護する範囲の外で、`（` を `(`、`）` を `)` にする。ほかの全角記号は変えない
+
+#### `add-jp-lat-spaces.py` の規則
+
+文字の種類:
+
+- 日本語の文字: ひらがな (U+3040-309F)、カタカナ (U+30A0-30FF。長音符 `ー` を含む)、CJK 統合漢字 (U+4E00-9FFF)。中黒 (U+30FB) は除く (変更: 現行は含むため、`API・CLI` が `API ・ CLI` になる。2026-12-09 時点の main に `シングルノード・ Hosted Cluster` の 1 件がある)。`々` (U+3005)、CJK 統合漢字拡張 A、全角の英数字は含まない
+- 英数字: ASCII の `a-z`、`A-Z`、`0-9`
+
+行をバッククォートの範囲で区切り、範囲の外の各部分に、次の順に規則を当てる。規則は部分ごとに当て、バッククォートの範囲をまたいでは判定しない。
+
+1. 全角スペース (U+3000) を半角スペースにする
+2. 日本語の文字の直後の英数字の前に、半角スペースを入れる
+3. 英数字の直後の日本語の文字の前に、半角スペースを入れる
+4. `(` の直前の文字が、空白、`(`、`、`、`。`、`「`、`『`、`【`、`」`、`』`、`】`、`*`、`_` のどれでもなければ、`(` の前に半角スペースを入れる。英字の直後にも入れる (`foo(bar)` は `foo (bar)` になる) (変更: 現行は `」`、`』`、`】`、`*`、`_` を除かない。このため `「サイズ」(…)` が `「サイズ」 (…)` に、英語の `_(default)_` の訳 `_(デフォルト)_` が `_ (デフォルト) _` (斜体が解ける) になる。2026-12-09 時点の main にそれぞれ 1 件ある)
+5. `)` の直後の文字が、空白、`)`、`.`、`,`、`;`、`:`、`!`、`?`、`。`、`、`、`」`、`』`、`】`、`*`、`>`、`_` のどれでもなければ、`)` の後に半角スペースを入れる (変更: 現行は `_` を除かない)
+6. `。` か `、` の直前の空白 (半角スペースとタブ) を除く。ただし、部分の先頭の空白 (行頭のインデント) と、`[...]` のない URL の直後の空白は残す。URL は `http://`、`https://`、`ftp://`、`irc://`、`file://` で始まり、空白と `[` `]` を含まない文字列。空白を取ると、Asciidoctor が `。` 以降も URL に含めるため
+
+バッククォートの範囲の前後:
+
+- 範囲の直前 (前の部分を整形した後の最後の文字) が日本語の文字なら、範囲の前に半角スペースを入れる
+- 範囲の直後の部分は、先頭の `。` `、` の前の空白を除き、先頭が日本語の文字なら半角スペースを入れる
+- 英数字や記号とバッククォートの間には入れない
+
+| 変換前 | 変換後 |
+|---|---|
+| `OpenShiftの設定` | `OpenShift の設定` |
+| `仮想マシン(VM)を管理` | `仮想マシン (VM) を管理` |
+| `押してください (例) 。` | `押してください (例)。` |
+| ``文字`code`文字`` | ``文字 `code` 文字`` |
+| `詳細は https://example.com 、を参照` | 変わらない (URL の直後の空白は残す) |
+
+#### `add-link-macro.py` の規則
+
+Asciidoctor は、行頭、空白、`< > ( ) [ ] ; " '` の直後にある URL だけを自動でリンクにする。これらはすべて ASCII のため、ASCII でない文字の直後の URL は必ずリンクにならない。
+
+- 対象は、ASCII でない文字 (読点、括弧、ひらがな、記号など) の直後にある URL (`http://`、`https://`、`ftp://`、`irc://`、`file://` で始まるもの)。行頭と ASCII の文字の直後の URL は変えない (`:` `=` `|` `*` などの直後は、属性、表、書式の記法と区別できないため)
+- `[` が続く URL (`https://...[説明]`): URL の前に `link:` を付ける。URL は、空白と `[` `]` を含まない文字列
+- `[` が続かない URL: URL は、ASCII の文字のうち、空白、`[`、`]`、`<`、`>` 以外が続く部分。URL の直後が、空白、`<`、`>`、`]`、全角の句読点・括弧・記号 (U+3000-303F、U+FF00-FFEF)、行末のどれかなら、`link:<URL>[]` にする。URL の末尾の `,`、`.`、`?`、`!`、`)` は URL に含めず、`[]` の後に残す (Asciidoctor と同じ)。末尾を除いた結果が `://` で終わる (ホストがない) 場合は変えない
+- `[` が続かない URL の直後に、それ以外の文字 (ひらがな、漢字など) が続く場合は変えない (`https://ja.wikipedia.org/wiki/仮想化` のようにパスが続くことがあり、どこまでが URL か分からないため)
+- 既に `link:` が付いた URL は、直前の文字が ASCII の `:` のため対象にならない (何度当てても同じ)
+
+| 変換前 | 変換後 |
+|---|---|
+| `詳細は、https://example.com[説明] を参照` | `詳細は、link:https://example.com[説明] を参照` |
+| `「https://example.com」を開く` | `「link:https://example.com[]」を開く` |
+| `見る、https://example.com/a)。` | `見る、link:https://example.com/a[])。` |
+| `参照 https://example.com` | 変わらない (空白の直後のため、自動でリンクになる。`参照https://example.com` は、先に当てる和欧間スペースでこの形になる。このスクリプトだけを当てると `参照link:https://example.com[]` になる) |
+
+#### 共通の CLI
+
+```bash
+python3 tools/translation/convert-fullwidth-parens.py             # modules/ 全体を整形
+python3 tools/translation/add-jp-lat-spaces.py --dry-run          # 変更を表示するだけ
+python3 tools/translation/add-link-macro.py modules/networking/   # 一部だけ
+```
+
+| 引数 | 説明 |
+|---|---|
+| `paths` (位置, `nargs="*"`) | ファイルかディレクトリ。デフォルト: `["modules"]`。7 の「ファイルの収集」による (存在しないパスは標準エラーに `Warning: '<path>' is not a valid file or directory` を出して続ける) |
+| `--dry-run` | ファイルを書き換えず、変更を表示する |
+
+- 3 つは別々のスクリプト。手で実行するときは、上の順に実行する (順序を変えると結果が変わる)
+- 対象のファイルが 0 件なら、標準エラーに `対象ファイルが見つかりません。` を出して終了コード 1 で終わる
+- ファイルは改行コードを変換せずに読み書きし、各行の行末の改行 (LF、CRLF) を除いた部分だけを変える。変更があったファイルだけを書き戻す
+- 何度当てても同じ結果になる (冪等)
+
+出力:
+
+| モード | 変更があったファイルごと | 最後 |
+|---|---|---|
+| 通常 | `<file>: <n> lines` | 空行の後に `<n> files modified, <m> lines changed` |
+| `--dry-run` | 空行、`<file>: <n> changes`、変更した行ごとに `  L<行番号>:`、`    - <元の行>`、`    + <新しい行>` | 空行の後に `<n> files would be modified, <m> lines changed` |
+
+- `<file>` はカレントディレクトリからの相対パス。`n` と `m` は 1 でも複数形。変更がなくても、最後の集計は出す
+- 終了コードは、変更の有無にかかわらず 0 (`--dry-run` も)。変更が残っていないかは、集計の数で確かめる
+
+出力例 (`add-jp-lat-spaces.py --dry-run`):
+
+```
+
+modules/networking/pages/linux-bridges.adoc: 1 changes
+  L43:
+    - ブリッジはNodeNetworkConfigurationPolicy(nncp)で定義する
+    + ブリッジは NodeNetworkConfigurationPolicy (nncp) で定義する
+
+1 files would be modified, 1 lines changed
 ```
 
 ---
@@ -1123,34 +1749,45 @@ modules/storage/pages/lvm-operator.adoc: 2 violations
 
 ```
 tools/translation/
-  README.md                          # 既存 — 同期ツールの使い方を追記
+  README.md                          # 同期ツールの使い方
   SYNC-SPEC.md                       # 本仕様書
-  add-jp-lat-spaces.py               # 既存
-  convert-fullwidth-parens.py         # 既存
-  add-link-macro.py                  # 読点などの直後の URL に link: を付ける
-  sync-init.py                       # 新規
-  sync-check.py                      # 新規
-  sync-translate.py                  # 新規 (要 google-genai パッケージ)
-  sync-mark.py                       # 新規
-  sync-status.py                     # 新規
-  validate-structure.py              # 新規
-  manifest.json                      # 新規 (自動生成、Git 管理)
+  SYNC-TEST-SPEC.md                  # テスト仕様 (11 のケース)
+  sync-init.py                       # 初期化 (7.1)
+  sync-check.py                      # upstream の変更の検知 (7.2)
+  sync-mark.py                       # 確定 (7.3)
+  sync-translate.py                  # AI による翻訳 (7.4)。標準ライブラリだけを使う (Gemini API は urllib で呼ぶ)
+  sync-status.py                     # ダッシュボード (7.5)
+  validate-structure.py              # 構造の検査 (7.6)
+  check-diagrams.py                  # 罫線図の表示幅の検査 (7.7)
+  find-duplicates.py                 # 追加した行の重複の検査 (7.8)
+  convert-fullwidth-parens.py        # 書式整形 1: 全角括弧 (7.9)
+  add-jp-lat-spaces.py               # 書式整形 2: 和欧間スペース (7.9)
+  add-link-macro.py                  # 書式整形 3: URL に link: を付ける (7.9)
+  check-terms.py                     # 用語の検査と修正 (9.34)
+  check-code.py                      # コードブロックのずれの検査と修正 (9.35)
+  manifest.json                      # マニフェスト (自動生成、Git 管理。6)
   .translate-progress.json           # 翻訳進捗 (対象 SHA、範囲、ファイルごとの段階、訳のキャッシュ。完了時に削除。9.16)
-  _lib/                              # 新規 — 共有ライブラリ
+  _lib/                              # 共有ライブラリ
     __init__.py
-    block_parser.py                  # ブロック解析 (セクション2)
-    manifest.py                      # マニフェスト読み書き (セクション6)
-    anchor_matching.py               # 不変アンカー照合 (5.2-5.4)
-    en_alignment.py                  # 版間の対応づけ (5.5)。副作用なし
+    block_parser.py                  # ブロック解析と ID (2、3、4)
+    manifest.py                      # マニフェストの読み書き (6)
+    anchor_matching.py               # 英日の照合、統合と分割 (5.2-5.4、9.26)
+    en_alignment.py                  # 版間の対応づけ (5.5)。副作用なし。PR 1 で新規
+    coverage.py                      # 訳漏れと古い訳の監査 (9.26、9.28)
+    terms.py                         # 用語の規則を当てる範囲、修正、検査 (9.34)
+    formatting.py                    # 書式整形の共通の関数 (7.9)
     git_utils.py                     # Git 操作
-    common.py                        # _collect_files(), 出力ヘルパー
-  originals/                         # 新規 — スナップショットディレクトリ (Git 管理)
+    common.py                        # ファイルの収集 (7)
+  tests/                             # テスト (python3 -m pytest tools/translation/tests -q)
+  originals/                         # スナップショットディレクトリ (Git 管理)
     modules/
       networking/pages/*.adoc        # 英語原文のコピー
       storage/pages/*.adoc
       performance/pages/*.adoc
       ...
 ```
+
+リポジトリのルートの `.claude/hooks/` に、編集フック `format-adoc.py` (8.2) と、Git の運用のためのフック (`guard-main-branch.py`、`guard-git-remote.py`) がある。
 
 ### 8.1 Git 管理対象
 
@@ -1159,8 +1796,31 @@ tools/translation/
 | `manifest.json` | 対象 | 翻訳状況の唯一の情報源。変更履歴が意味を持つ |
 | `originals/` | 対象 | diff の基準。upstream remote なしでもツールが動作可能にする |
 | `_lib/` | 対象 | 共有ライブラリ |
-| 5つのスクリプト | 対象 | ツール本体 |
-| `.translate-progress.json` | 対象外 | 実行中の一時ファイル。translate ブランチ上にのみ存在し、正常完了時に削除される |
+| スクリプトとテスト | 対象 | ツール本体 |
+| `.translate-progress.json` | 対象外 (`.gitignore`) | 実行中の一時ファイル。Git 管理外のため、どのブランチにいても読める。失敗、保留、エラーがなければ正常完了時に削除される (9.16) |
+
+### 8.2 編集フック
+
+Claude Code のプロジェクト設定 (`.claude/settings.json`) の `PostToolUse` フックで、Claude Code が `modules/` の `.adoc` を編集した後に、書式整形 (7.9) を当てる。
+
+| 項目 | 内容 |
+|---|---|
+| きっかけ | Claude Code のツール `Edit` か `Write` が終わった後 (`matcher` は `Edit\|Write`)。`NotebookEdit`、Bash でのファイルの書き換え (`sed` やヒアドキュメントなど)、Claude Code の外のエディタでの編集、`sync-translate.py` などのスクリプトの書き込みでは動かない |
+| コマンド | `python3 "$CLAUDE_PROJECT_DIR/.claude/hooks/format-adoc.py"`。タイムアウトは 30 秒。実行中の表示は `Formatting AsciiDoc (Japanese spacing)` |
+| 入力 | 標準入力の JSON の `tool_input.file_path` (編集したファイル)。プロジェクトのルートは環境変数 `CLAUDE_PROJECT_DIR`、なければ JSON の `cwd` |
+| 対象 | プロジェクトのルートと編集したファイルの、シンボリックリンクを解決したパスで判定する。ルートからの相対パスが `modules/` で始まって `.adoc` で終わり、ファイルが存在するもの。相対パスの `file_path` はルートからのパスとして扱う |
+| 処理 | `tools/translation/_lib/formatting.py` の `format_file` を、そのファイル 1 つに当てる (ファイルの全体) |
+| 出力 | なし。ファイルが変わったことは Claude Code が検知する。対象外のファイルの場合と、`file_path` かルートが分からない場合も、何もせずに終了コード 0 で終わる |
+| 失敗 | 入力の JSON が読めない場合や整形の例外は、終了コード 1 になり、Claude Code がフックのエラーとして扱う。編集自体は取り消されない |
+
+翻訳の規則との関係:
+
+- 翻訳 (`sync-translate.py`) は、書式整形を今回訳したブロックだけに当て、保持したブロックには当てない (7.4「保持したブロックへの変更」)。翻訳が自分で変えると決めた範囲の外を変えないための規則
+- 編集フックは、人が直したファイルの全体に当てる。1 段落を直しただけでも、同じファイルの書式に合っていない既存の訳 (保持したブロックを含む) が整形される。手で直したときの差分に、直した箇所の外の書式の変更が混ざっていたら、このフックによるもの
+- 手で直すことを、そのファイルの書式を整える機会として扱う (`check-terms.py --fix` も、用語を直したファイルの全体を整形する。9.34)。整形は冪等のため、既に整っているファイルでは、直した箇所の外は変わらない
+- Claude Code の外で編集した場合と、Bash で書き換えた場合は、3 つのスクリプトを順に実行する (先に `--dry-run` で確かめてもよい)
+
+`.claude/settings.json` には、`main` ブランチでのファイルの編集を止めるフック (`PreToolUse`、`Edit|Write|NotebookEdit`) と、Git の操作を確かめるフック (`PreToolUse`、`Bash`) もある。これらは Git の運用の規則 (`CLAUDE.md`) のためのもので、同期ツールの動作には関係しない。
 
 ---
 
@@ -1253,6 +1913,8 @@ tools/translation/
 - **アセットの同期 (ステップ 9a)**: 新規ページ・新規モジュールのアセットのコピーもここで行う。 範囲内のモジュールの `attachments/` および `images/` ファイルを対象 SHA と比較し、追加・更新・削除を行う (ページが参照する画像の追加・削除を含む)。変更ブロックの有無に関わらず、範囲内の全モジュールを対象とする。日本語版で生成するファイル (`_JA_GENERATED_ASSETS`。CI が生成する `ocp-virt-cookbook_ja.pdf`) は削除しない。対象 SHA のツリーにあるファイルの取得に失敗した場合は、削除せずにエラーにする
 - **モジュール削除時 (ステップ 6)**: モジュールディレクトリごと削除する際に `attachments/` および `images/` も含めて削除
 
+比較と出力: 配下を再帰的に列挙し、内容をバイト単位で比べる。同じなら何も出さない。追加と更新では親ディレクトリを作る。削除はファイルごとに行う (空になったディレクトリは Git が追跡しない)。結果は、追加・更新・削除の分類ごとにパスの順に出す: `IMAGE SYNC <path>: copied from upstream` / `updated from upstream` / `deleted (not in upstream)` (`attachments/` は `ASSET SYNC`)。
+
 ### 9.12 日本語リポジトリ独自ファイル
 
 upstream に対応するファイルが存在しない日本語ファイルは、翻訳対象ではないため削除する。
@@ -1282,6 +1944,9 @@ upstream に対応するファイルが存在しない日本語ファイルは�
 - xref の行は、EN の行に、JA で同じ参照先を持つ行の表示名 (訳) を入れる。同じページを 2 か所から参照する nav がある (例: `storage` の `storage-profiles.adoc`) ため、参照先ごとに出現順で対応させる。upstream で同じ参照先の行が増えた場合、JA より多い分は新しい xref として表示名を AI API で訳す
 - xref でない見出しの行 (`*` のリスト項目、`.` のタイトル) は、行頭の記号と、その後の最初の xref の参照先が同じ JA の行を使う。順番では対応させない。upstream でセクションを入れ替えると、見出しが別のセクションに付くため。この手がかりが EN か JA で重複している場合や、対応する JA の行がない場合は、EN の行を使い、`WARNING ... had no matching JA line and were left in EN` を出す
 - それ以外の行 (`ifdef::` などの指示、コメント) は EN の行をそのまま使う
+- 表示テキストの取り出し: 新しい xref の行では行の中の最初の `[...]`、JA の行から訳を移すときは最初の `xref:` の `[...]` を使う。JA の行の xref を解析できない場合は、JA の行全体を使う
+- 対象 SHA にそのモジュールの `nav.adoc` がない (モジュールはある) 場合は、JA の nav.adoc を変えずに `WARNING <module>/nav.adoc not found upstream` を出す
+- ログの削除の数 (`-<n> xref lines removed`) は、参照先ごとの出現回数の差の合計
 
 ### 9.14 antora.yml の同期
 
@@ -1291,7 +1956,9 @@ upstream に対応するファイルが存在しない日本語ファイルは�
 - upstream で追加されたモジュールの nav エントリを日本語側にも追加する (範囲内のモジュールだけ)
 - upstream で削除されたモジュールの nav エントリを日本語側からも削除する (範囲内のモジュールだけ)
 - `name` フィールドはリポジトリ固有の値 (`ocp-virt-cookbook_ja`) であり、upstream と異なる値を維持する
-- `title`, `version` 等は upstream に合わせて更新する
+- `title`, `version` 等は upstream に合わせて更新する。`nav` が同じでも更新する (変更: 現行は `nav` の一覧が同じだとすぐに戻るため、`title` や `version` だけの変更が反映されない)
+- `nav` の順序だけが違う場合も、upstream の順に書き直す (`ANTORA antora.yml: nav reordered to match upstream`)。モジュールの追加・削除のログは、一覧の差 (集合の差) で出す
+- 日本語の `antora.yml` がない、または対象版の `antora.yml` が空の場合は、`WARNING` を出して同期しない。日本語の `antora.yml` に `nav:` がない場合は、作らずに `WARNING` を出す
 
 ### 9.14.1 antora-playbook.yml の同期
 
@@ -1317,8 +1984,8 @@ upstream の `antora-playbook.yml` をベースとし、**JA 固有フィール�
 3. `site.start_page` のコンポーネント名部分を JA の `antora.yml` の `name` フィールド値に置換する
    - パターン: `<upstream_component_name>::<page>` → `<ja_component_name>::<page>`
    - 例: `ocp-virt-cookbook::index.adoc` → `ocp-virt-cookbook_ja::index.adoc`
-4. JA 独自の `asciidoc.attributes` をマージする (upstream に存在しない属性を追加、upstream に存在する属性は upstream の値を優先)
-5. 結果を `antora-playbook.yml` に書き出す
+4. JA 独自の `asciidoc.attributes` をマージする。JA 固有フィールドの値が優先する: `build-date` は、upstream に同じ属性があっても `'@'` にする。upstream にない場合は、属性の列の末尾に、その列と同じインデントで加える。upstream に `asciidoc.attributes` の節がなければ、節は作らずに `WARNING` を出す
+5. 結果を `antora-playbook.yml` に書き出す。日本語の `antora-playbook.yml` がなければ新しく作る。対象版に `antora-playbook.yml` がない場合と、日本語の `antora.yml` の `name` を読めない場合は、`WARNING` を出して同期しない (変更: 現行は何も出さずに終わる)
 
 #### 具体例
 
@@ -1488,6 +2155,14 @@ AsciiDoc のインラインアドモニション (`NOTE:`, `WARNING:`, `IMPORTAN
 | `警告:` | `WARNING:` |
 | `注意:` | `CAUTION:` |
 
+補修の条件:
+
+- 対象は、原文の先頭行が英語のアドモニションキーワード (`NOTE: ` など) で始まるブロック
+- 訳の先頭が英語の大文字のキーワード (`NOTE:` など) で始まっていれば、原文と種類が違っても変えない (種類の取り違えは直さない)
+- 日本語のキーワードは、半角のコロンの後に空白が続くか、行がそこで終わる場合だけ認める (`注:本文` は対象外。全角のコロン `：` も対象外)
+- どれにも当たらなければ、原文のキーワードを先頭に付ける
+- ブロック形式のアドモニション (`[NOTE]`) の位置ごとの大文字・小文字の復元 (9.23) は、これとは別に判定する
+
 ### 9.18 セクション見出しの用語集
 
 ドキュメント全体で頻出するセクション見出しの翻訳を統一するため、用語集を設ける。見出しテキスト (レベルプレフィックス除去後) が用語集に一致する場合、AI 翻訳を呼び出さず用語集の訳語を使用する。
@@ -1507,6 +2182,13 @@ AsciiDoc のインラインアドモニション (`NOTE:`, `WARNING:`, `IMPORTAN
 `[[anchor_id]]` 付きの見出し (例: `== See Also [[see_also]]`) も対応する。見出しテキスト部分のみを用語集で照合し、アンカーはそのまま保持する。
 
 用語集に一致しない見出しは従来通り AI 翻訳する。用語集の拡張は `sync-translate.py` の `_HEADING_GLOSSARY` 辞書に追加する。
+
+照合の詳細:
+
+- 対象はレベル 2-5 の見出し (`==` から `=====`)。照合は、レベルの記号と前後の空白を除いたテキストの、大文字と小文字を区別する完全一致 (`See also` は一致しない)
+- 末尾の `[[...]]` は照合の前に外し、訳語の後に空白 1 つを置いて戻す。レベルの記号と、その後の空白はそのまま残す
+- 用語集で訳した見出しは `GLOSSARY <id> (heading from glossary)` と表示し、翻訳したブロックの数に入れる。AI は呼ばない
+- 当てるのは、今回訳す見出し (`edited` / `added` / `untranslated` / `stale`) だけ。保持した見出しには当てない (7.4「保持したブロックへの変更」)
 
 ### 9.19 コードブロックの組み立て (EN が変わったブロックは、コードは EN、タイトルとコメントだけ JA)
 
@@ -1548,6 +2230,15 @@ EN が前回の同期から変わっていない (`synced`) ブロックは組�
 - `outdated` / `new`: コメントがあれば AI API でコメントを翻訳し、その出力を EN と結合する。結合できない場合 (AI がコードを書き換えた) は `WARNING` を出してコメントを英語のまま残す
 - タイトルが英語のまま残っているブロックは、ファイルごとにまとめて翻訳する。空白を含まないタイトル (ファイル名など) は翻訳しない (`_title_needs_translation`)
 
+#### 細かな規則
+
+- **コメントを訳す言語** (`_COMMENT_LANGS`、19 個): `bash`、`sh`、`shell`、`zsh`、`yaml`、`yml`、`powershell`、`ps1`、`python`、`py`、`ini`、`toml`、`conf`、`dockerfile`、`ruby`、`perl`、`makefile`、`terraform`、`hcl`。言語は `[source,<lang>]` の最初の値を小文字にして比べる
+- **コメントではない `#` 行**: 行頭 (インデント可) の `#cloud-config`、`#cloud-boothook`、`#include`、`#!` で始まる行
+- **行末のコメントだけのブロック**: 行末のコメントに英字か日本語が含まれる場合だけ、コメントのあるブロックとみなす (数字や記号だけのコメントは数えない)
+- **ブロックの分割**: 最初に現れる区切り行 (`-` か `.` が 4 つ以上) を開始とし、後ろから探した同じ区切り行を終了とする。JA に Markdown のフェンス (```) が混じっていれば外す。JA を分割できない場合は、区切り行と `[source,...]` の行を除いた行で結合を試す
+- **行の対応づけ**: `difflib.SequenceMatcher` を `autojunk=False` で使う。`equal` の範囲と、左右の行数が同じ `replace` の範囲を、位置で対応づける。「半分未満なら結合しない」の分母は、EN の空でないコメント以外の行の数。コメントを取り込まない場合 (コメントがないブロック) は、この判定をしない
+- **タイトル**: 先頭の `.` を除いた文字列に、ASCII の空白と英字の両方がある場合だけ訳す。訳の 1 行目だけを使い、先頭の `.` を除いてから 1 つ付け直す。訳が空なら元のタイトルのまま
+
 ### 9.20 既存翻訳の事後補正 (アドモニション・見出し用語集)
 
 9.17 (アドモニションキーワード保護) と 9.18 (見出し用語集) は翻訳実行時に適用されるが、upstream で変更がなく再翻訳されなかったブロックには効かない。これらの保護機能が追加される前に翻訳されたブロックに残る不整合を修正するため、翻訳実行時に全ファイルを対象とした事後補正パスを実行する。
@@ -1578,7 +2269,7 @@ EN が前回の同期から変わっていない (`synced`) ブロックは組�
 POSTFIX     modules/networking/pages/static-ip-configuration.adoc (2 blocks corrected)
 ```
 
-修正なしの場合は出力しない。
+修正なしの場合は出力せず、ファイルも書かない。`n blocks corrected` の `n` は、内容か種別が変わって残ったブロックの数と、除いたブロックの数の合計。見出しレベルを位置で EN に合わせた場合は、`HEADFIX heading levels enforced to match EN` も出す (9.25)。
 
 ### 9.20.1 コードブロック内容の事後検証 (廃止)
 
@@ -1632,7 +2323,19 @@ POST https://generativelanguage.googleapis.com/v1beta/models/{model}:generateCon
 }
 ```
 
+thinking level (`--thinking-level`、既定 `low`) が `none` でなければ、`"generationConfig": {"thinkingConfig": {"thinkingLevel": "<level>"}}` を加える。`none` なら `generationConfig` を送らない。モデル名 (`--model`) は、空なら既定のモデルを使い、任意の文字列を受け付ける。モデルが thinking に対応しているかは調べない (対応していないモデルでは `--thinking-level none` を指定する)。API キーは環境変数 `GEMINI_API_KEY` から読み、なければ `Error: GEMINI_API_KEY environment variable not set` でエラー終了する。
+
 翻訳テキストは `response["candidates"][0]["content"]["parts"][0]["text"]` から取得する。
+
+##### 応答の検証
+
+次の応答は、その呼び出しの失敗として扱う (再試行はしない)。どれも例外で止まらずに失敗として返す (変更: 現行は、壊れた JSON や空の `candidates` / `parts` で例外のまま止まり、空白だけの訳を成功として扱うことがある)。
+
+- 本文を JSON として読めない
+- `candidates`、`content`、`parts` がない、または空
+- `text` がない、または空白だけ
+
+レート制限のヘッダーの値が数値として読めない場合は、その値を無視する (呼び出しは失敗にしない)。
 
 ##### レート制限ヘッダー
 
@@ -1644,19 +2347,24 @@ POST https://generativelanguage.googleapis.com/v1beta/models/{model}:generateCon
 | `x-ratelimit-limit-tokens` | int | TPM 上限 |
 | `x-ratelimit-remaining-requests` | int | 残り RPM |
 | `x-ratelimit-remaining-tokens` | int | 残り TPM |
-| `x-ratelimit-reset-requests` | duration | RPM リセットまでの時間 |
-| `x-ratelimit-reset-tokens` | duration | TPM リセットまでの時間 |
+| `x-ratelimit-reset-requests` | duration | RPM リセットまでの時間 (読まない) |
+| `x-ratelimit-reset-tokens` | duration | TPM リセットまでの時間 (読まない) |
 
-初回リクエストのレスポンスで RPM/TPM 上限を取得し、以降のバッチサイズと並列度の計算に使用する。
+ヘッダー名は大文字と小文字を区別しない。読むのは上の 4 つ (上限と残り) だけ。応答にない値は、前の値のまま残す。状態は、全ての呼び出しで共有する。RPM と TPM の上限が両方わかった最初の応答で、バッチサイズを計算する (9.21.2。変更: 現行は 1 回目の応答だけで判定し、1 回目にヘッダーがなければ以後も計算しない)。
 
 ##### エラー処理
 
-| HTTP ステータス | 対処 |
+1 回の呼び出しは、最大 3 回の試行 (最初の試行と 2 回の再試行) からなる。1 回の試行のタイムアウトは 120 秒。
+
+| 結果 | 対処 |
 |---|---|
-| 200 | 正常。レスポンスボディからテキストを取得 |
-| 429 | レート制限超過。`Retry-After` ヘッダーまたは指数バックオフで待機してリトライ |
-| 500, 503 | サーバーエラー。指数バックオフでリトライ (最大 3 回) |
-| その他 4xx | 致命的エラー。該当ブロックをスキップ |
+| 200 | 応答を検証する (上記)。正しければ成功、そうでなければ失敗 |
+| 429 | 再試行する。待つ時間は、`Retry-After` ヘッダーがあればその秒数 (小数可)、なければ 4 秒、8 秒 (試行の回数による) |
+| 500、503 | 再試行する。4 秒、8 秒待つ |
+| 通信のエラー (`URLError`、`TimeoutError`、`OSError`) | 再試行する。4 秒、8 秒待つ |
+| その他の HTTP エラー | 再試行せずに失敗にする。ステータスと本文の先頭 200 文字を標準エラーに出す |
+
+3 回目の試行も失敗したら、待たずに失敗を返す (`Failed after 3 attempts`。変更: 現行は最後の失敗の後にも 16 秒待つ)。呼び出しの失敗は、そのブロックの失敗として 7.4 ステップ 8f で扱う。
 
 #### 9.21.2 ブロックバッチ化
 
@@ -1699,10 +2407,17 @@ RPM/TPM が取得できない場合 (ヘッダーが存在しない場合) は�
 
 ##### レスポンスのパース
 
-1. `===BLOCK_N===` デリミタで分割する
-2. 入力ブロック数と出力ブロック数が一致することを検証する
+1. 各行の前後の空白を除いて、`===BLOCK_N===` で始まる行を区切りとみなして分割する。最初の区切りより前のテキストは捨てる
+2. 番号の順に並べ直し、`1` から `N` (入力のブロック数) までの番号がちょうど 1 回ずつあることを検証する (件数が同じでも、番号の重複や欠けがあれば不一致)
 3. 不一致の場合は **フォールバック**: バッチ内の各ブロックを個別に再翻訳する (1 ブロック 1 コール)
 4. 空のブロックが返された場合も個別再翻訳にフォールバックする
+5. 入力が 1 ブロックだけのバッチは、区切りを求めず、応答の全体をそのブロックの訳とする
+
+##### バッチの作り方
+
+- 新規ページ (ページ全体の翻訳) は、共通の指示を 1 回だけ書き、その後に原文のブロックを並べる。既存ページは、ブロックごとの完全なプロンプト (更新、新規翻訳、訳し直し) を並べる
+- 既存ページのコードブロックのタイトルは、ファイルごとに 1 回の呼び出しにまとめる (バッチサイズで分けない)。新規ページでは、タイトルも本文と同じバッチに入れる
+- バッチサイズは、ファイルの処理を始めた時点の値を、そのファイルの最後まで使う (429 による半減は、次のファイルから効く)
 
 ##### バッチ化の適用範囲
 
@@ -1717,7 +2432,7 @@ RPM/TPM が取得できない場合 (ヘッダーが存在しない場合) は�
 ##### バッチ化と既存保護機能の統合
 
 - `admonition_inline`: バッチ化前にキーワードを strip し、レスポンスパース後に restore する (ブロック単位で strip/restore を適用)
-- `list_item`: バッチ化前にプレフィックスを strip し、レスポンスパース後に restore する
+- `list_item`: バッチ化前にプレフィックスを strip し、レスポンスパース後に restore する。プレフィックスは、`*` の列か `.` の列と、それに続く空白 (定義リストの `::` は外さない)。更新のプロンプトでは、旧英語、新英語、旧 JA のプレフィックスをそれぞれ外し、戻すときは新英語のプレフィックスを使う (なければ旧英語のもの)
 - `section_header`: 用語集に一致するものはバッチに含めない (AI 呼び出し不要)
 - `code_block`: バッチに含めない (個別処理を維持)
 
@@ -1741,8 +2456,8 @@ def _adaptive_wait(remaining_rpm: int, remaining_tpm: int, rpm_limit: int):
 ##### 429 エラー時の処理
 
 1. `Retry-After` ヘッダーがあればその秒数だけ待機する
-2. ヘッダーがなければ指数バックオフ: 4 秒、8 秒、16 秒
-3. 3 回連続で 429 の場合、**バッチサイズを半減** して再試行する (TPM 超過の可能性)
+2. ヘッダーがなければ 4 秒、8 秒待機する (9.21.1 のエラー処理)
+3. 1 回の呼び出しの 3 回の試行がすべて 429 だった場合、以後のバッチの **バッチサイズを半減** する (下限 1。TPM 超過の可能性)。失敗した呼び出しそのものを分割して送り直すことはしない (そのブロックは失敗になり、再開で訳す)。`429 x3, batch halved to <n>` を標準エラーに出す
 
 ##### 進捗表示
 
@@ -1750,7 +2465,9 @@ def _adaptive_wait(remaining_rpm: int, remaining_tpm: int, rpm_limit: int):
 RATE LIMIT  RPM: 45/1000, TPM: 850000/4000000 (batch_size=10)
 ```
 
-レート制限情報を 10 リクエストごと (またはバッチごと) に表示する。
+レート制限情報は、RPM の上限がわかっている場合に、成功した応答の 10 回ごとに表示する。
+
+待機の規則 (上記のアルゴリズムの補足): 上限がわからない間は待たない。上限がわかっていて残りが 0 なら 60 秒待つ。RPM の残りが上限の 20% を下回ったら、`60 / 残り` 秒 (最短 0.5 秒) 待つ。
 
 #### 9.21.4 並列ファイル処理 (将来拡張)
 
@@ -1813,7 +2530,7 @@ def _ensure_heading_level(en_lines: list[str], ja_lines: list[str]) -> list[str]
    - 本文を持たない見出し (直後が同じか上のレベルの見出し、または末尾) — 見出し行のみ除去。本文のある出現を残す。直後が下位の見出しなら子セクションを持つ見出しなので本文ありとみなす (旧実装は本文なしとみなし、子セクションの親見出しを削除していた)
    - 先に出現した同じ見出しのセクションと本文まで完全に一致するもの — セクション全体を除去
 4. 本文が異なる同名セクションは除去せず、`WARNING ... (review needed)` を出力する。異なる EN 見出しが同じ訳語になった正当なセクション (例: Overview と Summary がどちらも「概要」) や、EN でも繰り返す見出し (例: 各手法の「=== 仕組み」) を本文ごと削除しないため (旧実装は 2 回目以降をすべて削除していた)
-5. 除去する見出し数は超過数 (JA − EN) を上限とする。除去が行われた場合、ログに `DEDUP` を出力する
+5. 除去する見出し数は超過数 (JA − EN) を上限とする。セクション全体を除去するときは、その子セクションの見出しも数に入れ、上限を超える場合はそのセクションを除去しない (変更: 現行は、除去の直前に超過数を確かめるだけで、子セクションごと除去して上限を超えることがある)。除去が行われた場合、ログに `DEDUP <n> duplicate blocks removed` を出力する (`n` は除去したブロックの数)。除去しても超過が残る場合だけ、未解決の警告を出す
 
 #### 対策 3: 事後補正パスでの重複除去
 
@@ -1857,6 +2574,15 @@ AI 翻訳時に以下の意図しない変換が発生する:
 #### 対策
 
 `document_header` の翻訳結果を処理する際、EN 原文の `:attr:` 行で翻訳結果に存在しないものを復元する。ただし `:navtitle:` は翻訳対象の属性であるため、JA 側の値を保持し EN の値で上書きしない。その他の属性 (`:experimental:`, `:source-highlighter:` 等) は EN の値で上書きする。
+
+再構築の規則:
+
+- EN にもある属性が JA で重複していれば、最初の 1 つだけを残す (値は上の規則で決める)
+- EN にない属性 (JA 独自の属性) と、属性以外の行は、そのまま残す
+- EN にあって JA にない属性は、タイトル行の直後に続く属性の列の末尾に、EN の順で挿入する
+- EN に属性が 1 つもなければ、何もしない
+
+適用範囲: この再構築は `document_header` ブロックの中だけで行う。本文の途中にある同じ名前の属性定義 (`attribute_entry`。意図した再定義のことがある) は消さない (変更: 現行の事後補正 (9.20) は、文書ヘッダーで決まった名前と同じ属性定義を、本文の後ろのものも含めて出力から除く)。今回訳した `document_header` にだけ当てる。保持した `document_header` (7.4「保持したブロックへの変更」) と、処理しないページ (7.4 ステップ 11) の `document_header` には当てない (変更: 現行の事後補正は、処理しないページの文書ヘッダーも作り直す)
 
 ### 9.25 synced パスのセクションヘッダー検証と見出し構造強制
 
@@ -1936,6 +2662,19 @@ def _enforce_heading_structure(new_contents, up_blocks):
 - 検知時 (`sync-check.py`、`sync-translate.py` のインライン sync-check): `synced` なのに欠落しているブロックを `MISSING` として報告し `untranslated` (`reason: missing`) にする。`untranslated` のブロックは、upstream で内容が変わっても (`edited`) 更新のプロンプトは使わず、英語から訳す (更新は既存の訳を直す処理であり、訳がないと英語のまま残るため)
 - 更新時 (`_process_file`): 「統合済み」のブロックは、統合先の JA ブロックを行の境界で分割できる場合 (行数が統合された EN ブロックの合計と一致し、各部分の先頭のリスト記号も一致する) は分割して EN と同じブロック構成に戻し、ログに `SPLIT` を出す (`_lib/anchor_matching.split_absorbed_blocks`)。例: 説明文の直後に空行なしで `- ` の箇条書きが続き、1 つの段落として表示されていたもの。分割できないものは出力しない (翻訳して挿入すると内容が重複するため)
 
+統合先の決定 (`classify_unmatched_en_blocks`):
+
+- EN インデックスが連続する未対応ブロックを 1 つの **列** とする。列の各切れ目 `k` (0 から列の長さまで) について、前半 `列[:k]` を列の直前の EN ブロックに、後半 `列[k:]` を直後の EN ブロックに統合済みとみなせるかを調べる。
+- 部分が統合済みとみなせる条件: 部分が空でない。部分のブロックがすべて `prose` か `list_item`。隣の EN ブロックが `prose` か `list_item` で、JA に対応がある。その JA ブロックも `prose` か `list_item`。JA ブロックの行数が「隣の EN ブロックの行数 + 部分の行数の合計」以上。
+- 統合済みのブロック数が最も多い切れ目を採用する。同数なら `k` の小さいもの (後ろの隣に多く寄せるもの) を採用する。例えば前後どちらの隣にも入り得る 1 ブロックは、後ろの隣に統合済みとする。片側だけ条件を満たす場合は、その側の部分だけが統合済みになり、残りは欠落になる。
+- 同じ JA ブロックが、前後 2 つの列の統合先になることもある (この判定では受け皿の重複を禁止しない)。
+
+分割の決定 (`split_absorbed_blocks`):
+
+- 統合済みのブロックのうち EN インデックスが連続するものを 1 つの **まとまり** とし、統合先の決定とは別に、各切れ目 `k` (0 から) を順に試す。前半は「直前の EN ブロック + 前半」、後半は「後半 + 直後の EN ブロック」を、それぞれ隣の EN ブロックに対応する JA ブロック (受け皿) の行で切り分ける。
+- 切り分けられる条件: 受け皿の行数が、切り分ける EN ブロックの行数の合計とちょうど一致する。前から順に EN ブロックの行数ずつ切り、各部分の先頭行のリスト記号 (`*` の並び、`.` の並び、`-`、記号なし) が、対応する EN ブロックの先頭行の記号と文字列として一致する (`*` と `**` は異なる)。受け皿が、それまでのまとまりの分割に使われていない。
+- 空でない部分のすべてが切り分けられる最初の `k` を採用し、受け皿自身の部分も含めて `{EN インデックス: JA の行}` を返す。どの `k` でも切り分けられないまとまりは返さない (5.6 の分割できない統合)。
+
 既知の限界: 手がかり (アンカー・英数字語) のない段落が、日本語側で順序を入れ替えられている場合や、`<<...>>` 形式のページ内リンクの書き方が翻訳で変わっている目次では、対応づけを誤ることがある。翻訳後のレビューで確認する。
 
 ### 9.27 ブロック間の空行 (レイアウト)
@@ -1945,7 +2684,10 @@ def _enforce_heading_structure(new_contents, up_blocks):
 あわせて次の場合も処理する:
 
 - AI の訳に、EN のブロックにはない空行が入った場合は除く (`_strip_inner_blank_lines`)。空行が入ると、`+` によるリストの継続が切れるなど、1 つのブロックが 2 つに分かれるため
-- `- ` で始まる行だけの段落 (`- ` の箇条書きはブロック解析では段落として扱う) の訳で、リスト記号が落ちたり `・` に置き換わったりした場合は補う (`_ensure_dash_list`)
+- `- ` で始まる行だけの段落 (`- ` の箇条書きはブロック解析では段落として扱う) の訳で、リスト記号が落ちたり `・` に置き換わったりした場合は補う (`_ensure_dash_list`)。補うのは、EN と訳の行数が同じ場合だけ。訳の行頭の `-`、`・`、`*` と空白を除いてから `- ` を付ける
+- 訳の前後の空白は除く。訳の中の空行は、EN のブロックに空行が 1 つもない場合だけ除く。除いた結果、何も残らない場合は除く前の訳を使う
+- ファイルの先頭には空行を置かず、空でないファイルは改行 1 つで終える
+- 「空行なしで続けると 1 つのブロックとして解析されてしまう」かどうかは、2 つのブロックを空行なしでつないだテキストを実際に解析し直し、ブロックが 2 つ未満になるかで判定する
 - upstream で空行だけが変わった場合、ブロックのハッシュは変わらないためブロックの状態は `synced` のままになる。処理フローのステップ 7 で、upstream がスナップショットと異なるページも処理対象にし、JA の空行を EN に合わせてスナップショットを更新する。AI API は呼び出さない
 
 ### 9.28 古い訳の検出 (STALE)
@@ -1953,6 +2695,10 @@ def _enforce_heading_structure(new_contents, up_blocks):
 upstream でバージョンなどを属性参照 (`{ocp-min-version}`) に置き換えた変更は、英語の内容が変わるため `outdated` として訳が更新されるはずだが、スナップショットの更新だけが先に行われた場合などに、日本語にだけ古い値 (`4.18`) が残ることがある。マニフェストの状態は `synced` のままになるため、旧実装では検出できなかった。
 
 - 判定: スナップショットの英語と日本語のブロックを照合し、英語にある属性参照 (`{nbsp}` などの組み込み属性を除く) と URL が日本語にないブロックを「古い訳」とする (`_lib/coverage.find_stale_block_ids`)。コード スパンやアンカーは、見出しへの参照などで正当に訳されることがあるため判定に使わない
+- 属性参照の文法: 直前が `\` でない `{name}` で、`name` は小文字の英字で始まり、小文字の英数字、`_`、`-` が続くもの (`(?<!\\)\{([a-z][a-z0-9_-]*)\}`)。除く組み込み属性は `nbsp`、`zwsp`、`wj`、`sp`、`empty`、`blank`、`startsb`、`endsb`、`vbar`、`caret`、`asterisk`、`tilde`、`apos`、`apostrophe`、`backslash`、`backtick`、`two-colons`、`two-semicolons`、`cpp`、`pp`、`amp`、`lt`、`gt`、`plus`、`quot`、`deg`、`ldquo`、`rdquo`、`lsquo`、`rsquo` の 30 個
+- URL の文法: `https?://` から、空白、`[`、`]` の前まで (5.3 の参照と同じ)
+- 比べ方: ブロックの全行から取り出した集合の差 (英語 − 日本語) で判定する。出現回数と順序は見ない。英語に 2 回あって日本語に 1 回ある場合は古い訳としない
+- 対象: `match_blocks` (5.3) で組になったブロックのうち、英語のブロックが `code_block`、`literal_block`、`block_attribute` でないもの。ブロック単位で除くだけなので、リスト項目に含まれるコードやバッククォートの中にある属性参照・URL も対象になる。日本語ファイルがない場合は古い訳を判定しない (欠落は 9.26 で判定する)
 - 検知時 (`sync-check.py`、`sync-translate.py` のインライン sync-check): `synced` のブロックを `STALE` として報告し `stale` にする (`audit_stale_blocks`)。旧実装は `new` に戻していたため、訳がないブロックと区別できなかった
 - 更新時 (`_process_file`): 現在の訳をもとに、英語に合わせて更新する専用のプロンプト (`_build_refresh_prompt`) で訳し直す。属性参照と URL は英語と同じ表記で含めるよう指示する。upstream で内容も変わったブロック (`edited`) は、更新のプロンプトで同じ指示を加える
 - 訳し直しても欠けている場合は `WARNING ... still stale (review needed)` を出す。確定処理の監査 (7.3) で再び `stale` と判定されるため、マニフェストには `stale` のまま残り、次の check でも報告される。旧実装は警告だけで `synced` にしていた
@@ -1965,12 +2711,23 @@ upstream でバージョンなどを属性参照 (`{ocp-min-version}`) に置き
 - 見出しを訳し直したときは、日本語の見出しの末尾にだけあったアンカー (`== 日本語の見出し [[id]]`) を付け直す (`_keep_ja_heading_anchor`)
 - ファイルを書き出す前に、解決できないページ内参照 (`<<id>>`) を探す。見出しの数が英語と同じ場合に限り、同じ位置の日本語の見出しにアンカーを付け、英語の見出しテキストによる参照は ID による参照に書き換える (`_repair_xref_anchors`)。表示テキストのない参照は ID だけにし、日本語の見出しが表示されるようにする。修復できない参照は `WARNING unresolved reference` として報告する
 
+参照の解決の詳細:
+
+- ページ内の参照として扱うのは、`#` を含まず、`.adoc` で終わらない `<<...>>` (ほかは別ページへの参照)
+- 解決できる ID は、明示アンカーと、コードブロックの外にあるレベル 2-5 の見出しの自動 ID。自動 ID は、見出しテキストからタグと一部の文字参照と記号を除き、小文字にし、空白・`.`・`-` の並びを `_` にして、先頭に `_` を付けたもの (Asciidoctor の既定)
+- 英語の見出しテキストによる参照は、同じテキストの英語の見出しのうち最初のものに対応づける。その日本語の見出しに既に明示アンカーがあれば、それを使う
+- 既にある明示アンカーは置き換えない。アンカーを足すのは、明示アンカーのない見出しだけ (変更: 現行は、ID による参照の修復で、見出しの末尾の既存のアンカーを置き換えることがある。置き換えると、そのアンカーを使うほかの参照が切れる)
+- 1 つの見出しに足すアンカーは 1 つだけ (最初に必要になったもの)。2 つ目以降の参照は、そのアンカーに書き換える
+- 修復できない参照の警告は、理由ごとに `WARNING unresolved reference ... (headings differ from EN)` (見出しの数が英語と異なる) と `(no matching EN heading)` (同じテキストの英語の見出しがない) に分ける
+
 ### 9.30 照合の取り違えによる重複の防止
 
 手がかり (アンカー・英数字語) のない箇条書きでは、照合を取り違えて、隣の項目の訳を更新の参考として渡すことがある。その結果、同じ訳が 2 回現れ、本来の項目の訳が欠ける。
 
 - `outdated` のブロックの現在の訳 (版間の対応づけで組になった旧ブロックの JA) が、旧英語の訳として妥当か確かめる。日本語に残っている英数字語の半分以上が英語にも現れなければ、参考にせず英語から訳す (`_ja_reference_fits`)。ログに `REFSKIP` を出す
 - ファイルを組み立てた後、英語の内容が異なるのに日本語が同じになったブロック (12 文字を超えるもの) を英語から訳し直す (`_find_conflicting_duplicates`)。訳し直すのは今回訳したブロックだけで、保持したブロックは対象にしない (今回訳したブロックが保持したブロックと同じ訳になった場合は、今回訳した方を訳し直す)。ログに `RETRANSLATE` を出す。英語が言い回しだけ異なる場合 (文字の一致率 0.7 以上。例: `Verify the filesystem reflects ...` と `Confirm the filesystem now reflects ...`) は同じ訳で正しいため対象外
+
+重複の判定の詳細: 対象の種別は段落、リスト項目、インラインのアドモニション。日本語は、ブロック全体の前後の空白を除いた完全一致で比べる。英語は、前後の空白を除いて小文字にし、文字単位の `difflib.SequenceMatcher` (`autojunk=False`) の一致率で比べる。重複した組に含まれる今回訳したブロックを集め、位置の順に 1 回だけ訳し直す (訳し直した結果がまた重複しても、もう一度は訳し直さない)。訳し直しのプロンプトでは、前後のブロックを `(なし)` にする (7.4「プロンプト設計」)
 
 ### 9.31 日本語や空白を含むパス
 
@@ -1984,6 +2741,8 @@ Git のファイル一覧は NUL 区切り (`-z`) で読む。改行区切りの
 - 見出しが変わったセクションの子も、ほかのブロックと同じく 1 つずつ比べる (5.5)。変わっていない子は保持し (コードも JA のまま)、変わった子は更新する。旧実装にあった、見出しのリネームで旧セクションの訳を使うブロックのコードを EN に戻す処理 (`_restore_kept_code`、ログの `CODEFIX`) は廃止した。旧実装は配下を旧訳のままコピーしたため、EN の変化を取り込む代わりにコードだけを戻していた
 - `synced` のブロック: 中のコードブロックも含めて JA をそのまま使う (9.19 の「同期済みのブロック」)
 - EN と JA でコードブロックの数が異なり対応づけられない場合 (AI がデリミタを Markdown のフェンスに変えた、など) は、訳文をそのまま使い、`WARNING ... code inside the block did not match EN` を出す。EN にはコードブロックがなく JA にだけある場合 (EN で消えたコードが訳に残った、AI がコードを足した) も、数が異なるものとして同じ警告を出す。旧実装は EN にコードブロックがなければ照合せずに訳文を通していた
+
+埋め込まれたコードを探す範囲は、リスト項目に限らず、今回訳した `code_block` 以外の全てのブロック (表や example ブロックの中を含む)。開始の区切り行に対応する終了の区切り行がなければ、そこから後ろは探さない。対応づけたコードブロックを結合できなければ、そのコードブロックは EN を使う。
 
 以前の翻訳で崩れたコードは、EN が変わるまでそのまま残る。`check-code.py` で調べる (9.35)。
 
@@ -2007,13 +2766,110 @@ EN が変わったブロック (`outdated`) では、古い訳を残さずに EN
 
 用語集 (`_TERM_GLOSSARY`) はプロンプトに入れているが、AI が従わないことがある (例: control plane を「コントロールプレーン」、namespace を「名前空間」と訳す)。用語集のうち機械的に判定できるものは、規則にして翻訳の後に当てる。
 
-- 規則は `sync-translate.py` の用語集の隣に置く。`_TERM_FIXES` は機械的に直せるもの (`(正規表現, 置換)`。例: 「ワーカーノード」→ `Worker Node`、「レイヤー 2」→ `Layer 2`、長音符の有無)。`_TERM_CHECKS` は、原文や文脈によって直し方が変わるため報告だけするもの (例: 「ストレージクラス」は原文のスペースの有無で `StorageClass` か `Storage Class` に、「ネットワークポリシー」は原文の表記どおりに)。用語集を変えたら、この 2 つも合わせて変える
-- 規則を当てる範囲は `_lib/terms.py` が決める。日本語を含む行だけを対象にし、コードブロック (コメントを訳す言語 `_COMMENT_LANGS` の、日本語のコメントは対象)、バッククォートの中 (二重バッククォートを含む)、URL、xref / link / image の参照先、`<<id`、`[[id]]`、属性参照、日本語を含まない引用は除く。行末のコメントは、空白の後にあり引用符の外にある `#` から始まるものだけを認める (`echo "a # b"` の `#` はコマンドの一部)
+- 規則は `sync-translate.py` の用語集の隣に置く。`_TERM_FIXES` は機械的に直せるもの (`(正規表現, 置換)`。例: 「ワーカーノード」→ `Worker Node`、「レイヤー 2」→ `Layer 2`、長音符の有無)。`_TERM_CHECKS` は、原文や文脈によって直し方が変わるため報告だけするもの (例: 「ストレージクラス」は原文のスペースの有無で `StorageClass` か `Storage Class` に、「マルチネットワークポリシー」は原文の表記どおりに、「ボンド」は `bond` に)。「マルチ」が付かない「ネットワークポリシー」は `_TERM_FIXES` で `Network Policy` に直す。用語集を変えたら、この 2 つも合わせて変える
+- 規則を当てる範囲は `_lib/terms.py` が決める (後述の「規則を当てる範囲」)
 - 規則は、変化がなくなるまで繰り返し当てる (最大 5 回)。規則の順序によっては 1 回で直りきらないものがあるため (例: 「仮想化オペレーター」)。置き換えた英語と日本語の間にはスペースを入れる。コードのコメントは書式整形 (step 8g) の対象外のため
 - 見出しは自動では直さない。直すと自動 ID が変わり、ページ内参照が切れることがあるため。`TERMCHECK ... (heading)` として報告する
 - 7.4 ステップ 8g (新規ページはステップ 5) で、今回訳したブロックにだけ `_TERM_FIXES` を当て、置き換えたファイルを `TERMFIX` で表示する。保持したブロックには当てない (7.4「保持したブロックへの変更」)。置き換えた英語の前後のスペースは、続く書式整形で入る。ステップ 11 で、今回処理したファイルに残った問題 (見出しの中のものと `_TERM_CHECKS` に当たるもの) を `TERMCHECK` で表示する
-- `check-terms.py` は、同じ規則を任意のファイルに当てる (`--fix` で直す。`--changed main` で main から変えたページだけ)。手で直した後や、翻訳後の確認に使う
+- `check-terms.py` は、同じ規則を任意のファイルに当てる (`--fix` で直す。`--changed main` で main から変えたページだけ)。手で直した後や、翻訳後の確認に使う (後述の「`check-terms.py`」)
 - コードブロックの中の日本語は、翻訳で EN のコメントを訳したものに限られる (EN に日本語はなく、コメント以外の行は、EN が変わったブロックを組み立てるときに EN の行になる。9.19)。そのため、コメントの中の用語を直しても、EN のコードは変わらない。以前の翻訳でコメント以外の行に日本語が残っているものは、`check-code.py` が報告する (9.35)
+
+#### 用語のデータ (正本)
+
+- 正本は `sync-translate.py` の `_TERM_GLOSSARY` (2026-12-09 時点で 79 項目)、`_KATAKANA_STYLE`、`_HEADING_GLOSSARY` (9.18)、`_TERM_FIXES` (順序つきの 125 規則)、`_TERM_CHECKS` (9 規則)。仕様書には一覧を写さない (2 か所で管理すると食い違うため)。仕様が決めるのは、データの種類と、当てる範囲と順序
+- `_TERM_GLOSSARY` の項目は 3 種類: 訳語の指定 (例: control plane は英語のまま `Control Plane`)、原文の綴りや意味による訳し分け (例: `VM` と virtual machine、`StorageClass` と storage class、VM spec と configuration、restore と一般語の recover)、例外 (UI の名前、フィールド名、パッケージ名は英語のまま) と文体の規則 (3 つ以上の列挙など)
+- `_KATAKANA_STYLE` はカタカナ語の表記の表: 長音符を付ける語 (サーバー、ユーザー、ドライバー、パラメーター、コントローラー、アダプター、クラスター、セカンダリー) と、表記を決めた語 (メモリ、コンテナ、ディレクトリ、リポジトリ、レジストリ、プロキシ、エントリ、プライマリ、インターフェース)。プロンプトでは用語集の全項目の後に置く
+- 用語集と表記の表は、AI に送る全てのプロンプトに入れる: 更新、新規翻訳、ページ全体の翻訳 (新規ページのバッチ)、古い訳の訳し直し (9.28)、コードのコメント (9.19)、コードのタイトル、nav.adoc の表示テキスト (9.13)、重複の訳し直し (9.30)。コードのコメントのプロンプトに渡すのは、EN のコメントの本文と、あれば旧 JA のコメントの本文
+
+#### 自動修正の規則 (`_TERM_FIXES`)
+
+- 規則は順に当てる。複合語 (例: 「仮想化オペレーター」) の規則を、その一部の語の規則より前に置く
+- 英字・数字・`_`・`-` の境界をまたいで置き換えない (識別子の一部を変えないため)。フィールドのパス、コマンド (例: `oc adm taint`)、UI の名前 (例: `Namespace Admin`、`Edit Instancetype`) は、規則ごとに除外する
+- 語の規則のほかに、文体の規則として、3 つ以上の列挙の「A、B、および C」を「A、B、C」にする。2 つの列挙 (「A および B」)、文頭の句、読点の前がひらがなで終わる節 (文の区切り) は対象外。「〜こと」は名詞として扱う。括弧の中の読点は数えない。各項目は 1-80 文字
+- 置き換えの数は、実際に文字列が変わった置き換えの数で数える (`TERMFIX <file> (<n> replaced)` の `n`)
+
+#### 規則を当てる範囲
+
+- 日本語 (ひらがな、カタカナ、漢字、全角の英数字と記号) を含む行だけを対象にする
+- 行の中で除く範囲: 二重と単一のバッククォートの中、URL (`http://` か `https://` から、空白か `[` の前まで)、xref / link / image / include の参照先 (`[` の前まで)、`<<id` (表示テキストは対象)、`[[id]]`、`[#id]`、属性参照 `{name}`、日本語を含まない「」と `"` の引用
+- コードブロックは、`-` か `.` が 4 つ以上の区切り行で始まり、同じ区切り行で閉じる。言語は、開始の区切り行の前の 2 行までにある `[source,<lang>]` で決める。コメントを訳す言語 (`_COMMENT_LANGS`) のブロックだけ、日本語を含むコメントを対象にする。コメントは、行頭 (インデント可) の `#` か、空白の後にあり引用符の外にある `#` から始まる (`echo "a # b"` の `#` はコマンドの一部)。バックスラッシュは次の 1 文字をエスケープする (単一引用符の中を除く)。翻訳 (9.19) と違い、行頭の特別な `#` 行 (shebang、`#cloud-config` など) は区別しない (日本語を含まないため、もともと対象にならない)
+
+#### 検査 (報告だけ)
+
+- 検査は、修正を繰り返した結果ではなく元のテキストに対して、`_TERM_FIXES` の規則、続いて `_TERM_CHECKS` の規則を当てて行い、行番号の順に返す。同じ箇所に複数の指摘が出ることがある
+- 指摘の種類: `fix` (自動で直せる)、`heading` (`_TERM_FIXES` に当たるが見出しの中にある)、`check` (`_TERM_CHECKS` に当たる。見出しの中でも `check`)
+- 同期のログは `TERMCHECK <file>:<line> 「<検出した語>」→ <推奨> (<種類>)`。最後に、残った件数と、確かめ直すコマンド (`check-terms.py`) を表示する。`TERMCHECK` は報告だけで、ファイルの失敗には数えない
+
+#### `check-terms.py`
+
+用語の規則を、指定したファイルに当てる。手で直した後、翻訳の後の確認 (10.6)、用語の規則を変えた後に既存の訳へ当てるときに使う。
+
+```bash
+python3 tools/translation/check-terms.py                  # modules/ 全体を検査
+python3 tools/translation/check-terms.py modules/storage  # 一部だけ
+python3 tools/translation/check-terms.py --fix            # 直せるものを直す
+python3 tools/translation/check-terms.py --changed main   # main から変えたページだけ (未追跡の新規ページを含む)
+```
+
+| 引数 | 説明 |
+|---|---|
+| `paths` (位置, `nargs="*"`) | `.adoc` ファイルかディレクトリ。デフォルト: `["modules"]`。ファイルの集め方は `check-code.py` と同じ (直接指定したファイルも `.adoc` だけ。9.35) |
+| `--changed BASE` | 7 の「`--changed BASE`」で求めたページだけを対象にする。`paths` と一緒には指定できない |
+| `--fix` | `_TERM_FIXES` で直せるものを直す (見出しの中は直さない) |
+
+引数の確認と、検査の前に終わる場合 (`argparse` のエラー、Git の失敗、`--changed` の対象が 0 件、存在しないパス、対象の `.adoc` が 0 件) は、`check-code.py` と同じ順序、表示、終了コード (9.35 の「引数と終了コード」の 1-5)。リポジトリのルートで実行する。
+
+処理:
+
+1. `--fix` のとき:
+   a. 対象の各ファイルについて、直す前の setext 見出しの候補の位置 (9.36) を覚える
+   b. `fix_paths` (後述) で `_TERM_FIXES` を当てる。置き換えがあったファイルだけを書き戻す
+   c. 置き換えがあったファイルだけに、書式整形 (7.9 の 3 つの処理) をファイル全体に当てる。保持したブロックの区別はしない (このコマンドは、既存の訳に規則を当てるためのもの。7.4「保持したブロックへの変更」)
+   d. 置き換えがあったファイルごとに (パス順)、`TERMFIX` の行を出してから、9.36 の補完を行う
+2. 対象のすべてのファイルを (直した後の内容で) 検査し (`find_issues`)、指摘を 1 件ずつ出す
+3. 集計を出す
+
+出力:
+
+| 出力 | 書式 |
+|---|---|
+| 直したファイル | `TERMFIX     <file> (<n>)`。`n` は置き換えの数 (「自動修正の規則」と同じ数え方)。同期のログ `TERMFIX <file> (<n> replaced)` とは書式が違う |
+| `[source,text]` の補完 | `SETEXT      <file>:<n> ([source,text] added so that the line above the code block is not read as a heading)` (9.36) |
+| 指摘 | `<file>:<行>: 「<検出した語>」→ <推奨> (<案内>)`。同期のログと違い、`TERMCHECK` の接頭辞はない |
+| 集計 | 指摘があれば、空行の後に `<n> 件` (終了コード 1)。なければ `用語集に反する表記は見つかりませんでした` (終了コード 0) |
+
+指摘の案内と推奨:
+
+| 種類 | 案内 | 推奨 |
+|---|---|---|
+| `fix` | `--fix で直せる` | 置き換えた結果 |
+| `heading` | `見出しの中なので手で直す` | 置き換えた結果 |
+| `check` | `原文を見て手で直す` | `_TERM_CHECKS` の説明の文字列 (例: `原文に合わせて StorageClass または Storage Class`) |
+
+- 指摘は行番号の順に出す。同じ行の中は、行の中の範囲の順、範囲の中では `_TERM_FIXES`、`_TERM_CHECKS` の規則の順。同じ箇所に複数の指摘が出ることがある
+- `--fix` の後に残るのは、通常は見出しの中のもの (`heading`) と `_TERM_CHECKS` のもの (`check`)
+
+出力例:
+
+```
+TERMFIX     modules/storage/pages/lvm-operator.adoc (3)
+SETEXT      modules/storage/pages/lvm-operator.adoc:212 ([source,text] added so that the line above the code block is not read as a heading)
+modules/storage/pages/lvm-operator.adoc:14: 「ストレージクラス」→ 原文に合わせて StorageClass または Storage Class (原文を見て手で直す)
+
+1 件
+```
+
+#### 共通の関数 (`_lib/terms.py`)
+
+`sync-translate.py`、`check-terms.py`、`check-code.py` が使う。
+
+| 関数 | 動作 |
+|---|---|
+| `apply_fixes(text, fixes, comment_langs) -> (str, int)` | 本文に `fixes` (`(正規表現, 置換)` の列) を当て、直した本文と置き換えの数を返す。見出しは直さない。範囲と繰り返しは「規則を当てる範囲」と「自動修正の規則」による |
+| `find_issues(text, fixes, checks, comment_langs) -> list[Issue]` | 「検査 (報告だけ)」の指摘を返す。`Issue` は `line` (1 始まり)、`found`、`expected`、`kind` (`fix` / `heading` / `check`) を持ち、`fixable` は `kind` が `fix` のとき真 |
+| `adoc_files(paths) -> list[str]` | 引数ごとに、`.adoc` のファイルならそれを、ディレクトリなら配下の `.adoc` を再帰的にパス順に加える。`.adoc` でないファイルと存在しないパスは、警告せずに除く。引数の順を保ち、重複は除かない |
+| `fix_paths(paths, fixes, comment_langs) -> dict[str, int]` | `adoc_files(paths)` の各ファイルに `apply_fixes` を当て、置き換えがあったファイルだけを書き戻し、`{パス: 置き換えの数}` を返す。ファイルは改行コードを変換せずに読み書きする (行末に残る CR は規則にも範囲の判定にもかからないため、CRLF と LF が混ざったファイルも、置き換えた部分のほかは変わらない) |
+| `_comment_start(line) -> int \| None` | コードの行で、コメントが始まる位置 (「規則を当てる範囲」のコメントの規則)。`check-code.py` が使う |
 
 既知の限界: 「調整」(reconcile の誤訳) のように、通常の語と区別できないものは規則にできない。翻訳後のレビューで確認する。
 
@@ -2041,8 +2897,109 @@ python3 tools/translation/check-code.py --fix            # 直せるものをす
   - コメントに見える行がデータかもしれない: JA から取り込んだコメントに日本語がなく、同じ位置の EN の行と違う (Python の三重引用符の中の `#` の行、ヒアドキュメントなど)。訳ではないため、値が変わった可能性がある。同じ値の行がほかにあっても見逃さないよう、ブロック全体ではなく同じ位置の行と比べる
   - 行末の `#` 以降がコメントか判断できない: 9.19 の結合は、引用符を閉じないまま終わる行 (YAML の `Don't` など) では最初の ` #` で行を分ける。その行で引用符の中の `#` 以降を JA から取り込むと、コマンドの違いを見逃す。結合した結果と EN を、引用符を見てコメントを外した部分 (`_lib/terms.py` の `_comment_start`) で比べ、違えばこちらに分ける。こうした行は、行末のコメントを訳していると誤ってこちらに入ることがある
 - `--fix` は前の 2 種類 (と「見出しとして読まれる」もの) を EN の行に戻し、`--fix-whitespace` は空白だけ違うものだけを戻す。内容が違うものは、EN が更新されたのに訳が古いままのこともあるため、前後の本文も原文と比べてから、そのページを指定して `--fix` で直す
-- 直したブロックの行は、元のブロックの同じ位置の行の改行コードにする (LF と CRLF が混ざったページでも、ほかの行を変えない)
-- 報告するものが残れば終了コード 1
+
+#### 引数と終了コード
+
+| 引数 | 説明 |
+|---|---|
+| `paths` (位置, `nargs="*"`) | `.adoc` ファイルかディレクトリ。デフォルト: `["modules"]`。ディレクトリは配下の `.adoc` を再帰的にパス順に集める。直接指定したファイルも `.adoc` だけを対象にし、ほかの拡張子は黙って除く (7 の「ファイルの収集」と異なる) |
+| `--changed BASE` | 7 の「`--changed BASE`」で求めたページだけを対象にする。`paths` と一緒には指定できない |
+| `--diff` | 残ったずれを、差分の形で表示する |
+| `--fix` | 自動では直せないもの以外 (空白だけ違う、内容が違う、見出しとして読まれる) を EN の行に戻す |
+| `--fix-whitespace` | 空白だけ違うものだけを EN の行に戻す。`--fix` と一緒には指定できない |
+
+- リポジトリのルートで実行する。比べるスナップショットは `tools/translation/originals/<パス>` で、`<パス>` は各ファイルの絶対パスをカレントディレクトリからの相対パスに直したもの。`..` で始まるもの (カレントディレクトリの外) は、スナップショットがないものとして扱う
+- `--changed` と `paths` の併用は、`paths` がデフォルトの `["modules"]` と違うかで判定する (`modules` を明示した場合は併用とみなさない)
+
+次の順に調べ、当てはまれば終わる。
+
+| 順 | 条件 | 表示 | 終了コード |
+|---|---|---|---|
+| 1 | `--fix` と `--fix-whitespace` の併用、`--changed` と `paths` の併用 | `argparse` のエラー (`--changed とパスは同時に指定できません` など) | 2 |
+| 2 | `--changed` の Git の実行に失敗した | `Error: ...` (Git の標準エラーを含める) | 7 の表による (変更: 現行は Python の例外のまま 1) |
+| 3 | `--changed` の対象が 0 件 | `<BASE> から変えたページはありません` | 0 |
+| 4 | 存在しないパスがある | `argparse` のエラー `見つかりません (リポジトリのルートで実行しているか確かめる): <パス>, ...` | 2 |
+| 5 | 対象の `.adoc` が 0 件 | `対象の .adoc ファイルがありません` | 7 の表による (変更: 現行は 1) |
+| 6 | 検査の後、報告したものが 1 件でも残った | 集計 `<n> 件` | 1 |
+| 7 | 残りがない | 集計 (後述) | 0 |
+
+#### 比べ方と分類の順序
+
+ページごとに:
+
+1. EN と JA のコードブロックの範囲 (`_embedded_code_ranges`。デリミタと、その直前の属性行・タイトル行) を集める。数が違えば、そのページは比べずに 1 件として報告する
+2. 同じ順番の範囲を組にし、組ごとに 3-7 を行う
+3. 英日とも、開始デリミタより前の行を、属性行、タイトル行の順に並べ直す。EN の前に、9.36 の条件で `[source,text]` を加える
+4. 並べ直した JA が EN と同じなら、ずれではない
+5. JA を EN の行に戻したもの (以下「戻したもの」) と、その戻し方を、次の順に決める。「タイトル JA の EN」は、コードとコメントを EN、タイトルを JA の訳 (EN にタイトルがあるとき) にしたもの (9.19 の結合で、コメントを取り込まないもの。結合できなければ EN のブロックそのもの)
+   a. 9.33 の条件 (`_keep_ja_text_code`) を満たす: 本文は JA、属性行とデリミタは EN にしたもの。戻し方は「訳した本文」
+   b. EN の言語が `_COMMENT_LANGS` にない: タイトル JA の EN。戻し方は「結合」
+   c. EN に訳すコメント (コメントの行か、文字を含む行末のコメント) がない、または JA のコードが EN と対応せず 9.19 の結合ができない: タイトル JA の EN。JA の本文に日本語のコメントがあれば戻し方は「コメントが消える」、なければ「結合」
+   d. 9.19 の方式で結合した結果 (コードは EN、タイトルとコメントは JA) が次のどちらかに当てはまる: タイトル JA の EN。戻し方は「判断できない」
+      - 引用符を見てコメントを外したコードの部分 (`_lib/terms.py` の `_comment_start`。コメントの行は除く) の列が、EN と違う
+      - JA から取り込んだ行のうち、日本語を含まず、同じ位置の EN の行と (空白を正規化して) 違うものがある
+   e. JA の日本語のコメントが、結合した結果に残らない: 結合した結果。戻し方は「コメントが消える」。日本語のコメントは、コメントの行は行全体、それ以外の行は行末のコメント (引用符を見て探し、見つからなければ最初の ` #` 以降) の、前後の空白を除いた文字列で比べる。同じ文字列は出現の数まで照合する (JA に 2 回あり、結合した結果に 1 回なら、消えるものとする)
+   f. 上のどれでもない: 結合した結果。戻し方は「結合」
+6. 戻したものが並べ直した JA と同じで、戻し方が「判断できない」でなければ、ずれではない
+7. 種類を次の順に決める。最初に当てはまったものにする
+   a. 戻し方が「コメントが消える」か「判断できない」: 自動では直せない
+   b. 戻したものと並べ直した JA の行数が同じで、各行が空白の正規化の後に一致する: 空白だけ違う
+   c. 戻し方が「訳した本文」: 内容が違う
+   d. 似ている割合が 0.5 未満: 自動では直せない (EN とほとんど対応しない)
+   e. 上のどれでもない: 内容が違う
+
+   ただし、EN に `[source,text]` を加えていて、戻したものが「`[source,text]` と並べ直した JA」と同じなら、a-e の結果にかかわらず「見出しとして読まれる」にする
+
+- 空白の正規化: 行の前後の空白を除き、連続した空白を 1 つの半角スペースにする
+- 似ている割合: `difflib.SequenceMatcher(None, EN の行の列, JA の行の列, autojunk=False).ratio()`。行を単位にする (文字ではない)。比べる行は、デリミタの間の本文から空行を除き、空白を正規化したもの。各ブロックの言語 (英日それぞれの属性行で決める) が `_COMMENT_LANGS` にあれば、コメントの行を除き、行末のコメントを外す。それ以外の言語の `#` で始まる行は残す (プロンプトや出力の一部)。両方とも空なら 1.0
+
+#### 直し方と行番号
+
+- 直すときは、JA のブロックの範囲 (開始デリミタの前の属性行・タイトル行から、終了デリミタまで) を、戻したものに置き換える。戻したものは属性行、タイトル行の順に並べ直してあるため、直すとこの順になる
+- 1 つのページで複数のブロックを直すときは、下のブロックから置き換える (上のブロックの行数の変化が、下のブロックの位置に影響しないようにするため)
+- コードブロックの数が違うページと、スナップショットがないページは直さない
+- 日本語ファイルは改行コードを変換せずに読み、各行が CRLF かどうかを覚える。比べるのは CR を除いた行。スナップショットは改行コードを変換して読む
+- 直したブロックの行の改行コード: 最後の行を除く k 行目 (0 始まり) は、元のブロックの k 行目の改行コードにする。元のブロックより行が多い場合、はみ出した行は、元のブロックの最後から 2 行目 (終了デリミタの直前の行) の改行コードにする。最後の行 (終了デリミタ) は、元のブロックの最後の行の改行コードにする。ほかの行は変えない
+- 報告する行番号は、ブロックの範囲の最初の行 (属性行かタイトル行があればその行) の、1 始まりの番号。同じページで直したブロックがあれば、報告するブロックより上にあるものの行数の増減 (`[source,text]` を補った、Markdown のフェンスを外した、など) を足し、直した後のファイルでの行番号にする
+
+#### 出力
+
+| 出力 | 書式 |
+|---|---|
+| 直したページ | `CODEFIX     <file> (<n> blocks)`。`n` は直したブロックの数 (1 でも `blocks`) |
+| 残ったずれ | `<file>:<行番号>: <種類の説明>` の後に、`--diff` がなければ `    JA: <行>` と `    EN: <行>`、あれば差分 |
+| コードブロックの数が違うページ | `<file>: コードブロックの数が EN と違うため比べられない (EN <n> / JA <m>。手で確認する)` |
+| スナップショットがないページ | `<file>: スナップショットがないため比べられない (リポジトリのルートで実行しているか確かめる)` |
+| 集計 | 残りがあれば、空行の後に `<n> 件`。なければ、直したブロックがあれば空行の後に `<n> ブロックを EN の行に戻しました`、なければ `EN からずれたコードブロックは見つかりませんでした` |
+
+種類の説明:
+
+| 種類 | 説明 |
+|---|---|
+| 空白だけ違う | `空白だけ違う (--fix で直せる)` |
+| 内容が違う | `内容が違う (--fix で直せる。原文と前後の本文も確認する)` |
+| 見出しとして読まれる | `直前の行が見出しとして読まれる ([source,text] がない。--fix で補う)` |
+| 自動では直せない | `自動では直せない (EN とほとんど対応しない、直すとコメントの訳が消える、または # がコメントか判断できない。手で直す)` |
+
+- `JA:` と `EN:` は、並べ直した JA と戻したものの、最初に違う行。違う行がなく片方が長ければ、長い方の次の行と `(なし)`。違いがなければ (戻し方が「判断できない」で、戻したものが JA と同じ場合) 両方とも `(違いなし)`
+- `--diff` の差分は、並べ直した JA (`--- JA`) から戻したもの (`+++ EN に戻したもの`) への unified diff。前後 1 行の文脈を付け、各行を 4 個の空白で字下げする
+- 順序: ファイルの順に、コードブロックの数が違うページの行か、`CODEFIX` の行 (直した場合) と残ったずれを出す。スナップショットがないページの行は、全ファイルの後にまとめて出す
+- スナップショットがないページとして報告するのは、パスに `pages` の成分があるファイルだけ。`nav.adoc` などは黙って飛ばす
+- 件数 `<n> 件` は、残ったずれのブロックの数、コードブロックの数が違うページの数、スナップショットがないページの数の合計 (ブロックとページの数が混ざる)
+- 直したブロックがあり、残りもある場合、集計は `<n> 件` だけ (直した数は `CODEFIX` の行で分かる)
+
+この `CODEFIX` は `check-code.py` の出力で、今も使う。9.32 で廃止した `CODEFIX` は、`sync-translate.py` の中で、見出しが変わったセクションのコードを EN に戻していた処理のログで、別のもの。
+
+出力例 (`check-code.py --fix-whitespace modules/example`。ファイル名と内容は架空のもの):
+
+```
+CODEFIX     modules/example/pages/page-a.adoc (1 blocks)
+modules/example/pages/page-b.adoc:42: 内容が違う (--fix で直せる。原文と前後の本文も確認する)
+    JA: oc get vmi -n デモ
+    EN: oc get vmi -n demo
+
+1 件
+```
 
 既知の限界: ヒアドキュメント、YAML のブロックスカラー、Python の三重引用符の中にある `#` の行は、データであってもコメントとして扱う。日本語に訳されていれば、訳したコメントとみなしてずれにしない (日本語がなく EN と違うものは報告する)。翻訳 (9.19) もこれらの行をコメントとして訳すため、区別するには言語ごとの構文解析が必要になる。日本語版でこうした行が訳されていないかは、レビューで確認する。
 
@@ -2075,11 +3032,25 @@ Asciidoctor は、段落の 1 行目の直後に下線の行があると、2 行
 
 `[source,text]` は、日本語版のほかの出力例でも使っている形で、ハイライトはされない。
 
+判定と出力の詳細:
+
+- 見出しになる行かどうかは、行末の空白を除いた行について判定する。文字の種類は Unicode の一般カテゴリ `Lu`、`Ll`、`Lt`、`Lm`、`Lo`、`Nl`、`Nd` を文字とみなす。段落の行かどうかの判定では、`//` のコメント、`+` (リスト継続)、属性定義 (`:name:`)、ブロックマクロ (`name::...[]`)、表の区切り (`|===`)、同じ英数字以外の文字が 4 つ以上並んだ行 (区切り行) を段落の行とみなさない
+- `SETEXT <file>:<n>` の `n` は、挿入した `[source,text]` の行の、挿入後の 1 始まりの行番号。位置を対応づけられないときの `WARNING <file>:<n> ... may be read as a heading` の `n` は、挿入前の、見出しになる行の行番号
+- 翻訳の補完で EN を読めない場合 (`TARGET` の版の同じパスに英語のファイルがない場合) は、EN と比べずに、見出しになる形の候補をすべて補う
+- `check-terms.py --fix` は EN を使わず、直す前と後の候補の位置を比べる。手順:
+  1. 直す前に、対象の各ファイルの候補 (`_setext_title_delims`。属性行もタイトル行もないコードブロックの開始デリミタで、直前の行が見出しになるもの) の行の位置を覚える。ファイルは改行コードを変換せずに読み、`\n` で行に分ける
+  2. 用語の修正と書式整形 (7.9) の後に、置き換えがあったファイルだけ、もう一度候補を求める
+  3. 直す前になかった位置の候補だけに、開始デリミタの直前に `[source,text]` の行を入れる。改行コードは、そのデリミタの行に合わせる。下の候補から入れる
+  4. 入れた行ごとに `SETEXT <file>:<n>` を出す。`n` は、入れた後のファイルでの、入れた行の 1 始まりの行番号
+- 位置で比べられるのは、用語の修正も書式整形も行の数を変えないため (`_TERM_FIXES` の置換に改行を含めない。7.9 の処理は行ごとに行う)
+- 直す前からある候補には入れない。`----` を下線にした本物の見出しと、以前から `[source,text]` のない短い行の両方が該当する。後者は `check-code.py` が「見出しとして読まれる」と報告する (9.35)
+- 用語の修正のないファイルは、書式整形も補完も行わない
+
 既知の限界: `----` を下線にした本物の見出し (setext 形式) を使うページは扱えない。ブロックパーサ (`parse_blocks`)、`_embedded_code_ranges`、`check-code.py` は `----` を常にコードブロックのデリミタとして扱うため、下線と開始デリミタを組にしてしまう。このプロジェクトの原文は `==` の見出しだけを使う。
 
 見出しになる形は、コードブロックの直前の行についてだけ調べる。`====` などほかのデリミタの直前の行は調べない (今のページで段落の行の直後にある `====` は、どれも見出しになる長さではない)。
 
-## 10. 既存翻訳の初期化手順
+## 10. 初期化と通常の同期の手順
 
 本リポジトリには、ツール導入前に翻訳済みのファイルが 53 件 (他に JA 独自ファイル 5 件) 存在する。これらを正しく管理対象に登録するには、**翻訳元となった時点の upstream コンテンツ** を基準にスナップショットを取る必要がある。
 
@@ -2149,6 +3120,89 @@ sync-translate.py 実行後:
 - fork 後にこのリポジトリ側でレビュー・修正を加えたファイル (例: `first_review` ブランチでの変更) は、日本語テキストが更新されているが、スナップショットの基準は fork 時点の英語のままとなる。これは正しい動作であり、upstream 側の変更のみを追跡する設計に合致する。
 - AI 翻訳時の構造不一致 (欠損セクション、余剰ブロック) は `sync-translate.py` が自動修正する。`synced` のコードブロックのずれは `check-code.py` で調べて直す (ステップ 5)。
 
+### 10.6 通常の同期の実行と確認
+
+upstream の更新を日本語版に反映する、毎回の同期 (10.2 の初期化の後) の手順と、終わったことの確かめ方。手順の要約は `tools/translation/README.md` と、Claude Code のスキル `translate-sync` (`.claude/skills/translate-sync/SKILL.md`) にもある。これらは本節に合わせる。
+
+#### 実行の判断
+
+- `sync-translate.py` は `--dry-run` でも Gemini API を呼ぶため、料金がかかる。dry-run も本実行も、依頼されたときだけ実行する
+- `--dry-run` は訳文を表示しない。訳の品質を確かめるときは、範囲を数ページに絞って本実行し、翻訳ブランチの差分を見る。続けて全体を実行するときは、試行の結果をコミットしてから、別のブランチ名 (`--branch translate/<日付>-full` など) で実行する (同じ名前のブランチがあると始められない)。新しいブランチは現在のブランチから作るため、試行の結果を引き継ぐ。試行で確定したページは、英語の変化がないため処理し直さない
+- モデルと thinking level は、指定がなければデフォルト (7.4) を使う
+
+#### 実行前の確認
+
+1. ブランチ: 翻訳ブランチは現在のブランチから作る。翻訳の差分だけを PR にするため、ツールの修正などは先に main にマージし、最新の main から始める
+2. 作業ツリー: `git status --porcelain` が空 (未コミットの変更があると、本実行は始まらない)
+3. API キー: 実行のたびに、環境変数 `GEMINI_API_KEY` でコマンドに渡す。キーを表示したり、コマンド、ファイル、設定に書いたりしない (保管の方法は README)
+4. upstream: `git remote get-url upstream` が英語版のリポジトリを指す (fetch はツールが行う)
+
+#### 実行
+
+```bash
+set -o pipefail
+python3 tools/translation/sync-translate.py 2>&1 | tee /tmp/translate-$(date +%Y%m%d-%H%M).log
+```
+
+- ログを残す (後の確認で使う)。`tee` を使うときは `set -o pipefail` を付け、translate の終了コードを受け取る
+- 全体の翻訳は数十分かかる
+- 最初の `TARGET` の行の SHA を控える。後の確認は、upstream がその後に進んでも同じ版で行うため、この SHA を `--upstream-ref` に渡す
+- 終了コードが 1 の場合 (`INCOMPLETE`、`HOLD`、`ERROR` が残った) と、中断した場合 (Ctrl+C は 130) は、下の表で片付けてから、同じコマンドに `--resume` を付けて再開する (`paths`、`--upstream-ref`、`--branch`、`--dry-run` は付けない)。プログレスファイル (`tools/translation/.translate-progress.json`) は手で消さない。成功した訳はキャッシュから使うため、API を呼び直すのは失敗したブロックだけ
+
+| 残ったもの | 対応 |
+|---|---|
+| `INCOMPLETE` | そのまま `--resume` する (失敗したブロックだけを訳し直す) |
+| `HOLD` | 日本語の統合された段落を英語に合わせて分けてから (1.3 のルール 1、5.6)、`--resume` する |
+| `ERROR ... changed after it was written` | メッセージのとおり、日本語を確かめて `sync-mark.py --upstream-ref <SHA> <file>` で確定するか、元に戻してから `--resume` する (9.16) |
+| `ERROR ... (JA file not found)` | 日本語ファイルがない理由を確かめる (誤って消したなら Git で戻す) |
+
+`UNTRACKED` (マニフェストにない日本語ファイルがあるため、新規ページを作らなかった) は失敗ではない。そのページを使うなら `sync-init.py` で登録し、次の実行で同期する。
+
+#### 完了の条件
+
+順に確かめ、結果を報告する。
+
+1. **ログ**: 終了コードが 0。`INCOMPLETE`、`HOLD`、`ERROR`、`Failed blocks` がなく、プログレスファイルが消えている。次の行は、対象のファイルを一覧にして報告する
+   - 確認が必要なもの: `WARNING` のすべて (`(review needed)` のもの、`unresolved reference`、`was replaced with EN`、`code inside the block did not match EN`、`had no matching JA line`、`may be read as a heading`、`duplicate headings` など)、`REVIEW`、`TERMCHECK`
+   - 周りで内容の重複や欠けを確かめるもの: `MERGED`、`SPLIT`、`RETRANSLATE`、`REFSKIP`、`DEDUP`
+   - 起きたことの記録: `SETEXT`、`TERMFIX`、`HEADFIX`、`POSTFIX`、`REPAIRED`、`UNTRACKED`、`NOTE`
+   - インライン check の行 (`OUTDATED`、`NEW`、`REMOVED`、`MOVED`、`RENAMED`、`MISSING`、`STALE`、`UNTRANSLATED`、`NEW PAGE`、`DELETED PAGE`) は、この実行で反映したものの一覧。`MISSING` と `STALE` は以前の訳の欠けを見つけたもので、報告に含める
+
+   再開したときの `SKIP <file> (already finalized)` は、確定済みのファイルを飛ばした表示で、問題ではない。旧実装の `MARKED`、`PENDING`、`SKIP ... (JA file not found)`、翻訳の中の `CODEFIX` は出ない (7.4「ログのラベル」)
+2. **カバレッジ**: `python3 tools/translation/sync-check.py --dry-run --upstream-ref <TARGET の SHA>` (範囲を指定した実行では、その範囲も渡す) で、`OUTDATED`、`NEW`、`REMOVED`、`MOVED`、`RENAMED`、`MISSING`、`UNTRANSLATED`、`STALE`、`REVIEW`、`HOLD`、`NEW PAGE`、`DELETED PAGE` がない。確定したファイルはスナップショットが対象版になっているため、英語の変化は出ない。`--upstream-ref` を付けないと、実行の後に upstream で増えた変更も出る
+   - `STALE` が残ったもの (翻訳のログでは `WARNING ... still stale (review needed)`): 日本語を手で直してから、`sync-mark.py --upstream-ref <TARGET の SHA> <file>` で確定し直す (確定処理が監査し直して `synced` にする。7.3)
+   - `UNTRANSLATED` が残ったもの (新規ページの失敗ブロック): `--resume` か次の実行で訳す
+3. **構造**: `python3 tools/translation/validate-structure.py --strict` (範囲を指定した実行では、その範囲) で、違反と検査不能がない (7.6)。違反が出たら、英語の段落と 1 対 1 になるように日本語を直す
+4. **重複**: `python3 tools/translation/find-duplicates.py` で、翻訳で追加した行の重複を調べる (7.8)。見つかったら英語の原文と比べ、取り違えなら直す (近くで別の項目が欠けていることが多い)。英語自体が重複しているもの (nav.adoc の同じ xref など) はそのままにする
+5. **書式**: 3 つの整形スクリプトを `--dry-run` で実行し、変更が 0 件 (7.9)。翻訳は今回訳したブロックを整形するが、保持したブロックは整形しない。0 件にならない場合は、今回の差分によるものかを確かめてから直す
+6. **用語**: `python3 tools/translation/check-terms.py --changed main` が 0 件 (9.34)。残るのは、見出しの中のもの (`見出しの中なので手で直す`) と、原文を見て直すもの (`原文を見て手で直す`)。見出しを直すときは、その見出しへのページ内参照 (`<<...>>`) がないか確かめる。翻訳は保持したブロックの用語を直さないため、変えたファイルの以前からの問題も出る。直すか、理由を添えて報告する。規則にできない誤訳 (reconcile を「調整」と訳すなど) はレビューで確かめる
+7. **コード**: `python3 tools/translation/check-code.py --changed main` (9.35)。`空白だけ違う` ものは `--fix-whitespace`、`直前の行が見出しとして読まれる` ものは `--fix` で直す。`内容が違う` ものは、前後の本文も原文と比べてから、そのページを指定して `--fix` で直す。`--fix` と `--fix-whitespace` はページの中の直せるものをすべて直すため、意図して直した図 (8 を参照) があるページでは使わず、手で直す。`自動では直せない` ものと、コードブロックの数が違うページは、原文と比べて手で直す。`sync-init.py` でマニフェストを作り直した後は、`--changed` を付けずに全体を調べる
+8. **罫線図**: `python3 tools/translation/check-diagrams.py --upstream-ref <TARGET の SHA> <今回変えたファイル>` で、直す枠がない (終了コード 0。7.7)。図の中は英語のままにする。`upstream にもあり` のずれは終了コードに入らない。日本語版で直してもよいが、直した図は `check-code.py` が EN とのずれ (`空白だけ違う` か `内容が違う`) として報告し続ける。`--fix` や `--fix-whitespace` で戻さない。引数なしで実行すると `modules/` 全体を調べる (翻訳と関係のない既存のずれも出る)
+9. **ビルド**: `npm run build` が成功する
+10. **レビュー**: 変更したファイルをモジュールごとに分け、並列にレビューする (このリポジトリではサブエージェント `ja-translation-reviewer`)。次の点は必ず確かめる
+    - `<<...>>` で項目を並べた目次 (例: `modules/getting-started/pages/install-openshift-virtualization.adoc`) に、重複や欠けがないか (9.26 の既知の限界)
+    - `MERGED` のブロックの周りと、`find-duplicates.py` が出した行の周りで、内容の重複や欠けがないか
+    - `SPLIT` で分けたブロックと、`RETRANSLATE`、`REVIEW` で英語から訳したブロックが、英語と対応しているか
+    - `WARNING duplicate headings` と `heading may belong to another section` が出たファイルの見出しの構成
+
+問題を直すときは、日本語ファイルを直接直す。英語と日本語のブロックを 1 対 1 に保つ (段落を結合しない、空行を消さない。1.3)。結合すると、次の同期で照合がずれ、内容の重複や欠けの原因になる。Claude Code で直すと、編集フック (8.2) がそのファイルの全体を整形する。
+
+#### 終わったら
+
+- コミット、push、PR の作成は、上の確認を終えてから行う (`sync-translate.py` は行わない。7.4)
+- PR の説明には、翻訳したファイルの数、上の各確認の結果、レビューで見つけた点とその対応を書く (書く言語などはリポジトリの規約による)
+
+#### 旧手順からの変更
+
+README とスキルの手順は、次の点を本節に合わせて直す。
+
+- 完了の判定は、`MARKED` の行と `SKIP` の有無ではなく、終了コードと、`INCOMPLETE`、`HOLD`、`ERROR` の有無で行う
+- カバレッジの確認に `PENDING` はない (英語の変化を保存しないため。7.2)。`TARGET` の SHA を渡して確かめる
+- 罫線図の確認にも `TARGET` の SHA を渡す
+- 翻訳のログに `CODEFIX` は出ない (9.32)。`CODEFIX` は `check-code.py` の出力にだけある
+- 中断した後の再開は、ファイルの途中からでも、成功した訳をキャッシュから使う (7.4 ステップ 8e)。README の「翻訳途中のファイルは最初から再翻訳される」は当てはまらない
+- 構造の確認は、7.6 の変更 (アンカーだけの `block_attribute` を数えない、コードブロックを比べない) の後は、違反が 0 件であることを条件にできる。変更の前は、タイトルの訳や JA にだけあるアンカーも違反として出る
+
 ---
 
 ## 11. 受け入れ条件と回帰テスト (版間の対応づけ)
@@ -2187,4 +3241,5 @@ sync-translate.py 実行後:
 実装は 2 つの PR に分ける。
 
 - **PR 1** (版間の対応づけ、`sync-check.py` の報告、`sync-status.py`): 報告だけを変える (check の報告は `--dry-run` かどうかによらず新しい対応づけで出す)。`sync-check.py --dry-run` と `sync-status.py` を実行しても、マニフェスト (version 1 のまま) と `originals/` がバイト単位で変わらないことを CLI で確かめる。非 dry-run の check の書き込みは、PR 2 まで旧実装のまま (既存の E2E が `outdated` の保存を前提にしているため)。このため PR 1 の報告は、旧実装の check が書いた状態を、スナップショットに対する日本語の状態として読む: `outdated` と `removed` は `synced` (スナップショットに対する訳はある)、スナップショットにある ID の `new` はメモリ上で監査し直して `untranslated` か `stale` として表示し (どちらでもなければ `UNTRANSLATED (legacy new)`)、スナップショットにない ID の `new` (旧 check が upstream の ID で追加したもの) は無視する。version 1 のマニフェストで、ファイルがバイト単位で変わらないことと `STALE` の表示を、あわせて確かめる。status は、「要反映、翻訳 0 件」(並べ替えだけ、空行だけ、削除だけ)、同じページで「要反映」と「未訳あり」の両方、「upstream で削除」を、期待する出力として確かめる
-- **PR 2** (translate、mark、再開、nav、マニフェスト version 2、check の書き込み): 非 dry-run の check がマニフェストに書くのは監査の結果だけであることを CLI で確かめる。11.1 の受け入れ条件はこの PR で満たす
+- **PR 2** (translate、mark、再開、nav、マニフェスト version 2、check の書き込み): 非 dry-run の check がマニフェストに書くのは監査の結果だけであることを CLI で確かめる。11.1 の受け入れ条件はこの PR で満たす。今回訳したブロックだけを整形するための `format_text` (7.9) もこの PR で加える
+- **補助ツールの変更** (7.6-7.9、8.2、9.34、9.35 の「変更」。検査ツールの終了コード、`validate-structure.py`、`check-diagrams.py`、`find-duplicates.py`、書式整形の規則): 同期の作り直しとは独立しているため、PR 2 の後に別の PR にする。書式整形の規則を変えると、編集フックと `check-terms.py --fix` を通じて既存のページの書式も変わるため、その PR で `--dry-run` の結果を確かめてから当てる
