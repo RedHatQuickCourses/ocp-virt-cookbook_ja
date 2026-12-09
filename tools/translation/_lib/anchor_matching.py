@@ -83,6 +83,18 @@ def _extract_delimited_content(
     return lines[first + 1 : last]
 
 
+def block_refs(block: Block) -> frozenset[str]:
+    """ブロックの全行にある、翻訳しても変わらない参照の集合を返す。
+
+    xref の参照先、URL、画像、include 先 (SYNC-SPEC 5.3)。同じ参照が何度
+    現れても 1 つと数え、マクロの種類はキーに含めない。
+    """
+    return frozenset(
+        next(g for g in m.groups() if g)
+        for m in _RE_INVARIANT_REFS.finditer("\n".join(block.lines))
+    )
+
+
 # ---------------------------------------------------------------------------
 # フィンガープリント抽出
 # ---------------------------------------------------------------------------
@@ -171,10 +183,7 @@ def extract_fingerprint(block: Block) -> tuple | None:
 
     # --- prose / list_item: 参照を含む場合のみ ---
     if bt in ("prose", "list_item"):
-        refs = sorted({
-            next(g for g in m.groups() if g)
-            for m in _RE_INVARIANT_REFS.finditer("\n".join(block.lines))
-        })
+        refs = sorted(block_refs(block))
         if refs:
             return ("refs", bt, tuple(refs))
         return None
@@ -400,13 +409,30 @@ def classify_unmatched_en_blocks(
     Returns:
         ``(missing, absorbed)`` — どちらも EN ブロックインデックスの昇順リスト。
     """
+    missing, absorbed = classify_unmatched_en_blocks_with_hosts(
+        en_blocks, ja_blocks, matches
+    )
+    return missing, sorted(absorbed)
+
+
+def classify_unmatched_en_blocks_with_hosts(
+    en_blocks: list[Block],
+    ja_blocks: list[Block],
+    matches: list[tuple[int, int]] | None = None,
+) -> tuple[list[int], dict[int, int]]:
+    """:func:`classify_unmatched_en_blocks` と同じ判定で、統合先も返す。
+
+    Returns:
+        ``(missing, absorbed)``。``absorbed`` は ``{統合済みの EN ブロック:
+        統合先の JA ブロックに対応する隣の EN ブロック}`` (SYNC-SPEC 5.6)。
+    """
     if matches is None:
         matches = match_blocks(en_blocks, ja_blocks)
     en_to_ja = dict(matches)
 
     unmatched = [i for i in range(len(en_blocks)) if i not in en_to_ja]
     missing: list[int] = []
-    absorbed: list[int] = []
+    absorbed: dict[int, int] = {}
 
     # 連続する未対応ブロックを 1 つの列として扱う
     runs: list[list[int]] = []
@@ -430,20 +456,21 @@ def classify_unmatched_en_blocks(
         # 分割点を探す (EN の「説明 + 箇条書き」が 2 組続き、JA でそれぞれ
         # 1 ブロックに統合された場合、未対応ブロックの統合先が前後で異なる)。
         prev_nb, next_nb = run[0] - 1, run[-1] + 1
-        best_absorbed: list[int] = []
+        best_absorbed: dict[int, int] = {}
         for k in range(len(run) + 1):
             left, right = run[:k], run[k:]
-            got = (left if _absorbable(left, prev_nb) else []) + (
-                right if _absorbable(right, next_nb) else []
-            )
+            got: dict[int, int] = {}
+            if _absorbable(left, prev_nb):
+                got.update((i, prev_nb) for i in left)
+            if _absorbable(right, next_nb):
+                got.update((i, next_nb) for i in right)
             if len(got) > len(best_absorbed):
                 best_absorbed = got
-        absorbed.extend(best_absorbed)
+        absorbed.update(best_absorbed)
         missing.extend(i for i in run if i not in best_absorbed)
 
     missing.sort()
-    absorbed.sort()
-    return missing, absorbed
+    return missing, dict(sorted(absorbed.items()))
 
 
 _RE_LIST_MARKER = re.compile(r"^(\*+|\.+|-)\s")
@@ -472,6 +499,25 @@ def split_absorbed_blocks(
         ``{EN ブロックのインデックス: その EN ブロックに対応する JA の行}``。
         統合先のブロックも含む。分割できない統合は含めない。
     """
+    return {
+        i: lines
+        for i, (_, lines) in split_absorbed_blocks_with_hosts(
+            en_blocks, ja_blocks, matches
+        ).items()
+    }
+
+
+def split_absorbed_blocks_with_hosts(
+    en_blocks: list[Block],
+    ja_blocks: list[Block],
+    matches: list[tuple[int, int]] | None = None,
+) -> dict[int, tuple[int, list[str]]]:
+    """:func:`split_absorbed_blocks` と同じ分割で、受け皿も返す。
+
+    Returns:
+        ``{EN ブロック: (受け皿の JA ブロックに対応する隣の EN ブロック,
+        その EN ブロックに対応する JA の行)}``。
+    """
     if matches is None:
         matches = match_blocks(en_blocks, ja_blocks)
     en_to_ja = dict(matches)
@@ -487,26 +533,27 @@ def split_absorbed_blocks(
     def n_lines(i: int) -> int:
         return len(en_blocks[i].lines)
 
-    def slices(ids: list[int], host: list[str]) -> dict[int, list[str]] | None:
+    def slices(ids: list[int], host: list[str], nb: int
+               ) -> dict[int, tuple[int, list[str]]] | None:
         if len(host) != sum(n_lines(i) for i in ids):
             return None
-        out: dict[int, list[str]] = {}
+        out: dict[int, tuple[int, list[str]]] = {}
         pos = 0
         for i in ids:
             part = host[pos:pos + n_lines(i)]
             pos += n_lines(i)
             if _list_marker(part[0]) != _list_marker(en_blocks[i].lines[0]):
                 return None
-            out[i] = part
+            out[i] = (nb, part)
         return out
 
-    result: dict[int, list[str]] = {}
+    result: dict[int, tuple[int, list[str]]] = {}
     used_hosts: set[int] = set()
     for seg in segments:
         prev_nb, next_nb = seg[0] - 1, seg[-1] + 1
         for k in range(len(seg) + 1):
             left, right = seg[:k], seg[k:]
-            plan: dict[int, list[str]] = {}
+            plan: dict[int, tuple[int, list[str]]] = {}
             hosts: list[int] = []
             ok = True
             for part, nb, ids in (
@@ -518,7 +565,7 @@ def split_absorbed_blocks(
                 if nb not in en_to_ja or en_to_ja[nb] in used_hosts:
                     ok = False
                     break
-                got = slices(ids, ja_blocks[en_to_ja[nb]].lines)
+                got = slices(ids, ja_blocks[en_to_ja[nb]].lines, nb)
                 if got is None:
                     ok = False
                     break
@@ -550,6 +597,39 @@ def find_unmatched_en_blocks(
     """
     missing, _ = classify_unmatched_en_blocks(en_blocks, ja_blocks)
     return missing
+
+
+_RE_ANCHOR_ONLY = re.compile(r"^\s*(\[\[[^\]]+\]\]|\[#[^\]]+\])\s*$")
+
+
+def ja_only_anchor_blocks(
+    ja_blocks: list[Block], matched_ja: set[int]
+) -> dict[int, list[str]]:
+    """EN に対応しないアンカーだけのブロックを、直後の JA ブロックに対応づける。
+
+    空行を挟まずに直後のブロックが続くものだけを対象にする (SYNC-SPEC 9.29)。
+    アンカーだけのブロックが空行なしで連続する場合 (``[[a]]``、``[[b]]``、
+    見出し) は、まとめて最後の直後のブロックに元の順で付ける。
+
+    Returns:
+        ``{直後の JA ブロックのインデックス: アンカー行}``。
+    """
+    out: dict[int, list[str]] = {}
+    for j, b in enumerate(ja_blocks):
+        if (
+            j in matched_ja
+            or b.block_type != "block_attribute"
+            or not b.lines
+            or not all(_RE_ANCHOR_ONLY.match(line) for line in b.lines)
+            or j + 1 >= len(ja_blocks)
+        ):
+            continue
+        nxt = ja_blocks[j + 1]
+        if nxt.start_line != b.end_line + 1:
+            continue
+        # 直前から運んできたアンカーの後に、このブロックのアンカーを続ける
+        out[j + 1] = out.pop(j, []) + list(b.lines)
+    return out
 
 
 # ---------------------------------------------------------------------------

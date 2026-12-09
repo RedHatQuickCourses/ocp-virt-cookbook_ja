@@ -138,6 +138,46 @@ def git_ls_tree(ref: str, path: str = "modules/") -> list[str]:
     return [p for p in result.stdout.split("\0") if p]
 
 
+class GitError(RuntimeError):
+    """Git コマンドの失敗。メッセージに Git の標準エラーを含む。"""
+
+
+def git_ls_tree_checked(ref: str, path: str = "modules/") -> list[str]:
+    """:func:`git_ls_tree` と同じ一覧を返す。失敗したら :class:`GitError`。
+
+    空の一覧として扱うと、全ページが削除されたと誤判定するため、読めない
+    場合はエラーにする (SYNC-SPEC 7.2 の処理フロー 3)。
+    """
+    result = subprocess.run(
+        ["git", "ls-tree", "-r", "-z", "--name-only", ref, path],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+    )
+    if result.returncode != 0:
+        raise GitError(
+            f"git ls-tree {ref} {path} failed: {result.stderr.strip()}"
+        )
+    return [p for p in result.stdout.split("\0") if p]
+
+
+def git_resolve_commit(ref: str) -> str:
+    """参照を完全なコミット SHA に解決する (``git rev-parse --verify <ref>^{commit}``)。
+
+    Raises:
+        GitError: 解決できない場合 (Git の標準エラーを含む)。
+    """
+    result = subprocess.run(
+        ["git", "rev-parse", "--verify", "--quiet", f"{ref}^{{commit}}"],
+        capture_output=True,
+        text=True,
+    )
+    if result.returncode != 0 or not result.stdout.strip():
+        detail = result.stderr.strip() or "not a commit"
+        raise GitError(f"cannot resolve {ref}: {detail}")
+    return result.stdout.strip()
+
+
 def git_remote_exists(remote: str) -> bool:
     """指定された名前の Git リモートが存在するかを確認する。
 

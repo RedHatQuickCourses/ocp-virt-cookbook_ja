@@ -200,21 +200,16 @@ def parse_blocks(content: str) -> list[Block]:
         """蓄積中の block_attribute / block_title を単独ブロックとして確定する。"""
         nonlocal pending_attrs, pending_attrs_lines, pending_attrs_start
         nonlocal pending_title, pending_title_line, pending_title_start
-        line_idx = pending_attrs_start
-        for i, attr_line in enumerate(pending_attrs_lines):
-            _finalize_block(
-                "block_attribute",
-                [attr_line],
-                line_idx + i,
-                line_idx + i,
-            )
+        # ファイル上の行の順に確定する (SYNC-SPEC 2.4.1)。属性行は
+        # pending_attrs_start から連続し、タイトル行はその前か後にある
+        pending: list[tuple[int, str, str]] = [
+            (pending_attrs_start + i, "block_attribute", attr_line)
+            for i, attr_line in enumerate(pending_attrs_lines)
+        ]
         if pending_title_line is not None:
-            _finalize_block(
-                "block_title",
-                [pending_title_line],
-                pending_title_start,
-                pending_title_start,
-            )
+            pending.append((pending_title_start, "block_title", pending_title_line))
+        for line_no, btype, text in sorted(pending, key=lambda t: t[0]):
+            _finalize_block(btype, [text], line_no, line_no)
         _clear_pending()
 
     def _clear_pending() -> None:
@@ -359,6 +354,14 @@ def parse_blocks(content: str) -> list[Block]:
                 continue
             # block_title も蓄積可能 (spec: EXPECT_DELIMITED で .テキスト)
             if _RE_BLOCK_TITLE.match(line) and not _RE_LITERAL_DELIM.match(line):
+                if pending_title_line is not None:
+                    # 2 つ目のタイトル: 待機中の属性行とタイトル行を単独ブロック
+                    # として確定し、この行を再処理する (前のタイトル行を
+                    # 上書きして失わないため。SYNC-SPEC 2.4.1)
+                    _flush_pending_attrs_as_blocks()
+                    state = _State.NORMAL
+                    reprocess_line = (line_num, line)
+                    continue
                 pending_title = line
                 pending_title_line = line
                 pending_title_start = line_num
@@ -689,6 +692,49 @@ def _extract_anchor_from_attrs(attrs: list[str]) -> str | None:
     return None
 
 
+_RE_INLINE_ANCHOR = re.compile(r"\[\[([^\]]+)\]\]")
+
+
+def _page_explicit_anchors(blocks: list[Block]) -> set[str]:
+    """ページ内の明示アンカー (``[[id]]``、``[#id]``) をすべて集める。
+
+    単独の ``block_attribute``、ブロックにまとめられた属性行、見出しの行の
+    中のアンカーを対象にする。``~2`` などの番号がこれらと重ならないように
+    するため (SYNC-SPEC 3.4)。
+    """
+    anchors: set[str] = set()
+    for block in blocks:
+        lines = block.lines if block.block_type == "block_attribute" else block.attrs
+        for line in lines:
+            anchor = _extract_anchor_from_attrs([line])
+            if anchor:
+                anchors.add(anchor)
+        if block.block_type == "section_header" and block.lines:
+            anchors.update(_RE_INLINE_ANCHOR.findall(block.lines[0]))
+    return anchors
+
+
+def _unique_section_slug(
+    parent: list[str], slug: str, used_paths: set[str], anchors: set[str]
+) -> str:
+    """同じセクションパスが既にあれば、slug に ``~2``、``~3`` ... を付ける。
+
+    付けた結果が、それまでに使ったパスか、ページ内の明示アンカーと同じに
+    なる番号は使わない (SYNC-SPEC 3.4 の規則 3)。
+    """
+    if "/".join(parent + [slug]) not in used_paths:
+        return slug
+    k = 2
+    while True:
+        candidate = f"{slug}~{k}"
+        path = "/".join(parent + [candidate])
+        # 明示アンカーとは、slug としても、親を含むパスとしても比べる
+        # (``/`` を含むアンカー ``[[parent/s~2]]`` がパスと同じになるため)
+        if candidate not in anchors and path not in anchors and path not in used_paths:
+            return candidate
+        k += 1
+
+
 def generate_block_ids(blocks: list[Block]) -> None:
     """各ブロックにブロック ID とセクションパスを割り当てる。
 
@@ -700,6 +746,8 @@ def generate_block_ids(blocks: list[Block]) -> None:
     セクションパスは見出しレベルに基づく階層構造を持つ。例えば
     ``== Method 1`` の下の ``=== When to Use`` は
     ``method-1/when-to-use`` となり、同名サブセクションの衝突を防ぐ。
+    同じページで同じパスが 2 回目以降に現れた場合は、その階層の slug に
+    ``~2``、``~3`` ... を付ける。
 
     Args:
         blocks: :func:`parse_blocks` が返したブロックのリスト。
@@ -709,6 +757,8 @@ def generate_block_ids(blocks: list[Block]) -> None:
     level_slugs: dict[int, str] = {}
     # セクション内のブロック種別ごとのカウンター
     ordinal_counters: dict[str, int] = {}
+    anchors = _page_explicit_anchors(blocks)
+    used_paths: set[str] = {"_root"}
 
     for i, block in enumerate(blocks):
         if block.block_type == "section_header":
@@ -727,17 +777,17 @@ def generate_block_ids(blocks: list[Block]) -> None:
                 if prev.block_type == "block_attribute":
                     anchor = _extract_anchor_from_attrs(prev.lines)
 
-            slug = anchor if anchor else _slugify(heading_text)
+            slug = anchor if anchor else (_slugify(heading_text) or "_empty")
 
-            # このレベルのスラグを設定し、より深いレベルをクリア
-            level_slugs[level] = slug
-            for lvl in [k for k in level_slugs if k > level]:
+            # より深いレベルと同じレベルのスラグを捨て、親のパスを求める
+            for lvl in [k for k in level_slugs if k >= level]:
                 del level_slugs[lvl]
+            parent = [level_slugs[lvl] for lvl in sorted(level_slugs)]
+            slug = _unique_section_slug(parent, slug, used_paths, anchors)
+            level_slugs[level] = slug
 
-            # 全アクティブレベルから階層パスを構築
-            path_parts = [level_slugs[lvl]
-                          for lvl in sorted(level_slugs)]
-            current_section_path = "/".join(path_parts)
+            current_section_path = "/".join(parent + [slug])
+            used_paths.add(current_section_path)
 
             # カウンターをリセット
             ordinal_counters = {}
@@ -750,6 +800,26 @@ def generate_block_ids(blocks: list[Block]) -> None:
         ordinal_counters[bt] = ordinal + 1
 
         block.block_id = f"{current_section_path}/{bt}/{ordinal}"
+
+
+def find_duplicate_ids(blocks: list[Block]) -> list[tuple[str, int, int]]:
+    """同じブロック ID を持つブロックを探す。
+
+    ID は :func:`generate_block_ids` で重複しないように作るが、想定外の
+    入力に備えて解析の時点で検査する (SYNC-SPEC 3.4)。重複があれば、
+    そのファイルは書き込みの前に保留にする。
+
+    Returns:
+        ``(ID, 最初のブロックの開始行, 重複したブロックの開始行)`` のリスト。
+    """
+    first: dict[str, int] = {}
+    duplicates: list[tuple[str, int, int]] = []
+    for block in blocks:
+        if block.block_id in first:
+            duplicates.append((block.block_id, first[block.block_id], block.start_line))
+        else:
+            first[block.block_id] = block.start_line
+    return duplicates
 
 
 # ---------------------------------------------------------------------------
