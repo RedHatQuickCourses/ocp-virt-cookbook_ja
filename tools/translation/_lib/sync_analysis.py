@@ -1,10 +1,14 @@
-"""1 ファイルの同期状況の分析 (``sync-check.py`` と ``sync-status.py`` が共有する)。
+"""1 ファイルの同期状況の分析。
+
+``sync-check.py``、``sync-status.py``、``sync-translate.py`` のインライン check
+が共有する。
 
 スナップショット・upstream の英語・日本語のテキストを受け取り、版間の対応づけ
 (SYNC-SPEC 5.5)、英日の照合と監査 (5.3、9.26、9.28)、合成 (5.6) を行って、
 報告するブロックの一覧と件数を返す。ファイル、Git、マニフェストを読み書き
-しない (読み取りは呼び出し側が行う。テストで使う側のモジュールの名前を
-差し替えられるようにするため)。
+しない。読み取りは呼び出し側が行う (テストで使う側のモジュールの名前を
+差し替えられるようにするため)。監査の結果のマニフェストへの書き込みも、
+呼び出し側が ``write_audit`` で行う。
 
 順序は 5.6 のとおり、合成 → 監査 → 曖昧な候補の解決 → 表示。監査を反映した
 状態で曖昧な候補を解決するため、JaView には監査後の状態を入れてから合成する。
@@ -22,6 +26,7 @@ from .common import in_scope
 from .composition import SYNCED, Composition, JaView, State, build_ja_view, compose
 from .coverage import _STALE_CHECK_SKIP, stale_refs
 from .en_alignment import EDITED, Alignment, align_blocks
+from .manifest import update_block_status
 
 # 報告のラベルの並び (ファイルの中の表示順)
 LABEL_ORDER = (
@@ -100,6 +105,29 @@ class FileAnalysis:
             or self.reordered
             or self.layout_only
         )
+
+    def summary(self) -> str:
+        """ファイルの見出しの行 (``<file>: 2 outdated, 1 new`` など)。
+
+        報告するブロックがなければ、最初のファイル単位の変化か ``synced``。
+        """
+        counts = self.counts
+        parts = [
+            f"{counts[COUNT_NAMES[label]]} {COUNT_NAMES[label]}"
+            for label in LABEL_ORDER if counts[COUNT_NAMES[label]]
+        ]
+        if parts:
+            return f"{self.rel_path}: {', '.join(parts)}"
+        notes = self.notes()
+        return f"{self.rel_path}: {notes[0] if notes else 'synced'}"
+
+    def report(self) -> list[str]:
+        """``sync-check.py`` の表示 (``--verbose`` なし) と同じ行。"""
+        notes = self.notes()
+        if not self.lines:
+            return [self.summary()] + [f"  {note}" for note in notes[1:]]
+        return ([self.summary()] + [line.render() for line in self.lines]
+                + [f"  {note}" for note in notes])
 
     def notes(self) -> list[str]:
         """ブロックの行のほかに表示する、ファイル単位の英語の変化。"""
@@ -197,12 +225,9 @@ def read_states(
 ) -> tuple[dict[int, State], set[int], set[int]]:
     """マニフェストの状態を読み、監査を反映した旧ブロックの状態を返す。
 
-    version 1 の読み替え (PR 1): ``outdated`` と ``removed`` は同期済みとして
-    読む。``new`` は監査し直し、訳がなければ ``untranslated (missing)``、
-    古ければ ``stale``、どちらでもなければ ``untranslated (legacy new)``。
-    スナップショットにない ID の ``new`` は、旧ブロックに対応しないため
-    読まない。version 2 の ``untranslated`` (``reason``) と ``stale`` は
-    そのまま読む。
+    マニフェストは version 2 (version 1 は読み込みの時点で 6.4.1 の移行を済ませる)。
+    ``untranslated`` (``reason``) と ``stale`` はそのまま読み、``synced`` の
+    ブロックには監査の結果 (``MISSING`` / ``STALE``) を反映する。
 
     Returns:
         ``(状態, 新たに MISSING と判定した旧ブロック, 新たに STALE と判定した旧ブロック)``。
@@ -214,14 +239,7 @@ def read_states(
     for i, b in enumerate(old_blocks):
         info = blocks.get(b.block_id) or {}
         status = info.get("status", "synced")
-        if status == "new":
-            if i in missing:
-                states[i] = ("untranslated", "missing")
-            elif i in stale:
-                states[i] = ("stale", None)
-            else:
-                states[i] = ("untranslated", "legacy new")
-        elif status == "untranslated":
+        if status == "untranslated":
             states[i] = ("untranslated", info.get("reason") or "missing")
         elif status == "stale":
             states[i] = ("stale", None)
@@ -232,6 +250,28 @@ def read_states(
             states[i] = ("stale", None)
             new_stale.add(i)
     return states, new_missing, new_stale
+
+
+def write_audit(file_entry: dict, fa: "FileAnalysis") -> int:
+    """監査の結果をマニフェストのファイルエントリに書く (7.2 の処理フロー 6)。
+
+    ``MISSING`` のブロックを ``untranslated`` (``reason: missing``)、``STALE`` の
+    ブロックを ``stale`` にする。英語の変化、ID とハッシュ、``upstream_commit``、
+    スナップショットは書き換えない。``synced_at`` は変えない。``sync-check.py`` と
+    ``sync-translate.py`` のインライン check が使う。
+
+    Returns:
+        書き換えたブロックの数。
+    """
+    changed = 0
+    for i in sorted(fa.audit_missing):
+        update_block_status(file_entry, fa.old_blocks[i].block_id, "untranslated",
+                            reason="missing")
+        changed += 1
+    for i in sorted(fa.audit_stale - fa.audit_missing):
+        update_block_status(file_entry, fa.old_blocks[i].block_id, "stale")
+        changed += 1
+    return changed
 
 
 # ---------------------------------------------------------------------------

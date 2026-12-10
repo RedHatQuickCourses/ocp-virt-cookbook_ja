@@ -296,23 +296,26 @@ def _run_cli(repos: _Repos, script: str, *args: str, patches=None):
 
 
 class TestSyncInitCoverage(unittest.TestCase):
-    """Bug 1: sync-init.py は JA にないブロックを new で登録する。"""
+    """Bug 1: sync-init.py は JA にないブロックを untranslated (missing) で登録する。"""
 
-    def test_missing_block_registered_as_new(self):
+    def test_missing_block_registered_as_untranslated(self):
         with tempfile.TemporaryDirectory() as tmp:
             r = _Repos(tmp)
             r.init_synced(JA_MISSING)
             st = r.statuses()
-            self.assertEqual(st[SECOND], "new")
+            self.assertEqual(st[SECOND], "untranslated")
             self.assertEqual(
                 {k for k, v in st.items() if v != "synced"}, {SECOND}
             )
+            info = r.manifest()["files"][PAGE]["blocks"][SECOND]
+            self.assertEqual((info["reason"], info["synced_at"]), ("missing", None))
+            self.assertEqual(r.manifest()["version"], 2)
 
 
 class TestSyncCheckCoverage(unittest.TestCase):
-    """sync-check.py: synced なのに JA にないブロックを検出して new に戻す。"""
+    """sync-check.py: synced なのに JA にないブロックを検出して untranslated にする。"""
 
-    def test_missing_block_detected_and_marked_new(self):
+    def test_missing_block_detected_and_marked_untranslated(self):
         with tempfile.TemporaryDirectory() as tmp:
             r = _Repos(tmp)
             r.init_synced(JA_FULL)
@@ -325,19 +328,8 @@ class TestSyncCheckCoverage(unittest.TestCase):
 
             real = r.run_script("sync-check.py")
             self.assertIn(f"MISSING   {SECOND}", real.stdout)
-            self.assertEqual(r.statuses()[SECOND], "new")
-
-    def test_new_block_not_downgraded_to_outdated(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            r = _Repos(tmp)
-            r.init_synced(JA_MISSING)   # SECOND は new
-            changed = EN.replace("Second paragraph", "Second, revised paragraph").replace(
-                "Third paragraph", "Third, revised paragraph")
-            r.commit(r.up, {PAGE: changed})
-            r.run_script("sync-check.py")
-            st = r.statuses()
-            self.assertEqual(st[SECOND], "new")
-            self.assertEqual(st["intro/prose/2"], "outdated")
+            self.assertEqual(r.statuses()[SECOND], "untranslated")
+            self.assertEqual(r.manifest()["files"][PAGE]["blocks"][SECOND]["reason"], "missing")
 
 
 class TestSyncTranslateMain(unittest.TestCase):
@@ -356,7 +348,7 @@ class TestSyncTranslateMain(unittest.TestCase):
             fake = _FakeAI()
             out = _run_main(r, "--branch", "translate/test", fake=fake)
 
-            self.assertIn(f"MISSING     {PAGE}: 1 blocks", out)
+            self.assertIn(f"  TRANSLATED  {SECOND}  (untranslated)", out)
             ja = r.read(PAGE)
             # 欠けていた段落が、1 番目と 3 番目の段落の間に入る
             self.assertRegex(ja, r"最初の段落。\n\n訳文 \d+。\n\n`VolumeSnapshot`")
@@ -366,26 +358,6 @@ class TestSyncTranslateMain(unittest.TestCase):
             self.assertEqual(
                 _git(r.ja, "branch", "--show-current").strip(), "translate/test"
             )
-
-    def test_failed_block_stays_pending_and_resume_retries_it(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            r = self._setup_gap(tmp)
-            out = _run_main(r, "--branch", "translate/test",
-                           fake=_FakeAI(fail_marker="StorageClass"))
-
-            self.assertIn("--resume", out)
-            self.assertEqual(r.statuses()[SECOND], "new")
-            with open(os.path.join(r.ja, PROGRESS), encoding="utf-8") as fh:
-                progress = json.load(fh)
-            self.assertNotIn(PAGE, progress.get("completed_files", []))
-
-            # --resume で、失敗したファイルが再処理される
-            fake = _FakeAI()
-            _run_main(r, "--resume", fake=fake)
-            self.assertEqual(len(fake.calls), 1)
-            self.assertNotIn("Second paragraph", r.read(PAGE))
-            self.assertEqual(set(r.statuses().values()), {"synced"})
-            self.assertFalse(os.path.exists(os.path.join(r.ja, PROGRESS)))
 
     def test_translations_are_formatted(self):
         """step 10: AI の出力に全角括弧や和欧間のスペース抜けがあっても整形される。"""
@@ -397,20 +369,7 @@ class TestSyncTranslateMain(unittest.TestCase):
             self.assertIn("訳文 1 (例) で IP を使う。", ja)
             self.assertNotIn("（", ja)
 
-    def test_new_file_failed_block_stays_new(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            r = _Repos(tmp)
-            r.init_synced(JA_FULL)
-            r.commit(r.up, {NEW_PAGE: EN.replace("= Title", "= Another")})
-            _run_main(r, "--branch", "translate/test",
-                      fake=_FakeAI(fail_marker="StorageClass"))
-
-            self.assertTrue(os.path.exists(os.path.join(r.ja, NEW_PAGE)))
-            st = r.statuses(NEW_PAGE)
-            self.assertEqual(st[SECOND], "new")
-            self.assertEqual(
-                {k for k, v in st.items() if v != "synced"}, {SECOND}
-            )
+    # 失敗したブロックの扱いは test_translate_e2e.py の TR-05 と TR-10
 
 
 class TestGeminiRequests(unittest.TestCase):
@@ -747,11 +706,12 @@ class TestCheckTargets(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             r = _Repos(tmp)
             r.init_pages({PAGE: (EN, JA_FULL), NEW_PAGE: (EN, JA_FULL)})
-            # PAGE はスナップショットがない。NEW_PAGE はスナップショットにない ID の new がある
+            # PAGE はスナップショットがない。NEW_PAGE はスナップショットにない ID がある
             os.remove(os.path.join(r.ja, "tools", "translation", "originals", PAGE))
             r.commit(r.ja, {}, "drop snapshot")
             r.set_status(NEW_PAGE, {"ghost/prose/0": {
-                "status": "new", "en_hash": "0" * 16, "type": "prose", "synced_at": None}})
+                "status": "untranslated", "reason": "missing", "en_hash": "0" * 16,
+                "type": "prose", "synced_at": None}})
             _git(r.up, "rm", "-q", PAGE, NEW_PAGE)
             r.commit(r.up, {}, "delete")
             out = r.run_script("sync-check.py", "--dry-run").stdout
@@ -768,6 +728,8 @@ class TestCheckTargets(unittest.TestCase):
             r.init_pages({PAGE: (EN, JA_FULL), NEW_PAGE: (EN, JA_FULL)})
             changed = EN.replace("Third paragraph", "Third, revised paragraph")
             r.commit(r.up, {PAGE: changed, NEW_PAGE: changed})
+            # どちらも訳漏れがある (監査の結果を書くのは NEW_PAGE だけ)
+            r.commit(r.ja, {PAGE: JA_MISSING, NEW_PAGE: JA_MISSING}, "lose a paragraph")
             before = r.manifest()
 
             # どちらのファイルも同じ内容なので、PAGE の分析だけで重複を起こす
@@ -789,8 +751,10 @@ class TestCheckTargets(unittest.TestCase):
             self.assertIn("duplicate block ID: L7, L9", out)
             after = r.manifest()
             self.assertEqual(after["files"][PAGE], before["files"][PAGE])
-            self.assertEqual(after["files"][NEW_PAGE]["blocks"]["intro/prose/2"]["status"],
-                             "outdated")
+            self.assertEqual(after["files"][NEW_PAGE]["blocks"][SECOND]["status"],
+                             "untranslated")
+            self.assertEqual(after["files"][NEW_PAGE]["blocks"]["intro/prose/2"],
+                             before["files"][NEW_PAGE]["blocks"]["intro/prose/2"])
 
     def test_ck15_only_unmanaged_page_in_scope(self):
         """CK-15: 範囲の中が管理対象外のページだけ"""
@@ -877,7 +841,7 @@ class TestReorderAndHold(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             r = _Repos(tmp)
             r.init_pages({PAGE: (en, ja)})
-            r.set_status(PAGE, {"_root/prose/1": {"status": "new"}})
+            r.set_status(PAGE, {"_root/prose/1": {"status": "untranslated", "reason": "missing"}})
             check = r.run_script("sync-check.py", "--dry-run").stdout
             holds = [x for x in _report(check) if x[0] == "HOLD"]
             self.assertEqual(len(holds), 1)
@@ -889,107 +853,87 @@ class TestReorderAndHold(unittest.TestCase):
             self.assertTrue(body[0].endswith("1 hold"), body)
 
 
+def _to_v1(r: _Repos) -> None:
+    """マニフェストを version 1 の形に戻してコミットする (旧実装の main のマニフェスト)。
+
+    ``untranslated`` と ``stale`` は、旧実装の ``new`` にする。
+    """
+    data = r.manifest()
+    data["version"] = 1
+    for entry in data["files"].values():
+        for info in entry["blocks"].values():
+            if info["status"] in ("untranslated", "stale"):
+                info["status"] = "new"
+            info.pop("reason", None)
+    r.write(r.ja, MANIFEST, json.dumps(data, sort_keys=True, indent=2,
+                                       ensure_ascii=False) + "\n")
+    r.commit(r.ja, {}, "manifest v1")
+
+
 class TestCheckLegacyManifest(unittest.TestCase):
-    """CK-09..11: version 1 のマニフェスト。"""
+    """CK-09、MG-01、MG-06: version 1 のマニフェスト。
+
+    PR 1 の CK-10 (旧 check が書いた状態の読み替え) と CK-11 (旧実装と同じ書き込み) は、
+    PR 2 で MG-03 と CK-20 に置き換えた。
+    """
 
     def test_ck09_dry_run_and_status_do_not_write(self):
         """CK-09: version 1 のマニフェストで --dry-run と sync-status.py"""
         with tempfile.TemporaryDirectory() as tmp:
             r = _Repos(tmp)
             r.init_pages({PAGE: (EN, JA_MISSING)})
+            _to_v1(r)
             r.commit(r.up, {PAGE: EN.replace("Third paragraph", "Third, revised paragraph")})
             before = r.fingerprint()
             out = r.run_script("sync-check.py", "--dry-run").stdout
             self.assertIn("OUTDATED", out)
+            self.assertIn(f"UNTRANSLATED {SECOND}", out)
             status = r.run_script("sync-status.py").stdout
             self.assertIn("要反映", status)
             self.assertEqual(r.fingerprint(), before)
 
-    def test_ck10_states_written_by_old_check(self):
-        """CK-10: 旧実装の check が書いた状態を --dry-run で読む"""
-        en = ("= T\n\n== Intro\n\nFirst about `virtctl`.\n\nSecond about `StorageClass`.\n\n"
-              "See https://example.com/docs for `KubeVirt`.\n\nFourth about `VolumeSnapshot`.\n")
-        ja = ("= T\n\n== はじめに\n\n`virtctl` について。\n\n"
-              "`KubeVirt` のドキュメントを参照。\n\n`VolumeSnapshot` について。\n")
+    def test_mg01_all_synced_v1_is_written_as_v2(self):
+        """MG-01: すべて synced の version 1 は、次に書くときに version 2。synced_at を引き継ぐ"""
         with tempfile.TemporaryDirectory() as tmp:
             r = _Repos(tmp)
-            r.init_pages({PAGE: (en, ja)})
-            r.set_status(PAGE, {
-                "intro/prose/0": {"status": "outdated"},
-                "intro/prose/1": {"status": "new"},     # 訳がない
-                "intro/prose/2": {"status": "new"},     # URL が欠けた訳
-                "intro/prose/3": {"status": "new"},     # どちらでもない
-                "intro/section_header/0": {"status": "removed"},
-                "ghost/prose/0": {"status": "new", "en_hash": "0" * 16,
-                                  "type": "prose", "synced_at": None},
-            })
-            before = r.fingerprint()
-            out = r.run_script("sync-check.py", "--dry-run").stdout
-            self.assertEqual(sorted(_report(out)), sorted([
-                ("UNTRANSLATED", "intro/prose/1", "missing"),
-                ("STALE", "intro/prose/2", "ja: L7"),
-                ("UNTRANSLATED", "intro/prose/3", "legacy new"),
-            ]))
-            self.assertNotIn("ghost", out)
-            self.assertEqual(r.fingerprint(), before)
-
-    def test_ck11_non_dry_run_writes_like_old_check(self):
-        """CK-11: CK-01 と同じ初期状態で、非 dry-run の check"""
-        with tempfile.TemporaryDirectory() as tmp:
-            base = _Repos(os.path.join(tmp, "a"))
-            base.init_pages({INDEX: (_index_en(_TOPICS), _INDEX_JA)})
-            new = _TOPICS[:7] + [_TOPIC7_EDITED, _NEW_TOPIC] + _TOPICS[8:]
-            base.commit(base.up, {INDEX: _index_en(new)})
-            r = base.clone(os.path.join(tmp, "b"))
-            dry = base.run_script("sync-check.py", "--dry-run").stdout
+            r.init_pages({PAGE: (EN, JA_FULL), NEW_PAGE: (EN, JA_FULL)})
+            _to_v1(r)
             before = r.manifest()
-            real = r.run_script("sync-check.py").stdout
-            # 報告は dry-run と同じ (ID がずれただけの件数と集計の行を含む)
-            self.assertEqual(real, dry)
-            self.assertIn("  7 blocks kept (IDs shifted)", real)
-            after = r.manifest()
-            # PR 1 の前の実装 (08aac8e の sync-check.py) が同じ入力で書いた
-            # マニフェスト。ID で比べるため、末尾の Topic 14 が新しい ID /15 に
-            # なる。ハッシュはその実装の出力を固定した値
-            expected = json.loads(json.dumps(before))
-            blocks = expected["files"][INDEX]["blocks"]
-            for k in range(7, 15):
-                blocks[f"topics/list_item/{k}"]["status"] = "outdated"
-            blocks["topics/list_item/15"] = {
-                "type": "list_item",
-                "en_hash": "ac0ec38347e61f98",
-                "status": "new",
-                "synced_at": None,
-            }
-            self.assertEqual(after, expected)
-
-    def test_ck11_ids_follow_new_rule(self):
-        """CK-11: 非 dry-run の書き込みの ID は 3.4 の規則で数える (同名の見出し)
-
-        旧実装は同名の 2 つ目のセクションにも ``setup/prose/0`` を付けたため、
-        既存の ``setup/prose/0`` を誤って ``outdated`` にした。PR 1 では
-        ``setup~2/...`` を ``new`` で加え、既存のブロックは変えない。
-        """
-        en = "= T\n\n== Setup\n\nA about `oc`.\n"
-        ja = "= T\n\n== 設定\n\n`oc` について A。\n"
-        with tempfile.TemporaryDirectory() as tmp:
-            r = _Repos(tmp)
-            r.init_pages({PAGE: (en, ja)})
-            r.commit(r.up, {PAGE: en + "\n== Setup\n\nB about `virtctl`.\n"})
-            before = r.manifest()
+            fp = r.fingerprint()
+            # 読むだけの実行と、書くものがない非 dry-run の check では書かない
+            r.run_script("sync-check.py", "--dry-run")
+            r.run_script("sync-status.py")
+            r.run_script("sync-check.py")
+            self.assertEqual(r.fingerprint(), fp)
+            # 監査の結果を書くと version 2 になる。ほかのブロックの synced_at は前のまま
+            r.write(r.ja, PAGE, JA_MISSING)
             r.run_script("sync-check.py")
             after = r.manifest()
-            expected = json.loads(json.dumps(before))
-            blocks = expected["files"][PAGE]["blocks"]
-            blocks["setup~2/section_header/0"] = {
-                "type": "section_header", "en_hash": "e9af3ec0d822cb83",
-                "status": "new", "synced_at": None,
-            }
-            blocks["setup~2/prose/0"] = {
-                "type": "prose", "en_hash": "129374053e3f6835",
-                "status": "new", "synced_at": None,
-            }
-            self.assertEqual(after, expected)
+            self.assertEqual(after["version"], 2)
+            self.assertEqual(after["files"][NEW_PAGE], before["files"][NEW_PAGE])
+            for bid, info in after["files"][PAGE]["blocks"].items():
+                self.assertEqual(info["synced_at"], before["files"][PAGE]["blocks"][bid]["synced_at"])
+            self.assertEqual(r.statuses()[SECOND], "untranslated")
+
+    def test_mg06_one_file_cannot_migrate(self):
+        """MG-06: 後ろのファイルだけが移行できなければ、何も書かない"""
+        last = "modules/m/pages/z.adoc"
+        with tempfile.TemporaryDirectory() as tmp:
+            r = _Repos(tmp)
+            r.init_pages({PAGE: (EN, JA_MISSING), last: (EN, JA_FULL)})
+            _to_v1(r)
+            # 後ろのファイルの new には訳がある (移行できない)
+            r.set_status(last, {SECOND: {"status": "new", "synced_at": None}})
+            fp = r.fingerprint()
+            for args in (("sync-check.py",), ("sync-check.py", "--dry-run"),
+                         ("sync-status.py",), ("sync-mark.py", PAGE)):
+                with self.subTest(args=args):
+                    res = r.run_script(*args, check=False)
+                    self.assertEqual(res.returncode, 1, res.stdout + res.stderr)
+                    self.assertIn(f"{last}: {SECOND}", res.stderr)
+                    self.assertNotIn("Traceback", res.stderr)
+                    self.assertEqual(r.fingerprint(), fp)
+            self.assertEqual(r.manifest()["version"], 1)
 
 
 def _status_section(out: str, title: str) -> list[str]:
@@ -1204,6 +1148,457 @@ class TestCheckStatusBehaviourChanges(unittest.TestCase):
                         self.assertIn("manifest.json", res.stderr)
                         self.assertIn(reason, res.stderr)
                         self.assertNotIn("Traceback", res.stderr)
+
+
+
+# =========================================================================
+# check の書き込みと整合性の復旧 (CK-20..25)、mark (MK、BC-02、BC-08..10)
+# =========================================================================
+
+SNAP_DIR = "tools/translation/originals"
+FIXED_NOW = "2026-12-24T00:00:00Z"
+
+
+class _SimulatedCrash(Exception):
+    """中断点で投げる例外 (SYNC-TEST-SPEC 3.2)。"""
+
+
+def _snapshot(r: _Repos, rel: str = PAGE) -> str | None:
+    path = os.path.join(r.ja, SNAP_DIR, rel)
+    if not os.path.exists(path):
+        return None
+    with open(path, encoding="utf-8") as fh:
+        return fh.read()
+
+
+def _head(repo: str, ref: str = "HEAD") -> str:
+    return _git(repo, "rev-parse", ref).strip()
+
+
+def _mark_patches(now: str = FIXED_NOW, crash_at: str | None = None):
+    """sync-mark.py の時計を固定し、``crash_at`` の中断点で中断する。"""
+    def patches(mod):
+        def checkpoint(name, path):
+            if name == crash_at:
+                raise _SimulatedCrash(name)
+        return [mock.patch.object(mod, "_now", lambda: now),
+                mock.patch.object(mod, "_checkpoint", checkpoint)]
+    return patches
+
+
+class TestCheckWrites(unittest.TestCase):
+    """CK-20..25: 非 dry-run の check が書くもの、整合性の復旧。"""
+
+    def test_ck20_ck21_only_audit_results_are_written(self):
+        """CK-20: 書くのは監査の結果だけ。CK-21: 2 回目は報告が同じでマニフェストも同じ"""
+        with tempfile.TemporaryDirectory() as tmp:
+            r = _Repos(tmp)
+            r.init_synced(JA_FULL)
+            r.commit(r.ja, {PAGE: JA_MISSING}, "lose a paragraph")
+            r.commit(r.up, {PAGE: EN.replace("Third paragraph", "Third, revised paragraph")})
+            before = r.manifest()
+            snap = _snapshot(r)
+            first = r.run_script("sync-check.py").stdout
+            self.assertIn(("OUTDATED", "intro/prose/2", "ja: L7"), _report(first))
+            self.assertIn(("MISSING", SECOND, ""), _report(first))
+            after = r.manifest()
+            expected = json.loads(json.dumps(before))
+            expected["files"][PAGE]["blocks"][SECOND]["status"] = "untranslated"
+            expected["files"][PAGE]["blocks"][SECOND]["reason"] = "missing"
+            self.assertEqual(after, expected)
+            self.assertEqual(_snapshot(r), snap)
+            # CK-21
+            second = r.run_script("sync-check.py").stdout
+            english = [x for x in _report(first) if x[0] in ("OUTDATED", "NEW", "REMOVED")]
+            self.assertEqual([x for x in _report(second) if x[0] in ("OUTDATED", "NEW", "REMOVED")],
+                             english)
+            self.assertIn(("UNTRANSLATED", SECOND, "missing"), _report(second))
+            self.assertEqual(r.manifest(), after)
+
+    def _interrupted_mark(self, tmp: str, change) -> tuple[_Repos, str, str]:
+        """mark がマニフェストを書いた後、スナップショットを書く前に中断した状態。
+
+        Returns:
+            ``(リポジトリ, 前の版の英語, マークした版の英語)``。
+        """
+        r = _Repos(tmp)
+        r.init_synced(JA_FULL)
+        marked = change(EN)
+        r.commit(r.up, {PAGE: marked})
+        with self.assertRaises(_SimulatedCrash):
+            _run_cli(r, "sync-mark.py", PAGE,
+                     patches=_mark_patches(crash_at="after_manifest_write"))
+        self.assertEqual(_snapshot(r), EN)
+        self.assertEqual(r.manifest()["files"][PAGE]["upstream_commit"], _head(r.up))
+        r.commit(r.ja, {}, "interrupted mark")
+        return r, EN, marked
+
+    def test_ck22_repair_uses_upstream_commit(self):
+        """CK-22: スナップショットは upstream_commit の内容で直す (対象 SHA ではない)"""
+        with tempfile.TemporaryDirectory() as tmp:
+            r, _, marked = self._interrupted_mark(
+                tmp, lambda en: en.replace("Third paragraph", "Third, revised paragraph"))
+            mark_sha = _head(r.up)
+            later = marked.replace("First paragraph", "First, revised paragraph")
+            r.commit(r.up, {PAGE: later})
+            fp = r.fingerprint()
+            for args in (("sync-check.py", "--dry-run"), ("sync-status.py",)):
+                with self.subTest(args=args):
+                    out = r.run_script(*args).stdout
+                    self.assertIn(f"REPAIRED {PAGE} (snapshot restored to {mark_sha}; "
+                                  "not written)", out)
+                    self.assertEqual(r.fingerprint(), fp)
+            dry = r.run_script("sync-check.py", "--dry-run").stdout
+            # メモリの上のスナップショット (mark した版) と比べるので、変化は最初の段落だけ
+            self.assertEqual([x[:2] for x in _report(dry)], [("OUTDATED", "intro/prose/0")])
+            out = r.run_script("sync-check.py").stdout
+            self.assertIn(f"REPAIRED {PAGE} (snapshot restored to {mark_sha})", out)
+            self.assertEqual(_snapshot(r), marked)
+            self.assertEqual([x[:2] for x in _report(out)], [("OUTDATED", "intro/prose/0")])
+
+    def test_ck23_blank_line_only_change_is_repaired(self):
+        """CK-23: 空行だけが変わったページも全文の比較で検出して直す"""
+        with tempfile.TemporaryDirectory() as tmp:
+            r, _, marked = self._interrupted_mark(
+                tmp, lambda en: en.replace("\n\nThird", "\n\n\nThird"))
+            out = r.run_script("sync-check.py").stdout
+            self.assertIn(f"REPAIRED {PAGE}", out)
+            self.assertEqual(_snapshot(r), marked)
+            self.assertIn(f"{PAGE}: synced", out)
+
+    def test_ck24_consistency_branches(self):
+        """CK-24: 読めずに一致 (WARNING)、読めずに不一致 (エラー)、読めるが不一致 (エラー)"""
+        with tempfile.TemporaryDirectory() as tmp:
+            r = _Repos(tmp)
+            r.init_synced(JA_FULL)
+            r.commit(r.ja, {PAGE: JA_MISSING}, "lose a paragraph")   # 監査で書くものがある
+            bogus = "0" * 40
+            data = r.manifest()
+            data["files"][PAGE]["upstream_commit"] = bogus
+            r.write(r.ja, MANIFEST, json.dumps(data, sort_keys=True, indent=2,
+                                               ensure_ascii=False) + "\n")
+            r.commit(r.ja, {}, "unreadable commit")
+            # (1) 読めず、キーとハッシュがスナップショットと一致: WARNING を出して続ける
+            res = r.run_script("sync-check.py", "--dry-run")
+            self.assertIn(f"WARNING {PAGE}: cannot read {bogus}:{PAGE}", res.stdout)
+            self.assertIn(("MISSING", SECOND, ""), _report(res.stdout))
+            # (2) 読めず、一致しない: エラー。監査と書き込みに進まない
+            r.write(r.ja, f"{SNAP_DIR}/{PAGE}", EN.replace("Third paragraph", "Changed"))
+            r.commit(r.ja, {}, "change snapshot")
+            fp = r.fingerprint()
+            res = r.run_script("sync-check.py", check=False)
+            self.assertEqual(res.returncode, 1)
+            self.assertIn(f"Error: {PAGE}: manifest and snapshot disagree", res.stderr)
+            self.assertNotIn("MISSING", res.stdout)
+            self.assertEqual(r.fingerprint(), fp)
+            # (3) 読めるが、その内容ともスナップショットとも一致しない: エラー
+            data["files"][PAGE]["upstream_commit"] = _head(r.up)
+            data["files"][PAGE]["blocks"]["intro/prose/2"]["en_hash"] = "0" * 16
+            r.write(r.ja, MANIFEST, json.dumps(data, sort_keys=True, indent=2,
+                                               ensure_ascii=False) + "\n")
+            r.commit(r.ja, {}, "readable commit")
+            fp = r.fingerprint()
+            for args in (("sync-check.py",), ("sync-status.py",), ("sync-mark.py", PAGE)):
+                with self.subTest(args=args):
+                    res = r.run_script(*args, check=False)
+                    self.assertEqual(res.returncode, 1)
+                    self.assertIn(f"Error: {PAGE}: manifest and snapshot disagree", res.stderr)
+                    self.assertNotIn("MISSING", res.stdout)
+                    self.assertEqual(r.fingerprint(), fp)
+
+    def test_ck25_ambiguous_candidates_states(self):
+        """CK-25: 曖昧な候補の保存した状態が synced と stale。2 回の check で報告が同じ"""
+        x = "See https://example.com/docs for `KubeVirt`."
+        old = f"= T\n\n{x}\n\n{x}\n\nTail about `oc`.\n"
+        ja = ("= T\n\n`KubeVirt` のドキュメントを参照。\n\n`KubeVirt` のドキュメントを参照。\n\n"
+              "`oc` について。\n")
+        with tempfile.TemporaryDirectory() as tmp:
+            r = _Repos(tmp)
+            r.init_pages({PAGE: (old, ja)})
+            r.set_status(PAGE, {"_root/prose/1": {"status": "stale"}})
+            r.commit(r.up, {PAGE: f"= T\n\n{x}\n\nTail about `oc`.\n"})
+            first = r.run_script("sync-check.py").stdout
+            self.assertEqual(r.statuses()["_root/prose/0"], "stale")
+            after = r.manifest()
+            second = r.run_script("sync-check.py").stdout
+            english = [x for x in _report(first) if x[0] in ("OUTDATED", "NEW", "REMOVED", "REVIEW")]
+            self.assertEqual(
+                [x for x in _report(second) if x[0] in ("OUTDATED", "NEW", "REMOVED", "REVIEW")],
+                english)
+            self.assertEqual(r.manifest(), after)
+
+
+class TestMark(unittest.TestCase):
+    """MK-01..12 (MK-08、MK-10 は test_lib)、BC-02、BC-08..10: sync-mark.py。"""
+
+    ABC = "= T\n\nAlpha about `oc`.\n\nBeta about `virtctl`.\n\nGamma about `odf`.\n"
+    ABC_JA = "= T\n\n`oc` について。\n\n`virtctl` について。\n\n`odf` について。\n"
+
+    def _set_times(self, r: _Repos, rel: str = PAGE) -> dict[str, str]:
+        times = {bid: f"2026-01-{i + 1:02d}T00:00:00Z"
+                 for i, bid in enumerate(sorted(r.manifest()["files"][rel]["blocks"]))}
+        r.set_status(rel, {bid: {"synced_at": t} for bid, t in times.items()})
+        return times
+
+    def test_mk01_delete_first_block(self):
+        """MK-01: A B C → B C を反映して mark。新 /0 は旧 /1、新 /1 は旧 /2 を引き継ぐ"""
+        with tempfile.TemporaryDirectory() as tmp:
+            r = _Repos(tmp)
+            r.init_pages({PAGE: (self.ABC, self.ABC_JA)})
+            self._set_times(r)
+            before = r.manifest()["files"][PAGE]["blocks"]
+            bc = self.ABC.replace("Alpha about `oc`.\n\n", "")
+            r.commit(r.up, {PAGE: bc})
+            r.commit(r.ja, {PAGE: self.ABC_JA.replace("`oc` について。\n\n", "")})
+            out, err, code = _run_cli(r, "sync-mark.py", PAGE, patches=_mark_patches())
+            self.assertEqual(code, 0, err)
+            self.assertIn(("REMOVED", "_root/prose/0", ""), _report(out))
+            self.assertIn("3 blocks kept (2 IDs shifted)", out)
+            blocks = r.manifest()["files"][PAGE]["blocks"]
+            self.assertEqual(set(blocks), {"_root/document_header/0", "_root/prose/0",
+                                           "_root/prose/1"})
+            for new_id, old_id in (("_root/prose/0", "_root/prose/1"),
+                                   ("_root/prose/1", "_root/prose/2")):
+                self.assertEqual(blocks[new_id]["en_hash"], before[old_id]["en_hash"])
+                self.assertEqual(blocks[new_id]["synced_at"], before[old_id]["synced_at"])
+            self.assertEqual(_snapshot(r), bc)
+
+    def test_mk02_edit_next_to_insert(self):
+        """MK-02: AL-07 の変化を反映して mark"""
+        from _lib.finalize import entry_matches_blocks, parse
+        with tempfile.TemporaryDirectory() as tmp:
+            r = _Repos(tmp)
+            r.init_pages({INDEX: (_index_en(_TOPICS), _INDEX_JA)})
+            times = self._set_times(r, INDEX)
+            new_items = _TOPICS[:8] + [_NEW_TOPIC] + _TOPICS[8:]
+            new_items[7] = _TOPIC7_EDITED
+            new_en = _index_en(new_items)
+            r.commit(r.up, {INDEX: new_en})
+            ja = r.read(INDEX).replace("トピック 7 の説明。", "トピック 7 の詳しい説明。").replace(
+                "補足 7。", "補足 7。\n\n* xref:new.adoc[新しいトピック]: 新しいトピックの説明。")
+            r.commit(r.ja, {INDEX: ja})
+            out, err, code = _run_cli(r, "sync-mark.py", INDEX, patches=_mark_patches())
+            self.assertEqual(code, 0, err)
+            self.assertEqual(sorted(x for x in _report(out) if x[0] == "SYNCED"), [
+                ("SYNCED", "topics/list_item/7", "edited"),
+                ("SYNCED", "topics/list_item/8", "added"),
+            ])
+            entry = r.manifest()["files"][INDEX]
+            self.assertTrue(entry_matches_blocks(entry, parse(new_en)))
+            blocks = entry["blocks"]
+            self.assertEqual(blocks["topics/list_item/7"]["synced_at"], FIXED_NOW)
+            self.assertEqual(blocks["topics/list_item/8"]["synced_at"], FIXED_NOW)
+            for k in range(7):
+                self.assertEqual(blocks[f"topics/list_item/{k}"]["synced_at"],
+                                 times[f"topics/list_item/{k}"])
+            for k in range(8, 15):
+                self.assertEqual(blocks[f"topics/list_item/{k + 1}"]["synced_at"],
+                                 times[f"topics/list_item/{k}"])
+            self.assertEqual(entry["upstream_commit"], _head(r.up))
+
+    def test_mk03_reorder_only(self):
+        """MK-03: 並べ替えだけのページもスナップショットと upstream_commit が進む"""
+        with tempfile.TemporaryDirectory() as tmp:
+            r = _Repos(tmp)
+            r.init_pages({PAGE: (self.ABC, self.ABC_JA)})
+            swapped = "= T\n\nBeta about `virtctl`.\n\nAlpha about `oc`.\n\nGamma about `odf`.\n"
+            r.commit(r.up, {PAGE: swapped})
+            r.commit(r.ja, {PAGE: "= T\n\n`virtctl` について。\n\n`oc` について。\n\n"
+                                  "`odf` について。\n"})
+            out, err, code = _run_cli(r, "sync-mark.py", PAGE, patches=_mark_patches())
+            self.assertEqual(code, 0, err)
+            self.assertIn(f"{PAGE}: marked (layout only)", out)
+            self.assertEqual(_snapshot(r), swapped)
+            self.assertEqual(r.manifest()["files"][PAGE]["upstream_commit"], _head(r.up))
+
+    def test_mk04_untranslated_and_stale(self):
+        """MK-04: 一度も同期していない訳なしは untranslated (null)、前は synced の古い訳は stale"""
+        en = EN + "\nSee https://example.com/docs for `KubeVirt`.\n"
+        ja = JA_MISSING + "\n`KubeVirt` のドキュメントを参照。\n"
+        with tempfile.TemporaryDirectory() as tmp:
+            r = _Repos(tmp)
+            r.init_pages({PAGE: (en, ja)})
+            times = self._set_times(r)
+            r.set_status(PAGE, {SECOND: {"synced_at": None}})
+            out, err, code = _run_cli(r, "sync-mark.py", PAGE, patches=_mark_patches())
+            self.assertEqual(code, 0, err)
+            blocks = r.manifest()["files"][PAGE]["blocks"]
+            self.assertEqual((blocks[SECOND]["status"], blocks[SECOND]["reason"],
+                              blocks[SECOND]["synced_at"]), ("untranslated", "missing", None))
+            url = "intro/prose/3"
+            self.assertEqual((blocks[url]["status"], blocks[url]["synced_at"]),
+                             ("stale", times[url]))
+            self.assertIn(("UNTRANSLATED", SECOND, "missing"), _report(out))
+            self.assertIn(("STALE", url, ""), _report(out))
+
+    def test_mk05_blocks_option_is_gone(self):
+        """MK-05: --blocks は引数のエラー"""
+        with tempfile.TemporaryDirectory() as tmp:
+            r = _Repos(tmp)
+            r.init_synced(JA_FULL)
+            fp = r.fingerprint()
+            res = r.run_script("sync-mark.py", PAGE, "--blocks", SECOND, check=False)
+            self.assertEqual(res.returncode, 2)
+            self.assertEqual(r.fingerprint(), fp)
+
+    def test_mk06_target_is_fixed(self):
+        """MK-06: ref を SHA に解決した直後に upstream/main を進めても、最初の SHA でマークする"""
+        with tempfile.TemporaryDirectory() as tmp:
+            r = _Repos(tmp)
+            r.init_synced(JA_FULL)
+            first = EN.replace("Third paragraph", "Third, revised paragraph")
+            r.commit(r.up, {PAGE: first})
+            sha = _head(r.up)
+
+            def patches(mod):
+                real = mod.git_resolve_commit
+
+                def resolve(ref):
+                    resolved = real(ref)
+                    r.commit(r.up, {PAGE: first.replace("First", "Later")})
+                    return resolved
+                return _mark_patches()(mod) + [mock.patch.object(mod, "git_resolve_commit", resolve)]
+
+            out, err, code = _run_cli(r, "sync-mark.py", PAGE, patches=patches)
+            self.assertEqual(code, 0, err)
+            self.assertIn(f"TARGET    upstream/main = {sha}", out)
+            self.assertNotEqual(_head(r.ja, "upstream/main"), sha)
+            self.assertEqual(_snapshot(r), first)
+            self.assertEqual(r.manifest()["files"][PAGE]["upstream_commit"], sha)
+
+    def test_mk07_interrupted_after_manifest_write(self):
+        """MK-07: after_manifest_write で中断すると、次の mark か check がスナップショットを書く"""
+        for script in ("sync-mark.py", "sync-check.py"):
+            with self.subTest(script=script), tempfile.TemporaryDirectory() as tmp:
+                r = _Repos(tmp)
+                r.init_synced(JA_FULL)
+                new = EN.replace("Third paragraph", "Third, revised paragraph")
+                r.commit(r.up, {PAGE: new})
+                with self.assertRaises(_SimulatedCrash):
+                    _run_cli(r, "sync-mark.py", PAGE,
+                             patches=_mark_patches(crash_at="after_manifest_write"))
+                self.assertEqual(_snapshot(r), EN)
+                out, err, code = _run_cli(r, script, PAGE, patches=(
+                    _mark_patches() if script == "sync-mark.py" else None))
+                self.assertEqual(code, 0, err)
+                self.assertIn(f"REPAIRED {PAGE} (snapshot restored to {_head(r.up)})", out)
+                self.assertEqual(_snapshot(r), new)
+
+    def _progress_with_error(self, r: _Repos) -> None:
+        # 中断した翻訳のブランチにいる状態 (別のブランチでは記録しない。MK-14)
+        branch = _git(r.ja, "branch", "--show-current").strip()
+        r.write(r.ja, PROGRESS, json.dumps({
+            "branch": branch, "target_sha": _head(r.up),
+            "files": {PAGE: {"stage": "writing", "error": "JA changed while writing"}},
+        }))
+
+    def test_mk09_mark_confirmed(self):
+        """MK-09: プログレスファイルに復旧エラーがあるファイルは mark_confirmed を記録する"""
+        from _lib.progress import text_hash
+        with tempfile.TemporaryDirectory() as tmp:
+            r = _Repos(tmp)
+            r.init_synced(JA_FULL)
+            r.commit(r.up, {PAGE: EN.replace("Third paragraph", "Third, revised paragraph")})
+            self._progress_with_error(r)
+            out, err, code = _run_cli(r, "sync-mark.py", PAGE, patches=_mark_patches())
+            self.assertEqual(code, 0, err)
+            with open(os.path.join(r.ja, PROGRESS), encoding="utf-8") as fh:
+                record = json.load(fh)["files"][PAGE]
+            self.assertEqual(record["mark_confirmed"],
+                             {"target_sha": _head(r.up), "ja_hash": text_hash(JA_FULL)})
+
+    def test_mk11_ambiguous_not_inherited_by_manual_mark(self):
+        """MK-11: 手動の mark は曖昧な候補を組にしないため、現在時刻になる"""
+        x = "See https://example.com/docs for `KubeVirt`."
+        tx = "https://example.com/docs で `KubeVirt` のドキュメントを参照。"
+        with tempfile.TemporaryDirectory() as tmp:
+            r = _Repos(tmp)
+            r.init_pages({PAGE: (f"{x}\n\n{x}\n", f"{tx}\n\n{tx}\n")})
+            self._set_times(r)
+            r.commit(r.up, {PAGE: f"{x}\n"})
+            r.commit(r.ja, {PAGE: f"{tx}\n"})
+            out, err, code = _run_cli(r, "sync-mark.py", PAGE, patches=_mark_patches())
+            self.assertEqual(code, 0, err)
+            blocks = r.manifest()["files"][PAGE]["blocks"]
+            self.assertEqual(blocks["_root/prose/0"]["synced_at"], FIXED_NOW)
+            self.assertIn(("SYNCED", "_root/prose/0", "added"), _report(out))
+
+    def test_mk12_dry_run_writes_nothing(self):
+        """MK-12: --dry-run はマニフェスト、スナップショット、プログレスファイルを変えない"""
+        with tempfile.TemporaryDirectory() as tmp:
+            r = _Repos(tmp)
+            r.init_synced(JA_FULL)
+            r.commit(r.up, {PAGE: EN.replace("Third paragraph", "Third, revised paragraph")})
+            self._progress_with_error(r)
+            with open(os.path.join(r.ja, PROGRESS), "rb") as fh:
+                progress = fh.read()
+            fp = r.fingerprint()
+            out, err, code = _run_cli(r, "sync-mark.py", "--dry-run", PAGE,
+                                      patches=_mark_patches())
+            self.assertEqual(code, 0, err)
+            self.assertIn(("SYNCED", "intro/prose/2", "edited"), _report(out))
+            self.assertEqual(r.fingerprint(), fp)
+            with open(os.path.join(r.ja, PROGRESS), "rb") as fh:
+                self.assertEqual(fh.read(), progress)
+
+    def test_bc02_scope_for_init_and_mark(self):
+        """BC-02 (init と mark): 絶対パスでも登録する。modules/foo は modules/foobar を扱わない"""
+        foo = "modules/foo/pages/a.adoc"
+        foobar = "modules/foobar/pages/a.adoc"
+        with tempfile.TemporaryDirectory() as tmp:
+            r = _Repos(tmp)
+            r.commit(r.up, {foo: EN, foobar: EN})
+            r.commit(r.ja, {foo: JA_FULL, foobar: JA_FULL})
+            out = r.run_script("sync-init.py", os.path.join(r.ja, foo)).stdout
+            self.assertIn(f"{foo}: initialized", out)
+            r.run_script("sync-init.py", "./" + foobar)
+            self.assertEqual(set(r.manifest()["files"]), {foo, foobar})
+            r.commit(r.ja, {}, "init")
+            changed = EN.replace("Third paragraph", "Third, revised paragraph")
+            r.commit(r.up, {foo: changed, foobar: changed})
+            for scope in ("modules/foo", "./modules/foo/", os.path.join(r.ja, "modules/foo")):
+                with self.subTest(scope=scope):
+                    out = r.run_script("sync-mark.py", "--dry-run", scope).stdout
+                    self.assertIn(f"{foo}: marked", out)
+                    self.assertNotIn(foobar, out)
+
+    def test_bc08_all_with_paths(self):
+        """BC-08 (mark): --all と paths は一緒に指定できない"""
+        with tempfile.TemporaryDirectory() as tmp:
+            r = _Repos(tmp)
+            r.init_synced(JA_FULL)
+            fp = r.fingerprint()
+            res = r.run_script("sync-mark.py", "--all", PAGE, check=False)
+            self.assertEqual(res.returncode, 2)
+            self.assertEqual(r.fingerprint(), fp)
+
+    def test_bc09_missing_ja_file(self):
+        """BC-09: 日本語ファイルがない管理対象は ERROR でマークせず、ほかはマークする"""
+        with tempfile.TemporaryDirectory() as tmp:
+            r = _Repos(tmp)
+            r.init_pages({PAGE: (EN, JA_FULL), NEW_PAGE: (EN, JA_FULL)})
+            changed = EN.replace("Third paragraph", "Third, revised paragraph")
+            r.commit(r.up, {PAGE: changed, NEW_PAGE: changed})
+            os.remove(os.path.join(r.ja, PAGE))
+            res = r.run_script("sync-mark.py", "modules/m", check=False)
+            self.assertEqual(res.returncode, 1)
+            self.assertIn(f"ERROR     {PAGE} (JA file not found)", res.stdout)
+            self.assertIn(f"{NEW_PAGE}: marked", res.stdout)
+            self.assertEqual(_snapshot(r, NEW_PAGE), changed)
+            self.assertEqual(_snapshot(r, PAGE), EN)
+
+    def test_bc10_removed_is_counted_separately(self):
+        """BC-10: REMOVED は blocks synced に入らず、別に数える"""
+        with tempfile.TemporaryDirectory() as tmp:
+            r = _Repos(tmp)
+            r.init_synced(JA_FULL)
+            r.commit(r.up, {PAGE: EN.replace(
+                "Second paragraph about `StorageClass` objects.\n\n", "")
+                + "\nFourth paragraph about `odf`.\n"})
+            r.commit(r.ja, {PAGE: JA_MISSING + "\n`odf` に関する 4 番目の段落。\n"})
+            out, err, code = _run_cli(r, "sync-mark.py", PAGE, patches=_mark_patches())
+            self.assertEqual(code, 0, err)
+            self.assertIn("1 file updated, 1 block synced, 1 block removed", out)
 
 
 if __name__ == "__main__":

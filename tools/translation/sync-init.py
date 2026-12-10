@@ -6,7 +6,8 @@
 マニフェストに登録する。
 
 日本語ファイルの内容を英語と照合し、日本語に対応するブロックがある
-英語ブロックだけを ``synced``、欠落しているブロックを ``new`` として登録する。
+英語ブロックだけを ``synced``、欠落しているブロックを ``untranslated``
+(``reason: missing``) として登録する (SYNC-SPEC 7.1)。
 
 使い方:
   # 特定ファイルの初期化
@@ -25,17 +26,33 @@
   python3 tools/translation/sync-init.py --force
 """
 
+from __future__ import annotations
+
 import argparse
 import os
 import sys
 
-from _lib.common import _collect_files
-from _lib.git_utils import git_show, git_rev_parse, git_remote_exists
-from _lib.block_parser import parse_blocks, generate_block_ids, compute_block_hash
-from _lib.manifest import load_manifest, save_manifest, add_file_entry, get_file_entry
+from _lib.block_parser import compute_block_hash, generate_block_ids, parse_blocks
+from _lib.common import _collect_files, repo_relative
 from _lib.coverage import find_missing_block_ids
+from _lib.finalize import MigrationError, migrate_v1, snapshot_path
+from _lib.git_utils import GitError, git_remote_exists, git_resolve_commit, git_show
+from _lib.manifest import (
+    MANIFEST_PATH,
+    ManifestError,
+    _utc_now_iso,
+    add_file_entry,
+    atomic_write_text,
+    get_file_entry,
+    load_manifest,
+    load_manifest_checked,
+    save_manifest,
+)
 
-ORIGINALS_DIR = "tools/translation/originals"
+
+def _error(message: str) -> None:
+    print(f"Error: {message}", file=sys.stderr)
+    sys.exit(1)
 
 
 def main() -> None:
@@ -66,77 +83,72 @@ def main() -> None:
     )
     args = parser.parse_args()
 
-    # Extract remote name from upstream-ref (e.g. "upstream/main" -> "upstream")
-    # If the ref is a bare SHA or tag (no "/"), default to "upstream"
-    if "/" in args.upstream_ref:
-        remote_name = args.upstream_ref.split("/")[0]
-    else:
-        remote_name = "upstream"
-
-    # Check that the upstream remote exists
-    if not git_remote_exists(remote_name):
-        print(
-            f"Error: remote '{remote_name}' not found. "
-            "Run: git remote add upstream "
-            "https://github.com/RedHatQuickCourses/ocp-virt-cookbook.git",
-            file=sys.stderr,
-        )
-        sys.exit(1)
-
-    # Verify the upstream ref can be resolved
+    # 1. remote の確認と、ref の解決 (完全なコミット SHA)
+    remote_name = args.upstream_ref.split("/")[0] if "/" in args.upstream_ref else "upstream"
     try:
-        upstream_commit = git_rev_parse(args.upstream_ref)
-    except RuntimeError as e:
-        print(f"Error: {e}", file=sys.stderr)
-        sys.exit(1)
+        has_remote = git_remote_exists(remote_name)
+    except GitError as e:
+        _error(str(e))
+    if not has_remote:
+        _error(
+            f"remote '{remote_name}' not found. "
+            "Run: git remote add upstream "
+            "https://github.com/RedHatQuickCourses/ocp-virt-cookbook.git"
+        )
+    try:
+        upstream_commit = git_resolve_commit(args.upstream_ref)
+    except GitError as e:
+        _error(str(e))
 
-    # Collect target files
+    # 2. 対象ファイルの収集
     files = _collect_files(args.paths)
     if not files:
         print("No .adoc files found.", file=sys.stderr)
         sys.exit(0)
 
-    manifest = load_manifest()
+    # マニフェスト (version 1 はメモリの上で読み替え、書き出すときに version 2 になる)
+    if os.path.exists(MANIFEST_PATH):
+        try:
+            manifest = migrate_v1(load_manifest_checked(MANIFEST_PATH))
+        except (ManifestError, MigrationError) as e:
+            _error(str(e))
+    else:
+        manifest = load_manifest()
 
     files_initialized = 0
     total_blocks = 0
     total_missing = 0
 
     for filepath in files:
-        rel_path = filepath
+        # パスはリポジトリからの相対パスに直してから判定する (絶対パスや ./ も受け付ける)
+        rel_path = repo_relative(filepath)
 
-        # Must be under modules/
+        # a. modules/ 配下か
         if not rel_path.startswith("modules/"):
             print(f"Warning: '{rel_path}' is not under modules/, skipping", file=sys.stderr)
             continue
 
-        # Check if already in manifest
+        # b. 既にマニフェストにあるか
         if get_file_entry(manifest, rel_path) is not None and not args.force:
-            print(f"{rel_path}: already in manifest (use --force to re-initialize)", file=sys.stderr)
+            print(f"{rel_path}: already in manifest (use --force to re-initialize)",
+                  file=sys.stderr)
             continue
 
-        # upstream path is the same relative path
+        # c-e. upstream の英語 (同じ相対パス)
         upstream_path = rel_path
-
-        # Get English original from upstream
-        en_content = git_show(args.upstream_ref, upstream_path)
+        en_content = git_show(upstream_commit, upstream_path)
         if en_content is None:
-            print(f"Warning: '{upstream_path}' not found in {args.upstream_ref}, skipping", file=sys.stderr)
+            print(f"Warning: '{upstream_path}' not found in {args.upstream_ref}, skipping",
+                  file=sys.stderr)
             continue
 
-        # Parse English content into blocks
+        # g. ブロック解析とハッシュ
         blocks = parse_blocks(en_content)
         generate_block_ids(blocks)
-
-        # Build block data: list of (block_id, block_type, en_hash)
-        block_data = []
-        for block in blocks:
-            en_hash = compute_block_hash(block.lines)
-            block_data.append((block.block_id, block.block_type, en_hash))
-
+        block_data = [(b.block_id, b.block_type, compute_block_hash(b.lines)) for b in blocks]
         num_blocks = len(block_data)
 
-        # 日本語ファイルに翻訳が存在しないブロックを特定する
+        # h. 日本語に訳がないブロック (日本語ファイルがなければ全ブロック)
         ja_content = None
         if os.path.exists(rel_path):
             with open(rel_path, encoding="utf-8") as f:
@@ -144,41 +156,44 @@ def main() -> None:
         missing_ids = find_missing_block_ids(en_content, ja_content)
 
         if not args.dry_run:
-            # Save English original snapshot
-            original_path = os.path.join(ORIGINALS_DIR, rel_path)
-            os.makedirs(os.path.dirname(original_path), exist_ok=True)
-            with open(original_path, "w", encoding="utf-8") as f:
-                f.write(en_content)
-
-            # Add entry to manifest
+            # f. スナップショット、h-i. マニフェストのエントリ。ファイルごとに書き、
+            # 途中で中断しても、マニフェストとスナップショットが食い違わないようにする。
+            # 登録済みのファイル (--force) は、確定処理 (7.3) と同じくマニフェストを
+            # 先に書く (間で中断したら、整合性の復旧 6.4.2 がスナップショットを書く)。
+            # 新しいファイルはスナップショットを先に書く (エントリのないスナップショット
+            # は、次の初期化で上書きされるだけ)。version 1 のマニフェストは、最初の
+            # 書き込みで version 2 として保存する
+            registered = get_file_entry(manifest, rel_path) is not None
+            if not registered:
+                atomic_write_text(snapshot_path(rel_path), en_content)
             add_file_entry(
                 manifest, rel_path, upstream_path, upstream_commit,
-                block_data, missing_ids=missing_ids,
+                block_data, missing_ids=missing_ids, now=_utc_now_iso(),
             )
+            manifest["version"] = 2
+            save_manifest(manifest)
+            if registered:
+                atomic_write_text(snapshot_path(rel_path), en_content)
 
         if missing_ids:
-            print(
-                f"{rel_path}: initialized ({num_blocks} blocks, "
-                f"{len(missing_ids)} not found in JA -> new)"
-            )
+            print(f"{rel_path}: initialized ({num_blocks} blocks, "
+                  f"{len(missing_ids)} untranslated)")
             total_missing += len(missing_ids)
         else:
             print(f"{rel_path}: initialized ({num_blocks} blocks)")
         files_initialized += 1
         total_blocks += num_blocks
 
-    # Write manifest
-    if not args.dry_run and files_initialized > 0:
-        save_manifest(manifest)
+    # 4. マニフェストは、初期化したファイルごとに書き出し済み (上の f-i)
 
-    # Final summary
     if files_initialized > 0:
         print()
-        print(f"{files_initialized} files initialized, {total_blocks} blocks tracked")
+        print(f"{files_initialized} file{'s' if files_initialized != 1 else ''} initialized, "
+              f"{total_blocks} blocks tracked")
         if total_missing:
             print(
-                f"{total_missing} blocks not found in JA files were registered "
-                "as new (run sync-translate.py to translate them)"
+                f"{total_missing} block{'s' if total_missing != 1 else ''} not found in JA "
+                "files were registered as untranslated (run sync-translate.py to translate them)"
             )
 
 

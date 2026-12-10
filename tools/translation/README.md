@@ -30,21 +30,21 @@ GEMINI_API_KEY="$(security find-generic-password -s GEMINI_API_KEY -w)" \
 
 upstream との差分を検出し、AI API で自動翻訳して日本語ファイルに適用する。通常はこのツールだけで全ての同期作業が完了する。
 
-内部的に `sync-check.py` と `sync-mark.py` を自動呼び出しするため、個別に実行する必要はない。書式整形ツール (`convert-fullwidth-parens.py` → `add-jp-lat-spaces.py` → `add-link-macro.py` の順) と事後補正 (アドモニションキーワード復元、見出し用語集適用) も自動実行される。
+`sync-check.py` と同じ検知と監査を内部で行い (インライン check)、訳し終えたファイルを `sync-mark.py` と同じ確定処理で確定するため、それらを個別に実行する必要はない。書式整形ツール (`convert-fullwidth-parens.py` → `add-jp-lat-spaces.py` → `add-link-macro.py` の順) と事後補正 (アドモニションキーワード復元、見出し用語集適用) も自動実行される。
 
 **処理内容:**
 - 現在のブランチから翻訳用ブランチ (`translate/<YYYY-MM-DD>`) を作成 (ワーキングツリーに未コミットの変更があると中止)
-- upstream の変更を検知しマニフェストを更新
+- 翻訳する upstream の版を開始時にコミット SHA に固定し、upstream の変更を検知する (マニフェストに書くのは監査の結果だけ)
 - 新規ファイル・モジュールの検出と全文翻訳
 - 削除されたファイル・モジュールの削除
 - 変更・追加・削除されたブロックの翻訳・挿入・削除
-- コードブロック内コメントの英語復元
+- コードブロックはタイトルと `#` コメントだけを訳し、それ以外の行は英語のまま
 - 用語の自動修正 (`TERMFIX`) と、手で直す必要があるものの報告 (`TERMCHECK`)。規則は `sync-translate.py` の `_TERM_FIXES` と `_TERM_CHECKS`
-- 構造不一致 (欠損・余剰ブロック) の自動修正
+- 訳漏れ (`untranslated`) と古い訳 (`stale`) のブロックを英語から訳し直す
 - 「出力例:」のような短い行の直後のコードブロックに `[source,text]` を補う (`SETEXT`)。ないと、その行が見出しとして読まれる (SYNC-SPEC 9.36)
 - nav.adoc / antora.yml の同期
 - attachments / images の同期
-- マニフェスト・スナップショットの更新
+- ファイルごとの確定 (日本語、マニフェスト、スナップショットの更新)。中断しても `--resume` で続きから再開できる
 
 ```bash
 # デフォルト (Gemini API、書式整形・事後補正含む)
@@ -59,23 +59,28 @@ python3 tools/translation/sync-translate.py --branch translate/2026-08-12
 # モデルを指定
 python3 tools/translation/sync-translate.py --model gemini-3.8-flash
 
+# sync-check.py が表示した SHA の版で、モジュールを絞って翻訳
+python3 tools/translation/sync-translate.py modules/networking --upstream-ref <SHA>
+
 # 中断した翻訳を再開
 python3 tools/translation/sync-translate.py --resume
 ```
 
 | 引数 | 説明 |
 |---|---|
+| `paths` | 翻訳する範囲 (ファイルまたはディレクトリ)。省略すると全管理対象ファイル。新規モジュールの中のページだけを指定するとエラーになる (モジュールのディレクトリを渡す) |
+| `--upstream-ref` | 翻訳する upstream の版 (ref またはコミット SHA)。デフォルト: `upstream/main`。開始時に完全な SHA に固定し、以降はその版だけを読む。`sync-check.py` が表示した SHA を渡すと、check と同じ版で翻訳する |
 | `--dry-run` | 翻訳対象のブロックを API で翻訳するが、ファイルへの書き込み・ブランチ作成を行わない。**訳文は表示されず**、処理したブロック ID だけが表示される (API の料金はかかる)。訳の品質を確かめるには、パスを絞って本実行し、ブランチ上の差分を見る |
 | `--model` | Gemini モデル。デフォルト: `gemini-4-hydrogen` |
 | `--thinking-level` | Gemini の thinking level (`low` / `medium` / `high` / `none`)。デフォルト: `low`。`none` は thinkingConfig を送らない (thinking level に対応していないモデル用) |
 | `--branch` | 作成するブランチ名。デフォルト: `translate/<YYYY-MM-DD>` (実行日) |
-| `--resume` | 中断した翻訳を再開する。既存の translate ブランチに切り替え、翻訳済みファイルをスキップして続行する |
+| `--resume` | 中断した翻訳を再開する。記録したブランチに切り替え、記録した版 (SHA) と範囲で続行する。確定済みのファイルは飛ばし、保存済みの訳は API を呼ばずに再利用する。`--branch`、`--dry-run`、記録と異なるパスや `--upstream-ref` とは一緒に使えない |
 
 ### sync-check.py — upstream 変更検知
 
 前回の英語 (スナップショット) と upstream の英語を、ID ではなく内容で対応づけて (SYNC-SPEC 5.5)、変わったブロックを日本語の行番号つきで報告する。ラベルは `OUTDATED` (内容が変わった)、`NEW` (追加。日本語のどこに入るかを `after ja: L<n>` で示す)、`REMOVED` (削除)、`MOVED` (並べ替え)、`RENAMED` (見出しの変更)。挿入や削除で ID がずれただけのブロックは `N blocks kept (IDs shifted)` と数だけ表示し、同じ内容のブロックの並べ替えは `blocks reordered` と表示する。最初の行の `TARGET` に、比べた upstream のコミット SHA を表示する。`sync-translate.py` が内部で同様の検知を行うため、通常は単体で実行する必要はない。
 
-あわせて、マニフェストで `synced` なのに日本語ファイルに対応するブロックがないもの (訳漏れ) を `MISSING`、英語にある属性参照 (`{ocp-min-version}` など) や URL が日本語にないもの (古い訳) を `STALE` として報告し、`--dry-run` でなければ `new` に戻す (`sync-translate.py` が英語に合わせて訳し直す)。既に未訳のブロックは `UNTRANSLATED` と表示する。隣の段落に統合されているだけのブロック (空行の削除や段落の結合) は訳漏れとして扱わない。同じ英語の段落に異なる訳があって組み合わせを決められないブロックは `REVIEW`、日本語で統合された段落の構成員が動いて日本語を組み立てられないファイルは `HOLD` と表示する。upstream で追加・削除されたページは `NEW PAGE` / `DELETED PAGE` と表示する。
+あわせて、マニフェストで `synced` なのに日本語ファイルに対応するブロックがないもの (訳漏れ) を `MISSING`、英語にある属性参照 (`{ocp-min-version}` など) や URL が日本語にないもの (古い訳) を `STALE` として報告し、`--dry-run` でなければ、この監査の結果だけをマニフェストに書く (`MISSING` は `untranslated`、`STALE` は `stale`。`sync-translate.py` が英語に合わせて訳し直す)。英語の変化、スナップショット、`upstream_commit` は書き換えないため、何度実行しても英語の変化の報告は変わらない。既に `untranslated` / `stale` のブロックは `UNTRANSLATED` / `STALE` と表示する。隣の段落に統合されているだけのブロック (空行の削除や段落の結合) は訳漏れとして扱わない。同じ英語の段落に異なる訳があって組み合わせを決められないブロックは `REVIEW`、日本語で統合された段落の構成員が動いて日本語を組み立てられないファイルは `HOLD` と表示する。upstream で追加・削除されたページは `NEW PAGE` / `DELETED PAGE` と表示する。
 
 翻訳せずに差分の状況だけ確認したい場合に単体実行できる。`--dry-run` を付けるとマニフェストを書き換えない。
 
@@ -85,7 +90,7 @@ python3 tools/translation/sync-check.py --dry-run
 
 ### sync-init.py — スナップショット + マニフェスト初期化
 
-新規ファイルを翻訳管理対象に登録する。upstream の英語原文をスナップショットとして保存し、日本語ファイルと照合したうえで、日本語に対応するブロックがあるものを `synced`、欠落しているものを `new` としてマニフェストに追加する。`sync-translate.py` が新規ファイル検出時に内部的に呼び出す。
+新規ファイルを翻訳管理対象に登録する。upstream の英語原文をスナップショットとして保存し、日本語ファイルと照合したうえで、日本語に対応するブロックがあるものを `synced`、欠落しているものを `untranslated` (`reason: missing`) としてマニフェストに追加する。既にある日本語ファイルを管理対象にするときに使う (`sync-translate.py` は、日本語ファイルのない upstream の新規ページを自分で訳して登録し、マニフェストにない日本語ファイルがあると `UNTRACKED` と表示してそのページを作らない)。
 
 ```bash
 python3 tools/translation/sync-init.py modules/networking/pages/new-page.adoc
@@ -93,10 +98,10 @@ python3 tools/translation/sync-init.py modules/networking/pages/new-page.adoc
 
 ### sync-mark.py — 翻訳反映済みマーク
 
-翻訳が完了したファイルのスナップショットとマニフェストを最新の upstream 状態に更新する。`sync-translate.py` が処理完了時に内部的に呼び出すため、通常は単体で実行する必要はない。
+日本語を手で upstream の版に合わせたファイルを確定する。スナップショットを対象版の英語に進め、マニフェストのブロックを対象版の ID で作り直す。各ブロックの状態は、対象版の英語と日本語の監査で決める (訳がなければ `untranslated`、属性参照や URL が欠けていれば `stale`)。日本語の内容が対象版に合っているかは確かめないため、日本語を直してから実行する。`--upstream-ref` に `sync-check.py` が表示した SHA を渡すと、check と同じ版で確定する。`sync-translate.py` は同じ確定処理を内部で行うため、翻訳の実行のあとに単体で実行する必要はない。
 
 ```bash
-python3 tools/translation/sync-mark.py
+python3 tools/translation/sync-mark.py modules/networking/pages/linux-bridges.adoc --upstream-ref <SHA>
 ```
 
 ### sync-status.py — 翻訳カバレッジダッシュボード
@@ -234,37 +239,53 @@ GEMINI_API_KEY="$(security find-generic-password -s GEMINI_API_KEY -w)" \
 
 ### 定期的な upstream 同期
 
+手順と確認の詳細は SYNC-SPEC 10.6 (Claude Code ではスキル `translate-sync`)。
+
 ```bash
-# 1. upstream の変更を翻訳
-python3 tools/translation/sync-translate.py
+# 1. upstream の変更を翻訳 (最初の TARGET の行の SHA を控える)
+set -o pipefail
+python3 tools/translation/sync-translate.py 2>&1 | tee /tmp/translate-$(date +%Y%m%d-%H%M).log
 
-# 2. 翻訳結果をレビュー
+# 2. 終了コードが 0 で、INCOMPLETE / HOLD / ERROR / Failed blocks がないことを確かめる
+#    (残った場合は下の「翻訳が中断した場合・問題が残った場合」)
+
+# 3. 同じ版で、反映し残しがないことを確かめる
+python3 tools/translation/sync-check.py --dry-run --upstream-ref <TARGET の SHA>
+
+# 4. 翻訳結果をレビューし、ビルドを確かめる
 git diff
-
-# 3. ビルド確認
 npm run build
 
-# 4. コミット・プッシュ
+# 5. コミット・プッシュ
 git add -A
 git commit -m "translate: sync with upstream"
 git push origin translate/YYYY-MM-DD
 ```
 
-### 翻訳が中断した場合
+### 翻訳が中断した場合・問題が残った場合
 
-API タイムアウトや手動中断 (Ctrl+C) で翻訳が途中で止まった場合、`--resume` で翻訳済みファイルをスキップして再開できます。
+API タイムアウトや手動中断 (Ctrl+C) で止まった場合や、最後に `INCOMPLETE` / `HOLD` / `ERROR` のファイルか `Failed blocks` が残った場合 (終了コード 1。プログレスファイル `tools/translation/.translate-progress.json` が残る)、`--resume` で続きから再開できます。
 
 ```bash
 # 中断した翻訳を再開
 python3 tools/translation/sync-translate.py --resume
 ```
 
-プログレスの粒度はファイル単位です。翻訳途中のファイル (全ブロック完了前に中断) は最初から再翻訳されます。完全にやり直す場合は translate ブランチを削除してから `--resume` なしで実行してください。
+- 再開は、記録したブランチ、upstream の版 (SHA)、範囲で続ける。途中で upstream が進んでも、その版のまま訳す (`NOTE` に表示する)
+- 別のブランチにいるときは、記録したブランチに切り替える。未コミットの変更があると切り替えずに中止するので、コミットするか stash してから再開する
+- 確定済みのファイルは飛ばす (`SKIP <file> (already finalized)`)。訳した結果はブロックごとにプログレスファイルに保存してあり、途中まで訳したファイルも、保存済みの訳は API を呼ばずに再利用する。`--model` / `--thinking-level` を記録と変えると再利用しない
+- 書き込みの途中で止まったファイルは、再開時に確定し直す (`FINALIZED <file> (recovered)`)
+- `INCOMPLETE` は翻訳に失敗したブロックがあったファイル、`HOLD` は手で直す必要があるブロックがあったファイルで、どちらも日本語を書き換えていない。`HOLD` は、日本語の統合された段落を英語に合わせて分けてから再開する
+- 新規ページで翻訳に失敗したブロックは、英語のまま書き出して `untranslated` で登録する。再開すると、そのブロックを訳す
+- `ERROR <file> changed after it was written` は、書き込んだあとに日本語が変わったファイル。内容を確かめ、正しければ表示されたコマンド (`sync-mark.py --upstream-ref <SHA> <file>`。登録の前に止まった新規ページは、`sync-init.py --upstream-ref <SHA> <file>` の後に同じ `sync-mark.py`) で確定してから再開する (`FINALIZED <file> (marked by hand)`)。`sync-mark.py` は翻訳のブランチで実行する (別のブランチで実行しても、再開の確定にはならない)。日本語を書き込み前に戻して (新規ページは消して) 再開すると、そのファイルを訳し直す
+- `ERROR <file> was restored to its content before the run` は、マニフェストを新しい版に進めた後で、日本語が書き込み前に戻った既存のページ。古い日本語を新しい版で確定しないように止めている。日本語を表示された版の英語に合わせて直し、`sync-mark.py --upstream-ref <SHA> <file>` で確定してから再開する
+
+最後まで問題なく終わると、プログレスファイルは削除される。再開するときは、プログレスファイルを手で消さないでください。完全にやり直す場合は、translate ブランチを削除してから `--resume` なしで実行してください (プログレスファイルは新しい実行で作り直される)。
 
 ### 翻訳せず差分だけ確認したい場合
 
 ```bash
-# --dry-run を付けないと、検知した変更をマニフェストに書き込む
+# --dry-run を付けないと、監査の結果 (MISSING / STALE) だけをマニフェストに書き込む
 python3 tools/translation/sync-check.py --dry-run
 python3 tools/translation/sync-status.py
 ```

@@ -85,12 +85,12 @@ def _after_code(prose: str) -> str:
     return prose
 
 
-def process_file(filepath: str, *, dry_run: bool = False) -> list[tuple[int, str, str]]:
-    """ファイルを処理し、変更箇所のリストを返す。"""
-    # newline="" で読み書きし、CRLF の行の改行コードを保つ
-    with open(filepath, "r", encoding="utf-8", newline="") as f:
-        lines = f.readlines()
+def process_lines(lines: list[str]) -> tuple[list[str], list[tuple[int, str, str]]]:
+    """行のリスト (改行コードつき) を処理し、新しい行のリストと変更箇所を返す。
 
+    保護する範囲は、渡した行の中だけで判定する (先頭はどのブロックの中でもない
+    とみなす)。改行コードは行ごとに保つ。
+    """
     in_block = False
     block_delim = None
     new_lines: list[str] = []
@@ -120,6 +120,17 @@ def process_file(filepath: str, *, dry_run: bool = False) -> list[tuple[int, str
             new_lines.append(processed + ending)
         else:
             new_lines.append(line)
+
+    return new_lines, diffs
+
+
+def process_file(filepath: str, *, dry_run: bool = False) -> list[tuple[int, str, str]]:
+    """ファイルを処理し、変更箇所のリストを返す。"""
+    # newline="" で読み書きし、CRLF の行の改行コードを保つ
+    with open(filepath, "r", encoding="utf-8", newline="") as f:
+        lines = f.readlines()
+
+    new_lines, diffs = process_lines(lines)
 
     if diffs and not dry_run:
         with open(filepath, "w", encoding="utf-8", newline="") as f:

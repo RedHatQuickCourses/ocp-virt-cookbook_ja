@@ -29,11 +29,11 @@ import unicodedata
 
 from _lib.common import in_scope, is_sync_target, repo_relative
 from _lib.composition import SYNCED
+from _lib.finalize import MigrationError, migrate_v1, verify_snapshots
 from _lib.git_utils import GitError, git_ls_tree_checked, git_resolve_commit, git_show
 from _lib.manifest import MANIFEST_PATH, ManifestError, load_manifest_checked
 from _lib.sync_analysis import analyze_file, select_targets
 
-SNAPSHOT_DIR = os.path.join("tools", "translation", "originals")
 _LABEL_WIDTH = 22
 _PATH_WIDTH = 55
 
@@ -75,14 +75,15 @@ def main() -> None:
     )
     args = parser.parse_args()
 
-    # 1. マニフェスト (ない場合は、すべて未管理として表示する)
+    # 1. マニフェスト (ない場合は、すべて未管理として表示する)。version 1 は
+    # メモリの上で version 2 に読み替える (6.4.1。書き出さない)
     if os.path.exists(MANIFEST_PATH):
         try:
-            manifest = load_manifest_checked()
-        except ManifestError as e:
+            manifest = migrate_v1(load_manifest_checked(MANIFEST_PATH))
+        except (ManifestError, MigrationError) as e:
             _error(str(e))
     else:
-        manifest = {"version": 1, "files": {}}
+        manifest = {"version": 2, "files": {}}
     files = manifest["files"]
 
     # 2. 対象版の固定
@@ -105,6 +106,17 @@ def main() -> None:
     managed_upstream = {entry.get("upstream_path", rel) for rel, entry in files.items()}
     targets = select_targets(files, scopes)
 
+    # マニフェストとスナップショットの整合性 (6.4.2)。status は書き込まず、
+    # 復旧した内容をメモリの上のスナップショットとして使う
+    existing = [rel for rel in targets if files[rel].get("upstream_path", rel) in tree_all]
+    consistency = verify_snapshots(manifest, existing, git_show, write=False)
+    for message in consistency.messages:
+        print(message)
+    if consistency.errors:
+        for message in consistency.errors:
+            print(f"Error: {message}", file=sys.stderr)
+        sys.exit(1)
+
     # 4. 分類
     synced_files: list[str] = []
     changed: list[tuple[str, str]] = []
@@ -119,12 +131,10 @@ def main() -> None:
         if upstream_path not in tree_all:
             deleted.append(rel_path)
             continue
-        snapshot_path = os.path.join(SNAPSHOT_DIR, rel_path)
-        if not os.path.exists(snapshot_path):
+        snapshot = consistency.snapshots.get(rel_path)
+        if snapshot is None:
             changed.append((rel_path, "snapshot not found"))
             continue
-        with open(snapshot_path, encoding="utf-8") as fh:
-            snapshot = fh.read()
         upstream = git_show(sha, upstream_path)
         if upstream is None:
             _error(f"cannot read {upstream_path} at {sha}")

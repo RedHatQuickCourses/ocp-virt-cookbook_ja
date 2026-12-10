@@ -1,15 +1,20 @@
 #!/usr/bin/env python3
-"""AI による自動翻訳スクリプト。
+"""AI による自動翻訳スクリプト (SYNC-SPEC 7.4)。
 
-sync-check.py で検知された outdated / new ブロックを Gemini API で自動翻訳し、
-日本語ファイルに直接適用する。翻訳作業は現在のブランチから作成した新規ローカル
+upstream の対象版でのブロックの変化 (OUTDATED / NEW / REMOVED) と、未訳・古い訳
+(untranslated / stale) を Gemini API で日本語ファイルに反映する。変わっていない
+ブロックの訳はそのまま残す。翻訳作業は現在のブランチから作成した新規ローカル
 ブランチ上で行い、人間がレビューできる状態で停止する (git add / git commit /
-git push は行わない)。
+git push は行わない)。対象版は開始時に完全な SHA に固定し、ページごとに
+日本語を書き出してから確定処理 (sync-mark.py と同じ) を行う。
 
 使い方:
-  # 全管理対象ファイルの outdated/new ブロックを翻訳
+  # 全管理対象ファイルを upstream/main に合わせて翻訳
   # (デフォルト: モデル gemini-4-hydrogen、thinking level low)
   python3 tools/translation/sync-translate.py
+
+  # sync-check.py が表示した版に合わせて翻訳
+  python3 tools/translation/sync-translate.py --upstream-ref 9070170b8d74a9f327fa7b90bdc7262254b7267b
 
   # モデルを指定
   python3 tools/translation/sync-translate.py --model gemini-4-neon
@@ -23,7 +28,7 @@ git push は行わない)。
   # ブランチ名を指定
   python3 tools/translation/sync-translate.py --branch translate/2026-08-12
 
-  # 中断した翻訳を再開
+  # 中断した翻訳を再開 (最初の実行と同じ版・同じ範囲で続ける)
   python3 tools/translation/sync-translate.py --resume
 """
 
@@ -32,73 +37,85 @@ from __future__ import annotations
 import argparse
 import datetime
 import difflib
+import hashlib
 import json
 import os
 import re
-import signal
-import glob
 import shutil
-import subprocess
+import signal
 import sys
 import threading
 import time
 import unicodedata
 import urllib.error
 import urllib.request
+from collections import Counter
+from typing import NamedTuple
 
 sys.stdout.reconfigure(line_buffering=True)
 sys.stderr.reconfigure(line_buffering=True)
 
-from _lib.anchor_matching import (
-    classify_unmatched_en_blocks,
-    extract_fingerprint,
-    match_blocks,
-    split_absorbed_blocks,
-)
 from _lib.block_parser import (
     Block,
-    compute_block_hash,
+    find_duplicate_ids,
     generate_block_ids,
     parse_blocks,
 )
+from _lib.common import in_scope, is_sync_target, repo_relative
+from _lib.composition import SYNCED
+from _lib.coverage import stale_refs
+from _lib.en_alignment import UNCHANGED
+from _lib.finalize import (
+    SNAPSHOT_DIR,
+    FinalizeError,
+    MigrationError,
+    entry_matches_blocks,
+    finalize_file,
+    migrate_v1,
+    parse,
+    read_text,
+    snapshot_path,
+    verify_snapshots,
+)
+from _lib.formatting import format_text
 from _lib.git_utils import (
+    GitError,
     git_branch_exists,
     git_current_branch,
     git_fetch,
-    git_ls_tree,
-    git_rev_parse,
+    git_ls_tree_checked,
+    git_remote_exists,
+    git_resolve_commit,
     git_show,
     git_show_binary,
-    git_remote_exists,
     git_status_clean,
+    git_switch,
     git_switch_create_branch,
 )
-from _lib.coverage import (
-    audit_file_entry,
-    audit_stale_blocks,
-    find_missing_block_ids,
-    stale_refs,
-)
-from _lib.formatting import format_paths
-from _lib.terms import _scan_comment, find_issues, fix_paths
 from _lib.manifest import (
     MANIFEST_PATH,
-    add_file_entry,
-    get_file_entry,
-    load_manifest,
-    remove_block_entry,
+    ManifestError,
+    _utc_now_iso,
+    atomic_write_text,
+    load_manifest_checked,
     remove_file_entry,
     save_manifest,
-    update_block_status,
 )
+from _lib.progress import (
+    PROGRESS_PATH,
+    ProgressError,
+    delete_progress,
+    load_progress,
+    save_progress,
+    text_hash,
+)
+from _lib.sync_analysis import FileAnalysis, analyze_file, select_targets, write_audit
+from _lib.terms import _scan_comment, apply_fixes, find_issues
 
 # ---------------------------------------------------------------------------
 # Constants
 # ---------------------------------------------------------------------------
 
-ORIGINALS_DIR = "tools/translation/originals"
-UPSTREAM_REF = "upstream/main"
-PROGRESS_FILE = "tools/translation/.translate-progress.json"
 _IMMUTABLE_TYPES = frozenset({"literal_block", "block_attribute"})
 _RE_LITERAL_DELIM = re.compile(r"^\.{4,}\s*$")
 
@@ -641,51 +658,33 @@ def _report_term_issues(paths: list[str]) -> int:
     return total
 
 # ---------------------------------------------------------------------------
-# Progress file for --resume
+# 中断点と時計 (テストが差し替える。SYNC-TEST-SPEC 3.2)
 # ---------------------------------------------------------------------------
 
-_interrupted = False
+
+def _now() -> str:
+    """確定に使う時刻 (テストで差し替えて固定する)。"""
+    return _utc_now_iso()
+
+
+def _checkpoint(name: str, path: str) -> None:
+    """名前の付いた中断点 (通常は何もしない。テストが差し替えて中断を注入する)。
+
+    名前: ``after_writing_record``、``after_ja_write``、``after_manifest_write``、
+    ``after_snapshot_write``、``before_finalized_record``、``after_snapshot_delete``。
+    """
 
 
 def _sigint_handler(signum, frame):
-    global _interrupted
-    _interrupted = True
     print("\n\nInterrupted. To resume later:\n"
           "  python3 tools/translation/sync-translate.py --resume\n",
           file=sys.stderr, flush=True)
     sys.exit(130)
 
 
-def _load_progress() -> dict:
-    if os.path.exists(PROGRESS_FILE):
-        with open(PROGRESS_FILE, encoding="utf-8") as fh:
-            return json.load(fh)
-    return {}
-
-
-def _save_progress(progress: dict) -> None:
-    with open(PROGRESS_FILE, "w", encoding="utf-8") as fh:
-        json.dump(progress, fh, ensure_ascii=False, indent=2)
-
-
-def _init_progress(branch: str, model: str) -> dict:
-    progress = {
-        "branch": branch,
-        "model": model,
-        "started_at": datetime.datetime.now().isoformat(),
-        "sync_check_done": False,
-        "completed_files": [],
-        "completed_nav": [],
-        "completed_modules": [],
-        "completed_assets": [],
-    }
-    _save_progress(progress)
-    return progress
-
-
-def _delete_progress() -> None:
-    if os.path.exists(PROGRESS_FILE):
-        os.remove(PROGRESS_FILE)
+def _error(message: str) -> None:
+    print(f"Error: {message}", file=sys.stderr, flush=True)
+    sys.exit(1)
 
 
 # ---------------------------------------------------------------------------
@@ -702,6 +701,7 @@ _thinking_level: str | None = _DEFAULT_THINKING_LEVEL
 _GEMINI_BASE_URL = (
     "https://generativelanguage.googleapis.com/v1beta/models"
 )
+_ATTEMPTS = 3
 
 
 def _validate_gemini(model: str | None) -> tuple[str, str]:
@@ -717,7 +717,7 @@ def _validate_gemini(model: str | None) -> tuple[str, str]:
 
 
 class _RateState:
-    """Thread-safe rate limit state from Gemini response headers."""
+    """Thread-safe rate limit state from Gemini response headers (9.21.1、9.21.3)。"""
 
     def __init__(self) -> None:
         self._lock = threading.Lock()
@@ -726,27 +726,39 @@ class _RateState:
         self.remaining_rpm: int = 0
         self.remaining_tpm: int = 0
         self.request_count: int = 0
-        self.batch_size: int = 5  # default until first response
+        self.batch_size: int = 5  # default until both limits are known
+        self._batch_computed = False
 
     def update_from_headers(self, headers: dict[str, str]) -> None:
+        """レート制限のヘッダーを読む。
+
+        読むのは上限と残りの 4 つだけ。数値として読めない値は無視する。応答に
+        ない値は前の値のまま残す。RPM と TPM の上限が両方わかった最初の応答で
+        バッチサイズを計算する。
+        """
+        fields = {
+            "x-ratelimit-limit-requests": "rpm_limit",
+            "x-ratelimit-limit-tokens": "tpm_limit",
+            "x-ratelimit-remaining-requests": "remaining_rpm",
+            "x-ratelimit-remaining-tokens": "remaining_tpm",
+        }
         with self._lock:
             for key, val in headers.items():
-                lk = key.lower()
-                if lk == "x-ratelimit-limit-requests":
-                    self.rpm_limit = int(val)
-                elif lk == "x-ratelimit-limit-tokens":
-                    self.tpm_limit = int(val)
-                elif lk == "x-ratelimit-remaining-requests":
-                    self.remaining_rpm = int(val)
-                elif lk == "x-ratelimit-remaining-tokens":
-                    self.remaining_tpm = int(val)
+                attr = fields.get(key.lower())
+                if attr is None:
+                    continue
+                try:
+                    setattr(self, attr, int(str(val).strip()))
+                except ValueError:
+                    continue
             self.request_count += 1
-            if self.rpm_limit and self.tpm_limit and self.request_count == 1:
+            if self.rpm_limit and self.tpm_limit and not self._batch_computed:
                 self.batch_size = max(1, min(
                     self.rpm_limit // 2,
                     self.tpm_limit // 4000,
                     15,
                 ))
+                self._batch_computed = True
 
     def adaptive_wait(self) -> float:
         with self._lock:
@@ -776,12 +788,35 @@ class _RateState:
 _rate_state = _RateState()
 
 
+def _response_text(raw: bytes) -> str | None:
+    """応答の本文から訳文を取り出す。正しくなければ None (9.21.1「応答の検証」)。"""
+    try:
+        data = json.loads(raw.decode("utf-8"))
+    except (UnicodeDecodeError, ValueError):
+        return None
+    if not isinstance(data, dict):
+        return None
+    candidates = data.get("candidates")
+    if not isinstance(candidates, list) or not candidates:
+        return None
+    content = candidates[0].get("content") if isinstance(candidates[0], dict) else None
+    parts = content.get("parts") if isinstance(content, dict) else None
+    if not isinstance(parts, list) or not parts or not isinstance(parts[0], dict):
+        return None
+    text = parts[0].get("text")
+    if not isinstance(text, str) or not text.strip():
+        return None
+    return text
+
+
 def _call_ai(
     gemini_info: tuple[str, str], prompt: str
 ) -> str | None:
-    """Call Gemini REST API with timeout and retries.
+    """Gemini REST API を呼ぶ (9.21.1)。訳文か、失敗なら ``None`` を返す。
 
-    Returns translated text, or ``None`` on failure.
+    1 回の呼び出しは最大 3 回の試行からなる。429、500、503、通信のエラーは
+    再試行し、それ以外の HTTP エラーと、正しくない応答は再試行せずに失敗にする。
+    3 回目の試行が失敗したら待たずに失敗を返す。
     """
     api_key, model = gemini_info
     url = f"{_GEMINI_BASE_URL}/{model}:generateContent?key={api_key}"
@@ -794,7 +829,8 @@ def _call_ai(
 
     consecutive_429 = 0
 
-    for attempt in range(3):
+    for attempt in range(_ATTEMPTS):
+        last = attempt == _ATTEMPTS - 1
         wait = _rate_state.adaptive_wait()
         if wait > 0:
             time.sleep(wait)
@@ -807,26 +843,15 @@ def _call_ai(
             with urllib.request.urlopen(req, timeout=_AI_TIMEOUT) as resp:
                 hdrs = {k: v for k, v in resp.getheaders()}
                 _rate_state.update_from_headers(hdrs)
-                data = json.loads(resp.read().decode("utf-8"))
-                text = (
-                    data.get("candidates", [{}])[0]
-                    .get("content", {})
-                    .get("parts", [{}])[0]
-                    .get("text")
-                )
-                if _rate_state.request_count % 10 == 0:
-                    status = _rate_state.status_line()
-                    if status:
-                        print(f"RATE LIMIT  {status}", flush=True)
-                return text
+                raw = resp.read()
         except urllib.error.HTTPError as exc:
             code = exc.code
             if code == 429:
                 consecutive_429 += 1
-                retry_after = exc.headers.get("Retry-After")
-                if retry_after:
-                    wait_s = float(retry_after)
-                else:
+                retry_after = exc.headers.get("Retry-After") if exc.headers else None
+                try:
+                    wait_s = float(retry_after) if retry_after else 4 * 2 ** attempt
+                except ValueError:
                     wait_s = 4 * 2 ** attempt
                 if consecutive_429 >= 3:
                     _rate_state.halve_batch()
@@ -836,18 +861,15 @@ def _call_ai(
                         file=sys.stderr, flush=True,
                     )
                 print(
-                    f"    Rate limited (429), waiting {wait_s:.0f}s... "
-                    f"(attempt {attempt + 1}/3)",
+                    f"    Rate limited (429) (attempt {attempt + 1}/{_ATTEMPTS})",
                     file=sys.stderr, flush=True,
                 )
-                time.sleep(wait_s)
             elif code in (500, 503):
                 wait_s = 4 * 2 ** attempt
                 print(
-                    f"    Server error ({code}), retrying in {wait_s}s...",
+                    f"    Server error ({code}) (attempt {attempt + 1}/{_ATTEMPTS})",
                     file=sys.stderr, flush=True,
                 )
-                time.sleep(wait_s)
             else:
                 err_body = exc.read().decode("utf-8", errors="replace")[:200]
                 print(
@@ -855,16 +877,30 @@ def _call_ai(
                     file=sys.stderr, flush=True,
                 )
                 return None
+            if not last:
+                time.sleep(wait_s)
+            continue
         except (urllib.error.URLError, TimeoutError, OSError) as exc:
-            wait_s = 4 * 2 ** attempt
             print(
-                f"    Network error: {exc}, retrying in {wait_s}s... "
-                f"(attempt {attempt + 1}/3)",
+                f"    Network error: {exc} (attempt {attempt + 1}/{_ATTEMPTS})",
                 file=sys.stderr, flush=True,
             )
-            time.sleep(wait_s)
+            if not last:
+                time.sleep(4 * 2 ** attempt)
+            continue
 
-    print("    Failed after 3 retries", file=sys.stderr, flush=True)
+        text = _response_text(raw)
+        if text is None:
+            print("    Invalid response (no translated text)",
+                  file=sys.stderr, flush=True)
+            return None
+        if _rate_state.request_count % 10 == 0:
+            status = _rate_state.status_line()
+            if status:
+                print(f"RATE LIMIT  {status}", flush=True)
+        return text
+
+    print(f"    Failed after {_ATTEMPTS} attempts", file=sys.stderr, flush=True)
     return None
 
 
@@ -999,7 +1035,14 @@ def _build_outdated_prompt(
     old_en: str,
     new_en: str,
     current_ja: str,
+    stale: bool = False,
 ) -> str:
+    """更新のプロンプト。``stale`` なら属性参照と URL を英語と同じ表記で含める指示を加える (9.28)。"""
+    stale_rule = (
+        "- 新英語にある属性参照 (`{ocp-min-version}` など波括弧で囲んだもの) と "
+        "URL は、英語と同じ表記で必ず含めること。数値に置き換えないこと\n"
+        if stale else ""
+    )
     return (
         "あなたは技術文書の翻訳者です。OpenShift Virtualization に関する"
         "英語ドキュメントの日本語翻訳を更新してください。\n\n"
@@ -1018,6 +1061,7 @@ def _build_outdated_prompt(
         "キーワード `NOTE:` (大文字) に変換しないこと。"
         "同様に `Tip:`, `Important:`, `Warning:`, `Caution:` も"
         "小文字始まりの場合は大文字に変換しないこと\n"
+        + stale_rule +
         "- 既存の日本語翻訳のスタイルと文体を維持すること\n"
         "- 翻訳文のみを出力し、説明や注記は付けないこと\n\n"
         f"## セクション: {section_title}\n\n"
@@ -1193,13 +1237,19 @@ def _ensure_admonition_prefix(
 def _ensure_heading_level(
     en_lines: list[str], ja_lines: list[str]
 ) -> list[str]:
-    """翻訳結果の見出しレベルを EN と一致させる。"""
+    """翻訳結果の見出しレベルを EN と一致させる。
+
+    訳文が見出しの記号を落とした場合 (段落になる) は、EN の記号を補う。
+    """
     if not en_lines or not ja_lines:
         return ja_lines
     en_m = re.match(r"^(={1,5})\s", en_lines[0])
     ja_m = re.match(r"^(={1,5})\s", ja_lines[0])
     if en_m and ja_m and en_m.group(1) != ja_m.group(1):
         ja_lines = [en_m.group(1) + ja_lines[0][len(ja_m.group(1)):]] + ja_lines[1:]
+    elif (en_m and not ja_m and len(ja_lines) == 1 and ja_lines[0].strip()
+          and not ja_lines[0].startswith(("=", "["))):
+        ja_lines = [f"{en_m.group(1)} {ja_lines[0].strip()}"]
     return ja_lines
 
 
@@ -1383,7 +1433,12 @@ def _dedup_section_indices(
             elif kept:
                 end_i = _span_end(i, lvl)
                 span_i = new_contents[i:end_i]
-                if any(
+                headers_in_span = sum(
+                    1 for k in range(i, end_i)
+                    if k not in remove and new_contents[k][0] == "section_header"
+                )
+                # 子セクションの見出しも数に入れ、超過数を超える除去はしない
+                if removed_headers + headers_in_span <= excess and any(
                     new_contents[k:_span_end(k, lvl)] == span_i
                     for k in kept
                 ):
@@ -1973,28 +2028,6 @@ def _guard_setext_titles(
     )
 
 
-def _guard_setext_titles_in_file(
-    path: str, en_text: str | None = None
-) -> list[int]:
-    """``_guard_setext_titles`` をファイルに当て、補った行を表示する。"""
-    with open(path, encoding="utf-8", newline="") as fh:
-        raw = fh.read()
-    text, added, unsure = _guard_setext_titles(raw, en_text)
-    for n in unsure:
-        print(f"WARNING     {path}:{n} (this line may be read as a heading; "
-              "the English page has a heading of the same shape and its code "
-              f"blocks could not be matched, so {SETEXT_GUARD_ATTR} was not "
-              "added. Check it by hand)")
-    if not added:
-        return []
-    with open(path, "w", encoding="utf-8", newline="") as fh:
-        fh.write(text)
-    for n in added:
-        print(f"SETEXT      {path}:{n} ({SETEXT_GUARD_ATTR} added so that "
-              "the line above the code block is not read as a heading)")
-    return added
-
-
 def _code_attr_lines(lines: list[str]) -> list[str]:
     """コードブロックの開始デリミタより前にある属性行 (``[source,yaml]`` など)。"""
     start = next(
@@ -2227,32 +2260,6 @@ def _keep_ja_heading_anchor(
 _RE_ANCHOR_ONLY = re.compile(r"^\s*(\[\[[^\]]+\]\]|\[#[^\]]+\])\s*$")
 
 
-def _ja_only_anchor_blocks(
-    ja_blocks: list[Block], matched_ja: set[int]
-) -> dict[int, list[str]]:
-    """EN に対応しないアンカーだけのブロックを、直後の JA ブロックに対応づける。
-
-    Returns:
-        ``{直後の JA ブロックのインデックス: アンカー行}``。
-    """
-    out: dict[int, list[str]] = {}
-    for j, b in enumerate(ja_blocks):
-        if (
-            j in matched_ja
-            or b.block_type != "block_attribute"
-            or not b.lines
-            or not all(_RE_ANCHOR_ONLY.match(line) for line in b.lines)
-            or j + 1 >= len(ja_blocks)
-        ):
-            continue
-        nxt = ja_blocks[j + 1]
-        if nxt.start_line != b.end_line + 1:
-            continue
-        out.setdefault(j + 1, [])
-        out[j + 1] = list(b.lines) + out[j + 1]
-    return out
-
-
 def _auto_id(title: str) -> str:
     """Asciidoctor が見出しに付ける自動 ID (idprefix / idseparator は ``_``)。"""
     text = re.sub(r"<[^>]+>", "", title).lower()
@@ -2260,12 +2267,20 @@ def _auto_id(title: str) -> str:
     return "_" + re.sub(r"[\s.-]+", "_", text.strip()).strip("_")
 
 
+_RE_ANCHOR_LINE_ID = re.compile(r"^\s*(?:\[\[([^\],\]]+)(?:,[^\]]*)?\]\]|\[#([^\],.\]]+)[^\]]*\])\s*$")
+
+
 def _headings(text: str) -> list[tuple[int, str, str | None]]:
-    """``(行番号, 見出しテキスト, 末尾アンカー)`` のリスト (コードブロック外)。"""
+    """``(行番号, 見出しテキスト, 明示アンカー)`` のリスト (コードブロック外)。
+
+    明示アンカーは、見出しの末尾の ``[[id]]`` か、見出しの直前の行のアンカー
+    (``[[id]]`` / ``[#id]``)。
+    """
     out: list[tuple[int, str, str | None]] = []
     in_code = False
     delim = ""
-    for n, line in enumerate(text.split("\n")):
+    lines = text.split("\n")
+    for n, line in enumerate(lines):
         if _RE_DELIM_LINE.match(line):
             if not in_code:
                 in_code, delim = True, line.strip()
@@ -2281,6 +2296,10 @@ def _headings(text: str) -> list[tuple[int, str, str | None]]:
             anchor = am.group(1) if am else None
             if am:
                 title = title[: am.start()].strip()
+            if anchor is None and n > 0:
+                pm = _RE_ANCHOR_LINE_ID.match(lines[n - 1])
+                if pm:
+                    anchor = pm.group(1) or pm.group(2)
             out.append((n, title, anchor))
     return out
 
@@ -2352,16 +2371,19 @@ def _repair_xref_anchors(ja_text: str, en_text: str) -> tuple[str, list[str]]:
             en_anchor or _auto_id(en_title)
         )
         line_no, _, ja_anchor = ja_heads[pos]
-        if ja_anchor and ja_anchor != target and target != ref:
+        if ja_anchor:
+            # 既にある明示アンカーは置き換えない (それを使うほかの参照が切れる)
             target = ja_anchor
-        elif ja_anchor != target:
-            add_anchor.setdefault(line_no, target)
+        elif line_no in add_anchor:
+            # 1 つの見出しに足すアンカーは 1 つだけ。2 つ目以降の参照はそれに書き換える
+            target = add_anchor[line_no]
+        else:
+            add_anchor[line_no] = target
         if target != ref:
             rename[ref] = target
 
     for line_no, anchor in add_anchor.items():
-        line = lines[line_no]
-        lines[line_no] = _RE_TRAILING_ANCHOR.sub("", line).rstrip() + f" [[{anchor}]]"
+        lines[line_no] = lines[line_no].rstrip() + f" [[{anchor}]]"
 
     def _sub(m: re.Match) -> str:
         ref = m.group(1).strip()
@@ -2462,26 +2484,6 @@ def _get_section_title(blocks: list[Block], target: Block) -> str:
     return sp
 
 
-def _find_adjacent_ja(
-    upstream_blocks: list[Block],
-    up_idx: int,
-    direction: int,
-    snap_id_to_idx: dict[str, int],
-    match_map: dict[int, int],
-    ja_blocks: list[Block],
-) -> str:
-    """Find the nearest translated JA block in *direction* for style ref."""
-    idx = up_idx + direction
-    while 0 <= idx < len(upstream_blocks):
-        sid = snap_id_to_idx.get(upstream_blocks[idx].block_id)
-        if sid is not None:
-            jid = match_map.get(sid)
-            if jid is not None and 0 <= jid < len(ja_blocks):
-                return "\n".join(ja_blocks[jid].lines)
-        idx += direction
-    return "(なし)"
-
-
 def _reconstruct_file(
     entries: list[tuple[str, list[str]]],
     gaps: list[int] | None = None,
@@ -2538,255 +2540,6 @@ def _extract_xref_display(line: str) -> str:
 
 # ---------------------------------------------------------------------------
 # Inline sync-check
-# ---------------------------------------------------------------------------
-
-
-def _sync_check_inline(manifest: dict, upstream_ref: str) -> int:
-    """Fetch upstream, compare manifest with upstream, update statuses.
-
-    Returns the number of files with changes.
-    """
-    remote = upstream_ref.split("/")[0]
-    git_fetch(remote)
-
-    files_with_changes = 0
-
-    for rel_path in sorted(manifest["files"]):
-        entry = manifest["files"][rel_path]
-        upstream_path = entry.get("upstream_path", rel_path)
-
-        snap_file = os.path.join(ORIGINALS_DIR, rel_path)
-        if not os.path.exists(snap_file):
-            continue
-        with open(snap_file, encoding="utf-8") as fh:
-            snap_content = fh.read()
-
-        up_content = git_show(upstream_ref, upstream_path)
-        if up_content is None:
-            for bid in list(entry["blocks"]):
-                update_block_status(entry, bid, "removed")
-            files_with_changes += 1
-            continue
-
-        snap_blocks = parse_blocks(snap_content)
-        generate_block_ids(snap_blocks)
-        up_blocks = parse_blocks(up_content)
-        generate_block_ids(up_blocks)
-
-        up_by_id = {b.block_id: b for b in up_blocks}
-        changed = False
-
-        for bid in list(entry["blocks"]):
-            if bid in up_by_id:
-                h = compute_block_hash(up_by_id[bid].lines)
-                # 未翻訳 (new) のブロックは outdated に格下げしない
-                if (
-                    h != entry["blocks"][bid]["en_hash"]
-                    and entry["blocks"][bid]["status"] != "new"
-                ):
-                    update_block_status(entry, bid, "outdated")
-                    changed = True
-            else:
-                update_block_status(entry, bid, "removed")
-                changed = True
-
-        # synced なのに JA ファイルに存在しないブロック (訳漏れ) を new に戻す
-        ja_content = None
-        if os.path.exists(rel_path):
-            with open(rel_path, encoding="utf-8") as fh:
-                ja_content = fh.read()
-        missing = audit_file_entry(entry, snap_content, ja_content)
-        if missing:
-            print(
-                f"MISSING     {rel_path}: {len(missing)} blocks not found "
-                "in JA -> new"
-            )
-            changed = True
-        # synced なのに訳が英語より古いブロック (英語にある属性参照や URL が
-        # 訳にない) を new に戻す。_process_file が現在の訳をもとに更新する
-        stale = audit_stale_blocks(entry, snap_content, ja_content)
-        if stale:
-            print(
-                f"STALE       {rel_path}: {len(stale)} blocks lack EN "
-                "attribute/URL in JA -> new"
-            )
-            changed = True
-
-        for b in up_blocks:
-            if b.block_id not in entry["blocks"]:
-                entry["blocks"][b.block_id] = {
-                    "type": b.block_type,
-                    "en_hash": compute_block_hash(b.lines),
-                    "status": "new",
-                    "synced_at": None,
-                }
-                changed = True
-
-        if changed:
-            files_with_changes += 1
-
-    return files_with_changes
-
-
-# ---------------------------------------------------------------------------
-# Inline sync-init (single file)
-# ---------------------------------------------------------------------------
-
-
-def _init_file_inline(
-    manifest: dict,
-    rel_path: str,
-    upstream_ref: str,
-    upstream_commit: str,
-    *,
-    force: bool = False,
-) -> int:
-    """Register a single file in the manifest. Returns block count."""
-    if get_file_entry(manifest, rel_path) is not None and not force:
-        return 0
-    en_content = git_show(upstream_ref, rel_path)
-    if en_content is None:
-        return 0
-
-    blocks = parse_blocks(en_content)
-    generate_block_ids(blocks)
-    block_data = [
-        (b.block_id, b.block_type, compute_block_hash(b.lines))
-        for b in blocks
-    ]
-
-    # JA ファイルにない (まだ翻訳していない) ブロックは new で登録する。
-    # 新規ファイルは翻訳前に登録するため全ブロックが new になり、
-    # 翻訳に成功したブロックだけを後から synced にする。
-    ja_content = None
-    if os.path.exists(rel_path):
-        with open(rel_path, encoding="utf-8") as fh:
-            ja_content = fh.read()
-    missing_ids = find_missing_block_ids(en_content, ja_content)
-
-    orig = os.path.join(ORIGINALS_DIR, rel_path)
-    os.makedirs(os.path.dirname(orig), exist_ok=True)
-    with open(orig, "w", encoding="utf-8") as fh:
-        fh.write(en_content)
-    add_file_entry(
-        manifest, rel_path, rel_path, upstream_commit, block_data,
-        missing_ids=missing_ids,
-    )
-    return len(block_data)
-
-
-# ---------------------------------------------------------------------------
-# Inline sync-mark
-# ---------------------------------------------------------------------------
-
-
-def _sync_mark_inline(
-    manifest: dict, upstream_ref: str, only: set[str] | None = None
-) -> None:
-    """Mark outdated/new blocks as synced and update snapshots.
-
-    ``only`` を指定した場合は、そのファイルだけを対象にする。今回の実行で
-    翻訳を完了したファイルだけを渡すこと。対象外のファイル (パス指定の
-    範囲外や、翻訳に失敗したブロックを含むファイル) まで synced にすると、
-    未翻訳のまま同期済み扱いになり、以後の sync-check で検出できなくなる。
-    """
-    upstream_commit = git_rev_parse(upstream_ref)
-
-    for rel_path in sorted(manifest["files"]):
-        if only is not None and rel_path not in only:
-            continue
-        entry = manifest["files"][rel_path]
-        upstream_path = entry.get("upstream_path", rel_path)
-
-        en_content = git_show(upstream_ref, upstream_path)
-        if en_content is None:
-            continue
-
-        blocks = parse_blocks(en_content)
-        generate_block_ids(blocks)
-        new_hashes = {
-            b.block_id: compute_block_hash(b.lines) for b in blocks
-        }
-
-        to_remove: list[str] = []
-        for bid, info in list(entry["blocks"].items()):
-            if info["status"] == "removed":
-                to_remove.append(bid)
-            elif info["status"] in ("outdated", "new"):
-                h = new_hashes.get(bid)
-                if h:
-                    update_block_status(entry, bid, "synced", en_hash=h)
-
-        for bid in to_remove:
-            remove_block_entry(entry, bid)
-
-        snap = os.path.join(ORIGINALS_DIR, rel_path)
-        os.makedirs(os.path.dirname(snap), exist_ok=True)
-        with open(snap, "w", encoding="utf-8") as fh:
-            fh.write(en_content)
-        entry["upstream_commit"] = upstream_commit
-
-
-# ---------------------------------------------------------------------------
-# Section rename detection (spec 9.6)
-# ---------------------------------------------------------------------------
-
-
-def _detect_section_renames(
-    file_entry: dict,
-    snapshot_blocks: list[Block],
-    upstream_blocks: list[Block],
-) -> dict[str, str]:
-    """Return ``{new_section_path: old_section_path}`` for renames."""
-    info = file_entry["blocks"]
-
-    removed_secs: dict[str, list[str]] = {}
-    new_secs: dict[str, list[str]] = {}
-    for bid, bi in info.items():
-        parts = bid.rsplit("/", 2)
-        if len(parts) < 3:
-            continue
-        sec = parts[0]
-        if bi["status"] == "removed":
-            removed_secs.setdefault(sec, []).append(bid)
-        elif bi["status"] == "new":
-            new_secs.setdefault(sec, []).append(bid)
-
-    if not removed_secs or not new_secs:
-        return {}
-
-    snap_by_id = {b.block_id: b for b in snapshot_blocks}
-    up_by_id = {b.block_id: b for b in upstream_blocks}
-
-    def _fps(bids: list[str], lookup: dict[str, Block]) -> frozenset | None:
-        fps = []
-        for bid in bids:
-            b = lookup.get(bid)
-            if not b:
-                continue
-            fp = extract_fingerprint(b)
-            if fp and fp[0] in ("code", "attr", "table"):
-                fps.append(fp)
-        return frozenset(fps) if fps else None
-
-    renames: dict[str, str] = {}
-    used_old: set[str] = set()
-    for new_sec, new_bids in new_secs.items():
-        nfp = _fps(new_bids, up_by_id)
-        if not nfp:
-            continue
-        for old_sec, old_bids in removed_secs.items():
-            if old_sec in used_old:
-                continue
-            if _fps(old_bids, snap_by_id) == nfp:
-                renames[new_sec] = old_sec
-                used_old.add(old_sec)
-                break
-    return renames
-
-
-# ---------------------------------------------------------------------------
-# Process existing file with changes  (step 7)
 # ---------------------------------------------------------------------------
 
 
@@ -2853,26 +2606,6 @@ def _has_embedded_ja_text(lines: list[str]) -> bool:
     )
 
 
-def _restore_kept_code(block: Block, ja_lines: list[str]) -> list[str]:
-    """AI を通さずに引き継ぐ JA の訳で、ブロック内のコードを EN に戻す。
-
-    セクション名が変わったブロックで、旧セクションの訳を引き継ぐときに使う
-    (EN の内容も変わっている可能性がある)。EN が前回の同期から変わって
-    いない ``synced`` のブロックには使わない (JA をそのまま残す)。
-    """
-    if block.block_type in ("code_block", "section_header"):
-        return ja_lines
-    restored = _restore_embedded_code(list(block.lines), ja_lines)
-    if restored is None:
-        print(f"  WARNING     {block.block_id}  (code inside the block "
-              "did not match EN; review needed)")
-        return ja_lines
-    if restored != list(ja_lines):
-        print(f"  CODEFIX     {block.block_id}  "
-              "(code inside the block restored from EN)")
-    return restored
-
-
 def _strip_prefix_for_prompt(block: Block) -> tuple[str, list[str]]:
     """プロンプトに渡す前に、リスト記号・アドモニションキーワードを外す。"""
     en_lines = list(block.lines)
@@ -2907,676 +2640,1727 @@ def _build_refresh_prompt(section_title: str, en: str, current_ja: str) -> str:
     )
 
 
-def _process_file(
+# ---------------------------------------------------------------------------
+# AI の呼び出しとキャッシュ (7.4 ステップ 8e)
+# ---------------------------------------------------------------------------
+
+# キャッシュのキーの種類: 本文 / コードブロックのタイトル / コードのコメント /
+# 重複の訳し直し / nav.adoc の表示テキスト
+_KIND_BODY = "body"
+_KIND_TITLE = "title"
+_KIND_COMMENT = "comment"
+_KIND_DUP = "dup"
+_KIND_NAV = "nav"
+
+
+def _cache_key(
+    target_sha: str,
     rel_path: str,
-    file_entry: dict,
-    upstream_ref: str,
-    gemini_info: tuple,
-    stats: dict,
-    skipped: list,
-    dry_run: bool,
-) -> bool:
-    """既存ファイルの変更ブロックを翻訳して書き戻す。
+    block_id: str,
+    kind: str,
+    prompt: str,
+    model: str | None,
+    thinking_level: str | None,
+) -> str:
+    """AI の結果のキャッシュのキー (7.4 ステップ 8e)。
 
-    Returns:
-        処理できた場合は True。スナップショット・upstream・JA ファイルの
-        いずれかがなく処理できなかった場合は False (完了扱いにしないこと)。
+    キーは、対象 SHA、ファイル、新ブロックの ID、種類、入力のダイジェスト。
+    ダイジェストは、プロンプト (ブロックの入力と指示部分。用語集を含む)、
+    モデル名、thinking level から計算する。入力が変われば (旧訳や前後の訳が
+    変わった場合も) キーが変わる。
     """
-    upstream_path = file_entry.get("upstream_path", rel_path)
+    digest = hashlib.sha256(
+        "\0".join((prompt, model or "", thinking_level or "none")).encode("utf-8")
+    ).hexdigest()
+    return hashlib.sha256(
+        json.dumps([target_sha, rel_path, block_id, kind, digest]).encode("utf-8")
+    ).hexdigest()
 
-    # 7a — read three versions
-    snap_file = os.path.join(ORIGINALS_DIR, rel_path)
-    if not os.path.exists(snap_file):
-        print(f"SKIP        {rel_path} (snapshot not found: {snap_file})")
-        return False
-    with open(snap_file, encoding="utf-8") as fh:
-        snap_content = fh.read()
-    up_content = git_show(upstream_ref, upstream_path)
-    if up_content is None:
-        print(f"SKIP        {rel_path} (upstream file not found)")
-        return False
-    if not os.path.exists(rel_path):
-        print(f"SKIP        {rel_path} (JA file not found)")
-        return False
-    with open(rel_path, encoding="utf-8") as fh:
-        ja_content = fh.read()
 
-    snap_blocks = parse_blocks(snap_content)
-    generate_block_ids(snap_blocks)
-    up_blocks = parse_blocks(up_content)
-    generate_block_ids(up_blocks)
-    ja_blocks = parse_blocks(ja_content)
-    generate_block_ids(ja_blocks)
+class _Job(NamedTuple):
+    """AI に訳させる 1 つの入力。
 
-    # 7b — anchor matching  (snapshot EN <-> JA)
-    matches = match_blocks(snap_blocks, ja_blocks)
-    match_map: dict[int, int] = dict(matches)
-    snap_id_to_idx = {b.block_id: i for i, b in enumerate(snap_blocks)}
-    # JA で隣の段落に統合済みのブロック。行の境界で分割できるものは分割して
-    # EN と同じブロック構成に戻し、分割できないものは何も出力しない
-    # (翻訳して挿入すると重複する)
-    _, absorbed_list = classify_unmatched_en_blocks(
-        snap_blocks, ja_blocks, matches
+    ``prompt`` は完全なプロンプト。新規ページのバッチ (共通の指示を 1 回だけ
+    書く) では原文のテキストで、指示は ``_Translator.translate`` の ``rules``。
+    """
+
+    rel_path: str
+    block_id: str
+    kind: str
+    prompt: str
+
+
+class _Translator:
+    """AI の呼び出しとキャッシュ。
+
+    成功した結果は、バッチごとにキャッシュ (プログレスファイルの ``cache``) に
+    入れて保存する。呼び出す前にキャッシュを引き、キーが一致する結果があれば
+    API を呼ばない。
+    """
+
+    def __init__(self, gemini_info: tuple[str, str], target_sha: str,
+                 cache: dict, save) -> None:
+        self.gemini_info = gemini_info
+        self.target_sha = target_sha
+        self.cache = cache
+        self.save = save
+
+    def key(self, job: _Job, rules: str | None = None) -> str:
+        prompt = job.prompt if rules is None else f"{rules}\n\0\n{job.prompt}"
+        return _cache_key(self.target_sha, job.rel_path, job.block_id, job.kind,
+                          prompt, self.gemini_info[1], _thinking_level)
+
+    def cached(self, jobs: list[_Job], rules: str | None = None) -> int:
+        return sum(1 for job in jobs if self.key(job, rules) in self.cache)
+
+    def translate(
+        self,
+        jobs: list[_Job],
+        *,
+        rules: str | None = None,
+        batch_size: int | None = None,
+        single: bool = False,
+        progress=None,
+    ) -> list[str | None]:
+        """ジョブを訳す。失敗したものは ``None``。
+
+        Args:
+            rules: 新規ページのバッチの共通の指示 (``_call_ai_batch``)。
+                ``None`` ならブロックごとの完全なプロンプトを並べる
+                (``_call_ai_batch_full``)。
+            batch_size: バッチサイズ (ファイルの処理を始めた時点の値)。
+            single: 1 つずつ呼ぶ (コードのコメント、nav の表示テキスト)。
+            progress: 呼び出しの後に、処理したジョブのインデックスの一覧を受け取る関数
+                (キャッシュに当たったものは最初にまとめて)。
+        """
+        results: list[str | None] = [None] * len(jobs)
+        todo: list[int] = []
+        for i, job in enumerate(jobs):
+            hit = self.cache.get(self.key(job, rules))
+            if hit is not None:
+                results[i] = hit
+            else:
+                todo.append(i)
+        if progress and len(todo) < len(jobs):
+            pending = set(todo)
+            progress([i for i in range(len(jobs)) if i not in pending])
+        size = 1 if single else max(1, batch_size or _rate_state.batch_size)
+        for start in range(0, len(todo), size):
+            chunk = todo[start:start + size]
+            if single:
+                outs = [_call_ai(self.gemini_info, jobs[chunk[0]].prompt)]
+            elif rules is not None:
+                outs = _call_ai_batch(
+                    self.gemini_info, [jobs[i].prompt for i in chunk], rules)
+            else:
+                outs = _call_ai_batch_full(
+                    self.gemini_info, [jobs[i].prompt for i in chunk])
+            stored = False
+            for i, out in zip(chunk, outs):
+                if out is not None and out.strip():
+                    results[i] = out
+                    self.cache[self.key(jobs[i], rules)] = out
+                    stored = True
+            if stored:
+                self.save()
+            if progress:
+                progress(chunk)
+        return results
+
+
+# ---------------------------------------------------------------------------
+# 実行の状態
+# ---------------------------------------------------------------------------
+
+_LEGACY_PROGRESS_KEYS = ("completed_files", "sync_check_done")
+_WRITING_FIELDS = ("output_hash", "pairs", "finalize_time", "failed_ids")
+
+
+class _Run:
+    """1 回の起動の状態。
+
+    (このスクリプトはテストで ``sys.modules`` に登録せずにロードするため、
+    ``dataclass`` を使わない)
+    """
+
+    def __init__(self, *, dry_run: bool, progress: dict, manifest: dict, sha: str,
+                 tree: set[str], scopes: list[str], full_run: bool) -> None:
+        self.dry_run = dry_run
+        self.progress = progress
+        self.manifest = manifest
+        self.sha = sha
+        self.tree = tree
+        self.scopes = scopes
+        self.full_run = full_run
+        self.translator: _Translator | None = None
+        self.stats: Counter = Counter()
+        self.failed_blocks: list[tuple[str, str]] = []
+        self.incomplete: set[str] = set()
+        self.held: set[str] = set()
+        self.errors: set[str] = set()
+        self.recovered: set[str] = set()   # ステップ 3a で確定・登録した
+        self.created: set[str] = set()     # ステップ 5 で登録した新規ページ
+        self.done: set[str] = set()        # この起動で書いて確定したファイル
+        self.formatted: set[str] = set()
+        self.snapshots: dict[str, str | None] = {}   # 整合性の確認 (6.4.2) の後のスナップショット
+        self.antora_updated = False
+        self.playbook_updated = False
+
+    @property
+    def files(self) -> dict:
+        return self.progress.setdefault("files", {})
+
+    def save(self) -> None:
+        if not self.dry_run:
+            save_progress(self.progress)
+
+    def problems(self) -> bool:
+        return bool(self.incomplete or self.held or self.errors or self.failed_blocks)
+
+
+def _plural(n: int, singular: str, plural_form: str) -> str:
+    return f"{n} {singular}" if n == 1 else f"{n} {plural_form}"
+
+
+def _module_of(path: str) -> str | None:
+    parts = path.split("/")
+    if len(parts) >= 3 and parts[0] == "modules":
+        return "/".join(parts[:2])
+    return None
+
+
+def _is_module_nav(path: str) -> bool:
+    """モジュールの nav.adoc (``modules/<module>/nav.adoc``) か。
+
+    ``pages/`` の中の ``nav.adoc`` という名前のページは、ほかのページと同じに扱う。
+    """
+    parts = path.split("/")
+    return len(parts) == 3 and parts[0] == "modules" and parts[2] == "nav.adoc"
+
+
+# ---------------------------------------------------------------------------
+# 書き出しと確定 (7.4 ステップ 8h、9、新規ファイル翻訳)
+# ---------------------------------------------------------------------------
+
+def _finalize_written(run: _Run, rel: str, rec: dict, ja_text: str,
+                      new_text: str | None = None):
+    """書き出した日本語で確定処理を行い、``finalized`` を記録する。"""
+    upstream_path = rec.get("upstream_path", rel)
+    if new_text is None:
+        new_text = git_show(run.sha, upstream_path)
+        if new_text is None:
+            raise FinalizeError(f"cannot read {upstream_path} at {run.sha}")
+    old_text = None if rec.get("new_page") else read_text(snapshot_path(rel))
+    pairs = rec.get("pairs")
+    result = finalize_file(
+        run.manifest, rel,
+        upstream_path=upstream_path, target_sha=run.sha,
+        old_text=old_text, new_text=new_text, ja_text=ja_text,
+        now=rec["finalize_time"],
+        pairs=[tuple(p) for p in pairs] if pairs is not None else None,
+        failed_ids=rec.get("failed_ids") or (),
+        checkpoint=lambda name, path: _checkpoint(name, path),
     )
-    split_map = split_absorbed_blocks(snap_blocks, ja_blocks, matches)
-    absorbed = set(absorbed_list) - set(split_map)
-    for i in sorted(set(absorbed_list) & set(split_map)):
-        print(f"  SPLIT       {snap_blocks[i].block_id}  "
-              "(merged JA block split to match EN)")
+    _checkpoint("before_finalized_record", rel)
+    rec["stage"] = "finalized"
+    run.save()
+    return result
 
-    def ja_for(snap_idx: int | None) -> list[str] | None:
-        """スナップショットのブロックに対応する JA の行。"""
-        if snap_idx is None:
-            return None
-        if snap_idx in split_map:
-            return list(split_map[snap_idx])
-        j = match_map.get(snap_idx)
-        if j is not None and 0 <= j < len(ja_blocks):
-            return list(ja_blocks[j].lines)
+
+def _write_and_finalize(
+    run: _Run,
+    rel: str,
+    text: str,
+    *,
+    upstream_path: str,
+    new_text: str | None,
+    pairs: list[tuple[int, int, str]] | None,
+    new_page: bool = False,
+    failed_ids: list[str] | tuple = (),
+):
+    """``writing`` を記録してから日本語を書き出し、確定する (9.16)。"""
+    rec = run.files.setdefault(rel, {})
+    if "ja_hash" not in rec:
+        # ページは処理の前 (pending) に記録している。nav.adoc はここで記録し、
+        # 書き出す前に中断したときに処理し直せるようにする
+        before = read_text(rel)
+        rec["ja_hash"] = text_hash(before) if before is not None else None
+    if "snapshot_hash" not in rec:
+        # 復旧で、確定処理がスナップショットを進めたかを見分けるため (9.16)
+        snap = None if new_page else read_text(snapshot_path(rel))
+        rec["snapshot_hash"] = text_hash(snap) if snap is not None else None
+    if "entry_hash" not in rec:
+        # 同じく、確定処理がマニフェストを書いたかを見分けるため
+        rec["entry_hash"] = _entry_hash(run.manifest["files"].get(rel))
+    rec.update({
+        "stage": "writing",
+        "upstream_path": upstream_path,
+        "output_hash": text_hash(text),
+        "pairs": [list(p) for p in pairs] if pairs is not None else None,
+        "finalize_time": _now(),
+        "new_page": new_page,
+        "failed_ids": sorted(failed_ids),
+    })
+    rec.pop("error", None)
+    run.save()
+    _checkpoint("after_writing_record", rel)
+    parent = os.path.dirname(rel)
+    if parent:
+        os.makedirs(parent, exist_ok=True)
+    atomic_write_text(rel, text)
+    _checkpoint("after_ja_write", rel)
+    result = _finalize_written(run, rel, rec, text, new_text)
+    run.done.add(rel)
+    return result
+
+
+# ---------------------------------------------------------------------------
+# 中断した書き込みの復旧 (7.4 ステップ 3a、9.16)
+# ---------------------------------------------------------------------------
+
+def _already_finalized(run: _Run, rel: str, rec: dict) -> bool:
+    """確定処理が済んでいるか。
+
+    確定処理はマニフェストを書いた後でスナップショットを書く (6.4.2 の復旧も、
+    マニフェストが対象版のときだけスナップショットを書く)。このため、
+    ``upstream_commit`` が対象 SHA で、スナップショットが対象版になり、処理を
+    始めたときのスナップショット (``snapshot_hash``) から変わっていれば、済んでいる。
+    スナップショットが処理の前から対象版のまま (英語は変わらず、未訳や古い訳の
+    ブロックだけを訳した場合) は、マニフェストを書いたかどうかが分からないため、
+    済んでいないとみなして確定処理をやり直す (同じ入力から同じ結果になる)。
+    """
+    entry = run.manifest["files"].get(rel)
+    if not entry or entry.get("upstream_commit") != run.sha:
+        return False
+    snapshot = read_text(snapshot_path(rel))
+    target = git_show(run.sha, entry.get("upstream_path", rel))
+    if snapshot is None or target is None or snapshot != target:
+        return False
+    return text_hash(snapshot) != rec.get("snapshot_hash")
+
+
+def _entry_hash(entry: dict | None) -> str | None:
+    """マニフェストのファイルエントリのハッシュ (エントリがなければ ``None``)。"""
+    if entry is None:
         return None
+    return text_hash(json.dumps(entry, sort_keys=True, ensure_ascii=False))
 
-    # 7c — section rename detection
-    renames = _detect_section_renames(file_entry, snap_blocks, up_blocks)
-    renames_consumed = set(renames.values())
 
-    print(f"{rel_path}:")
+def _finalize_advanced(run: _Run, rel: str, rec: dict) -> bool:
+    """この実行の確定処理が、マニフェスト (とスナップショット) を対象版に進めたか。
 
-    # 7d-7g — iterate upstream blocks and build new file
-    new_contents: list[tuple[str, list[str]] | None] = []
-    nc_up: list[int] = []          # new_contents[i] の元の upstream ブロック
-    nc_gaps: list[int] = []        # new_contents[i] の直前の空行数
-    up_gaps = _block_gaps(up_blocks)
-    ja_anchors = _ja_only_anchor_blocks(ja_blocks, set(match_map.values()))
-    nc_ja_ref: dict[int, list[str]] = {}
-    # Deferred translation requests: (idx_in_new_contents, up_block, prompt, prefix)
-    pending_translate: list[tuple[int, Block, str, str]] = []
-    # コードブロックのタイトル: (idx_in_new_contents, EN のタイトル)
-    pending_titles: list[tuple[int, str]] = []
-    stale_nc: set[int] = set()     # 古い訳を更新する new_contents の位置
-    # JA にだけ属性行があるコードブロック: new_contents の位置 -> (EN, JA)
-    nc_code_ref: dict[int, tuple[list[str], list[str]]] = {}
+    新規ページはエントリがあれば進めている。既存ページは、``upstream_commit`` が
+    対象 SHA で、スナップショットが処理を始めたときから変わっていれば進めている
+    (確定処理はマニフェストの後でスナップショットを書き、6.4.2 の復旧もマニフェストが
+    対象版のときだけスナップショットを書くため)。スナップショットが処理の前から
+    対象版のまま (英語は変わらず、失敗したブロックなどを訳し直した) なら、エントリが
+    処理を始めたとき (``entry_hash``) から変わっていれば進めている。
+    """
+    entry = run.manifest["files"].get(rel)
+    if entry is None or entry.get("upstream_commit") != run.sha:
+        return False
+    if rec.get("new_page"):
+        return True
+    snapshot = read_text(snapshot_path(rel))
+    if snapshot is not None and text_hash(snapshot) != rec.get("snapshot_hash"):
+        return True
+    return "entry_hash" in rec and _entry_hash(entry) != rec["entry_hash"]
 
-    def emit(up_idx: int, entry: tuple[str, list[str]] | None,
-             gap: int | None = None) -> int:
-        new_contents.append(entry)
-        nc_up.append(up_idx)
-        nc_gaps.append(up_gaps[up_idx] if gap is None else gap)
-        return len(new_contents) - 1
 
-    def defer(up_idx: int, block: Block, prompt: str, prefix: str,
-              ja_ref: list[str] | None = None) -> None:
-        nc_idx = emit(up_idx, None)
-        if ja_ref:
-            nc_ja_ref[nc_idx] = ja_ref
-        pending_translate.append((nc_idx, block, prompt, prefix))
+def _restored_to_pending(run: _Run, rel: str, rec: dict) -> bool:
+    """書き込み前の日本語に戻したファイルを ``pending`` に戻す。戻せなければ False。
 
-    def new_prompt(up_idx: int, block: Block) -> tuple[str, str]:
-        prefix, en_lines = _strip_prefix_for_prompt(block)
-        prompt = _build_new_prompt(
-            _get_section_title(up_blocks, block), "\n".join(en_lines),
-            _find_adjacent_ja(up_blocks, up_idx, -1,
-                              snap_id_to_idx, match_map, ja_blocks),
-            _find_adjacent_ja(up_blocks, up_idx, 1,
-                              snap_id_to_idx, match_map, ja_blocks),
-        )
-        return prompt, prefix
-
-    for up_idx, up_block in enumerate(up_blocks):
-        up_id = up_block.block_id
-        section_path = up_block.section_path
-        bi = file_entry["blocks"].get(up_id, {})
-        status = bi.get("status", "new")
-        snap_idx = snap_id_to_idx.get(up_id)
-
-        # JA にだけある直前のアンカー行 ([[id]]) を引き継ぐ。日本語の見出しは
-        # 自動 ID が EN と異なるため、JA ではアンカーを付けて参照している
-        anchor_lines = ja_anchors.get(match_map.get(snap_idx, -1))
-        if anchor_lines:
-            emit(up_idx, ("block_attribute", list(anchor_lines)))
-            up_gaps[up_idx] = 0     # ブロック本体はアンカー行の直後に続ける
-
-        # ---- immutable types (literal_block, block_attribute) ----
-        # literal_block も code_block と同じく、EN が前回の同期から変わって
-        # いなければ JA をそのまま残す (図で訳した本文や、JA で直した桁揃え。
-        # 9.33)。EN が変わったものは EN の行にする (訳し直しは手で行う)
-        if up_block.block_type in _IMMUTABLE_TYPES:
-            lines = list(up_block.lines)
-            if up_block.block_type == "literal_block" and status == "synced":
-                ja_ref = ja_for(snap_idx)
-                if ja_ref is not None and _is_literal_block_lines(ja_ref):
-                    lines = ja_ref
-            emit(up_idx, (up_block.block_type, lines))
-            continue
-
-        # ---- code_block: synced keeps JA; otherwise code from EN, ----
-        # ---- title and comments from JA / AI                     ----
-        if up_block.block_type == "code_block":
-            en_lines = list(up_block.lines)
-            ja_ref = ja_for(snap_idx) if status != "new" else None
-            keep_title = (
-                snap_idx is not None
-                and _code_title(snap_blocks[snap_idx].lines) == _code_title(en_lines)
-            )
-            translatable = _comments_translatable(en_lines)
-            result = None
-            if (ja_ref is not None and status == "synced"
-                    and _split_code_block(ja_ref) is not None):
-                # EN が前回の同期から変わっていないため、JA をそのまま残す
-                # (EN の行に戻さない。EN とのずれは check-code.py で調べる)
-                result = list(ja_ref)
-            elif (ja_ref is not None and status != "synced"
-                    and _drops_ja_text(en_lines, ja_ref)):
-                print(f"  WARNING     {up_id}  (EN changed, so the Japanese "
-                      "text in the code block was replaced with EN; "
-                      "translate it again by hand if needed)")
-            if (result is None and ja_ref is not None
-                    and (status == "synced" or not translatable)):
-                result = _merge_code_block(
-                    en_lines, ja_ref, translatable, keep_title
-                )
-            if result is None and translatable:
-                header, body, footer = _split_code_block(en_lines)
-                cur_ja_code = None
-                if ja_ref is not None:
-                    ja_parts = _split_code_block(ja_ref)
-                    cur_ja_code = "\n".join(ja_parts[1] if ja_parts else ja_ref)
-                prompt = _build_code_comment_prompt("\n".join(body), cur_ja_code)
-                translated = _call_ai(gemini_info, prompt)
-                if translated:
-                    candidate = header + translated.strip().split("\n") + footer
-                    if ja_ref is not None and keep_title:
-                        ja_title = _code_title(ja_ref)
-                        if ja_title:
-                            candidate = _set_code_title(candidate, ja_title)
-                    result = _merge_code_block(en_lines, candidate, True)
-                    if result is None:
-                        print(f"  WARNING     {up_id}  (translated code did not "
-                              "match EN; comments left in English)")
-                    else:
-                        print(f"  TRANSLATED  {up_id}  "
-                              "(code block comments translated)")
-                        stats["blocks_translated"] += 1
-                else:
-                    skipped.append((rel_path, up_id))
-            if result is None and ja_ref is not None:
-                # コメントは英語のまま、タイトルの訳だけは引き継ぐ
-                result = _merge_code_block(en_lines, ja_ref, False, keep_title)
-            if result is None:
-                result = en_lines
-            nc_idx = emit(up_idx, ("code_block", result))
-            if ja_ref is not None and _has_ja_guard(en_lines, ja_ref):
-                # 直前の行が決まってから、JA の属性行を残すか決める
-                nc_code_ref[nc_idx] = (en_lines, ja_ref)
-            en_title = _code_title(en_lines)
-            if (en_title is not None and _code_title(result) == en_title
-                    and _title_needs_translation(en_title)):
-                pending_titles.append((nc_idx, en_title[1:]))
-            continue
-
-        # ---- section_header: apply heading glossary ----
-        if up_block.block_type == "section_header":
-            glossary_lines = _apply_heading_glossary(up_block.lines)
-            if glossary_lines is not None:
-                glossary_lines = _ensure_heading_level(
-                    list(up_block.lines), glossary_lines
-                )
-                glossary_lines = _keep_ja_heading_anchor(
-                    ja_for(snap_idx), glossary_lines, list(up_block.lines)
-                )
-                emit(up_idx, ("section_header", glossary_lines))
-                if status in ("outdated", "new"):
-                    print(f"  GLOSSARY    {up_id}  (heading from glossary)")
-                    stats["blocks_translated"] += 1
-                continue
-
-        # ---- block exists in snapshot (synced / outdated) ----
-        # status "new" のブロックはスナップショットにあっても JA に訳がない
-        # (訳漏れ、または前回の翻訳失敗で英語のまま残っている) か、訳が
-        # 英語より古い (STALE) ため、新規ブロックとして訳す。
-        if snap_idx is not None and status != "new":
-            cur_ja_lines = ja_for(snap_idx)
-
-            if status == "outdated":
-                snap_block = snap_blocks[snap_idx]
-                if cur_ja_lines is not None and not _ja_reference_fits(
-                    snap_block.lines, cur_ja_lines
-                ):
-                    # 照合の取り違え: 別の項目の訳を参考にすると重複する
-                    print(f"  REFSKIP     {up_id}  "
-                          "(JA reference does not match EN; translating from EN)")
-                    prompt, prefix = new_prompt(up_idx, up_block)
-                    defer(up_idx, up_block, prompt, prefix)
-                    continue
-                old_en = "\n".join(snap_block.lines)
-                new_en = "\n".join(up_block.lines)
-                cur_ja = "\n".join(cur_ja_lines) if cur_ja_lines else ""
-                adm_prefix = ""
-                if up_block.block_type == "admonition_inline":
-                    kw, stripped = _strip_admonition_prefix(
-                        list(snap_block.lines)
-                    )
-                    old_en = "\n".join(stripped)
-                    kw2, stripped2 = _strip_admonition_prefix(
-                        list(up_block.lines)
-                    )
-                    new_en = "\n".join(stripped2)
-                    adm_prefix = kw2 or kw
-                    if cur_ja:
-                        _, ja_stripped = _strip_admonition_prefix(
-                            cur_ja.split("\n")
-                        )
-                        cur_ja = "\n".join(ja_stripped)
-                if up_block.block_type == "list_item":
-                    lp, stripped = _strip_list_prefix(
-                        list(snap_block.lines)
-                    )
-                    old_en = "\n".join(stripped)
-                    lp2, stripped2 = _strip_list_prefix(
-                        list(up_block.lines)
-                    )
-                    new_en = "\n".join(stripped2)
-                    adm_prefix = lp2 or lp
-                    if cur_ja:
-                        _, ja_stripped = _strip_list_prefix(
-                            cur_ja.split("\n")
-                        )
-                        cur_ja = "\n".join(ja_stripped)
-                sec_title = _get_section_title(up_blocks, up_block)
-                prompt = _build_outdated_prompt(
-                    sec_title, old_en, new_en, cur_ja
-                )
-                defer(up_idx, up_block, prompt, adm_prefix, cur_ja_lines)
-            else:
-                # synced — keep JA
-                if cur_ja_lines is not None:
-                    kept_lines = cur_ja_lines
-                    if up_block.block_type == "section_header":
-                        kept_lines = _ensure_heading_level(
-                            list(up_block.lines), kept_lines
-                        )
-                        ja_text = re.sub(
-                            r"^={1,5}\s+", "", kept_lines[0]
-                        ).strip() if kept_lines else ""
-                        en_text = re.sub(
-                            r"^={1,5}\s+", "", up_block.lines[0]
-                        ).strip() if up_block.lines else ""
-                        expected_ja = _HEADING_GLOSSARY.get(en_text)
-                        if (expected_ja is None
-                                and ja_text in _HEADING_GLOSSARY.values()):
-                            prompt = _build_new_file_prompt(
-                                "\n".join(up_block.lines)
-                            )
-                            translated = _call_ai(gemini_info, prompt)
-                            if translated:
-                                kept_lines = _finalize_translation(
-                                    up_block, translated, "", cur_ja_lines
-                                )
-                                print(
-                                    f"  RETRANSLATE {up_id}  "
-                                    "(synced heading was mismatched)"
-                                )
-                                stats["blocks_translated"] += 1
-                    # ブロックの中のコードも、EN が変わっていないため
-                    # EN の行に戻さない
-                    emit(up_idx, (up_block.block_type, kept_lines))
-                elif snap_idx in absorbed:
-                    # 隣の JA ブロックに統合済み → 何も出力しない (重複防止)
-                    print(
-                        f"  MERGED      {up_id}  "
-                        "(already merged into adjacent JA block)"
-                    )
-                else:
-                    # structure mismatch: block missing from JA → defer
-                    prefix, en_lines = _strip_prefix_for_prompt(up_block)
-                    prompt = _build_new_file_prompt("\n".join(en_lines))
-                    defer(up_idx, up_block, prompt, prefix)
-            continue
-
-        # ---- stale translation (EN unchanged, JA out of date) ----
-        if snap_idx is not None:
-            cur_ja_lines = ja_for(snap_idx)
-            if cur_ja_lines and stale_refs(up_block.lines, cur_ja_lines):
-                prefix, en_lines = _strip_prefix_for_prompt(up_block)
-                cur_ja = cur_ja_lines
-                if prefix:
-                    cur_ja = (
-                        _strip_admonition_prefix(cur_ja_lines)[1]
-                        if up_block.block_type == "admonition_inline"
-                        else _strip_list_prefix(cur_ja_lines)[1]
-                    )
-                prompt = _build_refresh_prompt(
-                    _get_section_title(up_blocks, up_block),
-                    "\n".join(en_lines), "\n".join(cur_ja),
-                )
-                print(f"  STALE       {up_id}  (JA lacks EN attribute/URL; "
-                      "updating to match EN)")
-                defer(up_idx, up_block, prompt, prefix, cur_ja_lines)
-                stale_nc.add(len(new_contents) - 1)
-                continue
-
-        # ---- new block (not in snapshot) ----
-        # check section rename first
-        if section_path in renames:
-            old_sec = renames[section_path]
-            if up_block.block_type == "section_header":
-                prompt = _build_new_file_prompt("\n".join(up_block.lines))
-                defer(up_idx, up_block, prompt, "")
-            else:
-                # reuse JA from old section
-                suffix = up_id[len(section_path):]  # /type/ordinal
-                old_id = old_sec + suffix
-                old_lines = ja_for(snap_id_to_idx.get(old_id))
-                if old_lines is not None:
-                    old_lines = _restore_kept_code(up_block, old_lines)
-                    emit(up_idx, (up_block.block_type, old_lines))
-                else:
-                    prompt, prefix = new_prompt(up_idx, up_block)
-                    defer(up_idx, up_block, prompt, prefix)
-            continue
-
-        # regular new block
-        prompt, prefix = new_prompt(up_idx, up_block)
-        defer(up_idx, up_block, prompt, prefix)
-
-    # ---- batch translate pending blocks (gaps 3, 4, 5) ----
-    def run_batches(items: list[tuple[int, Block, str, str]]) -> None:
-        batch_size = _rate_state.batch_size
-        for batch_start in range(0, len(items), batch_size):
-            batch = items[batch_start:batch_start + batch_size]
-            results = _call_ai_batch_full(
-                gemini_info, [prompt for _, _, prompt, _ in batch]
-            )
-            for (nc_idx, block, _prompt, pfx), translated in zip(batch, results):
-                if translated:
-                    new_contents[nc_idx] = (
-                        block.block_type,
-                        _finalize_translation(
-                            block, translated, pfx, nc_ja_ref.get(nc_idx)
-                        ),
-                    )
-                    print(f"  TRANSLATED  {block.block_id}")
-                    stats["blocks_translated"] += 1
-                    left = (
-                        stale_refs(block.lines, new_contents[nc_idx][1])
-                        if nc_idx in stale_nc else None
-                    )
-                    if left:
-                        print(f"  WARNING     {block.block_id}  (still lacks "
-                              f"{', '.join(sorted(left))}; review needed)")
-                else:
-                    new_contents[nc_idx] = (block.block_type, list(block.lines))
-                    skipped.append((rel_path, block.block_id))
-
-    if pending_translate:
-        run_batches(pending_translate)
-
-    # ---- code block titles ----
-    if pending_titles:
-        results = _call_ai_batch_full(
-            gemini_info,
-            [_build_new_file_prompt(title) for _, title in pending_titles],
-        )
-        for (nc_idx, _title), translated in zip(pending_titles, results):
-            if translated:
-                btype, lines = new_contents[nc_idx]
-                new_contents[nc_idx] = (btype, _set_code_title(lines, translated))
-                stats["blocks_translated"] += 1
-
-    # fill any remaining None placeholders (shouldn't happen)
-    new_contents = [
-        entry if entry is not None
-        else ("prose", [])
-        for entry in new_contents
-    ]
-
-    # ---- 異なる EN が同じ訳になったブロックを EN から訳し直す ----
-    nc_blocks = [up_blocks[u] for u in nc_up]
-    dup_idx = _find_conflicting_duplicates(new_contents, nc_blocks)
-    if dup_idx:
-        retry: list[tuple[int, Block, str, str]] = []
-        for i in dup_idx:
-            block = nc_blocks[i]
-            prefix, en_lines = _strip_prefix_for_prompt(block)
-            prompt = _build_new_prompt(
-                _get_section_title(up_blocks, block), "\n".join(en_lines),
-                "(なし)", "(なし)",
-            )
-            print(f"  RETRANSLATE {block.block_id}  "
-                  "(same translation as a different EN block)")
-            retry.append((i, block, prompt, prefix))
-        run_batches(retry)
-
-    # ---- JA にだけある属性行を、組み立て直したコードブロックに残す ----
-    # EN の行で組み立て直すと JA の [source,text] が消え、直前の短い行が
-    # setext 形式の見出しになることがある (SYNC-SPEC 9.36)
-    for i, (en_lines, ja_ref) in nc_code_ref.items():
-        btype, lines = new_contents[i]
-        prev = new_contents[i - 1][1] if i > 0 else []
-        prev_line = prev[-1] if prev and nc_gaps[i] == 0 else None
-        attrs = _keeps_ja_attrs(en_lines, ja_ref, prev_line)
-        if attrs and not _code_attr_lines(lines):
-            new_contents[i] = (btype, attrs + lines)
-
-    # report removed blocks
-    for bid, bi in file_entry["blocks"].items():
-        if bi["status"] == "removed":
-            sec = bid.rsplit("/", 2)[0]
-            if sec not in renames_consumed:
-                print(
-                    f"  REMOVED     {bid}  (removed from upstream)"
-                )
-                stats["blocks_removed"] += 1
-
-    # deduplicate sections before writing
-    remove = _dedup_section_indices(new_contents, up_blocks)
-    if remove:
-        new_contents = [e for i, e in enumerate(new_contents) if i not in remove]
-        nc_up = [u for i, u in enumerate(nc_up) if i not in remove]
-        nc_gaps = [g for i, g in enumerate(nc_gaps) if i not in remove]
-
-    # enforce heading structure (position-based level correction)
-    new_contents = _enforce_heading_structure(new_contents, up_blocks)
-
-    # 7k — write (空行は EN の入れ方に合わせる)
-    text = _reconstruct_file(new_contents, nc_gaps)
-    text, notes = _repair_xref_anchors(text, up_content)
-    for note in notes:
-        print(f"  WARNING     unresolved reference {note}")
-    if not dry_run and new_contents:
-        with open(rel_path, "w", encoding="utf-8") as fh:
-            fh.write(text)
-
-    stats["files_updated"] += 1
+    確定処理が既に基準を進めていた場合、既存ページは前の基準 (スナップショットと
+    エントリ) を作り直せないため、手で確かめるよう求める (False)。新規ページは
+    登録を取り消して、新規ページとして処理し直す。
+    """
+    if _finalize_advanced(run, rel, rec):
+        if not rec.get("new_page"):
+            return False
+        if not run.dry_run:
+            remove_file_entry(run.manifest, rel)
+            save_manifest(run.manifest)
+            snap = snapshot_path(rel)
+            if os.path.exists(snap):
+                os.remove(snap)
+    _to_pending(rec)
+    run.save()
     return True
 
 
+def _restored_error(run: _Run, rel: str, rec: dict) -> None:
+    rec["error"] = "restored after it was finalized"
+    run.save()
+    run.errors.add(rel)
+    print(f"ERROR       {rel} was restored to its content before the run, but its "
+          f"manifest entry was already updated to {run.sha[:12]}; "
+          "update the Japanese to that English and run "
+          f"sync-mark.py --upstream-ref {run.sha} {rel}, then rerun --resume")
+
+
+def _to_pending(rec: dict) -> None:
+    rec["stage"] = "pending"
+    rec.pop("error", None)
+    # entry_hash は、次に処理するときのエントリで記録し直す (再開のインライン check が
+    # エントリの状態を書き換えることがあるため)
+    for key in (*_WRITING_FIELDS, "entry_hash"):
+        rec.pop(key, None)
+
+
+def _recovery_error(run: _Run, rel: str) -> None:
+    run.errors.add(rel)
+    if rel in run.manifest["files"]:
+        print(f"ERROR       {rel} changed after it was written; check it and run "
+              f"sync-mark.py --upstream-ref {run.sha} {rel}, or restore it and "
+              "rerun --resume")
+    else:
+        # 登録の前に中断した新規ページ。sync-mark.py は管理対象のファイルだけを
+        # 扱うため、先に sync-init.py で登録する (sync-mark.py が mark_confirmed を記録する)
+        print(f"ERROR       {rel} changed after it was written; check it and run "
+              f"sync-init.py --upstream-ref {run.sha} {rel} and then "
+              f"sync-mark.py --upstream-ref {run.sha} {rel}, or delete it and "
+              "rerun --resume to translate it again")
+
+
+def _complete_new_page_snapshot(run: _Run, rel: str, rec: dict) -> None:
+    """新規ページの確定処理が、マニフェストを書いてスナップショットを書く前に中断して
+    いたら、スナップショットを書く (確定処理が書く内容と同じ対象版の英語)。
+
+    整合性の確認 (6.4.2) はスナップショットのないファイルを確かめない。これがないと、
+    書き込み後に手で直したページを ``sync-mark.py`` で確定できない (スナップショットの
+    ない管理対象のファイルは mark しない)。
+    """
+    entry = run.manifest["files"].get(rel)
+    if (not rec.get("new_page") or entry is None
+            or entry.get("upstream_commit") != run.sha
+            or os.path.exists(snapshot_path(rel))):
+        return
+    text = git_show(run.sha, entry.get("upstream_path", rel))
+    if text is None or not entry_matches_blocks(entry, parse(text)):
+        return
+    atomic_write_text(snapshot_path(rel), text)
+    print(f"REPAIRED {rel} (snapshot restored to {run.sha})")
+
+
+def _recover(run: _Run) -> None:
+    """プログレスファイルで ``writing`` のファイルと、復旧エラーのファイルを片付ける。"""
+    for rel in sorted(run.files):
+        rec = run.files[rel]
+        _complete_new_page_snapshot(run, rel, rec)
+        ja = read_text(rel)
+        current = text_hash(ja) if ja is not None else None
+        if rec.get("error"):
+            confirmed = rec.get("mark_confirmed") or {}
+            if (confirmed.get("target_sha") == run.sha and current is not None
+                    and confirmed.get("ja_hash") == current):
+                rec.pop("error", None)
+                rec["stage"] = "finalized"
+                run.save()
+                run.recovered.add(rel)
+                print(f"FINALIZED   {rel} (marked by hand)")
+            elif current == rec.get("ja_hash"):
+                if not _restored_to_pending(run, rel, rec):
+                    _restored_error(run, rel, rec)
+            else:
+                _recovery_error(run, rel)
+            continue
+        if rec.get("stage") != "writing":
+            continue
+        if current is not None and current == rec.get("output_hash"):
+            if _already_finalized(run, rel, rec):
+                rec["stage"] = "finalized"
+                run.save()
+            else:
+                try:
+                    _finalize_written(run, rel, rec, ja)
+                except FinalizeError as e:
+                    run.errors.add(rel)
+                    print(f"ERROR       {e}")
+                    continue
+            run.recovered.add(rel)
+            print(f"FINALIZED   {rel} (recovered)")
+            # 新規ページの失敗ブロックは、中断しなかった場合と同じく失敗として
+            # 数える (プログレスファイルを残し、次の --resume で訳す)
+            run.failed_blocks.extend((rel, bid) for bid in rec.get("failed_ids") or ())
+        elif current == rec.get("ja_hash"):
+            if not _restored_to_pending(run, rel, rec):
+                _restored_error(run, rel, rec)
+        else:
+            rec["error"] = "changed after it was written"
+            run.save()
+            _recovery_error(run, rel)
+
+
 # ---------------------------------------------------------------------------
-# Translate entirely new file  (step 4 per-file)
+# 訳したブロックの仕上げ (7.4 ステップ 8g)
 # ---------------------------------------------------------------------------
 
-
-def _translate_new_file(
-    rel_path: str,
-    upstream_ref: str,
-    upstream_commit: str,
-    manifest: dict,
-    gemini_info: tuple,
-    stats: dict,
-    skipped: list,
-    dry_run: bool,
-) -> bool:
-    """upstream の新規ファイルを全文翻訳して JA ファイルを作成する。
-
-    マニフェストには翻訳前に全ブロックを ``new`` で登録し、翻訳に成功した
-    ブロックだけを ``synced`` にする。失敗したブロックは英語のまま書き出され
-    ``new`` のまま残るため、次回の実行 (``--resume`` を含む) で再翻訳される。
+def _polish(lines: list[str]) -> tuple[list[str], int, bool]:
+    """今回訳したブロックに、用語の自動修正と書式整形を当てる。
 
     Returns:
-        ファイルを作成できた場合は True (失敗ブロックの有無は ``skipped``
-        で判断する)。upstream にファイルがない場合は False。
+        ``(行, 用語の置き換えの数, 書式整形で変わったか)``。
     """
-    en_content = git_show(upstream_ref, rel_path)
-    if en_content is None:
-        return False
+    text = "\n".join(lines)
+    fixed, count = apply_fixes(text, _TERM_FIXES, _COMMENT_LANGS)
+    formatted = format_text(fixed + "\n")[:-1]
+    return formatted.split("\n"), count, formatted != fixed
 
-    # init in manifest + snapshot
-    if not dry_run:
-        _init_file_inline(manifest, rel_path, upstream_ref, upstream_commit)
-    skipped_before = len(skipped)
 
-    blocks = parse_blocks(en_content)
-    generate_block_ids(blocks)
-    translatable = [b for b in blocks if b.block_type not in _IMMUTABLE_TYPES]
-    total_t = len(translatable)
-    short = os.path.basename(rel_path)
-    print(f"  TRANSLATING {short} ({total_t} blocks)...", end="", flush=True)
+def _restore_ja_admonition(en_lines: list[str], lines: list[str]) -> list[str]:
+    """先頭の日本語のアドモニションキーワードを英語に戻す (9.20)。
 
-    new_contents: list[tuple[str, list[str]]] = []
-    translated_count = 0
-    warnings: list[str] = []
+    EN の同じブロックが小文字の表記 (``Note:``) で始まれば、それに合わせる。
+    """
+    if not lines:
+        return lines
+    m = _RE_JA_ADMONITION_PREFIX.match(lines[0])
+    if not m:
+        return lines
+    keyword = _TRANSLATED_ADMONITION_MAP[m.group(1)]
+    em = _RE_ANY_ADMON_PREFIX.match(en_lines[0]) if en_lines else None
+    if em and em.group(1).upper() == keyword:
+        keyword = em.group(1)
+    return [f"{keyword}: {lines[0][m.end():]}"] + list(lines[1:])
 
-    # Phase 1: handle non-batchable blocks immediately, collect batchable ones
-    pending: list[tuple[int, Block, str, str]] = []
-    # (index_in_new_contents, block, stripped_text, prefix_or_keyword)
-    # prefix が _TITLE_MARK のものはコードブロックのタイトル
 
-    for block in blocks:
-        idx = len(new_contents)
-        if block.block_type in _IMMUTABLE_TYPES:
-            new_contents.append((block.block_type, list(block.lines)))
-        elif block.block_type == "code_block":
-            # コード・属性行・デリミタは EN のまま。訳すのはコメントとタイトル
-            en_lines = list(block.lines)
-            result = en_lines
-            if _comments_translatable(en_lines):
-                header, body, footer = _split_code_block(en_lines)
-                prompt = _build_code_comment_prompt("\n".join(body))
-                translated = _call_ai(gemini_info, prompt)
-                if translated:
-                    merged = _merge_code_block(
-                        en_lines,
-                        header + translated.strip().split("\n") + footer,
-                        True,
-                    )
-                    if merged is None:
-                        warnings.append(
-                            f"  WARNING     {block.block_id}  (translated code "
-                            "did not match EN; comments left in English)"
-                        )
-                    else:
-                        result = merged
-                        translated_count += 1
-                else:
-                    skipped.append((rel_path, block.block_id))
-            new_contents.append(("code_block", result))
-            title = _code_title(en_lines)
-            if title is not None and _title_needs_translation(title):
-                pending.append((idx, block, title[1:], _TITLE_MARK))
-            print(".", end="", flush=True)
-        elif block.block_type == "section_header":
-            glossary_lines = _apply_heading_glossary(block.lines)
-            if glossary_lines is not None:
-                new_contents.append(("section_header", glossary_lines))
-                translated_count += 1
-                print(".", end="", flush=True)
-            else:
-                new_contents.append(("section_header", list(block.lines)))
-                pending.append(
-                    (idx, block, "\n".join(block.lines), "")
-                )
-        else:
-            prefix, content_lines = _strip_prefix_for_prompt(block)
-            new_contents.append((block.block_type, list(block.lines)))
-            pending.append(
-                (idx, block, "\n".join(content_lines), prefix)
-            )
+def _heading_text(lines) -> str:
+    return re.sub(r"^={1,5}\s+", "", lines[0]).strip() if lines else ""
 
-    # Phase 2: batch translate pending blocks
+
+def _without_anchor(title: str) -> str:
+    return _RE_TRAILING_ANCHOR.sub("", title).strip()
+
+
+def _assemble(
+    contents: list[tuple[str, list[str]]],
+    gaps: list[int],
+    sources: list[Block],
+    en_blocks: list[Block],
+    en_text: str,
+    rel: str,
+) -> str:
+    """ファイル全体の構文の補修をして本文を作る (7.4 ステップ 8g の後半)。
+
+    順序: アドモニションキーワードを英語に戻す (9.20)、セクション重複の除去
+    (9.22)、見出しレベル (9.25)、ページ内参照の修復 (9.29)、最後に setext 見出しを
+    防ぐ ``[source,text]`` (9.36)。
+    """
+    contents = [
+        (bt, _restore_ja_admonition(list(src.lines), lines))
+        if bt in ("admonition_inline", "prose") else (bt, lines)
+        for (bt, lines), src in zip(contents, sources)
+    ]
+    remove = _dedup_section_indices(contents, en_blocks)
+    if remove:
+        contents = [e for i, e in enumerate(contents) if i not in remove]
+        gaps = [g for i, g in enumerate(gaps) if i not in remove]
+    contents = _enforce_heading_structure(contents, en_blocks)
+    text = _reconstruct_file(contents, gaps)
+    text, notes = _repair_xref_anchors(text, en_text)
+    for note in notes:
+        print(f"  WARNING     unresolved reference {note}")
+    text, added, unsure = _guard_setext_titles(text, en_text)
+    for n in unsure:
+        print(f"  WARNING     {rel}:{n} (this line may be read as a heading; "
+              "the English page has a heading of the same shape and its code "
+              f"blocks could not be matched, so {SETEXT_GUARD_ATTR} was not "
+              "added. Check it by hand)")
+    for n in added:
+        print(f"  SETEXT      {rel}:{n} ({SETEXT_GUARD_ATTR} added so that "
+              "the line above the code block is not read as a heading)")
+    return text
+
+
+# ---------------------------------------------------------------------------
+# 既存ページの更新 (7.4 ステップ 8)
+# ---------------------------------------------------------------------------
+
+_MODE_TEXT = {
+    "new": "new",
+    "untranslated": "untranslated",
+    "outdated": "outdated",
+    "outdated_stale": "outdated; was stale",
+    "refresh": "stale",
+    "refskip": "outdated",
+    "review": "new",
+}
+
+
+def _block_mode(fa: FileAnalysis, n: int) -> str:
+    """新ブロックの扱い (7.4 ステップ 8c の表)。"""
+    comp, view = fa.comp, fa.view
+    if n in comp.suppressed:
+        return "suppressed"
+    pair = comp.pair_of_new(n)
+    if pair is None:
+        return "review" if n in comp.reviews else "new"
+    state = view.state(pair.old)
+    ja = comp.ja.get(n)
+    if pair.kind == UNCHANGED:
+        if state == SYNCED:
+            return "keep" if ja is not None else "new"
+        if state[0] == "stale":
+            return "refresh" if ja is not None else "new"
+        return "untranslated"
+    if state[0] == "untranslated" or ja is None:
+        return "untranslated"
+    if state[0] == "stale":
+        return "outdated_stale"
+    if not _ja_reference_fits(fa.old_blocks[pair.old].lines, ja.lines):
+        return "refskip"
+    return "outdated"
+
+
+def _process_page(run: _Run, rel: str, fa: FileAnalysis, snapshot: str,
+                  upstream: str, ja_text: str) -> str:
+    """既存ページを対象版に合わせて更新し、確定する。
+
+    Returns:
+        ``"finalized"``、``"incomplete"``、``"hold"``、``"dry-run"`` のどれか。
+    """
+    entry = run.manifest["files"][rel]
+    upstream_path = entry.get("upstream_path", rel)
+    rec = run.files.get(rel)
+    snap_hash, ja_hash = text_hash(snapshot), text_hash(ja_text)
+    if rec and (rec.get("snapshot_hash"), rec.get("ja_hash")) != (snap_hash, ja_hash):
+        print(f"NOTE        {rel} changed since the previous run; recomputing")
+    rec = run.files.setdefault(rel, {})
+    rec.update(stage="pending", snapshot_hash=snap_hash, ja_hash=ja_hash,
+               entry_hash=_entry_hash(entry), upstream_path=upstream_path,
+               new_page=False)
+    run.save()
+
+    print(f"{rel}:")
+    holds = [line for line in fa.lines if line.label == "HOLD"]
+    if holds or fa.duplicates:
+        for line in holds:
+            print(line.render())
+        print("  HOLD        JA left unchanged (resolve the blocks above by hand)")
+        run.held.add(rel)
+        return "hold"
+
+    old_blocks, new_blocks = fa.old_blocks, fa.new_blocks
+    comp, view = fa.comp, fa.view
+    en_gaps = _block_gaps(new_blocks)
+    modes = {n: _block_mode(fa, n) for n in range(len(new_blocks))}
+    kept = [n for n, m in modes.items() if m == "keep"]
+
+    def adjacent(n: int, step: int) -> str:
+        k = n + step
+        while 0 <= k < len(new_blocks):
+            if modes[k] == "keep":
+                return "\n".join(comp.ja[k].lines)
+            k += step
+        return "(なし)"
+
     batch_size = _rate_state.batch_size
-    base_rules = (
-        "あなたは技術文書の翻訳者です。OpenShift Virtualization に関する"
-        "英語ドキュメントを日本語に翻訳してください。\n\n"
-        "## ルール\n"
-        "- AsciiDoc の構文 (マークアップ、xref、コードブロック参照、リンク等)"
-        " はそのまま維持すること\n"
-        "- 技術用語 (CLI コマンド、YAML キー、API 名、製品名) は"
-        "英語のまま残すこと\n"
-        + _TERM_GLOSSARY_RULES +
-        "- AsciiDoc のアドモニションキーワード "
-        "(NOTE:, WARNING:, IMPORTANT:, TIP:, CAUTION:) は"
-        "英語のまま維持すること。日本語に翻訳しないこと\n"
-        "- インラインアドモニション (NOTE: テキスト) と"
-        "ブロックアドモニション ([NOTE]\\n====) の形式を"
-        "相互に変換しないこと\n"
-        "- `Note:` (小文字 n) は通常テキストであり、AsciiDoc のアドモニション"
-        "キーワード `NOTE:` (大文字) に変換しないこと。"
-        "同様に `Tip:`, `Important:`, `Warning:`, `Caution:` も"
-        "小文字始まりの場合は大文字に変換しないこと\n"
-        "- 翻訳文のみを出力し、説明や注記は付けないこと\n"
-        "- 自然な日本語で、技術的に正確な翻訳を行うこと"
-    )
+    contents: list[tuple[str, list[str]]] = []
+    sources: list[Block] = []
+    gaps: list[int] = []
+    translated: list[bool] = []
+    body_jobs: list[_Job] = []
+    body_meta: list[tuple[int, Block, str, list[str] | None, str]] = []  # (位置, ブロック, 接頭辞, 旧 JA, 扱い)
+    comment_jobs: list[_Job] = []
+    comment_meta: list[tuple[int, Block, list[str], list[str] | None, bool]] = []
+    title_targets: list[int] = []
+    code_refs: dict[int, tuple[list[str], list[str]]] = {}
+    warnings: list[str] = []
+    term_count = 0
+    formatted = False
+    counted = {"blocks": 0, "code": 0}
 
-    for batch_start in range(0, len(pending), batch_size):
-        batch = pending[batch_start:batch_start + batch_size]
-        texts = [text for _, _, text, _ in batch]
-        results = _call_ai_batch(gemini_info, texts, base_rules)
+    def emit(block: Block, btype: str, lines: list[str], gap: int,
+             done: bool = False) -> int:
+        contents.append((btype, list(lines)))
+        sources.append(block)
+        gaps.append(gap)
+        translated.append(done)
+        return len(contents) - 1
 
-        for (idx, block, _text, prefix), translated in zip(batch, results):
-            if prefix == _TITLE_MARK:
-                # タイトルの訳に失敗しても、次回の処理で英語のタイトルを
-                # 訳し直すため、ブロックは失敗扱いにしない
-                if translated:
-                    btype, lines = new_contents[idx]
-                    new_contents[idx] = (btype, _set_code_title(lines, translated))
-                continue
-            if translated:
-                new_contents[idx] = (
-                    block.block_type,
-                    _finalize_translation(
-                        block, translated, prefix, warnings=warnings
-                    ),
-                )
-                translated_count += 1
+    for n, block in enumerate(new_blocks):
+        mode = modes[n]
+        bid = block.block_id
+        if mode == "suppressed":
+            print(f"  MERGED      {bid}  (already merged into adjacent JA block)")
+            continue
+        pair = comp.pair_of_new(n)
+        ja = comp.ja.get(n)
+        ja_lines = list(ja.lines) if ja is not None else None
+        gap = en_gaps[n]
+        anchor = comp.anchors.get(n)
+        if anchor:
+            emit(block, "block_attribute", list(anchor), gap)
+            gap = 0
+        if pair is not None and pair.old in view.split:
+            print(f"  SPLIT       {bid}  (merged JA block split to match EN)")
+        if mode == "review":
+            print(f"  REVIEW      {bid}  (same English as other old blocks "
+                  "with different JA; translated from EN)")
+        elif mode == "refskip":
+            print(f"  REFSKIP     {bid}  (JA reference does not match EN; "
+                  "translating from EN)")
+
+        bt = block.block_type
+        en_lines = list(block.lines)
+
+        # literal_block / block_attribute: AI を呼ばない (9.33)
+        if bt in _IMMUTABLE_TYPES:
+            lines = en_lines
+            if (bt == "literal_block" and mode == "keep" and ja_lines is not None
+                    and _is_literal_block_lines(ja_lines)):
+                lines = ja_lines
+            emit(block, bt, lines, gap)
+            continue
+
+        if mode == "keep":
+            if bt == "code_block" and _split_code_block(ja_lines) is None:
+                merged = _merge_code_block(en_lines, ja_lines,
+                                           _comments_translatable(en_lines), True)
+                if merged is not None:
+                    emit(block, bt, merged, gap)
+                    continue
+                mode = "outdated"
             else:
-                skipped.append((rel_path, block.block_id))
-        print("." * len(batch), end="", flush=True)
+                lines = ja_lines
+                if bt == "section_header":
+                    lines = _ensure_heading_level(en_lines, lines)
+                    en_title = _without_anchor(_heading_text(en_lines))
+                    ja_title = _without_anchor(_heading_text(lines))
+                    if (en_title not in _HEADING_GLOSSARY
+                            and ja_title in _HEADING_GLOSSARY.values()):
+                        print(f"  WARNING     {bid}  (heading may belong to "
+                              "another section (review needed))")
+                emit(block, bt, lines, gap)
+                continue
 
-    print()  # newline after dots
+        # ここからは今回訳すブロック
+        ref = ja_lines if mode in ("outdated", "outdated_stale", "refresh") else None
+        if bt == "code_block":
+            keep_title = (
+                pair is not None
+                and _code_title(old_blocks[pair.old].lines) == _code_title(en_lines)
+            )
+            translatable = _comments_translatable(en_lines)
+            if ref is not None and _drops_ja_text(en_lines, ref):
+                warnings.append(f"  WARNING     {bid}  (EN changed, so the Japanese "
+                                "text in the code block was replaced with EN; "
+                                "translate it again by hand if needed)")
+            idx = emit(block, bt, en_lines, gap)
+            if translatable:
+                header, body, footer = _split_code_block(en_lines)
+                cur = None
+                if ref is not None:
+                    parts = _split_code_block(ref)
+                    cur = "\n".join(parts[1] if parts else ref)
+                comment_jobs.append(_Job(rel, bid, _KIND_COMMENT,
+                                         _build_code_comment_prompt("\n".join(body), cur)))
+                comment_meta.append((idx, block, header + ["\0"] + footer, ref, keep_title))
+            else:
+                result = None
+                if ref is not None:
+                    result = _merge_code_block(en_lines, ref, False, keep_title)
+                contents[idx] = (bt, result or en_lines)
+                if (_code_title(contents[idx][1]) == _code_title(en_lines)
+                        and _code_title(en_lines) is not None
+                        and _title_needs_translation(_code_title(en_lines))):
+                    title_targets.append(idx)
+            if ref is not None and _has_ja_guard(en_lines, ref):
+                code_refs[idx] = (en_lines, ref)
+            continue
+
+        if bt == "section_header":
+            glossary = _apply_heading_glossary(en_lines)
+            if glossary is not None:
+                lines = _ensure_heading_level(en_lines, glossary)
+                lines = _keep_ja_heading_anchor(ja_lines, lines, en_lines)
+                emit(block, bt, lines, gap, done=True)
+                print(f"  GLOSSARY    {bid}  (heading from glossary)")
+                counted["blocks"] += 1
+                continue
+
+        section = _get_section_title(new_blocks, block)
+        prefix, stripped = _strip_prefix_for_prompt(block)
+        if mode in ("outdated", "outdated_stale"):
+            old_block = old_blocks[pair.old]
+            old_prefix, old_stripped = _strip_prefix_for_prompt(old_block)
+            cur = ref
+            if bt == "admonition_inline":
+                cur = _strip_admonition_prefix(list(ref))[1]
+            elif bt == "list_item":
+                cur = _strip_list_prefix(list(ref))[1]
+            prefix = prefix or old_prefix
+            prompt = _build_outdated_prompt(
+                section, "\n".join(old_stripped), "\n".join(stripped),
+                "\n".join(cur), stale=mode == "outdated_stale",
+            )
+        elif mode == "refresh":
+            cur = ref
+            if prefix:
+                cur = (_strip_admonition_prefix(list(ref))[1]
+                       if bt == "admonition_inline"
+                       else _strip_list_prefix(list(ref))[1])
+            prompt = _build_refresh_prompt(section, "\n".join(stripped), "\n".join(cur))
+        else:
+            prompt = _build_new_prompt(section, "\n".join(stripped),
+                                       adjacent(n, -1), adjacent(n, 1))
+        idx = emit(block, bt, en_lines, gap)
+        body_jobs.append(_Job(rel, bid, _KIND_BODY, prompt))
+        heading_ref = ja_lines if bt == "section_header" else None
+        body_meta.append((idx, block, prefix, ref if ref is not None else heading_ref, mode))
+
+    # ---- AI の呼び出し ----
+    failed: list[str] = []
+    body_out = run.translator.translate(body_jobs, batch_size=batch_size)
+    comment_out = run.translator.translate(comment_jobs, single=True)
+
+    for (idx, block, prefix, ref, mode), out in zip(body_meta, body_out):
+        if out is None:
+            failed.append(block.block_id)
+            continue
+        lines = _finalize_translation(block, out, prefix, ref, warnings=warnings)
+        lines, n_fix, changed = _polish(lines)
+        term_count += n_fix
+        formatted = formatted or changed
+        contents[idx] = (block.block_type, lines)
+        translated[idx] = True
+        print(f"  TRANSLATED  {block.block_id}  ({_MODE_TEXT[mode]})")
+        counted["blocks"] += 1
+        if mode in ("refresh", "outdated_stale"):
+            left = stale_refs(block.lines, lines)
+            if left:
+                warnings.append(f"  WARNING     {block.block_id}  (lacks "
+                                f"{', '.join(sorted(left))}; still stale "
+                                "(review needed))")
+
+    for (idx, block, frame, ref, keep_title), out in zip(comment_meta, comment_out):
+        en_lines = list(block.lines)
+        if out is None:
+            failed.append(block.block_id)
+            continue
+        header, footer = frame[:frame.index("\0")], frame[frame.index("\0") + 1:]
+        candidate = header + out.strip().split("\n") + footer
+        if ref is not None and keep_title:
+            ja_title = _code_title(ref)
+            if ja_title:
+                candidate = _set_code_title(candidate, ja_title)
+        result = _merge_code_block(en_lines, candidate, True)
+        if result is None:
+            warnings.append(f"  WARNING     {block.block_id}  (translated code did "
+                            "not match EN; comments left in English)")
+            result = (_merge_code_block(en_lines, ref, False, keep_title)
+                      if ref is not None else None) or en_lines
+        else:
+            result, n_fix, changed = _polish(result)
+            term_count += n_fix
+            formatted = formatted or changed
+            print(f"  TRANSLATED  {block.block_id}  (code block comments translated)")
+            counted["code"] += 1
+            translated[idx] = True
+        contents[idx] = ("code_block", result)
+        en_title = _code_title(en_lines)
+        if (en_title is not None and _code_title(result) == en_title
+                and _title_needs_translation(en_title)):
+            title_targets.append(idx)
+
+    # コードブロックのタイトル (ファイルごとに 1 回の呼び出し)
+    if title_targets and not failed:
+        jobs = [_Job(rel, sources[i].block_id, _KIND_TITLE,
+                     _build_new_file_prompt(_code_title(contents[i][1])[1:]))
+                for i in title_targets]
+        outs = run.translator.translate(jobs, batch_size=len(jobs))
+        for i, out in zip(title_targets, outs):
+            if out is None:
+                failed.append(sources[i].block_id)
+                continue
+            lines, n_fix, changed = _polish(_set_code_title(contents[i][1], out))
+            term_count += n_fix
+            formatted = formatted or changed
+            if not translated[i]:
+                counted["code"] += 1
+            contents[i] = (contents[i][0], lines)
+            translated[i] = True
+
+    # 異なる EN が同じ訳になったブロックを、今回訳した方だけ EN から訳し直す (9.30)
+    if not failed:
+        dup = [i for i in _find_conflicting_duplicates(contents, sources) if translated[i]]
+        if dup:
+            jobs = []
+            prefixes = []
+            for i in dup:
+                block = sources[i]
+                prefix, stripped = _strip_prefix_for_prompt(block)
+                prefixes.append(prefix)
+                jobs.append(_Job(rel, block.block_id, _KIND_DUP, _build_new_prompt(
+                    _get_section_title(new_blocks, block), "\n".join(stripped),
+                    "(なし)", "(なし)")))
+            outs = run.translator.translate(jobs, batch_size=batch_size)
+            for i, prefix, out in zip(dup, prefixes, outs):
+                block = sources[i]
+                if out is None:
+                    failed.append(block.block_id)
+                    continue
+                lines = _finalize_translation(block, out, prefix, warnings=warnings)
+                lines, n_fix, changed = _polish(lines)
+                term_count += n_fix
+                formatted = formatted or changed
+                contents[i] = (block.block_type, lines)
+                print(f"  RETRANSLATE {block.block_id}  "
+                      "(same translation as a different EN block)")
+
     for w in warnings:
         print(w)
 
-    gaps = _block_gaps(blocks)
-    remove = _dedup_section_indices(new_contents, blocks)
-    if remove:
-        new_contents = [e for i, e in enumerate(new_contents) if i not in remove]
-        gaps = [g for i, g in enumerate(gaps) if i not in remove]
-    new_contents = _enforce_heading_structure(new_contents, blocks)
+    if failed:
+        print(f"  INCOMPLETE  {_plural(len(failed), 'block', 'blocks')} failed; "
+              "JA left unchanged")
+        run.failed_blocks.extend((rel, bid) for bid in failed)
+        run.incomplete.add(rel)
+        return "incomplete"
 
-    if not dry_run and new_contents:
-        text = _reconstruct_file(new_contents, gaps)
-        text, notes = _repair_xref_anchors(text, en_content)
-        for note in notes:
-            print(f"  WARNING     unresolved reference {note}")
-        os.makedirs(os.path.dirname(rel_path), exist_ok=True)
-        with open(rel_path, "w", encoding="utf-8") as fh:
-            fh.write(text)
+    # JA にだけある属性行 ([source,text]) を、組み立て直したコードブロックに残す (9.36)
+    for i, (en_lines, ref) in code_refs.items():
+        btype, lines = contents[i]
+        prev = contents[i - 1][1] if i > 0 else []
+        prev_line = prev[-1] if prev and gaps[i] == 0 else None
+        attrs = _keeps_ja_attrs(en_lines, ref, prev_line)
+        if attrs and not _code_attr_lines(lines):
+            contents[i] = (btype, attrs + lines)
 
-        # 翻訳に成功したブロックだけを synced にする
-        failed_ids = {bid for _, bid in skipped[skipped_before:]}
-        entry = manifest["files"].get(rel_path)
-        if entry is not None:
-            for bid, info in entry["blocks"].items():
-                if bid not in failed_ids and info["status"] == "new":
-                    update_block_status(entry, bid, "synced")
+    for o in comp.deleted:
+        print(f"  REMOVED     {old_blocks[o].block_id}  (removed from upstream)")
+    shifted = sum(1 for n in kept
+                  if old_blocks[comp.pair_of_new(n).old].block_id != new_blocks[n].block_id)
+    if kept:
+        note = f" ({_plural(shifted, 'ID shifted', 'IDs shifted')})" if shifted else ""
+        print(f"  KEPT        {_plural(len(kept), 'block', 'blocks')}{note}")
+    if term_count:
+        print(f"  TERMFIX     {rel} ({term_count} replaced)")
 
-    print(f"NEW FILE    {rel_path} ({translated_count} blocks translated)")
-    stats["new_files"] += 1
+    text = _assemble(contents, gaps, sources, new_blocks, upstream, rel)
+
+    run.stats["blocks_translated"] += counted["blocks"]
+    run.stats["code_comments"] += counted["code"]
+    run.stats["blocks_removed"] += len(comp.deleted)
+    run.stats["blocks_kept"] += len(kept)
+    if formatted:
+        run.formatted.add(rel)
+    if run.dry_run:
+        run.stats["files_updated"] += 1
+        return "dry-run"
+    pairs = [(p.old, p.new, p.kind) for p in comp.pairs]
+    _write_and_finalize(run, rel, text, upstream_path=upstream_path,
+                        new_text=upstream, pairs=pairs)
+    print(f"  FINALIZED   {os.path.basename(rel)}")
+    run.stats["files_updated"] += 1
+    return "finalized"
+
+
+# ---------------------------------------------------------------------------
+# upstream の新規ページ (7.4 ステップ 5、新規ファイル翻訳)
+# ---------------------------------------------------------------------------
+
+_NEW_FILE_RULES = (
+    "あなたは技術文書の翻訳者です。OpenShift Virtualization に関する"
+    "英語ドキュメントを日本語に翻訳してください。\n\n"
+    "## ルール\n"
+    "- AsciiDoc の構文 (マークアップ、xref、コードブロック参照、リンク等)"
+    " はそのまま維持すること\n"
+    "- 技術用語 (CLI コマンド、YAML キー、API 名、製品名) は"
+    "英語のまま残すこと\n"
+    + _TERM_GLOSSARY_RULES +
+    "- AsciiDoc のアドモニションキーワード "
+    "(NOTE:, WARNING:, IMPORTANT:, TIP:, CAUTION:) は"
+    "英語のまま維持すること。日本語に翻訳しないこと\n"
+    "- インラインアドモニション (NOTE: テキスト) と"
+    "ブロックアドモニション ([NOTE]\\n====) の形式を"
+    "相互に変換しないこと\n"
+    "- `Note:` (小文字 n) は通常テキストであり、AsciiDoc のアドモニション"
+    "キーワード `NOTE:` (大文字) に変換しないこと。"
+    "同様に `Tip:`, `Important:`, `Warning:`, `Caution:` も"
+    "小文字始まりの場合は大文字に変換しないこと\n"
+    "- 翻訳文のみを出力し、説明や注記は付けないこと\n"
+    "- 自然な日本語で、技術的に正確な翻訳を行うこと"
+)
+
+
+def _translate_new_page(run: _Run, rel: str) -> None:
+    """upstream の新規ページを全文翻訳して書き出し、確定処理で登録する。
+
+    翻訳に失敗したブロックは英語のまま書き出し、``untranslated``
+    (``reason: failed``) で登録する (9.16)。
+    """
+    en_text = git_show(run.sha, rel)
+    if en_text is None:
+        run.errors.add(rel)
+        print(f"ERROR       {rel} (cannot read at {run.sha})")
+        return
+    blocks = parse_blocks(en_text)
+    generate_block_ids(blocks)
+    duplicates = find_duplicate_ids(blocks)
+    if duplicates:
+        for block_id, first, dup in duplicates:
+            print(f"HOLD        {rel} (duplicate block ID {block_id}: L{first}, L{dup})")
+        run.held.add(rel)
+        return
+    rec = run.files.setdefault(rel, {})
+    rec.update(stage="pending", snapshot_hash=None, ja_hash=None, entry_hash=None,
+               upstream_path=rel, new_page=True)
+    run.save()
+
+    batch_size = _rate_state.batch_size
+    contents: list[tuple[str, list[str]]] = []
+    jobs: list[_Job] = []
+    meta: list[tuple[int, Block, str, bool]] = []     # (位置, ブロック, 接頭辞, タイトルか)
+    comment_jobs: list[_Job] = []
+    comment_meta: list[tuple[int, Block]] = []
+    done: set[int] = set()
+    failed: list[str] = []
+    warnings: list[str] = []
+
+    for block in blocks:
+        idx = len(contents)
+        bt = block.block_type
+        contents.append((bt, list(block.lines)))
+        if bt in _IMMUTABLE_TYPES:
+            continue
+        if bt == "code_block":
+            en_lines = list(block.lines)
+            if _comments_translatable(en_lines):
+                header, body, footer = _split_code_block(en_lines)
+                comment_jobs.append(_Job(rel, block.block_id, _KIND_COMMENT,
+                                         _build_code_comment_prompt("\n".join(body))))
+                comment_meta.append((idx, block))
+            title = _code_title(en_lines)
+            if title is not None and _title_needs_translation(title):
+                jobs.append(_Job(rel, block.block_id, _KIND_TITLE, title[1:]))
+                meta.append((idx, block, "", True))
+            continue
+        if bt == "section_header":
+            glossary = _apply_heading_glossary(block.lines)
+            if glossary is not None:
+                contents[idx] = (bt, _ensure_heading_level(list(block.lines), glossary))
+                done.add(idx)
+                continue
+        prefix, stripped = _strip_prefix_for_prompt(block)
+        jobs.append(_Job(rel, block.block_id, _KIND_BODY, "\n".join(stripped)))
+        meta.append((idx, block, prefix, False))
+
+    # 進捗はブロックで数える (コードブロックはタイトルとコメントの 2 つのジョブに
+    # なることがあり、AI を呼ばないブロックもある)。ジョブがすべてキャッシュに当たる
+    # ブロックを cached と数え、ジョブがすべて終わったブロックごとに . を出す
+    total = sum(1 for b in blocks if b.block_type not in _IMMUTABLE_TYPES)
+    remaining = Counter(job.block_id for job in jobs + comment_jobs)
+    uncached = {job.block_id for job in jobs
+                if not run.translator.cached([job], _NEW_FILE_RULES)}
+    uncached |= {job.block_id for job in comment_jobs if not run.translator.cached([job])}
+    cached = len(set(remaining) - uncached)
+    print(f"  TRANSLATING {os.path.basename(rel)} ({total} blocks, {cached} cached)",
+          end="", flush=True)
+    print("." * max(0, total - len(remaining)), end="", flush=True)
+
+    def dots_for(job_list: list[_Job]):
+        def dots(indices: list[int]) -> None:
+            n = 0
+            for i in indices:
+                bid = job_list[i].block_id
+                remaining[bid] -= 1
+                if remaining[bid] == 0:
+                    n += 1
+            print("." * n, end="", flush=True)
+        return dots
+
+    outs = run.translator.translate(jobs, rules=_NEW_FILE_RULES,
+                                    batch_size=batch_size, progress=dots_for(jobs))
+    comment_outs = run.translator.translate(comment_jobs, single=True,
+                                            progress=dots_for(comment_jobs))
+    print()
+
+    for (idx, block), out in zip(comment_meta, comment_outs):
+        if out is None:
+            failed.append(block.block_id)
+            continue
+        en_lines = list(block.lines)
+        header, _, footer = _split_code_block(en_lines)
+        merged = _merge_code_block(en_lines, header + out.strip().split("\n") + footer, True)
+        if merged is None:
+            warnings.append(f"  WARNING     {block.block_id}  (translated code did "
+                            "not match EN; comments left in English)")
+            continue
+        contents[idx] = ("code_block", merged)
+        done.add(idx)
+    for (idx, block, prefix, is_title), out in zip(meta, outs):
+        if out is None:
+            if block.block_id not in failed:
+                failed.append(block.block_id)
+            continue
+        if is_title:
+            contents[idx] = ("code_block", _set_code_title(contents[idx][1], out))
+        else:
+            contents[idx] = (block.block_type,
+                             _finalize_translation(block, out, prefix, warnings=warnings))
+        done.add(idx)
+    for w in warnings:
+        print(w)
+
+    term_count = 0
+    for idx in sorted(done):
+        if blocks[idx].block_id in failed:
+            # タイトルかコメントの一方が失敗したコードブロックは英語に戻す
+            contents[idx] = (blocks[idx].block_type, list(blocks[idx].lines))
+            continue
+        lines, n_fix, changed = _polish(contents[idx][1])
+        term_count += n_fix
+        if changed:
+            run.formatted.add(rel)
+        contents[idx] = (contents[idx][0], lines)
+    if term_count:
+        print(f"  TERMFIX     {rel} ({term_count} replaced)")
+
+    # 異なる EN が同じ訳になったブロックを、EN から 1 回だけ訳し直す (9.30。既存
+    # ページと同じ)。失敗したブロックは、ほかの失敗と同じく英語のまま書き出す
+    dup = [i for i in _find_conflicting_duplicates(contents, blocks)
+           if i in done and blocks[i].block_id not in failed]
+    if dup:
+        dup_jobs: list[_Job] = []
+        prefixes: list[str] = []
+        for i in dup:
+            prefix, stripped = _strip_prefix_for_prompt(blocks[i])
+            prefixes.append(prefix)
+            dup_jobs.append(_Job(rel, blocks[i].block_id, _KIND_DUP, _build_new_prompt(
+                _get_section_title(blocks, blocks[i]), "\n".join(stripped),
+                "(なし)", "(なし)")))
+        dup_warnings: list[str] = []
+        for i, prefix, out in zip(dup, prefixes,
+                                  run.translator.translate(dup_jobs, batch_size=batch_size)):
+            block = blocks[i]
+            if out is None:
+                failed.append(block.block_id)
+                contents[i] = (block.block_type, list(block.lines))
+                continue
+            lines = _finalize_translation(block, out, prefix, warnings=dup_warnings)
+            lines, _n_fix, changed = _polish(lines)
+            if changed:
+                run.formatted.add(rel)
+            contents[i] = (block.block_type, lines)
+            print(f"  RETRANSLATE {block.block_id}  (same translation as a different EN block)")
+        for w in dup_warnings:
+            print(w)
+
+    text = _assemble(contents, _block_gaps(blocks), blocks, blocks, en_text, rel)
+    count = sum(1 for idx in done if blocks[idx].block_id not in failed)
+    run.failed_blocks.extend((rel, bid) for bid in failed)
+    run.created.add(rel)
+    if not run.dry_run:
+        _write_and_finalize(run, rel, text, upstream_path=rel, new_text=en_text,
+                            pairs=[], new_page=True, failed_ids=failed)
+    print(f"NEW FILE    {rel} ({_plural(count, 'block', 'blocks')} translated)")
+    run.stats["new_files"] += 1
+
+
+# ---------------------------------------------------------------------------
+# upstream で削除されたページ・モジュール (7.4 ステップ 6)
+# ---------------------------------------------------------------------------
+
+def _under_symlink(path: str) -> bool:
+    """``path`` (リポジトリからの相対パス) の親ディレクトリのどれかがシンボリックリンクか。
+
+    そうなら、``path`` を消すとリンク先 (リポジトリの外かもしれない) のファイルを消す。
+    """
+    parts = path.replace(os.sep, "/").split("/")[:-1]
+    return any(os.path.islink("/".join(parts[:i + 1])) for i in range(len(parts)))
+
+
+def _ja_page_files() -> list[str]:
+    """日本語の ``modules/<module>/pages/`` の下の ``.adoc`` (``/`` 区切り)。
+
+    ディレクトリのシンボリックリンクはたどらない (Git はリンク自体を記録するため、
+    リンク先のファイルはツリーにないものとして削除の候補になってしまう)。
+    """
+    out: list[str] = []
+    if not os.path.isdir("modules"):
+        return out
+    for name in sorted(os.listdir("modules")):
+        pages = os.path.join("modules", name, "pages")
+        if os.path.islink(os.path.join("modules", name)) or os.path.islink(pages):
+            continue
+        for root, dirs, files in os.walk(pages):     # followlinks=False
+            dirs[:] = [d for d in dirs if not d.startswith(".")]   # glob と同じく隠しを除く
+            for f in files:
+                if f.endswith(".adoc") and not f.startswith("."):
+                    out.append(os.path.join(root, f).replace(os.sep, "/"))
+    return out
+
+
+def _only_generated_assets(module: str) -> bool:
+    """モジュールのディレクトリに、CI が生成するファイルのほかにファイルがないか。
+
+    モジュールを削除しても、生成されるファイル (PDF) は残す。残ったディレクトリを
+    次の実行でまた削除の対象にしないため。
+    """
+    for root, _dirs, names in os.walk(module):
+        for name in names:
+            if os.path.normpath(os.path.join(root, name)) not in _JA_GENERATED_ASSETS:
+                return False
     return True
 
 
+def _delete_module_dir(run: _Run, module: str) -> None:
+    """モジュールのディレクトリを消す。CI が生成するファイルは残す。
+
+    シンボリックリンクは、リンクだけを消す (リンク先をたどって消さない)。
+    """
+    if os.path.islink(module):
+        if not run.dry_run:
+            os.remove(module)
+        return
+    if not os.path.isdir(module):
+        return
+    for root, dirs, files in os.walk(module, topdown=False):
+        for name in files:
+            path = os.path.join(root, name).replace(os.sep, "/")
+            if os.path.normpath(path) in _JA_GENERATED_ASSETS:
+                print(f"WARNING     {path} kept (generated by CI); check the PDF "
+                      "output path")
+                continue
+            if not run.dry_run:
+                os.remove(path)
+        if not run.dry_run:
+            for name in dirs:
+                sub = os.path.join(root, name)
+                if os.path.islink(sub):
+                    os.remove(sub)      # os.walk はリンクの中に入らない
+                elif os.path.isdir(sub) and not os.listdir(sub):
+                    os.rmdir(sub)
+    if not run.dry_run and os.path.isdir(module) and not os.listdir(module):
+        os.rmdir(module)
+
+
+def _delete_pages(run: _Run, pages: list[str], ja_only: list[str],
+                  modules: list[str]) -> int:
+    """削除されたページとモジュールを消す。マニフェストのエントリは最後に取り除く。"""
+    files = run.manifest["files"]
+    removed_entries: list[str] = []
+    def remove(path: str) -> None:
+        # 親ディレクトリがシンボリックリンクなら、リンク先のファイルを消さない
+        if _under_symlink(path):
+            print(f"WARNING     {path} is under a symbolic link; not deleted")
+        elif os.path.lexists(path):
+            os.remove(path)
+
+    for rel in pages:
+        if not run.dry_run:
+            remove(rel)
+            remove(snapshot_path(rel))
+            _checkpoint("after_snapshot_delete", rel)
+        removed_entries.append(rel)
+        print(f"DELETED     {rel} (no upstream counterpart)")
+    for rel in ja_only:
+        if not run.dry_run:
+            remove(rel)
+        print(f"DELETED     {rel} (no upstream counterpart)")
+    for module in modules:
+        _delete_module_dir(run, module)
+        snap_dir = os.path.join(SNAPSHOT_DIR, module)
+        if not run.dry_run:
+            if os.path.islink(snap_dir):
+                os.remove(snap_dir)
+            elif os.path.isdir(snap_dir) and not _under_symlink(snap_dir):
+                shutil.rmtree(snap_dir)
+        removed_entries.extend(k for k in files if k.startswith(module + "/"))
+        print(f"DELETED     {module}/ (entire module, no upstream counterpart)")
+    if removed_entries and not run.dry_run:
+        for rel in removed_entries:
+            remove_file_entry(run.manifest, rel)
+        save_manifest(run.manifest)
+    return len(pages) + len(ja_only) + len(modules)
+
+
 # ---------------------------------------------------------------------------
-# Post-processing — fix admonition keywords and heading glossary in all files
+# nav.adoc の同期 (7.4 ステップ 9、9.13)
 # ---------------------------------------------------------------------------
+
+def _xref_label(line: str) -> str:
+    m = _RE_XREF_LABEL.search(line)
+    return m.group(2) if m else _extract_xref_display(line)
+
+
+def _with_label(line: str, label: str) -> str:
+    m = _RE_XREF_LABEL.search(line)
+    if not m:
+        return line
+    return line[:m.start(2)] + label + line[m.end(2):]
+
+
+def _by_target(lines: list[str]) -> dict[str, list[str]]:
+    out: dict[str, list[str]] = {}
+    for line in lines:
+        t = _extract_xref_target(line)
+        if t:
+            out.setdefault(t, []).append(line)
+    return out
+
+
+def _sync_nav(run: _Run, module: str) -> None:
+    nav = f"{module}/nav.adoc"
+    if nav in run.errors or nav in run.recovered:
+        return
+    entry = run.manifest["files"].get(nav)
+    managed = entry is not None
+    up_path = entry.get("upstream_path", nav) if managed else nav
+    if up_path not in run.tree:
+        if os.path.exists(nav):
+            print(f"WARNING     {module}/nav.adoc not found upstream")
+        return
+    up_nav = git_show(run.sha, up_path)
+    if up_nav is None:
+        run.errors.add(nav)
+        print(f"ERROR       {nav} (cannot read {up_path} at {run.sha})")
+        return
+    # dry-run では、整合性の確認 (6.4.2) が復旧したスナップショットはメモリにだけある
+    old_en = (run.snapshots[nav] if nav in run.snapshots
+              else read_text(snapshot_path(nav))) if managed else None
+    ja_text = read_text(nav)
+    created = ja_text is None
+    ja_lines = ja_text.rstrip("\n").split("\n") if ja_text else []
+    ja_by_target = _by_target(ja_lines)
+    old_by_target = _by_target(old_en.rstrip("\n").split("\n")) if old_en is not None else None
+    ja_labels = _nav_labels_by_key(ja_lines)
+
+    up_lines = up_nav.rstrip("\n").split("\n")
+    up_labels = _nav_labels_by_key(up_lines)
+    seen: dict[str, int] = {}
+    new_lines: list[str | None] = []
+    jobs: list[_Job] = []
+    job_pos: list[tuple[int, str]] = []
+    added = 0
+    untranslated_labels = 0
+    for i, line in enumerate(up_lines):
+        t = _extract_xref_target(line)
+        if t:
+            k = seen.get(t, 0)
+            seen[t] = k + 1
+            ja_occ = ja_by_target.get(t, [])
+            label = _xref_label(line)
+            if k < len(ja_occ):
+                changed = False
+                if old_by_target is not None:
+                    old_occ = old_by_target.get(t, [])
+                    changed = k >= len(old_occ) or _xref_label(old_occ[k]) != label
+                if not changed:
+                    new_lines.append(_nav_line_with_ja_label(line, ja_occ[k]))
+                    continue
+            else:
+                added += 1
+            if label.strip():
+                jobs.append(_Job(nav, f"{t}#{k}", _KIND_NAV,
+                                 _build_new_file_prompt(label)))
+                job_pos.append((len(new_lines), line))
+                new_lines.append(None)
+            else:
+                new_lines.append(line)
+        elif _RE_NAV_LABEL.match(line):
+            key = _nav_label_key(up_lines, i)
+            ja_label = ja_labels.get(key) if key in up_labels else None
+            if ja_label is None:
+                untranslated_labels += 1
+                new_lines.append(line)
+            else:
+                new_lines.append(ja_label)
+        else:
+            new_lines.append(line)
+
+    outs = run.translator.translate(jobs, single=True)
+    failed = [job.block_id for job, out in zip(jobs, outs) if out is None]
+    if failed:
+        print(f"INCOMPLETE  {nav} ({_plural(len(failed), 'label', 'labels')} "
+              "failed; nav.adoc left unchanged)")
+        run.failed_blocks.extend((nav, f"nav: {bid}") for bid in failed)
+        run.incomplete.add(nav)
+        return
+    for (pos, line), out in zip(job_pos, outs):
+        label = _polish([out.strip().split("\n")[0]])[0][0]
+        new_lines[pos] = _with_label(line, label)
+    if untranslated_labels:
+        print(f"  WARNING     {nav}  ({untranslated_labels} non-xref "
+              "line(s) had no matching JA line and were left in EN)")
+    removed = sum(max(0, len(occ) - seen.get(t, 0)) for t, occ in ja_by_target.items())
+    text = "\n".join(new_lines) + "\n"
+    changed = created or new_lines != ja_lines
+    if not changed and managed:
+        # 日本語は同じでも、管理対象のスナップショットが古いか、ブロックの状態が
+        # 日本語と合わなければ (check が記録した欠けを手で戻した、など) 確定する。
+        # 英語も状態も変わらなければ書かない
+        result = finalize_file(
+            run.manifest, nav, upstream_path=up_path, target_sha=run.sha,
+            old_text=old_en, new_text=up_nav, ja_text=ja_text, now=_now(),
+            skip_unchanged=True, dry_run=run.dry_run,
+            checkpoint=lambda name, path: _checkpoint(name, path))
+        if not result.unchanged:
+            print(f"NAV SYNC    {nav}: manifest updated (Japanese unchanged)")
+            run.stats["nav_updated"] += 1
+        return
+    # 作った nav.adoc と、マニフェストにない nav.adoc は、新規ページと同じく登録する
+    # (登録しないと、check が NEW PAGE と報告し続ける)
+    if not run.dry_run:
+        _write_and_finalize(run, nav, text, upstream_path=up_path,
+                            new_text=up_nav, pairs=None, new_page=not managed)
+    if created:
+        print(f"NAV SYNC    {nav}: created (new module)")
+    elif not changed:
+        print(f"NAV SYNC    {nav}: registered in the manifest")
+    else:
+        parts = []
+        if added:
+            parts.append(f"+{added} xref lines added")
+        if removed:
+            parts.append(f"-{removed} xref lines removed")
+        if jobs and not parts:
+            parts.append(f"{_plural(len(jobs), 'label', 'labels')} translated")
+        if not parts:
+            parts.append("reordered to match upstream")
+        print(f"NAV SYNC    {nav}: {', '.join(parts)}")
+    run.stats["nav_updated"] += 1
+
+
+# ---------------------------------------------------------------------------
+# アセットの同期 (7.4 ステップ 9a、9.11)
+# ---------------------------------------------------------------------------
+
+# CI (.github/workflows/main.yml) が main への push ごとに生成してコミットする
+# 日本語版の PDF。upstream には存在しないが、同期で削除してはいけない。
+_JA_GENERATED_ASSETS = frozenset({
+    "modules/appendix/attachments/ocp-virt-cookbook_ja.pdf",
+})
+
+
+def _sync_module_assets(run: _Run, module: str) -> None:
+    """モジュールの ``attachments/`` と ``images/`` を対象 SHA と比べて同期する。"""
+    files = run.manifest["files"]
+    # sync-init.py で登録した attachments/ の .adoc などは訳すファイルなので、
+    # 英語で上書きも削除もしない
+    managed = set(files) | {e.get("upstream_path", rel) for rel, e in files.items()}
+    for sub in ("attachments", "images"):
+        prefix = f"{module}/{sub}"
+        # 範囲はファイルごとに比べる (images/x.png のように、ディレクトリの中の
+        # ファイルだけを指定することもある)
+        if not in_scope(prefix, run.scopes) and not any(
+                scope.startswith(prefix + "/") for scope in run.scopes):
+            continue
+        up_files = sorted(p for p in run.tree
+                          if p.startswith(prefix + "/") and in_scope(p, run.scopes)
+                          and p not in managed)
+        if os.path.islink(prefix) or _under_symlink(prefix):
+            # リンク先 (リポジトリの外かもしれない) に書き込んだり、消したりしない
+            print(f"WARNING     {prefix} is a symbolic link or under one; not synced")
+            continue
+        local: set[str] = set()
+        if os.path.isdir(prefix):
+            for root, _dirs, names in os.walk(prefix):
+                for name in names:
+                    path = os.path.join(root, name).replace(os.sep, "/")
+                    if in_scope(path, run.scopes) and path not in managed:
+                        local.add(path)
+        label = "IMAGE SYNC" if sub == "images" else "ASSET SYNC"
+        copied: list[str] = []
+        updated: list[str] = []
+        deleted: list[str] = []
+        read_failed = False
+        for path in up_files:
+            if os.path.islink(path) or _under_symlink(path):
+                # リンク先に書き込まない (リンク自体を upstream の内容で置き換えもしない)
+                print(f"WARNING     {path} is a symbolic link or under one; not synced")
+                continue
+            data = git_show_binary(run.sha, path)
+            if data is None:
+                print(f"ERROR       {path} (cannot read at {run.sha}; not synced)")
+                run.errors.add(path)
+                read_failed = True
+                continue
+            if os.path.exists(path):
+                with open(path, "rb") as fh:
+                    if fh.read() == data:
+                        continue
+                updated.append(path)
+            else:
+                copied.append(path)
+            if not run.dry_run:
+                os.makedirs(os.path.dirname(path), exist_ok=True)
+                with open(path, "wb") as fh:
+                    fh.write(data)
+        if not read_failed:
+            for path in sorted(local - set(up_files)):
+                if os.path.normpath(path) in _JA_GENERATED_ASSETS or _under_symlink(path):
+                    continue
+                if not run.dry_run:
+                    os.remove(path)
+                deleted.append(path)
+        for path in copied:
+            print(f"{label}  {path}: copied from upstream")
+        for path in updated:
+            print(f"{label}  {path}: updated from upstream")
+        for path in deleted:
+            print(f"{label}  {path}: deleted (not in upstream)")
+        count = len(copied) + len(updated) + len(deleted)
+        run.stats["images" if sub == "images" else "attachments"] += count
+
+
+# ---------------------------------------------------------------------------
+# antora.yml の同期 (7.4 ステップ 10、9.14)
+# ---------------------------------------------------------------------------
+
+def _antora_nav_entries(text: str) -> list[str]:
+    entries: list[str] = []
+    in_nav = False
+    for line in text.split("\n"):
+        stripped = line.strip()
+        if line.startswith("nav:"):        # 最上位のキーだけ (入れ子の nav は別のもの)
+            in_nav = True
+            continue
+        if in_nav:
+            if stripped.startswith("- "):
+                entries.append(stripped[2:].strip())
+            elif stripped:
+                break
+    return entries
+
+
+_RE_ANTORA_NAV_KEY = re.compile(r"^nav:(.*)$")   # 最上位 (字下げなし) のキーだけ
+
+
+def _antora_nav_is_block(text: str) -> bool:
+    """``nav:`` がブロックの形のリスト (``nav:`` の後の行に ``- `` の項目) か。
+
+    ``nav: [modules/m/nav.adoc]`` のようなインラインの形は読まない (同期しない)。
+    ``nav:`` がなければ True。
+    """
+    for line in text.split("\n"):
+        m = _RE_ANTORA_NAV_KEY.match(line)
+        if m:
+            value = m.group(1).strip()
+            return value == "" or value.startswith("#")
+    return True
+
+
+def _antora_module(entry: str) -> str:
+    parts = entry.split("/")
+    return parts[1] if len(parts) > 1 else entry
+
+
+def _sync_antora_yml(run: _Run) -> None:
+    up_content = git_show(run.sha, "antora.yml") if "antora.yml" in run.tree else None
+    if not up_content or not up_content.strip():
+        print(f"WARNING     antora.yml not found or empty at {run.sha}; not synced")
+        return
+    ja_content = read_text("antora.yml")
+    if ja_content is None:
+        print("WARNING     antora.yml not found in the JA repository; not synced")
+        return
+
+    # 別の場所の英語に対応づけた nav.adoc (9.13) は、日本語のパスで載せる
+    # (同期はその英語のパスに nav.adoc を作らないため)
+    files = run.manifest["files"]
+    nav_map = {e.get("upstream_path", rel): rel for rel, e in files.items()
+               if _is_module_nav(rel) and e.get("upstream_path", rel) != rel
+               and e.get("upstream_path", rel) not in files}
+    up_nav = list(dict.fromkeys(nav_map.get(e, e) for e in _antora_nav_entries(up_content)))
+    ja_nav = _antora_nav_entries(ja_content)
+    if run.full_run:
+        new_nav = list(up_nav)
+    else:
+        def covered(e: str) -> bool:
+            module = _module_of(e)
+            return module is not None and in_scope(module, run.scopes)
+        new_nav = ([e for e in up_nav if covered(e) or e in ja_nav]
+                   + [e for e in ja_nav if e not in up_nav and not covered(e)])
+
+    has_nav = any(line.startswith("nav:") for line in ja_content.split("\n"))
+    inline = [name for name, text in (("upstream", up_content), ("JA", ja_content))
+              if not _antora_nav_is_block(text)]
+    if not has_nav:
+        print("WARNING     antora.yml has no nav: section; nav not synced")
+    elif inline:
+        # インラインの形を空のリストとして読むと、nav を消してしまう
+        print(f"WARNING     antora.yml nav: is not a block list ({', '.join(inline)}); "
+              "nav not synced")
+    sync_nav = has_nav and not inline
+
+    def upstream_line(key: str) -> str | None:
+        # 最上位のキーだけを見る (asciidoc.attributes.version などの入れ子は別のもの)
+        for ul in up_content.split("\n"):
+            if ul.startswith(key):
+                return ul
+        return None
+
+    new_lines: list[str] = []
+    in_nav = False
+    blanks: list[str] = []   # nav の中の空行 (項目の間なら捨て、nav の後なら残す)
+    for line in ja_content.split("\n"):
+        stripped = line.strip()
+        if line.startswith("nav:") and sync_nav:
+            in_nav = True
+            new_lines.append("nav:")
+            new_lines.extend(f"- {e}" for e in new_nav)
+            continue
+        if in_nav:
+            # _antora_nav_entries と同じく、空行をはさんでも nav の項目として読む
+            if stripped.startswith("- "):
+                blanks = []
+                continue
+            if not stripped:
+                blanks.append(line)
+                continue
+            in_nav = False
+            new_lines.extend(blanks)
+            blanks = []
+        if line.startswith(("title:", "version:")):
+            key = line.split(":", 1)[0] + ":"
+            new_lines.append(upstream_line(key) or line)
+            continue
+        new_lines.append(line)
+    new_lines.extend(blanks)
+    new_text = "\n".join(new_lines)
+    if not new_text.endswith("\n"):
+        new_text += "\n"
+    if new_text == ja_content:
+        return
+    if not run.dry_run:
+        atomic_write_text("antora.yml", new_text)
+    added = [e for e in new_nav if e not in ja_nav] if sync_nav else []
+    removed = [e for e in ja_nav if e not in new_nav] if sync_nav else []
+    for e in added:
+        print(f"ANTORA      antora.yml: +1 module added ({_antora_module(e)})")
+    for e in removed:
+        print(f"ANTORA      antora.yml: -1 module removed ({_antora_module(e)})")
+    if sync_nav and not added and not removed and new_nav != ja_nav:
+        print("ANTORA      antora.yml: nav reordered to match upstream")
+    if not added and not removed and (not sync_nav or new_nav == ja_nav):
+        print("ANTORA      antora.yml: updated from upstream")
+    run.antora_updated = True
+
+
+# ---------------------------------------------------------------------------
+# 既存翻訳の事後補正 (7.4 ステップ 11、9.20)
+# ---------------------------------------------------------------------------
+
+def _heading_glossary_issues(ja_text: str, en_text: str | None) -> list[tuple[int, str, str]]:
+    """EN の見出しが用語集にあるのに、同じ位置の JA が用語集の訳語と異なるもの。
+
+    見出しの数が EN と同じ場合だけ、位置で比べる。``(行番号, JA, 用語集の訳語)``。
+    """
+    if en_text is None:
+        return []
+    ja_heads = _headings(ja_text)
+    en_heads = _headings(en_text)
+    if len(ja_heads) != len(en_heads):
+        return []
+    issues = []
+    for (line_no, ja_title, _), (_, en_title, _) in zip(ja_heads, en_heads):
+        expected = _HEADING_GLOSSARY.get(en_title)
+        if expected is not None and ja_title != expected:
+            issues.append((line_no + 1, ja_title, expected))
+    return issues
+
+
+def _postfix_page(path: str, en_content: str | None) -> bool:
+    """今回処理しなかったページの構文の補修 (9.20)。書き換えたら True。"""
+    with open(path, encoding="utf-8") as fh:
+        content = fh.read()
+    blocks = parse_blocks(content)
+    en_blocks = parse_blocks(en_content) if en_content is not None else []
+    en_headers = [list(b.lines) for b in en_blocks if b.block_type == "section_header"]
+    admon_plan = _admonition_case_plan(en_blocks, blocks) if en_blocks else {}
+    headers_aligned = (
+        sum(1 for b in blocks if b.block_type == "section_header") == len(en_headers)
+    )
+    new_contents: list[tuple[str, list[str]]] = []
+    sources: list[int] = []
+    header_idx = 0
+    levels_fixed = False
+    for bi, block in enumerate(blocks):
+        original = list(block.lines)
+        btype = block.block_type
+        lines = original
+        if btype in ("admonition_inline", "prose"):
+            if btype == "admonition_inline":
+                lines = _ensure_admonition_prefix(original, list(original))
+            else:
+                restored = _fix_translated_admonition(original)
+                if restored is not None:
+                    lines, btype = restored, "admonition_inline"
+            kw = admon_plan.get(bi)
+            if kw is not None and lines:
+                lines = _set_admonition_keyword(lines, kw)
+                btype = "admonition_inline" if kw.isupper() else "prose"
+        elif btype == "section_header":
+            if headers_aligned and header_idx < len(en_headers):
+                lines = _ensure_heading_level(en_headers[header_idx], original)
+                levels_fixed = levels_fixed or lines != original
+            header_idx += 1
+        new_contents.append((btype, lines))
+        sources.append(bi)
+    if en_headers:
+        remove = _dedup_section_indices(new_contents, en_blocks)
+        if remove:
+            new_contents = [e for i, e in enumerate(new_contents) if i not in remove]
+            sources = [s for i, s in enumerate(sources) if i not in remove]
+    before = [(b.block_type, list(b.lines)) for b in blocks]
+    if new_contents == before:
+        return False
+    corrected = sum(
+        1 for i, e in zip(sources, new_contents) if before[i] != e
+    ) + (len(blocks) - len(new_contents))
+    ja_gaps = _block_gaps(blocks)
+    text = _reconstruct_file(new_contents, [ja_gaps[s] for s in sources])
+    text, added, unsure = _guard_setext_titles(text, en_content)
+    atomic_write_text(path, text)
+    print(f"POSTFIX     {path} ({_plural(corrected, 'block', 'blocks')} corrected)")
+    if levels_fixed:
+        print(f"HEADFIX     {path}: heading levels enforced to match EN")
+    for n in unsure:
+        print(f"WARNING     {path}:{n} (this line may be read as a heading; "
+              "the English page has a heading of the same shape and its code "
+              f"blocks could not be matched, so {SETEXT_GUARD_ATTR} was not "
+              "added. Check it by hand)")
+    for n in added:
+        print(f"SETEXT      {path}:{n} ({SETEXT_GUARD_ATTR} added so that "
+              "the line above the code block is not read as a heading)")
+    return True
+
+
+def _finalized_in_run(run: _Run) -> set[str]:
+    """この実行 (中断する前の起動を含む) で書いて確定したファイル。"""
+    return run.done | {rel for rel, rec in run.files.items()
+                       if isinstance(rec, dict) and rec.get("stage") == "finalized"}
+
+
+def _postfix_and_report(run: _Run) -> None:
+    # 中断する前の起動で確定したファイルも、ステップ 5・8 で書いたファイルとして扱う
+    # (中断しなかった場合と同じ結果にするため)
+    written = _finalized_in_run(run)
+    skip = written | run.recovered | run.incomplete | run.held | run.errors
+    pages = sorted(p for p in _ja_page_files() if in_scope(p, run.scopes))
+    issues = 0
+    for path in pages:
+        en = read_text(snapshot_path(path))
+        # マニフェストにないページ (UNTRACKED の手訳など) は書き換えない
+        if path not in skip and path in run.manifest["files"]:
+            _postfix_page(path, en)
+        if path in run.incomplete or path in run.held or path in run.errors:
+            continue
+        ja = read_text(path)
+        for line, found, expected in _heading_glossary_issues(ja or "", en):
+            issues += 1
+            print(f"TERMCHECK   {path}:{line} 「{found}」→ {expected} (heading)")
+    processed = sorted(p for p in written if p.endswith(".adoc") and os.path.exists(p)
+                       and not _is_module_nav(p))
+    if run.formatted:
+        print(f"FORMATTED   {_plural(len(run.formatted), 'file', 'files')} "
+              "(fullwidth parens, JA/Latin spacing, link: macro)")
+    _report_term_issues(processed)
+    if issues:
+        print(f"TERMCHECK   {issues} heading(s) differ from the heading glossary; "
+              "fix them by hand if needed")
 
 
 _RE_JA_ADMONITION_PREFIX = re.compile(
@@ -3603,498 +4387,6 @@ def _fix_translated_admonition(lines: list[str]) -> list[str] | None:
 
 
 _RE_CALLOUT = re.compile(r"\s<(\d+)>$")
-
-
-def _postprocess_admonitions_and_headings(
-    upstream_ref: str | None = None,
-    current_files: dict[str, str] | None = None,
-) -> int:
-    """Walk all JA .adoc files, fix admonition keywords and heading glossary.
-
-    EN の比較対象は、今回の実行で処理したファイル (``current_files``:
-    JA のパス → upstream のパス) では upstream の現在の内容、それ以外では
-    originals/ のスナップショット。この後段の sync-mark でスナップショットが
-    更新されるため、処理したファイルをスナップショットと比べると、古い EN
-    と比べることになる。
-
-    - アドモニションキーワード: 日本語に訳されたものを英語に戻し、
-      ``NOTE`` (アドモニション) と ``Note`` (通常の段落) の表記は EN の同じ
-      位置のものに合わせる
-    - 見出し: EN のレベルと見出し用語集に合わせる
-    - 内容を失わない重複セクションを除去する
-
-    コードブロックは変えない。EN が変わったコードブロックは step 7 で EN の
-    行に組み立て直してあり、変わっていないものは JA をそのまま残す
-    (SYNC-SPEC 9.19)。EN とのずれは ``check-code.py`` で調べる。
-
-    ブロック間の空行は JA ファイルのものをそのまま使う。
-
-    Returns the number of files modified.
-    """
-    current_files = current_files or {}
-    files_fixed = 0
-    for adoc_path in sorted(glob.glob("modules/*/pages/*.adoc")):
-        with open(adoc_path, encoding="utf-8") as fh:
-            content = fh.read()
-        blocks = parse_blocks(content)
-
-        en_content: str | None = None
-        is_current = bool(upstream_ref) and adoc_path in current_files
-        if is_current:
-            en_content = git_show(upstream_ref, current_files[adoc_path])
-        if en_content is None:
-            is_current = False
-            snap_path = os.path.join(ORIGINALS_DIR, adoc_path)
-            if os.path.exists(snap_path):
-                with open(snap_path, encoding="utf-8") as fh:
-                    en_content = fh.read()
-        en_blocks = parse_blocks(en_content) if en_content is not None else []
-
-        en_headers = [
-            list(b.lines) for b in en_blocks if b.block_type == "section_header"
-        ]
-        en_doc_header = next(
-            (list(b.lines) for b in en_blocks
-             if b.block_type == "document_header"),
-            [],
-        )
-        admon_plan = _admonition_case_plan(en_blocks, blocks) if en_blocks else {}
-
-        ja_header_count = sum(
-            1 for b in blocks if b.block_type == "section_header"
-        )
-        headers_aligned = ja_header_count == len(en_headers)
-
-        new_contents: list[tuple[str, list[str]]] = []
-        sources: list[int] = []          # new_contents[i] の元の JA ブロック
-        header_idx = 0
-        doc_header_attrs: set[str] = set()
-
-        def add(src: int, btype: str, lines: list[str]) -> None:
-            new_contents.append((btype, lines))
-            sources.append(src)
-
-        for bi, block in enumerate(blocks):
-            original = list(block.lines)
-            if block.block_type in ("admonition_inline", "prose"):
-                if block.block_type == "admonition_inline":
-                    fixed = _ensure_admonition_prefix(original, list(original))
-                    btype = "admonition_inline"
-                else:
-                    restored = _fix_translated_admonition(original)
-                    fixed = restored if restored is not None else original
-                    btype = "admonition_inline" if restored is not None else "prose"
-                kw = admon_plan.get(bi)
-                if kw is not None and fixed:
-                    fixed = _set_admonition_keyword(fixed, kw)
-                    btype = "admonition_inline" if kw.isupper() else "prose"
-                add(bi, btype, fixed)
-            elif block.block_type == "section_header":
-                result = original
-                en_head = (
-                    en_headers[header_idx]
-                    if headers_aligned and header_idx < len(en_headers)
-                    else None
-                )
-                if en_head is not None:
-                    result = _ensure_heading_level(en_head, result)
-                glossary = _apply_heading_glossary(result)
-                if glossary is not None:
-                    result = glossary
-                elif en_head is not None:
-                    en_glossary = _apply_heading_glossary(en_head)
-                    ja_text = re.sub(
-                        r"^={1,5}\s+", "", result[0]
-                    ).strip() if result else ""
-                    if (
-                        en_glossary is not None
-                        and ja_text not in _HEADING_GLOSSARY.values()
-                    ):
-                        result = _keep_ja_heading_anchor(
-                            original, en_glossary, en_head
-                        )
-                add(bi, "section_header", result)
-                header_idx += 1
-            elif block.block_type == "document_header" and en_doc_header:
-                fixed = _ensure_doc_header_attrs(en_doc_header, original)
-                doc_header_attrs = set()
-                for line in fixed:
-                    m = _RE_ATTR_LINE.match(line)
-                    if m:
-                        doc_header_attrs.add(m.group(1))
-                add(bi, "document_header", fixed)
-            elif block.block_type == "attribute_entry" and block.lines:
-                m = _RE_ATTR_LINE.match(block.lines[0])
-                if not (m and m.group(1) in doc_header_attrs):
-                    add(bi, block.block_type, original)
-            else:
-                add(bi, block.block_type, original)
-
-        # Section dedup in postprocess pass (spec 9.22 対策 3)
-        # 内容を失わない重複だけを除去する (本文が異なる同名セクションは残す)
-        if en_headers:
-            remove = _dedup_section_indices(new_contents, en_blocks)
-            if remove:
-                new_contents = [
-                    e for i, e in enumerate(new_contents) if i not in remove
-                ]
-                sources = [s for i, s in enumerate(sources) if i not in remove]
-
-        before = [(b.block_type, list(b.lines)) for b in blocks]
-        if new_contents == before:
-            continue
-        blocks_corrected = sum(
-            1 for i, entry in zip(sources, new_contents) if before[i] != entry
-        ) + (len(blocks) - len(new_contents))
-        ja_gaps = _block_gaps(blocks)
-        with open(adoc_path, "w", encoding="utf-8") as fh:
-            fh.write(_reconstruct_file(new_contents, [ja_gaps[s] for s in sources]))
-        print(
-            f"POSTFIX     {adoc_path} "
-            f"({blocks_corrected} blocks corrected)"
-        )
-        files_fixed += 1
-
-    return files_fixed
-
-
-# ---------------------------------------------------------------------------
-# Detection — new / deleted files and modules
-# ---------------------------------------------------------------------------
-
-
-def _upstream_page_files(upstream_ref: str) -> list[str]:
-    """List all .adoc page files (and nav.adoc) in upstream."""
-    all_files = git_ls_tree(upstream_ref, "modules/")
-    return [
-        f
-        for f in all_files
-        if f.endswith(".adoc") and ("/pages/" in f or f.endswith("/nav.adoc"))
-    ]
-
-
-def _upstream_modules(upstream_ref: str) -> set[str]:
-    files = git_ls_tree(upstream_ref, "modules/")
-    mods: set[str] = set()
-    for f in files:
-        parts = f.split("/")
-        if len(parts) >= 2:
-            mods.add(f"modules/{parts[1]}")
-    return mods
-
-
-def _ja_modules() -> set[str]:
-    mods: set[str] = set()
-    if os.path.isdir("modules"):
-        for d in os.listdir("modules"):
-            if os.path.isdir(os.path.join("modules", d)):
-                mods.add(f"modules/{d}")
-    return mods
-
-
-def _detect_new(
-    manifest: dict, upstream_ref: str
-) -> tuple[list[str], list[str]]:
-    """Return ``(new_page_files, new_module_paths)``."""
-    up_pages = [
-        f for f in _upstream_page_files(upstream_ref) if "/pages/" in f
-    ]
-    up_mods = _upstream_modules(upstream_ref)
-    ja_mods = _ja_modules()
-    new_modules = sorted(up_mods - ja_mods)
-
-    managed = set(manifest["files"])
-    new_files: list[str] = []
-    for f in sorted(up_pages):
-        mod = "/".join(f.split("/")[:2])
-        if mod not in new_modules and f not in managed and not os.path.exists(f):
-            new_files.append(f)
-    return new_files, new_modules
-
-
-def _detect_deleted(
-    manifest: dict, upstream_ref: str
-) -> tuple[list[str], list[str]]:
-    """Return ``(deleted_files, deleted_module_paths)``."""
-    up_files_set = set(git_ls_tree(upstream_ref, "modules/"))
-    up_mods = _upstream_modules(upstream_ref)
-    ja_mods = _ja_modules()
-
-    deleted_modules = sorted(ja_mods - up_mods)
-
-    # JA page files not in upstream (excluding modules being deleted entirely)
-    deleted_files: list[str] = []
-    for root, _dirs, files in os.walk("modules"):
-        for fname in files:
-            if not fname.endswith(".adoc"):
-                continue
-            path = os.path.join(root, fname)
-            if "/pages/" not in path:
-                continue
-            mod = "/".join(path.split("/")[:2])
-            if mod in deleted_modules:
-                continue
-            if path not in up_files_set:
-                deleted_files.append(path)
-    return sorted(deleted_files), deleted_modules
-
-
-# ---------------------------------------------------------------------------
-# Delete helpers
-# ---------------------------------------------------------------------------
-
-
-def _delete_file(
-    rel_path: str, manifest: dict, stats: dict, dry_run: bool
-) -> None:
-    if not dry_run:
-        if os.path.exists(rel_path):
-            os.remove(rel_path)
-        snap = os.path.join(ORIGINALS_DIR, rel_path)
-        if os.path.exists(snap):
-            os.remove(snap)
-        remove_file_entry(manifest, rel_path)
-    print(f"DELETED     {rel_path} (no upstream counterpart)")
-    stats["deleted_files"] += 1
-
-
-def _delete_module(
-    module_path: str, manifest: dict, stats: dict, dry_run: bool
-) -> None:
-    if not dry_run:
-        if os.path.isdir(module_path):
-            shutil.rmtree(module_path)
-        snap_dir = os.path.join(ORIGINALS_DIR, module_path)
-        if os.path.isdir(snap_dir):
-            shutil.rmtree(snap_dir)
-        for key in list(manifest["files"]):
-            if key.startswith(module_path + "/"):
-                remove_file_entry(manifest, key)
-    mod_name = module_path.split("/")[-1]
-    print(f"DELETED     {module_path}/ (entire module, no upstream counterpart)")
-    stats["deleted_modules"] += 1
-
-
-# ---------------------------------------------------------------------------
-# Create new module  (step 4 per-module)
-# ---------------------------------------------------------------------------
-
-
-def _create_new_module(
-    module_path: str,
-    upstream_ref: str,
-    upstream_commit: str,
-    manifest: dict,
-    gemini_info: tuple,
-    stats: dict,
-    skipped: list,
-    dry_run: bool,
-    completed_files: set | None = None,
-    progress: dict | None = None,
-) -> None:
-    if not dry_run:
-        for sub in ("pages", "attachments", "images"):
-            os.makedirs(os.path.join(module_path, sub), exist_ok=True)
-
-    # nav.adoc
-    nav_path = os.path.join(module_path, "nav.adoc")
-    up_nav = git_show(upstream_ref, nav_path)
-    if up_nav:
-        _translate_and_write_nav(
-            nav_path, up_nav, gemini_info, skipped, dry_run
-        )
-        print(f"NAV SYNC    {nav_path}: created (new module)")
-        stats["nav_synced"] += 1
-
-    # page files
-    pages = [
-        f
-        for f in git_ls_tree(upstream_ref, module_path + "/pages/")
-        if f.endswith(".adoc")
-    ]
-    for page in sorted(pages):
-        if completed_files and page in completed_files:
-            print(f"SKIP        {page} (already translated)")
-            continue
-        skipped_before = len(skipped)
-        ok = _translate_new_file(
-            page, upstream_ref, upstream_commit, manifest,
-            gemini_info, stats, skipped, dry_run,
-        )
-        if (
-            not dry_run and completed_files is not None and progress is not None
-            and ok and len(skipped) == skipped_before
-        ):
-            completed_files.add(page)
-            progress["completed_files"] = sorted(completed_files)
-            save_manifest(manifest)
-            _save_progress(progress)
-
-    # attachments + images
-    _copy_upstream_assets(module_path, upstream_ref, stats, dry_run)
-
-
-def _copy_upstream_assets(
-    module_path: str,
-    upstream_ref: str,
-    stats: dict,
-    dry_run: bool,
-) -> None:
-    for sub in ("attachments", "images"):
-        prefix = os.path.join(module_path, sub)
-        for fpath in git_ls_tree(upstream_ref, prefix + "/"):
-            content = git_show_binary(upstream_ref, fpath)
-            if content is None:
-                continue
-            if not dry_run:
-                os.makedirs(os.path.dirname(fpath), exist_ok=True)
-                with open(fpath, "wb") as fh:
-                    fh.write(content)
-            print(f"COPIED      {fpath}")
-            stats["assets_copied"] += 1
-
-
-# ---------------------------------------------------------------------------
-# Nav.adoc sync  (step 8)
-# ---------------------------------------------------------------------------
-
-
-def _translate_and_write_nav(
-    nav_path: str,
-    upstream_content: str,
-    gemini_info: tuple,
-    skipped: list,
-    dry_run: bool,
-) -> None:
-    """Translate display text of xref lines and write nav.adoc."""
-    new_lines: list[str] = []
-    for line in upstream_content.rstrip("\n").split("\n"):
-        display = _extract_xref_display(line)
-        target = _extract_xref_target(line)
-        if target and display:
-            translated = _call_ai(gemini_info, _build_new_file_prompt(display))
-            if translated:
-                new_lines.append(
-                    line.replace(f"[{display}]", f"[{translated.strip()}]")
-                )
-            else:
-                new_lines.append(line)
-                skipped.append((nav_path, f"nav: {display}"))
-        else:
-            new_lines.append(line)
-    if not dry_run:
-        os.makedirs(os.path.dirname(nav_path), exist_ok=True)
-        with open(nav_path, "w", encoding="utf-8") as fh:
-            fh.write("\n".join(new_lines) + "\n")
-
-
-def _sync_nav(
-    module_path: str,
-    upstream_ref: str,
-    gemini_info: tuple,
-    stats: dict,
-    skipped: list,
-    dry_run: bool,
-) -> None:
-    """Sync a module's nav.adoc with upstream (step 8).
-
-    行の順序と構成 (リスト記号の階層を含む) は upstream に合わせ、項目の
-    追加・削除がなくても、内容が違えば書き直す。
-
-    - xref の行: JA で同じ参照先を持つ行の表示名 (訳) を、EN の行に入れる。
-      同じページを 2 か所から参照する nav があるため、参照先ごとに出現順で
-      対応させる。JA より多い分は、新しい xref として表示名を訳す
-    - xref でない見出しの行 (``*`` のリスト項目、``.`` のタイトル): 行頭の
-      記号と、その後の最初の xref の参照先が同じ JA の行を使う。順番では
-      対応させない (upstream でセクションを入れ替えると、見出しが別の
-      セクションに付くため)。この手がかりが EN か JA で重複している場合や、
-      対応する JA の行がない場合は、EN の行を使って警告する
-    - それ以外の行 (``ifdef::`` などの指示、コメント) は EN の行をそのまま使う
-    """
-    nav_path = os.path.join(module_path, "nav.adoc")
-    up_nav = git_show(upstream_ref, nav_path)
-    if up_nav is None:
-        return
-
-    # JA の xref 行を、参照先ごとに出現順で持つ
-    ja_by_target: dict[str, list[str]] = {}
-    ja_lines: list[str] = []
-    if os.path.exists(nav_path):
-        with open(nav_path, encoding="utf-8") as fh:
-            ja_lines = fh.read().rstrip("\n").split("\n")
-        for line in ja_lines:
-            t = _extract_xref_target(line)
-            if t:
-                ja_by_target.setdefault(t, []).append(line)
-    ja_labels = _nav_labels_by_key(ja_lines)
-
-    up_lines = up_nav.rstrip("\n").split("\n")
-    up_labels = _nav_labels_by_key(up_lines)
-    up_seen: dict[str, int] = {}
-    new_lines: list[str] = []
-    added = 0
-    untranslated_labels = 0
-
-    for i, up_line in enumerate(up_lines):
-        t = _extract_xref_target(up_line)
-        k = up_seen.get(t, 0) if t else 0
-        if t:
-            up_seen[t] = k + 1
-        if t and k < len(ja_by_target.get(t, [])):
-            new_lines.append(
-                _nav_line_with_ja_label(up_line, ja_by_target[t][k])
-            )
-        elif t:
-            # JA にない xref (同じ参照先の 2 つ目以降が増えた場合を含む)
-            # new xref — translate display text
-            display = _extract_xref_display(up_line)
-            if display:
-                translated = _call_ai(
-                    gemini_info, _build_new_file_prompt(display)
-                )
-                if translated:
-                    new_lines.append(
-                        up_line.replace(
-                            f"[{display}]", f"[{translated.strip()}]"
-                        )
-                    )
-                else:
-                    new_lines.append(up_line)
-                    skipped.append((nav_path, f"nav: {display}"))
-            else:
-                new_lines.append(up_line)
-            added += 1
-        elif _RE_NAV_LABEL.match(up_line):
-            key = _nav_label_key(up_lines, i)
-            ja_label = ja_labels.get(key) if key in up_labels else None
-            if ja_label is None:
-                untranslated_labels += 1
-                new_lines.append(up_line)
-            else:
-                new_lines.append(ja_label)
-        else:
-            new_lines.append(up_line)
-
-    if untranslated_labels:
-        print(f"  WARNING     {nav_path}  ({untranslated_labels} non-xref "
-              "line(s) had no matching JA line and were left in EN)")
-    removed = sum(
-        max(0, len(occ) - up_seen.get(t, 0)) for t, occ in ja_by_target.items()
-    )
-
-    if new_lines != ja_lines:
-        if not dry_run:
-            with open(nav_path, "w", encoding="utf-8") as fh:
-                fh.write("\n".join(new_lines) + "\n")
-        parts = []
-        if added:
-            parts.append(f"+{added} xref lines added")
-        if removed:
-            parts.append(f"-{removed} removed")
-        if not parts:
-            parts.append("reordered to match upstream")
-        print(f"NAV SYNC    {nav_path}: {', '.join(parts)}")
-        stats["nav_synced"] += 1
 
 
 _RE_XREF_LABEL = re.compile(r"(xref:[^\[]+\[)([^\]]*)(\])")
@@ -4141,98 +4433,6 @@ def _nav_labels_by_key(lines: list[str]) -> dict[tuple[str, str], str]:
 # ---------------------------------------------------------------------------
 
 
-def _sync_antora_yml(
-    upstream_ref: str,
-    stats: dict,
-    dry_run: bool,
-) -> None:
-    up_content = git_show(upstream_ref, "antora.yml")
-    if not up_content:
-        return
-    if not os.path.exists("antora.yml"):
-        return
-
-    with open("antora.yml", encoding="utf-8") as fh:
-        ja_content = fh.read()
-
-    # extract nav lists
-    def _nav_entries(text: str) -> list[str]:
-        entries: list[str] = []
-        in_nav = False
-        for line in text.split("\n"):
-            stripped = line.strip()
-            if stripped == "nav:" or stripped.startswith("nav:"):
-                in_nav = True
-                continue
-            if in_nav:
-                if stripped.startswith("- "):
-                    entries.append(stripped[2:].strip())
-                elif stripped:
-                    break
-        return entries
-
-    up_nav = _nav_entries(up_content)
-    ja_nav = _nav_entries(ja_content)
-
-    if up_nav == ja_nav:
-        return
-
-    # rebuild antora.yml keeping JA name, using upstream nav
-    new_lines: list[str] = []
-    in_nav = False
-    nav_written = False
-    for line in ja_content.split("\n"):
-        stripped = line.strip()
-        if stripped == "nav:" or stripped.startswith("nav:"):
-            in_nav = True
-            new_lines.append("nav:")
-            for entry in up_nav:
-                new_lines.append(f"- {entry}")
-            nav_written = True
-            continue
-        if in_nav:
-            if stripped.startswith("- "):
-                continue
-            in_nav = False
-        # update title/version from upstream
-        if stripped.startswith("title:"):
-            for ul in up_content.split("\n"):
-                if ul.strip().startswith("title:"):
-                    new_lines.append(ul)
-                    break
-            else:
-                new_lines.append(line)
-            continue
-        if stripped.startswith("version:"):
-            for ul in up_content.split("\n"):
-                if ul.strip().startswith("version:"):
-                    new_lines.append(ul)
-                    break
-            else:
-                new_lines.append(line)
-            continue
-        new_lines.append(line)
-
-    new_text = "\n".join(new_lines)
-    # ensure trailing newline, no double
-    if not new_text.endswith("\n"):
-        new_text += "\n"
-
-    if new_text != ja_content:
-        if not dry_run:
-            with open("antora.yml", "w", encoding="utf-8") as fh:
-                fh.write(new_text)
-        added = set(up_nav) - set(ja_nav)
-        removed = set(ja_nav) - set(up_nav)
-        for a in sorted(added):
-            mod = a.split("/")[1] if "/" in a else a
-            print(f"ANTORA      antora.yml: +1 module added ({mod})")
-        for r in sorted(removed):
-            mod = r.split("/")[1] if "/" in r else r
-            print(f"ANTORA      antora.yml: -1 module removed ({mod})")
-        stats["antora_updated"] = True
-
-
 # ---------------------------------------------------------------------------
 # antora-playbook.yml sync  (step 9a)
 # ---------------------------------------------------------------------------
@@ -4243,8 +4443,13 @@ def _sync_antora_playbook_yml(
     stats: dict,
     dry_run: bool,
 ) -> None:
+    """対象版の antora-playbook.yml をもとに、JA 固有のフィールドだけを保って同期する (9.14.1)。
+
+    ``upstream_ref`` は固定した対象 SHA。書き換えたら ``stats["playbook_updated"]``。
+    """
     up_content = git_show(upstream_ref, "antora-playbook.yml")
     if not up_content:
+        print("WARNING     antora-playbook.yml not found upstream; not synced")
         return
 
     ja_name: str | None = None
@@ -4255,6 +4460,8 @@ def _sync_antora_playbook_yml(
                     ja_name = raw_line.strip().split(":", 1)[1].strip()
                     break
     if not ja_name:
+        print("WARNING     cannot read name from antora.yml; "
+              "antora-playbook.yml not synced")
         return
 
     lines = up_content.rstrip("\n").split("\n")
@@ -4263,8 +4470,18 @@ def _sync_antora_playbook_yml(
 
     in_asciidoc = False
     in_attrs = False
+    attrs_key_indent = 0     # ``attributes:`` の行の字下げ
+    child_indent: int | None = None  # 属性の行の字下げ (最初の子で決める)
     attr_indent = "    "
-    last_attr_idx = -1
+    last_attr_idx = -1       # attributes の最後の行 (子がなければ attributes: の行)
+
+    def close_attrs() -> None:
+        """attributes の終わりで、build-date がなければ最後の属性の後に足す。"""
+        nonlocal build_date_found, in_attrs
+        if in_attrs and not build_date_found:
+            result.insert(last_attr_idx + 1, f"{attr_indent}build-date: '@'")
+            build_date_found = True
+        in_attrs = False
 
     for line in lines:
         stripped = line.strip()
@@ -4277,32 +4494,37 @@ def _sync_antora_playbook_yml(
 
         result.append(line)
 
-        if indent == 0 and stripped:
-            if stripped == "asciidoc:" or stripped.startswith("asciidoc:"):
-                in_asciidoc = True
-                in_attrs = False
-            else:
-                if in_attrs and not build_date_found:
-                    result.insert(last_attr_idx + 1, f"{attr_indent}build-date: '@'")
-                    build_date_found = True
-                in_asciidoc = False
-                in_attrs = False
+        if not stripped or stripped.startswith("#"):
             continue
-
-        if in_asciidoc and not in_attrs and stripped.startswith("attributes:"):
+        if indent == 0:
+            close_attrs()
+            in_asciidoc = stripped.startswith("asciidoc:")
+            continue
+        if in_attrs and indent <= attrs_key_indent:
+            # asciidoc の下の、attributes と同じ階層のキー (extensions: など)
+            close_attrs()
+        if in_asciidoc and not in_attrs and stripped.split("#", 1)[0].strip() == "attributes:":
             in_attrs = True
+            attrs_key_indent = indent
+            child_indent = None
+            attr_indent = " " * (indent + 2)
+            last_attr_idx = len(result) - 1
             continue
 
-        if in_attrs and stripped and indent > 0:
-            attr_indent = " " * indent
+        if in_attrs:
+            if child_indent is None:
+                child_indent = indent
+                attr_indent = " " * indent
             last_attr_idx = len(result) - 1
-            if stripped.startswith("build-date:"):
+            if indent == child_indent and stripped.startswith("build-date:"):
                 if stripped != "build-date: '@'":
                     result[-1] = f"{attr_indent}build-date: '@'"
                 build_date_found = True
 
-    if in_attrs and not build_date_found:
-        result.insert(last_attr_idx + 1, f"{attr_indent}build-date: '@'")
+    close_attrs()
+    if not build_date_found:
+        print("WARNING     antora-playbook.yml has no asciidoc.attributes section "
+              "upstream; build-date was not added")
 
     new_content = "\n".join(result)
     if not new_content.endswith("\n"):
@@ -4315,75 +4537,89 @@ def _sync_antora_playbook_yml(
 
     if new_content != current:
         if not dry_run:
-            with open("antora-playbook.yml", "w", encoding="utf-8") as fh:
-                fh.write(new_content)
+            atomic_write_text("antora-playbook.yml", new_content)
         print("PLAYBOOK    antora-playbook.yml: updated from upstream")
         stats["playbook_updated"] = True
 
 
 # ---------------------------------------------------------------------------
-# Module asset sync  (step 7i/7j)
-# ---------------------------------------------------------------------------
-
-
-# CI (.github/workflows/main.yml) が main への push ごとに生成してコミットする
-# 日本語版の PDF。upstream には存在しないが、同期で削除してはいけない。
-_JA_GENERATED_ASSETS = frozenset({
-    "modules/appendix/attachments/ocp-virt-cookbook_ja.pdf",
-})
-
-
-def _sync_module_assets(
-    module_path: str,
-    upstream_ref: str,
-    stats: dict,
-    dry_run: bool,
-) -> None:
-    """Compare attachments/ and images/ with upstream and sync."""
-    for sub in ("attachments", "images"):
-        prefix = os.path.join(module_path, sub)
-
-        up_files = set(git_ls_tree(upstream_ref, prefix + "/"))
-
-        local_files: set[str] = set()
-        if os.path.isdir(prefix):
-            for root, _dirs, files in os.walk(prefix):
-                for fname in files:
-                    local_files.add(os.path.join(root, fname))
-
-        label = "IMAGE SYNC" if sub == "images" else "ASSET SYNC"
-
-        # copy / update from upstream
-        for fpath in sorted(up_files):
-            up_bytes = git_show_binary(upstream_ref, fpath)
-            if up_bytes is None:
-                continue
-            if os.path.exists(fpath):
-                with open(fpath, "rb") as fh:
-                    if fh.read() == up_bytes:
-                        continue
-                action = "updated from upstream"
-            else:
-                action = "copied from upstream"
-            if not dry_run:
-                os.makedirs(os.path.dirname(fpath), exist_ok=True)
-                with open(fpath, "wb") as fh:
-                    fh.write(up_bytes)
-            print(f"{label}  {fpath}: {action}")
-            stats["assets_updated"] += 1
-
-        # delete local files absent from upstream (JA で生成するファイルは除く)
-        for fpath in sorted(local_files):
-            if fpath not in up_files and os.path.normpath(fpath) not in _JA_GENERATED_ASSETS:
-                if not dry_run:
-                    os.remove(fpath)
-                print(f"{label}  {fpath}: deleted (not in upstream)")
-                stats["assets_deleted"] += 1
-
-
-# ---------------------------------------------------------------------------
 # Main
 # ---------------------------------------------------------------------------
+
+
+def _valid_pair(pair) -> bool:
+    """プログレスファイルの組 ``[旧インデックス, 新インデックス, unchanged | edited]`` か。"""
+    return (isinstance(pair, list) and len(pair) == 3
+            and all(isinstance(i, int) and not isinstance(i, bool) and i >= 0
+                    for i in pair[:2])
+            and pair[2] in ("unchanged", "edited"))
+
+
+def _load_resume_progress() -> dict:
+    """``--resume`` のプログレスファイルを読む (7.4「エラー処理」)。"""
+    try:
+        data = load_progress()
+    except ProgressError as e:
+        _error(str(e))
+    if not data:
+        _error("Progress file not found. The previous run may have completed successfully.")
+    if (any(k in data for k in _LEGACY_PROGRESS_KEYS)
+            and ("target_sha" not in data or "files" not in data)):
+        _error("the progress file was written by the previous tool version. "
+               "Finish that run with the previous version, or delete "
+               f"{PROGRESS_PATH} to start over.")
+    checks = (("branch", str), ("target_sha", str), ("paths", list),
+              ("full_run", bool), ("files", dict))
+    for key, kind in checks:
+        if not isinstance(data.get(key), kind):
+            _error(f"{PROGRESS_PATH}: '{key}' is missing or invalid")
+    if not isinstance(data.setdefault("cache", {}), dict):
+        _error(f"{PROGRESS_PATH}: 'cache' is invalid")
+    # ファイルごとの記録も、ブランチを切り替える前に確かめる (復旧が途中で落ちないように)
+    for rel, rec in data["files"].items():
+        where = f"{PROGRESS_PATH}: files['{rel}']"
+        if not isinstance(rec, dict):
+            _error(f"{where} is not a record")
+        if rec.get("stage") not in ("pending", "writing", "finalized"):
+            _error(f"{where}: 'stage' is missing or invalid")
+        if rec["stage"] != "writing":
+            continue
+        for key, ok in (("output_hash", lambda v: isinstance(v, str)),
+                        ("finalize_time", lambda v: isinstance(v, str)),
+                        ("upstream_path", lambda v: isinstance(v, str)),
+                        ("pairs", lambda v: v is None or (
+                            isinstance(v, list) and all(_valid_pair(p) for p in v))),
+                        ("failed_ids", lambda v: isinstance(v, list)
+                         and all(isinstance(i, str) for i in v))):
+            if key not in rec or not ok(rec[key]):
+                _error(f"{where}: '{key}' is missing or invalid")
+    return data
+
+
+def _print_summary(run: _Run) -> None:
+    items = (
+        ("new_files", "new file translated", "new files translated"),
+        ("files_updated", "file updated", "files updated"),
+        ("files_incomplete", "file incomplete", "files incomplete"),
+        ("files_on_hold", "file on hold", "files on hold"),
+        ("blocks_translated", "block translated", "blocks translated"),
+        ("code_comments", "code block comments translated", "code block comments translated"),
+        ("blocks_removed", "block removed", "blocks removed"),
+        ("blocks_kept", "block kept", "blocks kept"),
+        ("images", "images copied", "images copied"),
+        ("attachments", "attachments updated", "attachments updated"),
+        ("nav_updated", "nav files updated", "nav files updated"),
+    )
+    run.stats["files_incomplete"] = len(run.incomplete)
+    run.stats["files_on_hold"] = len(run.held)
+    parts = [_plural(run.stats[key], one, many) for key, one, many in items if run.stats[key]]
+    if run.antora_updated:
+        parts.append("antora.yml updated")
+    if run.playbook_updated:
+        parts.append("playbook updated")
+    if parts:
+        print()
+        print(", ".join(parts))
 
 
 def main() -> None:
@@ -4392,11 +4628,22 @@ def main() -> None:
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     parser.add_argument(
+        "paths",
+        nargs="*",
+        help="翻訳対象のファイルまたはディレクトリ (省略時: 全管理対象ファイル)",
+    )
+    parser.add_argument(
+        "--upstream-ref",
+        default=None,
+        help="翻訳する upstream の版 (ref またはコミット SHA。デフォルト: "
+        "upstream/main)。開始時に完全な SHA に固定する",
+    )
+    parser.add_argument(
         "--dry-run",
         action="store_true",
         help="翻訳対象のブロックを API で翻訳するが、ファイルへの書き込み・"
-        "ブランチ作成・sync-mark の実行を行わない。訳文は表示せず、"
-        "処理したブロック ID だけを表示する (API の料金はかかる)",
+        "ブランチ作成・マークを行わない。訳文は表示せず、処理したブロック ID "
+        "だけを表示する (API の料金はかかる)",
     )
     parser.add_argument(
         "--model",
@@ -4406,7 +4653,7 @@ def main() -> None:
     parser.add_argument(
         "--thinking-level",
         choices=["low", "medium", "high", "none"],
-        default=_DEFAULT_THINKING_LEVEL,
+        default=None,
         help="Gemini の thinking level (デフォルト: "
         f"{_DEFAULT_THINKING_LEVEL})。none で thinkingConfig を送らない "
         "(thinking level に対応していないモデル用)",
@@ -4419,382 +4666,379 @@ def main() -> None:
     parser.add_argument(
         "--resume",
         action="store_true",
-        help="中断した翻訳を再開する。既存のブランチに切り替え、"
-        "翻訳済みファイルをスキップして続行する",
-    )
-    parser.add_argument(
-        "paths",
-        nargs="*",
-        default=[],
-        help="処理対象のファイルまたはディレクトリ (省略時: 全管理ファイル)",
+        help="中断した翻訳を再開する。記録したブランチに切り替え、記録した版と"
+        "範囲で続行する",
     )
     args = parser.parse_args()
+    if args.resume and args.branch:
+        parser.error("--resume cannot be used with --branch "
+                     "(the run continues on the recorded branch)")
+    if args.resume and args.dry_run:
+        parser.error("--resume cannot be used with --dry-run")
 
-    # ---- validate Gemini ----
     global _thinking_level
-    _thinking_level = None if args.thinking_level == "none" else args.thinking_level
-    gemini_info = _validate_gemini(args.model)
+    api_key, _ = _validate_gemini(None)
+    dry_run = args.dry_run
 
-    # ---- check manifest ----
-    if not os.path.exists(MANIFEST_PATH):
-        print(
-            "Error: manifest.json not found. Run sync-init.py first.",
-            file=sys.stderr,
-        )
-        sys.exit(1)
+    # ---- 1. 起動 ----
+    progress: dict
+    branch: str | None = None
+    try:
+        if args.resume:
+            progress = _load_resume_progress()
+            sha = progress["target_sha"]
+            scopes = progress["paths"]
+            full_run = progress["full_run"]
+            requested_sha = sha
+            if args.upstream_ref is not None:
+                requested_sha = git_resolve_commit(args.upstream_ref)
+            requested_paths = [repo_relative(p) for p in args.paths] or scopes
+            if requested_sha != sha or requested_paths != scopes:
+                _error(f"--resume continues the recorded run ({sha}, "
+                       f"{' '.join(scopes)}). Do not pass different paths or "
+                       "--upstream-ref.")
+            branch = progress["branch"]
+            if not git_branch_exists(branch):
+                _error(f"Branch '{branch}' not found. Run without --resume to "
+                       "start a new translation.")
+            if git_current_branch() != branch:
+                # 関係のない未コミットの変更を翻訳ブランチに持ち込まない
+                # (プログレスファイルは .gitignore の対象で、切り替えても残る)
+                if not git_status_clean(ignore=(PROGRESS_PATH,)):
+                    _error(f"Working directory has uncommitted changes. Commit or "
+                           f"stash them before --resume switches to '{branch}'.")
+                git_switch(branch)
+            finalized = sum(1 for r in progress["files"].values()
+                            if isinstance(r, dict) and r.get("stage") == "finalized")
+            print(f"RESUME      Resuming on branch '{branch}' "
+                  f"({_plural(finalized, 'file', 'files')} already finalized)")
+            model = progress.get("model") or _DEFAULT_MODEL
+            thinking = progress.get("thinking_level") or _DEFAULT_THINKING_LEVEL
+            if args.model and args.model != model:
+                print(f"NOTE        model {args.model} is used instead of the "
+                      f"recorded {model}; cached results are not reused")
+                model = args.model
+            if args.thinking_level and args.thinking_level != thinking:
+                print(f"NOTE        thinking level {args.thinking_level} is used "
+                      f"instead of the recorded {thinking}; cached results are "
+                      "not reused")
+                thinking = args.thinking_level
+            progress["model"], progress["thinking_level"] = model, thinking
+        else:
+            if not dry_run and not git_status_clean():
+                _error("Working directory has uncommitted changes. Commit or "
+                       "stash them first.")
+            if not os.path.exists(MANIFEST_PATH):
+                _error("manifest.json not found. Run sync-init.py first.")
+            model = args.model or _DEFAULT_MODEL
+            thinking = args.thinking_level or _DEFAULT_THINKING_LEVEL
+            scopes = [repo_relative(p) for p in args.paths] or ["modules"]
+            full_run = not args.paths
+            # 対象版の固定 (ステップ 3)。fetch はブランチを作る前に行い、
+            # 範囲の誤り (新規モジュールの中のページだけの指定) でブランチを
+            # 作らずに終わるようにする
+            if not git_remote_exists("upstream"):
+                _error("remote 'upstream' not found. Run: git remote add upstream "
+                       "https://github.com/RedHatQuickCourses/ocp-virt-cookbook.git")
+            git_fetch("upstream")
+            ref = args.upstream_ref or "upstream/main"
+            sha = git_resolve_commit(ref)
+            progress = {"model": model, "thinking_level": thinking, "target_sha": sha,
+                        "paths": scopes, "full_run": full_run, "files": {}, "cache": {},
+                        "started_at": _now()}
+    except GitError as e:
+        _error(str(e))
+    _thinking_level = None if thinking == "none" else thinking
+    gemini_info = (api_key, model)
 
-    # ---- install SIGINT handler ----
-    if not args.dry_run:
-        signal.signal(signal.SIGINT, _sigint_handler)
+    try:
+        tree = set(git_ls_tree_checked(sha))
+    except GitError as e:
+        _error(f"cannot list files at {sha} ({e})")
 
-    # ---- resume or fresh start ----
-    progress: dict = {}
-    if args.resume:
-        progress = _load_progress()
-        if not progress:
-            print(
-                "Error: Progress file not found. "
-                "The previous run may have completed successfully.",
-                file=sys.stderr,
-            )
-            sys.exit(1)
-        branch = progress["branch"]
-        if not git_branch_exists(branch):
-            print(
-                f"Error: Branch '{branch}' not found. "
-                "Run without --resume to start a new translation.",
-                file=sys.stderr,
-            )
-            sys.exit(1)
-        subprocess.run(
-            ["git", "switch", branch],
-            capture_output=True, check=True,
-        )
-        completed_count = len(progress.get("completed_files", []))
-        print(
-            f"RESUME      Resuming on branch '{branch}' "
-            f"({completed_count} files already completed)"
-        )
-    else:
-        # ---- step 1: working directory clean ----
-        if not args.dry_run:
-            if not git_status_clean():
-                print(
-                    "Error: Working directory has uncommitted changes. "
-                    "Commit or stash them first.",
-                    file=sys.stderr,
-                )
-                sys.exit(1)
+    up_modules = {m for p in tree if (m := _module_of(p))}
+    local_modules = {
+        f"modules/{d}" for d in (os.listdir("modules") if os.path.isdir("modules") else [])
+        if os.path.isdir(os.path.join("modules", d))
+    }
+    new_modules = sorted(up_modules - local_modules)
+    for module in new_modules:
+        if in_scope(module, scopes):
+            continue        # ほかの範囲がモジュール全体を含む
+        for scope in scopes:
+            if scope.startswith(module + "/"):
+                _error(f"{module} is a new module; pass {module} to create it")
 
-        # ---- step 2: create branch ----
-        branch = args.branch or f"translate/{datetime.date.today().isoformat()}"
-        if not args.dry_run:
+    # ---- 2. ブランチの作成 ----
+    if not args.resume and not dry_run:
+        try:
+            branch = args.branch or f"translate/{datetime.date.today().isoformat()}"
             if git_branch_exists(branch):
-                print(
-                    f"Error: Branch '{branch}' already exists. "
-                    "Use --resume to continue, or --branch to specify "
-                    "a different name.",
-                    file=sys.stderr,
-                )
-                sys.exit(1)
+                _error(f"Branch '{branch}' already exists. Use --resume to "
+                       "continue, or --branch to specify a different name.")
             start = git_current_branch()
             git_switch_create_branch(branch, start)
-            print(f"BRANCH      Created branch '{branch}' from {start}")
-
-    # manifest は再開先・新規ブランチへの切り替えが済んでから読み込む。
-    # 切り替え前に読むと、起動時のブランチ (例: main) の古い manifest で
-    # 翻訳ブランチの記録を上書きしてしまう。
-    manifest = load_manifest()
-
-    # ---- step 3: inline sync-check ----
-    if args.resume and progress.get("sync_check_done"):
-        print("CHECKED     sync-check skipped (already done)")
-        files_changed = 0
+        except GitError as e:
+            _error(str(e))
+        print(f"BRANCH      Created branch '{branch}' from {start}")
+    progress["branch"] = branch
+    if args.resume:
+        print(f"TARGET      {sha} (recorded)")
+        try:
+            head = git_resolve_commit("upstream/main")
+        except GitError:
+            head = None
+        if head and head != sha:
+            print(f"NOTE        upstream/main is now {head[:12]}; this run "
+                  f"continues with {sha[:12]}")
     else:
-        files_changed = _sync_check_inline(manifest, UPSTREAM_REF)
-        print(
-            f"CHECKED     sync-check.py executed "
-            f"(fetched upstream, {files_changed} files with changes)"
-        )
-        if not args.dry_run:
-            progress = progress or _init_progress(branch, gemini_info[1])
-            progress["sync_check_done"] = True
-            _save_progress(progress)
+        print(f"TARGET      {args.upstream_ref or 'upstream/main'} = {sha}")
+    if not dry_run:
+        save_progress(progress)
+        signal.signal(signal.SIGINT, _sigint_handler)
 
-    if not args.dry_run:
+    # マニフェストはブランチの切り替えが済んでから読む
+    if not os.path.exists(MANIFEST_PATH):
+        _error("manifest.json not found. Run sync-init.py first.")
+    try:
+        raw_manifest = load_manifest_checked(MANIFEST_PATH)
+        migrated = raw_manifest.get("version") == 1
+        manifest = migrate_v1(raw_manifest)
+    except (ManifestError, MigrationError) as e:
+        _error(str(e))
+    files = manifest["files"]
+
+    # マニフェストとスナップショットの整合性 (6.4.2)
+    in_scope_managed = select_targets(files, scopes)
+    existing = [rel for rel in in_scope_managed
+                if files[rel].get("upstream_path", rel) in tree]
+    consistency = verify_snapshots(manifest, existing, git_show, write=not dry_run)
+    for message in consistency.messages:
+        print(message)
+    if consistency.errors:
+        for message in consistency.errors:
+            print(f"Error: {message}", file=sys.stderr)
+        sys.exit(1)
+    snapshots = dict(consistency.snapshots)
+    if migrated and not dry_run:
+        # 移行した version 2 を、ほかの書き込み (削除するページのスナップショットの
+        # 削除など) の前に保存する。version 1 のままで中断すると、再開時の移行が
+        # 消えたスナップショットを確かめられずに失敗するため (6.4.1)
         save_manifest(manifest)
-        if not progress:
-            progress = _init_progress(branch, gemini_info[1])
+        print("NOTE        manifest.json migrated to version 2")
 
-    # ---- path filter helper ----
-    def _in_scope(fpath: str) -> bool:
-        if not args.paths:
-            return True
-        for p in args.paths:
-            p_norm = p.rstrip("/")
-            if fpath == p_norm or fpath.startswith(p_norm + "/"):
-                return True
-        return False
+    run = _Run(dry_run=dry_run, progress=progress, manifest=manifest, sha=sha,
+               tree=tree, scopes=scopes, full_run=full_run)
+    run.snapshots = snapshots
+    run.translator = _Translator(gemini_info, sha, progress["cache"], run.save)
 
-    # ---- prepare stats ----
-    stats: dict = {
-        "new_files": 0,
-        "new_modules": 0,
-        "deleted_files": 0,
-        "deleted_modules": 0,
-        "files_updated": 0,
-        "blocks_translated": 0,
-        "code_copied": 0,
-        "blocks_removed": 0,
-        "assets_copied": 0,
-        "assets_updated": 0,
-        "assets_deleted": 0,
-        "nav_synced": 0,
-        "antora_updated": False,
-    }
-    skipped: list[tuple[str, str]] = []
+    # ---- 3a. 中断した書き込みの復旧 ----
+    if args.resume:
+        _recover(run)
+        for rel in run.recovered:
+            if rel in files:
+                snapshots[rel] = read_text(snapshot_path(rel))
+        # 復旧で登録を取り消した新規ページ (9.16) は、新規ページとして処理し直す
+        in_scope_managed = [rel for rel in in_scope_managed if rel in files]
+        existing = [rel for rel in existing if rel in files]
 
-    upstream_commit = git_rev_parse(UPSTREAM_REF)
-
-    # ---- step 4: new files / modules ----
-    new_files, new_modules = _detect_new(manifest, UPSTREAM_REF)
-    if args.paths:
-        new_files = [f for f in new_files if _in_scope(f)]
-        new_modules = [m for m in new_modules if _in_scope(m)]
-
-    completed_files = set(progress.get("completed_files", []))
-    completed_modules = set(progress.get("completed_modules", []))
-    # 今回の実行で書き出したファイル (翻訳に失敗したブロックがあっても含む)
-    processed_files: set[str] = set()
-
-    for mod in new_modules:
-        if mod in completed_modules:
-            print(f"SKIP        {mod}/ (already translated)")
+    # ---- 4. インライン check (監査の結果だけを書く) ----
+    analyses: dict[str, tuple[FileAnalysis, str, str, str | None]] = {}
+    audit_changes = 0
+    files_with_changes = 0
+    for rel in existing:
+        if rel in run.errors:
             continue
-        _create_new_module(
-            mod, UPSTREAM_REF, upstream_commit, manifest,
-            gemini_info, stats, skipped, args.dry_run,
-            completed_files=completed_files,
-            progress=progress,
-        )
-        if not args.dry_run:
-            completed_modules.add(mod)
-            progress["completed_modules"] = sorted(completed_modules)
-            save_manifest(manifest)
-            _save_progress(progress)
-
-    for fpath in new_files:
-        if fpath in completed_files:
-            print(f"SKIP        {fpath} (already translated)")
+        entry = files[rel]
+        snapshot = snapshots.get(rel)
+        if snapshot is None:
+            print(f"ERROR       {rel} (snapshot not found)")
+            run.errors.add(rel)
             continue
-        skipped_before = len(skipped)
-        ok = _translate_new_file(
-            fpath, UPSTREAM_REF, upstream_commit, manifest,
-            gemini_info, stats, skipped, args.dry_run,
-        )
-        if ok:
-            processed_files.add(fpath)
-        if not args.dry_run:
-            # 翻訳に失敗したブロックがあるファイルは完了扱いにしない
-            # (--resume で再処理される。失敗ブロックは new のまま残る)
-            if ok and len(skipped) == skipped_before:
-                completed_files.add(fpath)
-            progress["completed_files"] = sorted(completed_files)
-            save_manifest(manifest)
-            _save_progress(progress)
-
-    # ---- step 5: deleted files / modules ----
-    del_files, del_modules = _detect_deleted(manifest, UPSTREAM_REF)
-    if args.paths:
-        del_files = [f for f in del_files if _in_scope(f)]
-        del_modules = [m for m in del_modules if _in_scope(m)]
-
-    for fpath in del_files:
-        _delete_file(fpath, manifest, stats, args.dry_run)
-
-    for mod in del_modules:
-        _delete_module(mod, manifest, stats, args.dry_run)
-
-    if not args.dry_run:
+        upstream_path = entry.get("upstream_path", rel)
+        upstream = git_show(sha, upstream_path)
+        if upstream is None:
+            _error(f"cannot read {upstream_path} at {sha}")
+        ja = read_text(rel)
+        if ja is None and not _is_module_nav(rel):
+            # 英語の変化の有無によらず報告する (監査も更新もできない)
+            print(f"ERROR       {rel} (JA file not found)")
+            run.errors.add(rel)
+            continue
+        fa = analyze_file(rel, entry, snapshot, upstream, ja)
+        if not dry_run and not fa.duplicates:
+            audit_changes += write_audit(entry, fa)
+        analyses[rel] = (fa, snapshot, upstream, ja)
+        if fa.lines or fa.notes():
+            files_with_changes += 1
+            # sync-check.py と同じ表示 (この実行で反映するものと、監査で
+            # 見つけた訳の欠けの記録)
+            for text in fa.report():
+                print(text)
+    if audit_changes and not dry_run:
         save_manifest(manifest)
 
-    # ---- step 6: find files with changes ----
-    # ブロックの状態に変化がなくても、upstream がスナップショットと異なる
-    # ファイル (空行の増減などレイアウトだけの変更) も処理する。JA の空行を
-    # EN に合わせ直し、sync-mark でスナップショットを更新するため。
-    def _has_changes(path: str) -> bool:
-        entry = manifest["files"][path]
-        if any(
-            b["status"] in ("outdated", "new", "removed")
-            for b in entry["blocks"].values()
-        ):
-            return True
-        if "/pages/" not in path:
-            return False
-        snap_file = os.path.join(ORIGINALS_DIR, path)
-        if not os.path.exists(snap_file) or not os.path.exists(path):
-            return False
-        up = git_show(UPSTREAM_REF, entry.get("upstream_path", path))
-        if up is None:
-            return False
-        with open(snap_file, encoding="utf-8") as fh:
-            return fh.read() != up
+    managed_upstream = {e.get("upstream_path", rel) for rel, e in files.items()}
+    # 別の英語に対応づけた管理対象のページで、その英語が消え、日本語のパスに英語が
+    # 現れたもの (upstream で対応づけた英語をそのパスへ移した、など)。消しも新規ページ
+    # にもせず、対応づけを直すよう求める
+    collisions = sorted(
+        rel for rel in in_scope_managed
+        if files[rel].get("upstream_path", rel) != rel
+        and files[rel].get("upstream_path", rel) not in tree and rel in tree)
+    for rel in collisions:
+        run.held.add(rel)
+        print(f"HOLD        {rel} (mapped to {files[rel]['upstream_path']}, which was "
+              f"removed upstream, and {rel} now exists upstream; register it again "
+              f"with sync-init.py --force {rel})")
+    new_pages: list[str] = []
+    for path in sorted(tree):
+        if (not is_sync_target(path) or _is_module_nav(path)
+                or path in managed_upstream or not in_scope(path, scopes)
+                or path in run.errors or path in collisions):
+            continue
+        if os.path.exists(path):
+            print(f"UNTRACKED   {path} (JA exists; register it with sync-init.py)")
+            continue
+        new_pages.append(path)
+    print(f"CHECKED     {_plural(files_with_changes, 'file', 'files')} with changes, "
+          f"{_plural(len(new_pages), 'new page', 'new pages')}")
+    print()
 
-    files_to_process = [
-        (path, manifest["files"][path])
-        for path in sorted(manifest["files"])
-        if _in_scope(path) and _has_changes(path)
-    ]
+    # ---- 5. upstream 新規ページ・モジュール ----
+    # ここから先は書き込む。中断したら、再開で (残りの差分がなくても) 事後補正
+    # (ステップ 11) を行えるように記録する (アセットや antora.yml だけの変更もある)
+    postfix_pending = bool(args.resume and progress.get("postfix_pending"))
+    if not dry_run:
+        progress["postfix_pending"] = True
+        run.save()
+    created_modules = [m for m in new_modules if in_scope(m, scopes)]
+    if not dry_run:
+        for module in created_modules:
+            for sub in ("pages", "attachments", "images"):
+                os.makedirs(os.path.join(module, sub), exist_ok=True)
+    for path in new_pages:
+        _translate_new_page(run, path)
 
-    has_work = bool(
-        files_to_process
-        or new_files
-        or new_modules
-        or del_files
-        or del_modules
+    # ---- 6. upstream で削除されたページ・モジュール ----
+    # 別の場所の英語に対応づけた (upstream_path が異なる) 管理対象のページで、
+    # 英語が残るものがあるモジュールは、モジュールごとは削除しない
+    surviving = {_module_of(rel) for rel, e in files.items()
+                 if e.get("upstream_path", rel) in tree}
+    deleted_modules = sorted(
+        m for m in local_modules - up_modules - surviving
+        if in_scope(m, scopes)
+        and not (_only_generated_assets(m) and not any(k.startswith(m + "/") for k in files)))
+    # upstream にモジュールが残るなら、upstream で消えた nav.adoc も JA では残す (9.13)。
+    # モジュールのディレクトリを消した後で中断した場合は、ここでエントリを片付ける
+    deleted_pages = [rel for rel in in_scope_managed
+                     if files[rel].get("upstream_path", rel) not in tree
+                     and _module_of(rel) not in deleted_modules
+                     and not (_is_module_nav(rel) and _module_of(rel) in up_modules)
+                     and rel not in collisions]
+    ja_only = sorted(
+        p for p in _ja_page_files()
+        if p not in tree and p not in files and in_scope(p, scopes)
+        and _module_of(p) not in deleted_modules
     )
-    if not has_work:
-        print("\nNo outdated or new blocks found. Nothing to translate.")
+    deletions = _delete_pages(run, deleted_pages, ja_only, deleted_modules)
+
+    # ---- 7-8. 既存ページの更新 ----
+    targets: list[str] = []
+    for rel, (fa, snapshot, upstream, ja) in analyses.items():
+        if (_is_module_nav(rel) or rel in run.recovered or rel in run.errors
+                or rel not in files):
+            continue
+        needs = snapshot != upstream or any(
+            fa.states.get(p.old, SYNCED) != SYNCED for p in fa.comp.pairs)
+        if needs:
+            targets.append(rel)
+        elif run.files.get(rel, {}).get("stage") == "finalized":
+            print(f"SKIP        {rel} (already finalized)")
+    for rel in targets:
+        fa, snapshot, upstream, ja = analyses[rel]
+        _process_page(run, rel, fa, snapshot, upstream, ja)
+
+    # ---- 9. nav.adoc ----
+    # 別の場所の英語に対応づけた管理対象の nav.adoc は、日本語のモジュールが
+    # upstream になくても同期する。対応づけた英語の nav.adoc は、同じパスの日本語の
+    # nav.adoc を管理していなければ、もう一度作って登録しない (新規ページの
+    # managed_upstream と同じ)
+    mapped_navs = {e.get("upstream_path", rel) for rel, e in files.items()
+                   if _is_module_nav(rel) and e.get("upstream_path", rel) != rel}
+    nav_modules = sorted(
+        {m for m in up_modules
+         if in_scope(f"{m}/nav.adoc", scopes)
+         and (os.path.isdir(m) or m in created_modules)
+         and (f"{m}/nav.adoc" in files or f"{m}/nav.adoc" not in mapped_navs)}
+        | {m for rel in in_scope_managed
+           if _is_module_nav(rel) and rel in files
+           and os.path.isdir(m := _module_of(rel))}
+    )
+    asset_modules = sorted(m for m in up_modules if os.path.isdir(m) or m in created_modules)
+    for module in nav_modules:
+        _sync_nav(run, module)
+
+    # ---- 9a. アセット ----
+    for module in asset_modules:
+        _sync_module_assets(run, module)
+
+    # ---- 10. antora.yml / 10a. antora-playbook.yml ----
+    _sync_antora_yml(run)
+    if full_run:
+        playbook_stats: dict = {}
+        _sync_antora_playbook_yml(sha, playbook_stats, dry_run)
+        run.playbook_updated = bool(playbook_stats.get("playbook_updated"))
+
+    # 再開時は、前の起動が書き込みを始めていれば (postfix_pending)、事後補正
+    # (ステップ 11) を終える前に中断したかもしれないため、ステップ 11 を行う
+    has_work = bool(
+        targets or new_pages or deletions or run.recovered
+        or run.stats["nav_updated"] or run.stats["images"] or run.stats["attachments"]
+        or run.antora_updated or run.playbook_updated or _finalized_in_run(run)
+        or postfix_pending
+    )
+    if not has_work and not run.problems():
+        print("No changes found. Nothing to translate.")
+        if not dry_run:
+            delete_progress()
         return
 
-    # ---- step 7: process each file with changes ----
-    for rel_path, file_entry in files_to_process:
-        if rel_path in completed_files:
-            print(f"SKIP        {rel_path} (already translated)")
-            continue
-        skipped_before = len(skipped)
-        ok = _process_file(
-            rel_path, file_entry, UPSTREAM_REF,
-            gemini_info, stats, skipped, args.dry_run,
-        )
-        if ok:
-            processed_files.add(rel_path)
-        if not args.dry_run:
-            # 処理できなかったファイルや翻訳に失敗したブロックがある
-            # ファイルは完了扱いにしない (--resume で再処理される)
-            if ok and len(skipped) == skipped_before:
-                completed_files.add(rel_path)
-            progress["completed_files"] = sorted(completed_files)
-            save_manifest(manifest)
-            _save_progress(progress)
+    # ---- 11. 既存翻訳の事後補正と、残った用語の問題 ----
+    if not dry_run:
+        _postfix_and_report(run)
 
-    # ---- step 7i/7j: asset sync for all managed modules ----
-    all_mods = _upstream_modules(UPSTREAM_REF) & _ja_modules()
-    for mod in sorted(all_mods):
-        _sync_module_assets(mod, UPSTREAM_REF, stats, args.dry_run)
-
-    # ---- step 8: nav.adoc sync ----
-    for mod in sorted(all_mods):
-        _sync_nav(
-            mod, UPSTREAM_REF, gemini_info, stats, skipped, args.dry_run,
-        )
-
-    # ---- step 9: antora.yml sync ----
-    _sync_antora_yml(UPSTREAM_REF, stats, args.dry_run)
-
-    # ---- step 9a: antora-playbook.yml sync ----
-    _sync_antora_playbook_yml(UPSTREAM_REF, stats, args.dry_run)
-
-    # ---- step 10: 用語の自動修正と format (順序は _lib/formatting.py で定義) ----
-    # 用語の自動修正 (_TERM_FIXES) は今回翻訳したファイルだけに当てる。
-    # 置き換えた英語の前後のスペースは、続く format で入る。
-    if not args.dry_run:
-        term_targets = sorted(
-            p for p in (completed_files | processed_files)
-            if os.path.exists(p)
-        )
-        term_fixed = fix_paths(term_targets, _TERM_FIXES, _COMMENT_LANGS)
-        for path, count in sorted(term_fixed.items()):
-            print(f"TERMFIX     {path} ({count} replaced)")
-        formatted = format_paths(["modules"])
-        print(
-            f"FORMATTED   {len(formatted)} files "
-            "(fullwidth parens, JA/Latin spacing)"
-        )
-        _report_term_issues(term_targets)
-
-    # ---- step 10a: postprocess admonition/heading fixes ----
-    if not args.dry_run:
-        current = {
-            path: manifest["files"][path].get("upstream_path", path)
-            for path in (completed_files | processed_files)
-            if path in manifest["files"]
-        }
-        fixed_count = _postprocess_admonitions_and_headings(
-            UPSTREAM_REF, current
-        )
-        if fixed_count:
-            print(
-                f"POSTFIX     {fixed_count} files corrected "
-                "(admonition/heading glossary)"
-            )
-
-    # ---- step 10b: setext 形式の見出しになる行の後に [source,text] を補う ----
-    # 行の長さで決まるため、書式整形と見出しの補正の後に行う (SYNC-SPEC 9.36)
-    if not args.dry_run:
-        for path in sorted(completed_files | processed_files):
-            if os.path.exists(path):
-                up_path = manifest["files"].get(path, {}).get("upstream_path", path)
-                _guard_setext_titles_in_file(path, git_show(UPSTREAM_REF, up_path))
-
-    # ---- step 11: sync-mark ----
-    # 今回 (と --resume 前の実行) で翻訳を完了したファイルだけを synced にする。
-    # 範囲外のファイルや、翻訳に失敗したブロックを含むファイルは未反映のまま
-    # 残し、次回の sync-check で再検出されるようにする。
-    files_with_skips = {path for path, _ in skipped}
-    mark_targets = completed_files - files_with_skips
-    if not args.dry_run:
-        _sync_mark_inline(manifest, UPSTREAM_REF, only=mark_targets)
-        save_manifest(manifest)
-        print(f"MARKED      {len(mark_targets)} files marked as synced")
-    if skipped:
-        print(f"\nSkipped blocks ({len(skipped)}):")
-        for path, bid in skipped:
+    # ---- 12-13. 終わり方 ----
+    if run.failed_blocks:
+        print(f"\nFailed blocks ({len(run.failed_blocks)}):")
+        for path, bid in run.failed_blocks:
             print(f"  {path}: {bid}")
-        print(
-            f"{len(files_with_skips)} files still have untranslated blocks "
-            "(left as pending). Re-run with --resume to retry them."
-        )
-    elif not args.dry_run:
-        _delete_progress()
-
-    # ---- step 12: summary ----
-    parts_list: list[str] = []
-    if stats["new_files"]:
-        parts_list.append(f"{stats['new_files']} new files translated")
-    if stats["files_updated"]:
-        parts_list.append(f"{stats['files_updated']} files updated")
-    if stats["blocks_translated"]:
-        parts_list.append(
-            f"{stats['blocks_translated']} blocks translated"
-        )
-    if stats["code_copied"]:
-        parts_list.append(f"{stats['code_copied']} code blocks copied")
-    if stats["blocks_removed"]:
-        parts_list.append(f"{stats['blocks_removed']} blocks removed")
-    if stats["assets_copied"]:
-        parts_list.append(f"{stats['assets_copied']} assets copied")
-    if stats["assets_updated"]:
-        parts_list.append(
-            f"{stats['assets_updated']} attachments updated"
-        )
-    if stats["assets_deleted"]:
-        parts_list.append(f"{stats['assets_deleted']} assets deleted")
-    if stats["deleted_files"]:
-        parts_list.append(f"{stats['deleted_files']} files deleted")
-    if stats["deleted_modules"]:
-        parts_list.append(f"{stats['deleted_modules']} modules deleted")
-
-    if parts_list:
-        print()
-        print(", ".join(parts_list))
-
-    if not args.dry_run:
+    _print_summary(run)
+    if run.problems():
+        if run.incomplete:
+            print(f"{_plural(len(run.incomplete), 'file', 'files')} incomplete. "
+                  "Successful translations are saved; rerun with --resume to "
+                  "retry the failed blocks.")
+        if run.held:
+            print(f"{_plural(len(run.held), 'file', 'files')} on hold. Resolve "
+                  "the reported blocks by hand, then rerun with --resume.")
+        if run.errors:
+            print(f"{_plural(len(run.errors), 'error', 'errors')}: "
+                  f"{', '.join(sorted(run.errors))}. Fix them, then rerun with --resume.")
+        new_failed = {p for p, _ in run.failed_blocks} - run.incomplete
+        if new_failed:
+            print("Failed blocks of new pages were written in English and "
+                  "registered as untranslated; rerun with --resume to translate them.")
+    elif not dry_run:
+        delete_progress()
+    if not dry_run:
         print()
         print("Review your changes:")
         print("  git diff")
         print("  git diff --stat")
         print("When satisfied, commit and push manually.")
+    if run.problems():
+        sys.exit(1)
 
 
 if __name__ == "__main__":

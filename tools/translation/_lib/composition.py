@@ -24,7 +24,7 @@ from .block_parser import Block
 from .en_alignment import UNCHANGED, AlignedPair, Alignment
 
 # 翻訳状態 (6.3): ("synced", None)、("stale", None)、
-# ("untranslated", "missing" | "failed" | "legacy new")
+# ("untranslated", "missing" | "failed")
 State = tuple[str, "str | None"]
 SYNCED: State = ("synced", None)
 

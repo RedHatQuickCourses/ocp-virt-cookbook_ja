@@ -12,6 +12,19 @@ import os
 import subprocess
 
 
+class GitError(RuntimeError):
+    """Git コマンドの失敗。メッセージに Git の標準エラーを含む。"""
+
+
+def _run(cmd: list[str]) -> subprocess.CompletedProcess:
+    return subprocess.run(cmd, capture_output=True, text=True)
+
+
+def _fail(cmd: list[str], result: subprocess.CompletedProcess) -> GitError:
+    detail = (result.stderr or result.stdout or "").strip() or f"exit code {result.returncode}"
+    return GitError(f"{' '.join(cmd)} failed: {detail}")
+
+
 def git_show(ref: str, path: str) -> str | None:
     """指定された Git ref のファイル内容をテキストとして取得する。
 
@@ -62,25 +75,15 @@ def git_show_binary(ref: str, path: str) -> bytes | None:
 
 
 def git_fetch(remote: str = "upstream") -> None:
-    """指定されたリモートから最新の情報をフェッチする。
-
-    ``git fetch <remote>`` を実行する。
-
-    Args:
-        remote: リモート名。デフォルトは ``"upstream"``。
+    """指定されたリモートから最新の情報をフェッチする (``git fetch <remote>``)。
 
     Raises:
-        RuntimeError: フェッチに失敗した場合。
+        GitError: フェッチに失敗した場合 (Git の標準エラーを含む)。
     """
-    result = subprocess.run(
-        ["git", "fetch", remote],
-        capture_output=True,
-        text=True,
-    )
+    cmd = ["git", "fetch", remote]
+    result = _run(cmd)
     if result.returncode != 0:
-        raise RuntimeError(
-            f"git fetch {remote} failed: {result.stderr.strip()}"
-        )
+        raise GitError(f"git fetch {remote} failed: {result.stderr.strip()}")
 
 
 def git_rev_parse(ref: str) -> str:
@@ -138,10 +141,6 @@ def git_ls_tree(ref: str, path: str = "modules/") -> list[str]:
     return [p for p in result.stdout.split("\0") if p]
 
 
-class GitError(RuntimeError):
-    """Git コマンドの失敗。メッセージに Git の標準エラーを含む。"""
-
-
 def git_ls_tree_checked(ref: str, path: str | None = None) -> list[str]:
     """``ref`` のツリーのファイルの一覧 (``path`` を省くとツリー全体)。
 
@@ -185,98 +184,87 @@ def git_resolve_commit(ref: str) -> str:
 
 
 def git_remote_exists(remote: str) -> bool:
-    """指定された名前の Git リモートが存在するかを確認する。
+    """指定された名前の Git リモートが存在するか (``git remote``)。
 
-    ``git remote`` を実行し、出力に指定されたリモート名が含まれるか確認する。
+    Raises:
+        GitError: ``git remote`` が失敗した場合 (「リモートがない」と区別する)。
+    """
+    cmd = ["git", "remote"]
+    result = _run(cmd)
+    if result.returncode != 0:
+        raise _fail(cmd, result)
+    return remote in result.stdout.split()
+
+
+def git_status_clean(ignore: tuple[str, ...] = ()) -> bool:
+    """作業ディレクトリがクリーン (未コミットの変更なし) か (``git status --porcelain``)。
 
     Args:
-        remote: 確認するリモート名。
+        ignore: 変更があっても無視するパス (リポジトリのルートからの相対パス)。
 
-    Returns:
-        リモートが存在すれば True、存在しなければ False。
+    Raises:
+        GitError: ``git status`` が失敗した場合 (「変更がある」と区別する)。
     """
-    result = subprocess.run(
-        ["git", "remote"],
-        capture_output=True,
-        text=True,
-    )
+    cmd = ["git", "status", "--porcelain"]
+    result = _run(cmd)
     if result.returncode != 0:
-        return False
-    remotes = result.stdout.strip().split("\n")
-    return remote in remotes
-
-
-def git_status_clean() -> bool:
-    """作業ディレクトリがクリーン (未コミットの変更なし) かを確認する。
-
-    ``git status --porcelain`` を実行し、出力が空かどうかを返す。
-
-    Returns:
-        作業ディレクトリがクリーンなら True、変更があれば False。
-    """
-    result = subprocess.run(
-        ["git", "status", "--porcelain"],
-        capture_output=True,
-        text=True,
-    )
-    return result.returncode == 0 and result.stdout.strip() == ""
+        raise _fail(cmd, result)
+    ignored = {p.replace(os.sep, "/") for p in ignore}
+    return all(line[3:] in ignored for line in result.stdout.splitlines() if line.strip())
 
 
 def git_switch_create_branch(branch: str, start_point: str = "main") -> None:
-    """新しいブランチを作成して切り替える。
-
-    ``git switch -c <branch> <start_point>`` を実行する。
-
-    Args:
-        branch: 作成するブランチ名。
-        start_point: ブランチの起点。デフォルトは ``"main"``。
+    """新しいブランチを作成して切り替える (``git switch -c <branch> <start_point>``)。
 
     Raises:
-        RuntimeError: ブランチの作成・切り替えに失敗した場合。
+        GitError: ブランチの作成・切り替えに失敗した場合。
     """
-    result = subprocess.run(
-        ["git", "switch", "-c", branch, start_point],
-        capture_output=True,
-        text=True,
-    )
+    cmd = ["git", "switch", "-c", branch, start_point]
+    result = _run(cmd)
     if result.returncode != 0:
-        raise RuntimeError(
-            f"git switch -c {branch} {start_point} failed: {result.stderr.strip()}"
-        )
+        raise _fail(cmd, result)
+
+
+def git_switch(branch: str) -> None:
+    """既存のブランチに切り替える (``git switch <branch>``)。
+
+    Raises:
+        GitError: 切り替えに失敗した場合。
+    """
+    cmd = ["git", "switch", branch]
+    result = _run(cmd)
+    if result.returncode != 0:
+        raise _fail(cmd, result)
 
 
 def git_branch_exists(branch: str) -> bool:
-    """指定された名前のローカルブランチが存在するかを確認する。
+    """指定された名前のローカルブランチが存在するか。
 
-    ``git rev-parse --verify refs/heads/<branch>`` を実行して確認する。
+    ``git rev-parse --verify --quiet refs/heads/<branch>`` は、ブランチがなければ
+    終了コード 1 を返す。それ以外の失敗 (リポジトリでないなど) は区別する。
 
-    Args:
-        branch: 確認するブランチ名。
-
-    Returns:
-        ブランチが存在すれば True、存在しなければ False。
+    Raises:
+        GitError: Git コマンドが失敗した場合。
     """
-    result = subprocess.run(
-        ["git", "rev-parse", "--verify", f"refs/heads/{branch}"],
-        capture_output=True,
-        text=True,
-    )
-    return result.returncode == 0
+    cmd = ["git", "rev-parse", "--verify", "--quiet", f"refs/heads/{branch}"]
+    result = _run(cmd)
+    if result.returncode == 0:
+        return True
+    if result.returncode == 1:
+        return False
+    raise _fail(cmd, result)
 
 
 def git_current_branch() -> str:
-    """現在のブランチ名を取得する。
+    """現在のブランチ名 (``git rev-parse --abbrev-ref HEAD``)。
 
-    ``git rev-parse --abbrev-ref HEAD`` を実行し、現在のブランチ名を返す。
-
-    Returns:
-        現在のブランチ名の文字列。
+    Raises:
+        GitError: Git コマンドが失敗した場合。
     """
-    result = subprocess.run(
-        ["git", "rev-parse", "--abbrev-ref", "HEAD"],
-        capture_output=True,
-        text=True,
-    )
+    cmd = ["git", "rev-parse", "--abbrev-ref", "HEAD"]
+    result = _run(cmd)
+    if result.returncode != 0 or not result.stdout.strip():
+        raise _fail(cmd, result)
     return result.stdout.strip()
 
 
