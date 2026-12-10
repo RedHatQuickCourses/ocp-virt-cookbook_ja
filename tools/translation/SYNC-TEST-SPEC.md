@@ -18,7 +18,7 @@
 | U | 単体 | `tests/test_en_alignment.py` (新規) | `_lib/en_alignment.py` の対応づけ (5.5)。英語のテキストだけを入力にする |
 | C | 合成 | `tests/test_composition.py` (新規) | 合成・保留・曖昧な候補の解決 (5.6)。観測するのは合成の結果 (新ブロックごとの旧 JA ブロックと行、付いているアンカー、統合先、出力の回数、保留とその理由、`REVIEW`) で、ファイルの書き出しではない (書き出しは TR・RC で見る) |
 | L | ライブラリ | `tests/test_lib.py`、`tests/test_sync_fixes.py` (既存) | パーサ、マニフェスト、確定処理、キャッシュのキー、Git のラッパーなど |
-| E | E2E | `tests/test_sync_e2e.py` (既存に追加) | 一時ディレクトリの upstream と ja の Git リポジトリで、スクリプトを実行する |
+| E | E2E | `tests/test_sync_e2e.py` (既存に追加)、`tests/test_translate_e2e.py` (新規。translate の TR・BC・RC) | 一時ディレクトリの upstream と ja の Git リポジトリで、スクリプトを実行する |
 
 ## 3. 共通の道具
 
@@ -205,8 +205,9 @@
 | CK-21 | 2 | CK-20 の後にもう一度 check | 英語の変化の報告は同じ。`MISSING` は `UNTRANSLATED` になる。マニフェストは変わらない |
 | CK-22 | 2 | マニフェストだけ対象版、スナップショットは前の版 (確定処理の中断)。マニフェストの `upstream_commit` は check の対象 SHA と異なる | `REPAIRED` を出し、`upstream_commit` の内容でスナップショットを書く (対象 SHA の内容ではない)。`--dry-run` と `sync-status.py` では書かずに、メモリ上の内容で報告する |
 | CK-23 | 2 | 空行だけが変わったページで CK-22 と同じ状態 | 全文の比較で検出して直す |
-| CK-24 | 2 | 整合性の復旧の分岐 | (1) `upstream_commit` を読めず、キーとハッシュがスナップショットと一致: `WARNING` を出して続ける (2) 読めず、一致しない: エラー (3) 読めるが、その内容ともスナップショットとも一致しない: エラー。(2) と (3) では、そのファイルの監査と書き込みに進まない |
+| CK-24 | 2 | 整合性の復旧の分岐 | (1) `upstream_commit` を読めず、キーとハッシュがスナップショットと一致: `WARNING` を出して続ける (2) 読めず、一致しない: エラー (3) 読めるが、その内容ともスナップショットとも一致しない: エラー。(2) と (3) では、そのファイルの監査と書き込みに進まない (4) 直せるファイル (CK-22) と (3) のファイルが範囲に両方ある: 直せるファイルのスナップショットも書かず、`...; not written)` と表示してエラーで終わる |
 | CK-25 | 2 | CO-11 の状態 (曖昧な候補の保存した状態が `synced` と `stale`) で、非 dry-run の check を 2 回 | 1 回目で `stale` を保存する。2 回とも英語の変化の報告が同じで、2 回目はマニフェストを変えない |
+| CK-26 | 2 | スナップショットが `upstream_commit` の内容と全文で一致するが、マニフェストの `blocks` からブロックのエントリが 1 つ欠けている | `Error: <file>: manifest blocks do not match the snapshot` でエラー (監査に進まない) |
 
 ### 4.5 status (7.5) — ST
 
@@ -242,6 +243,8 @@ PR 2。
 | MK-10 | L | 内部の確定処理に、翻訳の前に決めた組 (曖昧な候補を順に組にしたもの) と記録した時刻を渡す | 組で `unchanged` かつ状態が同じブロックは `synced_at` を引き継ぐ。新たに `synced` になったブロックは記録した時刻。`stale` / `untranslated` は組になった旧ブロックの値 (なければ `null`) |
 | MK-11 | E | MK-10 と同じページを手動の mark で | 曖昧な候補は組にしないため、その新ブロックは現在時刻 (引き継がない) |
 | MK-12 | E | `--dry-run` | マニフェスト、スナップショット、プログレスファイル (`mark_confirmed` を含む) が変わらない |
+| MK-13 | E | 管理対象なのにスナップショットがないファイルを mark | `ERROR <file> (snapshot not found)`。マニフェストを変えず、終了コード 1 (空の旧側として確定しない) |
+| MK-14 | E | 復旧エラーのファイルを、中断した翻訳と別のブランチで mark | `NOTE ... is not confirmed for --resume` を出し、`mark_confirmed` を記録しない。翻訳のブランチで mark すれば記録する |
 
 ### 4.7 translate (7.4) — TR
 
@@ -292,6 +295,34 @@ PR 2。
 | TR-41 | E | `--dry-run` | ブランチ、プログレスファイル、日本語、マニフェスト、スナップショットを作らない・変えない |
 | TR-42 | E | `untranslated` (`reason: failed` / `missing`) のブロックを訳し直して成功 | `synced` になり、`reason` が残らない |
 | TR-43 | E | 用語の修正で `期待される出力:` が `出力例:` (短い行) になり、直後に `----` がある、今回訳したブロック | setext の補完で `[source,text]` が入る (既存の `test_expected_output_label_becomes_output_example_without_a_heading` から、今回訳したブロックの場合として分ける) |
+| TR-44 | E | モジュールは残り、upstream で `nav.adoc` だけが消える | JA の nav.adoc とマニフェストのエントリを残し、`WARNING ... not found upstream` を出す。`DELETED` にしない |
+| TR-45 | E | マニフェストにない nav.adoc (内容は upstream と同じ) | 内容を変えずに登録する (`NAV SYNC ... registered in the manifest`)。スナップショットができ、実行の後の check に `NEW PAGE` が出ない。新規モジュールの nav.adoc (TR-15) も登録する |
+| TR-46 | E | antora.yml の `nav:` の項目の間に空行がある | 項目を二重に書かない。項目の間の空行を詰める |
+| TR-47 | E | 範囲が `modules/<m>/images/a.png` (ディレクトリの中のファイル) | そのファイルだけをコピーする。同じディレクトリのほかのファイルは追加も削除もしない |
+| TR-48 | E | `UNTRACKED` のページ (`注記:` を含む手訳) があり、ほかのページの処理で事後補正が走る | `UNTRACKED` のページを書き換えない |
+| TR-49 | E | `MISSING` のブロックと英語の変化があるページ | インライン check が、`sync-check.py --dry-run` と同じファイルの行 (`<file>: ...`、`OUTDATED`、`MISSING`) を `CHECKED` の前に出す |
+| TR-50 | E | upstream に `modules/<m>/pages/nav.adoc` というページが増える | ほかのページと同じく新規ページとして訳して登録する (モジュールの nav.adoc と取り違えない) |
+| TR-51 | E | 別のブランチにいて未コミットの変更 (未追跡のファイル) がある状態で `--resume` | エラーで終わり、ブランチを切り替えない。プログレスファイルだけが未追跡のとき (TR-08) は切り替える |
+| TR-52 | E | `sync-init.py` で登録した `attachments/` の `.adoc` の英語が変わる | ページとして訳す。アセットの同期で英語に上書きしない |
+| TR-53 | E | antora.yml に入れ子の `version:` (`asciidoc.attributes.version`) があり、最上位の `version:` が upstream で変わる | 最上位だけを変え、入れ子は残す |
+| TR-54 | E | 新規ページで、異なる EN の 2 つの段落が同じ訳になる | 2 つとも EN から 1 回だけ訳し直す (`RETRANSLATE`) |
+| TR-55 | E | 管理対象の nav.adoc で、マニフェストは対象版、スナップショットは前の版 (mark の中断) の状態で `--dry-run` | `REPAIRED` を出す (書き込まない)。復旧した旧 EN と比べるため、表示名を AI に送らない |
+| TR-56 | E | antora.yml の `nav:` が両側でインラインの形 (`nav: [modules/m/nav.adoc]`)、upstream の `title:` が変わる | `nav` の行をそのまま残し (消さない)、`WARNING ... is not a block list (upstream, JA)`。`title:` は更新する |
+| TR-57 | E | upstream にない日本語のモジュール (`modules/local`) の nav.adoc を、別のモジュールの英語に対応づけている。その英語に項目が増え、`modules/local` を範囲に実行 | 対応づけた英語で同期し (`+1 xref lines added`)、スナップショットを進める |
+| TR-58 | E | check が nav.adoc の欠けた項目を `untranslated` と記録した後で、日本語の行を戻す (英語は変わらない) | `NAV SYNC ... manifest updated (Japanese unchanged)`。すべてのブロックが `synced`。日本語は変えない |
+| TR-59 | E | 新しいモジュールについて、`modules/new` とその中のページを一緒に指定 | エラーにせず、モジュールを作ってページを訳す |
+| TR-60 | E | upstream にない日本語のモジュールが、リポジトリの外のディレクトリへのシンボリックリンク | リンクだけを消す。リンク先のファイルは残る |
+| TR-61 | E | `pages/` の下に、リポジトリの外のディレクトリへのシンボリックリンク (日本語だけが記録) | リンク先の `.adoc` を日本語にだけあるページとして消さない |
+| TR-62 | E | TR-58 の状態で `--dry-run` | `NAV SYNC ... manifest updated (Japanese unchanged)` を表示し、`No changes found` にしない。マニフェストは変えない |
+| TR-63 | E | antora.yml で、最上位の `nav:` の前に入れ子の `asciidoc.attributes.nav` がある。upstream の nav に項目が増える | 入れ子の `nav` を残し、最上位の nav を同期する (`not a block list` の警告を出さない) |
+| TR-64 | E | タイトルとコメントのあるコードブロックを含む新規ページを訳し、書き出す前に中断して `--resume` | `TRANSLATING` の `.` の数がブロックの数と同じ。再開では、`cached` がブロックの数を超えない |
+| TR-65 | E | 管理対象のページのディレクトリを、リポジトリの外へのシンボリックリンクに置き換え、upstream でそのページを削除 | `WARNING <file> is under a symbolic link; not deleted`。リンク先のファイルは残り、エントリは取り除く |
+| TR-66 | E | TR-57 の対応づけで、範囲を指定せずに実行 (対応づけた英語のモジュールは日本語にない) | 対応づけた日本語の nav.adoc を同期し、英語のパスの nav.adoc を作らず登録もしない |
+| TR-67 | E | プログレスファイルの記録が `null`、`writing` の記録に `finalize_time` がない、または組の要素が 2 つの状態で、別のブランチから `--resume` | `files['<file>'] is not a record` / `'finalize_time' is missing or invalid` でエラー。ブランチを切り替えない |
+| TR-68 | E | `images/` の中のファイルが、リポジトリの外のファイルへのシンボリックリンク。upstream でそのファイルが変わる | `WARNING ... is a symbolic link or under one; not synced`。リンク先の内容は変わらない |
+| TR-69 | E | TR-66 の対応づけで、upstream の antora.yml の nav に対応づけた英語の nav.adoc がある | 日本語の antora.yml には日本語の nav.adoc のパスを載せ、英語のパスを載せない |
+| TR-70 | E | 別の英語に対応づけたページで、upstream がその英語を日本語のパスへ移す | `HOLD ... (mapped to <英語>, which was removed upstream ...)`。日本語を消さず、エントリも残す。終了コード 1 |
+| TR-71 | E | upstream にないモジュールのディレクトリに、CI の PDF だけが残っている | 削除の対象にせず、`No changes found` |
 
 ### 4.8 現行からの動作の変更 — BC
 
@@ -352,6 +383,15 @@ PR 2。
 | RC-14 | ページの削除で `after_snapshot_delete`。次の実行では、対象 SHA の一覧は成功し、マニフェストに記録した旧コミットの読み取りだけが失敗する | 削除をやり直し、エントリを取り除く。止まらない |
 | RC-15 | nav.adoc を書き出した直後 (`after_ja_write`) に中断 | 確定処理だけを行う。表示テキストを訳し直さない |
 | RC-16 | マニフェストとプログレスファイルの原子的な書き込みで、置き換え (`os.replace`) を失敗させる | 元のファイルが完全な JSON として読める |
+| RC-17 | 英語は変わらず、`untranslated` のブロックだけがあるページ (スナップショットは処理の前から対象版) で、`after_ja_write` に中断 | 再開で確定処理をやり直す (マニフェストを書いたかが分からないため)。ブロックは `synced` になり、中断なしと同じ状態 |
+| RC-18 | version 1 のマニフェストで、ページの削除の `after_snapshot_delete` に中断 | 中断の前に version 2 が保存されている (`NOTE manifest.json migrated to version 2`)。再開は移行のエラーにならず、削除を終える |
+| RC-19 | 新規ページを `after_ja_write` で中断し、手で直してから `--resume` | `sync-init.py` と `sync-mark.py` の手順を案内する。案内どおりに実行して再開すると `FINALIZED ... (marked by hand)` になり、直した内容を保つ。プログレスファイルが消える |
+| RC-20 | 既存ページで `after_manifest_write` に中断し、日本語を書き込み前に戻して `--resume` | 古い日本語を新しい基準で確定せず、`ERROR ... was restored ...` (何度再開しても同じ)。日本語を直して `sync-mark.py` で確定すると、再開で `FINALIZED ... (marked by hand)` |
+| RC-21 | 新規ページで `after_manifest_write` に中断し、ファイルを消して `--resume` | 登録を取り消し、新規ページとして処理し直す (訳はキャッシュから。API を呼ばない) |
+| RC-22 | 最後のページを確定した後、事後補正 (ステップ 11) の前に中断して `--resume` | 処理するページがなくても事後補正を行い、ほかのページのアドモニションを直す。確定したページは書き換えない。プログレスファイルが消える |
+| RC-23 | 新規ページの失敗ブロックを `--resume` で訳し直し、`after_manifest_write` で中断 (英語は変わらず、状態だけを確定)。日本語を訳し直す前の内容 (英語のままのブロックがある) に戻して `--resume` | 英語のままのブロックを `synced` で確定せず、`ERROR ... was restored ...` |
+| RC-24 | 新規ページで `after_manifest_write` に中断 (スナップショットがない)。日本語を手で直して `--resume` | `REPAIRED <file> (snapshot restored to <sha>)` の後で `ERROR ... changed after it was written`。案内どおりの `sync-mark.py` が成功し、次の `--resume` で `FINALIZED ... (marked by hand)` |
+| RC-25 | 画像だけの変更を書いた後、事後補正 (ステップ 11) の前に中断して `--resume` | 残りの差分がなくても事後補正を行い (`postfix_pending`)、ほかのページのアドモニションを直す。プログレスファイルが消える |
 
 ### 4.10 version 1 からの移行 (6.4.1) — MG
 
@@ -366,6 +406,7 @@ PR 2。
 | MG-05 | L | スナップショットとの不一致 (余分なキー / 足りないキー / ハッシュだけが異なる) を 1 つずつ | どれもエラー |
 | MG-06 | E | 複数のファイルのうち、後ろのファイルだけが移行できない | エラー。マニフェストを version 2 で書かない (一部だけ書かない) |
 | MG-07 | L | マニフェストがない状態で読む | 新しいマニフェストは version 2 |
+| MG-08 | E | version 1 のマニフェストで `sync-init.py --force` を 2 つのファイルに実行し、2 つめのスナップショットの書き込みで中断 | マニフェストは version 2 で保存されている。次の `sync-check.py --dry-run` が移行のエラーにならない (整合性の復旧が直す) |
 
 ## 5. 既存のテストへの影響
 
@@ -396,6 +437,12 @@ PR 2。
 | `test_lib.py` `TestProcessFileCoverage.test_new_status_block_is_retranslated_even_if_english_remains` | 状態を `untranslated` (`reason: failed`) に |
 | `test_lib.py` `TestSyncedHeaderValidation.test_retranslation_fallback_on_ai_failure`、`TestSyncedPathRetranslationFlow` の 4 件、`TestGlossaryPreemptsSyncedPath` の 3 件 | これらは関数を直接呼ぶテストや、テストの中に旧実装の分岐を書き直したテストで、実際のページの処理を通らない。取り違えの検出、見出しレベルの補正、用語集の関数の正しい動作を確かめる部分は残し、AI による訳し直しと保持した見出しへの用語集の適用を前提にする部分は削る。保持した見出しが変わらないこと、`WARNING` / `TERMCHECK` を出すこと、AI を呼ばないことは、実際のページの処理で TR-16 と TR-19 が確かめる |
 | `test_lib.py` `TestAssetSync.test_ja_generated_pdf_is_kept` | `git_ls_tree` の差し替えで、空の一覧 (成功) と例外 (失敗) を区別する。実際の Git のラッパーで、成功した空の一覧と、終了コードが 0 でない場合を区別するテストを加える (現行の `git_ls_tree` はどちらも `[]` を返す) |
+| `test_sync_e2e.py` CK-09、CK-13 (2)、CK-14、ST-09 | CK-09 は version 1 に戻したマニフェスト (`_to_v1`) で確かめる。CK-13 (2) の余分なブロックは version 2 の余分なキーにする (version 2 に `new` はない)。CK-14 の後者は監査の結果を書く。ST-09 の状態は `untranslated` にする |
+| `test_sync_e2e.py` CK-10、CK-11 | 削除する (MG-03、CK-20 に置き換える。1 の方針) |
+| `test_term_rules.py` `TestSyncNavOrder` の 11 件 | `_sync_nav(run, module)` で呼ぶ (管理対象でない nav.adoc の実行の状態を作る)。削除の数の表示は `-<n> xref lines removed` (9.13) |
+| `test_sync_fixes.py` `TestNonAsciiPaths.test_asset_sync_keeps_identical_non_ascii_image`、`TestAdmonitionCase.test_postprocess_fixes_case_and_keeps_layout` | 新しい関数 (`_sync_module_assets(run, module)`、`_postfix_page(path, en)`) で呼ぶ |
+| `test_sync_fixes.py` `TestSyncTranslateFixes.test_stale_translation_is_refreshed`、`test_list_item_code_restored_after_translation` | 出力の `STALE <file>: 1 blocks` を `TRANSLATED <id> (stale)` に変える。`WARNING` がないことの確認は、ページの処理の警告 (字下げした行) に限る (テストのリポジトリには antora.yml と antora-playbook.yml がないため、その `WARNING` が出る) |
+| `test_sync_e2e.py` `TestSyncTranslateMain.test_gap_is_detected_translated_and_marked` | 出力の `MISSING <file>: 1 blocks` を `TRANSLATED <id> (untranslated)` に変える |
 
 ### 5.3 補助ツールの PR
 
