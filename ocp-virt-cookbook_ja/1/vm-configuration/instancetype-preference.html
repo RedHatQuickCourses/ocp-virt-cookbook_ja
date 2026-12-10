@@ -3,9 +3,9 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width,initial-scale=1">
-    <title>仮想マシン定義のインスタンスタイプと Preference :: OpenShift Virtualization cookbook</title>
+    <title>仮想マシン定義のインスタンスタイプとプリファレンス :: OpenShift Virtualization cookbook</title>
     <link rel="prev" href="vm-templates.html">
-    <link rel="next" href="windows-vm-virtio-drivers.html">
+    <link rel="next" href="change-vm-instancetype.html">
     <meta name="generator" content="Antora 3.2.0-alpha.12">
     <link rel="stylesheet" href="../../../_/css/site.css">
     <link rel="stylesheet" href="../../../_/css/vendor/tabs.css">
@@ -233,7 +233,10 @@
     <a class="nav-link" href="vm-templates.html">仮想マシンテンプレート</a>
   </li>
   <li class="nav-item is-current-page" data-depth="2">
-    <a class="nav-link" href="instancetype-preference.html">インスタンスタイプと Preference</a>
+    <a class="nav-link" href="instancetype-preference.html">インスタンスタイプとプリファレンス</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="change-vm-instancetype.html">既存の VM のインスタンスタイプの変更</a>
   </li>
   <li class="nav-item" data-depth="2">
     <a class="nav-link" href="windows-vm-virtio-drivers.html">VirtIO ドライバーを使用した Windows VM のデプロイ</a>
@@ -422,7 +425,7 @@
   <ul>
     <li><a href="../index.html">OpenShift Virtualization cookbook</a></li>
     <li><a href="index.html">仮想マシンの設定</a></li>
-    <li><a href="instancetype-preference.html">インスタンスタイプと Preference</a></li>
+    <li><a href="instancetype-preference.html">インスタンスタイプとプリファレンス</a></li>
   </ul>
 </nav>
 </div>
@@ -431,7 +434,7 @@
   <div class="toc-menu"></div>
 </aside>
 <article class="doc">
-<h1 class="page">仮想マシン定義のインスタンスタイプと Preference</h1>
+<h1 class="page">仮想マシン定義のインスタンスタイプとプリファレンス</h1>
 <div class="sect1">
 <h2 id="_概要"><a class="anchor" href="#_概要"></a>概要</h2>
 <div class="sectionbody">
@@ -439,7 +442,7 @@
 <p>すべての VirtualMachine マニフェストには、コンピュートリソース (CPU、メモリ) と OS 固有のマシン設定 (ファームウェアタイプ、CPU トポロジー、デバイスバスのデフォルト値) が必要です。これらの設定は各 VM マニフェスト内にインラインで指定できますが、YAML が肥大化して重複が多くなり、VM の設定ミスが発生しやすくなります。</p>
 </div>
 <div class="paragraph">
-<p>インスタンスタイプと Preference は、設定を再利用可能な名前付きオブジェクトに分割することで、この問題を解決します。</p>
+<p>インスタンスタイプとプリファレンスは、設定を再利用可能な名前付きオブジェクトに分割することで、この問題を解決します。</p>
 </div>
 <div class="ulist">
 <ul>
@@ -447,12 +450,12 @@
 <p><strong>インスタンスタイプ</strong> は、コンピュートサイズ (CPU 数、メモリ、オプションで GPU やホストデバイスの割り当て) を定義します。</p>
 </li>
 <li>
-<p><strong>preference</strong> は、OS 固有の動作 (ファームウェアタイプ (BIOS または UEFI)、CPU トポロジーの提示方法、ディスクバスのデフォルト値、Windows ゲスト向けの Hyper-V enlightenments などの機能) を定義します。</p>
+<p><strong>プリファレンス</strong> は、OS 固有の動作 (ファームウェアタイプ (BIOS または UEFI)、CPU トポロジーの提示方法、ディスクバスのデフォルト値、Windows ゲスト向けの Hyper-V enlightenments などの機能) を定義します。</p>
 </li>
 </ul>
 </div>
 <div class="paragraph">
-<p>これらを組み合わせることで、VM マニフェストにおける 30 行以上の domain spec を名前によるわずかな参照だけに削減できます。OpenShift Virtualization には事前定義されたクラスタースコープのインスタンスタイプと preference のセットが含まれており、特定のワークロード用に独自のものを作成することもできます。</p>
+<p>これらを組み合わせることで、VM マニフェストにおける 30 行以上の domain spec を名前によるわずかな参照だけに削減できます。OpenShift Virtualization には事前定義されたクラスタースコープのインスタンスタイプとプリファレンスのセットが含まれており、特定のワークロード用に独自のものを作成することもできます。</p>
 </div>
 </div>
 </div>
@@ -462,25 +465,25 @@
 <div class="ulist">
 <ul>
 <li>
-<p>インスタンスタイプと preference の概要、およびそれらがどのように連携するか</p>
+<p>インスタンスタイプとプリファレンスの概要、およびそれらがどのように連携するか</p>
 </li>
 <li>
 <p>クラスタースコープと namespace スコープのバリアントの違い</p>
 </li>
 <li>
-<p>クラスターで利用可能なインスタンスタイプおよび preference を確認・調査する方法</p>
+<p>クラスターで利用可能なインスタンスタイプおよびプリファレンスを確認・調査する方法</p>
 </li>
 <li>
-<p>インスタンスタイプおよび preference を参照して VM を作成する方法</p>
+<p>インスタンスタイプおよびプリファレンスを参照して VM を作成する方法</p>
 </li>
 <li>
-<p>インスタンスタイプ/preference で定義された VM と明示的な domain spec で定義された VM の違い</p>
+<p>インスタンスタイプ/プリファレンスで定義された VM と明示的な domain spec で定義された VM の違い</p>
 </li>
 <li>
-<p>インスタンスタイプ/preference の代わりに明示的な domain spec を使用すべき場合</p>
+<p>インスタンスタイプ/プリファレンスの代わりに明示的な domain spec を使用すべき場合</p>
 </li>
 <li>
-<p>特定のワークロード用にカスタムのインスタンスタイプおよび preference を作成する方法</p>
+<p>特定のワークロード用にカスタムのインスタンスタイプおよびプリファレンスを作成する方法</p>
 </li>
 </ul>
 </div>
@@ -579,9 +582,9 @@ Examples:
 </div>
 </div>
 <div class="sect2">
-<h3 id="_preference_とは"><a class="anchor" href="#_preference_とは"></a>Preference とは</h3>
+<h3 id="_プリファレンスとは"><a class="anchor" href="#_プリファレンスとは"></a>プリファレンスとは</h3>
 <div class="paragraph">
-<p>Preference は、インスタンスタイプがカバーしない OS 固有のマシン設定を保存します。これらは、VM サイズ間ではなくオペレーティングシステム間で異なる設定です。</p>
+<p>プリファレンスは、インスタンスタイプがカバーしない OS 固有のマシン設定を保存します。これらは、VM サイズ間ではなくオペレーティングシステム間で異なる設定です。</p>
 </div>
 <div class="ulist">
 <ul>
@@ -603,21 +606,21 @@ Examples:
 </ul>
 </div>
 <div class="paragraph">
-<p>OpenShift Virtualization には、対象となる OS にちなんで命名された cluster preferences (<code>fedora</code>、<code>rhel9</code>、<code>rhel10</code>、<code>windows.11</code> など) が同梱されています。</p>
+<p>OpenShift Virtualization には、対象となる OS にちなんで命名されたクラスタープリファレンス (<code>fedora</code>、<code>rhel9</code>、<code>rhel10</code>、<code>windows.11</code> など) が同梱されています。</p>
 </div>
 <div class="paragraph">
-<p>Preference の値は「推奨される」デフォルト値であり、必須要件ではありません。VM マニフェストで直接競合する値を設定した場合、明示的に設定された値が優先されます。</p>
+<p>プリファレンスの値は「推奨される」デフォルト値であり、必須要件ではありません。VM マニフェストで直接競合する値を設定した場合、明示的に設定された値が優先されます。</p>
 </div>
 </div>
 <div class="sect2">
-<h3 id="_クラスタースコープ_vs_namespace_スコープの_preferences"><a class="anchor" href="#_クラスタースコープ_vs_namespace_スコープの_preferences"></a>クラスタースコープ vs. namespace スコープの Preferences</h3>
+<h3 id="_クラスタースコープ_vs_namespace_スコープのプリファレンス"><a class="anchor" href="#_クラスタースコープ_vs_namespace_スコープのプリファレンス"></a>クラスタースコープ vs. namespace スコープのプリファレンス</h3>
 <div class="paragraph">
-<p>インスタンスタイプと同様に、preference にも 2 つのスコープがあります。</p>
+<p>インスタンスタイプと同様に、プリファレンスにも 2 つのスコープがあります。</p>
 </div>
 <div class="ulist">
 <ul>
 <li>
-<p><strong>VirtualMachineClusterPreference</strong>&#8201;&#8212;&#8201;クラスタースコープ。事前定義された OS Preference はクラスタースコープです。</p>
+<p><strong>VirtualMachineClusterPreference</strong>&#8201;&#8212;&#8201;クラスタースコープ。事前定義された OS プリファレンスはクラスタースコープです。</p>
 </li>
 <li>
 <p><strong>VirtualMachinePreference</strong>&#8201;&#8212;&#8201;namespace スコープ。カスタム OS イメージや組織固有のファームウェア要件に対して作成します。</p>
@@ -626,9 +629,9 @@ Examples:
 </div>
 </div>
 <div class="sect2">
-<h3 id="_インスタンスタイプと_preference_の連携の仕組み"><a class="anchor" href="#_インスタンスタイプと_preference_の連携の仕組み"></a>インスタンスタイプと Preference の連携の仕組み</h3>
+<h3 id="_インスタンスタイプとプリファレンスの連携の仕組み"><a class="anchor" href="#_インスタンスタイプとプリファレンスの連携の仕組み"></a>インスタンスタイプとプリファレンスの連携の仕組み</h3>
 <div class="paragraph">
-<p>インスタンスタイプは「サイズ」 (コンピュートリソースの量) を定義し、preference は「動作」 (OS が期待するハードウェアの構成) を定義します。VM はその両方を参照します。</p>
+<p>インスタンスタイプは「サイズ」 (コンピュートリソースの量) を定義し、プリファレンスは「動作」 (OS が期待するハードウェアの構成) を定義します。VM はその両方を参照します。</p>
 </div>
 <div class="literalblock">
 <div class="content">
@@ -639,7 +642,7 @@ Examples:
 </div>
 </div>
 <div class="paragraph">
-<p>VM が起動すると、OpenShift Virtualization はインスタンスタイプと preference の設定を VirtualMachineInstance にマージし、完全に解決された domain spec を生成します。この解決された spec は、実行中の VMI で確認できます。</p>
+<p>VM が起動すると、OpenShift Virtualization はインスタンスタイプとプリファレンスの設定を VirtualMachineInstance にマージし、完全に解決された domain spec を生成します。この解決された spec は、実行中の VMI で確認できます。</p>
 </div>
 </div>
 </div>
@@ -680,10 +683,10 @@ Examples:
 </div>
 </div>
 <div class="sect1">
-<h2 id="_ステップ_2_使用可能な_preference_の確認"><a class="anchor" href="#_ステップ_2_使用可能な_preference_の確認"></a>ステップ 2: 使用可能な Preference の確認</h2>
+<h2 id="_ステップ_2_使用可能なプリファレンスの確認"><a class="anchor" href="#_ステップ_2_使用可能なプリファレンスの確認"></a>ステップ 2: 使用可能なプリファレンスの確認</h2>
 <div class="sectionbody">
 <div class="paragraph">
-<p>すべてのクラスタースコープの Preference を一覧表示します。</p>
+<p>すべてのクラスタースコープのプリファレンスを一覧表示します。</p>
 </div>
 <div class="listingblock execute">
 <div class="content">
@@ -691,7 +694,7 @@ Examples:
 </div>
 </div>
 <div class="paragraph">
-<p>Fedora の Preference を調べて、どの OS 設定が構成されているかを確認します。</p>
+<p>Fedora のプリファレンスを調べて、どの OS 設定が構成されているかを確認します。</p>
 </div>
 <div class="listingblock execute">
 <div class="content">
@@ -704,7 +707,7 @@ Examples:
 </div>
 </div>
 <div class="sect1">
-<h2 id="_ステップ_3_インスタンスタイプおよび_preference_を使用した_vm_の作成"><a class="anchor" href="#_ステップ_3_インスタンスタイプおよび_preference_を使用した_vm_の作成"></a>ステップ 3: インスタンスタイプおよび Preference を使用した VM の作成</h2>
+<h2 id="_ステップ_3_インスタンスタイプおよびプリファレンスを使用した_vm_の作成"><a class="anchor" href="#_ステップ_3_インスタンスタイプおよびプリファレンスを使用した_vm_の作成"></a>ステップ 3: インスタンスタイプおよびプリファレンスを使用した VM の作成</h2>
 <div class="sectionbody">
 <div class="paragraph">
 <p>このチュートリアルの例で使用する namespace を作成します。</p>
@@ -715,7 +718,7 @@ Examples:
 </div>
 </div>
 <div class="paragraph">
-<p>以下のマニフェストは、<code>u1.medium</code> インスタンスタイプと <code>fedora</code> preference を使用して Fedora VM を作成します。マニフェストの domain spec には <code>cpu</code>、<code>memory</code>、<code>firmware</code>、<code>machine</code> フィールドが含まれていない点に注意してください。これらはすべてインスタンスタイプと preference によって提供されます。</p>
+<p>以下のマニフェストは、<code>u1.medium</code> インスタンスタイプと <code>fedora</code> プリファレンスを使用して Fedora VM を作成します。マニフェストの domain spec には <code>cpu</code>、<code>memory</code>、<code>firmware</code>、<code>machine</code> フィールドが含まれていない点に注意してください。これらはすべてインスタンスタイプとプリファレンスによって提供されます。</p>
 </div>
 <div class="paragraph">
 <p><a href="_attachments/instancetype-preference/vm-with-instancetype.yaml" class="xref attachment">vm-with-instancetype.yaml のダウンロード</a></p>
@@ -819,7 +822,7 @@ spec:
 <h2 id="_ステップ_4_実行中の_vmi_で解決された_spec_の確認"><a class="anchor" href="#_ステップ_4_実行中の_vmi_で解決された_spec_の確認"></a>ステップ 4: 実行中の VMI で解決された spec の確認</h2>
 <div class="sectionbody">
 <div class="paragraph">
-<p>VirtualMachine マニフェストには CPU やメモリのフィールドが含まれていませんが、実行中の VirtualMachineInstance には含まれています。インスタンスタイプと preference の値は、起動時に VMI にマージされます。</p>
+<p>VirtualMachine マニフェストには CPU やメモリのフィールドが含まれていませんが、実行中の VirtualMachineInstance には含まれています。インスタンスタイプとプリファレンスの値は、起動時に VMI にマージされます。</p>
 </div>
 <div class="paragraph">
 <p>VMI 上で解決された domain spec を表示します。</p>
@@ -830,7 +833,7 @@ spec:
 </div>
 </div>
 <div class="paragraph">
-<p>出力で <code>spec.domain</code> を確認します。<code>u1.medium</code> インスタンスタイプおよび <code>fedora</code> preference から取得された CPU、メモリ、ファームウェア、マシンの設定が表示されます。これは QEMU/KVM が使用している実際の設定です。</p>
+<p>出力で <code>spec.domain</code> を確認します。<code>u1.medium</code> インスタンスタイプおよび <code>fedora</code> プリファレンスから取得された CPU、メモリ、ファームウェア、マシンの設定が表示されます。これは QEMU/KVM が使用している実際の設定です。</p>
 </div>
 <div class="paragraph">
 <p>CPU とメモリの値のみを表示するには、以下を実行します。</p>
@@ -846,7 +849,7 @@ spec:
 </div>
 </div>
 <div class="paragraph">
-<p>このようにして、インスタンスタイプと preference が使用されている場合に、VM が実際にどのように設定されているかを確認します。</p>
+<p>このようにして、インスタンスタイプとプリファレンスが使用されている場合に、VM が実際にどのように設定されているかを確認します。</p>
 </div>
 </div>
 </div>
@@ -854,7 +857,7 @@ spec:
 <h2 id="_ステップ_5_インスタンスタイプと明示的な_domain_spec_の比較"><a class="anchor" href="#_ステップ_5_インスタンスタイプと明示的な_domain_spec_の比較"></a>ステップ 5: インスタンスタイプと明示的な Domain Spec の比較</h2>
 <div class="sectionbody">
 <div class="paragraph">
-<p>インスタンスタイプと preference が何を行っているかを理解するために、前のマニフェストを、明示的な domain spec フィールドで定義された同等の VM と比較してください。</p>
+<p>インスタンスタイプとプリファレンスが何を行っているかを理解するために、前のマニフェストを、明示的な domain spec フィールドで定義された同等の VM と比較してください。</p>
 </div>
 <div class="paragraph">
 <p>次のマニフェストは同じ VM を作成しますが、すべてのコンピュートおよび OS 設定がインラインで指定されています。</p>
@@ -937,7 +940,7 @@ spec:
 </div>
 </div>
 <div class="paragraph">
-<p>明示的なバージョンにおいて、インスタンスタイプと preference が置き換える内容は以下のとおりです。</p>
+<p>明示的なバージョンにおいて、インスタンスタイプとプリファレンスが置き換える内容は以下のとおりです。</p>
 </div>
 <table class="tableblock frame-all grid-all stretch">
 <colgroup>
@@ -953,31 +956,31 @@ spec:
 <tbody>
 <tr>
 <td class="tableblock halign-left valign-top"><p class="tableblock"><code>spec.template.spec.domain.cpu</code> (sockets, cores, threads)</p></td>
-<td class="tableblock halign-left valign-top"><p class="tableblock">インスタンスタイプ (<code>u1.medium</code>) + Preference (<code>fedora</code>) トポロジー</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">インスタンスタイプ (<code>u1.medium</code>) + プリファレンス (<code>fedora</code>) トポロジー</p></td>
 </tr>
 <tr>
 <td class="tableblock halign-left valign-top"><p class="tableblock"><code>spec.template.spec.domain.memory.guest</code></p></td>
-<td class="tableblock halign-left valign-top"><p class="tableblock">Instancetype (<code>u1.medium</code>)</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">インスタンスタイプ (<code>u1.medium</code>)</p></td>
 </tr>
 <tr>
 <td class="tableblock halign-left valign-top"><p class="tableblock"><code>spec.template.spec.domain.resources.requests.memory</code></p></td>
-<td class="tableblock halign-left valign-top"><p class="tableblock">Instancetype (<code>u1.medium</code>)</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">インスタンスタイプ (<code>u1.medium</code>)</p></td>
 </tr>
 <tr>
 <td class="tableblock halign-left valign-top"><p class="tableblock"><code>spec.template.spec.domain.features.smm</code></p></td>
-<td class="tableblock halign-left valign-top"><p class="tableblock">Preference (<code>fedora</code>)</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">プリファレンス (<code>fedora</code>)</p></td>
 </tr>
 <tr>
 <td class="tableblock halign-left valign-top"><p class="tableblock"><code>spec.template.spec.domain.firmware.bootloader</code></p></td>
-<td class="tableblock halign-left valign-top"><p class="tableblock">Preference (<code>fedora</code>)</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">プリファレンス (<code>fedora</code>)</p></td>
 </tr>
 <tr>
 <td class="tableblock halign-left valign-top"><p class="tableblock"><code>spec.template.spec.domain.machine.type</code></p></td>
-<td class="tableblock halign-left valign-top"><p class="tableblock">Preference (<code>fedora</code>)</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">プリファレンス (<code>fedora</code>)</p></td>
 </tr>
 <tr>
 <td class="tableblock halign-left valign-top"><p class="tableblock"><code>spec.template.spec.domain.devices.rng</code></p></td>
-<td class="tableblock halign-left valign-top"><p class="tableblock">Preference (<code>fedora</code>)</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">プリファレンス (<code>fedora</code>)</p></td>
 </tr>
 </tbody>
 </table>
@@ -999,10 +1002,10 @@ spec:
 </div>
 </div>
 <div class="sect1">
-<h2 id="_ステップ_6_インスタンスタイプおよび_preference_を使用すべきではない場合"><a class="anchor" href="#_ステップ_6_インスタンスタイプおよび_preference_を使用すべきではない場合"></a>ステップ 6: インスタンスタイプおよび Preference を使用すべきではない場合</h2>
+<h2 id="_ステップ_6_インスタンスタイプおよびプリファレンスを使用すべきではない場合"><a class="anchor" href="#_ステップ_6_インスタンスタイプおよびプリファレンスを使用すべきではない場合"></a>ステップ 6: インスタンスタイプおよびプリファレンスを使用すべきではない場合</h2>
 <div class="sectionbody">
 <div class="paragraph">
-<p>インスタンスタイプと preference は一般的なユースケースを十分にカバーしていますが、domain spec を直接制御する必要がある状況もあります。</p>
+<p>インスタンスタイプとプリファレンスは一般的なユースケースを十分にカバーしていますが、domain spec を直接制御する必要がある状況もあります。</p>
 </div>
 <div class="ulist">
 <ul>
@@ -1016,7 +1019,7 @@ spec:
 <p><strong>リアルタイムワークロード</strong>&#8201;&#8212;&#8201;リアルタイム VM には、標準のインスタンスタイプが提供する機能を超えた CPU 分離、エミュレータースレッドのピニング、カーネルチューニングが必要です。</p>
 </li>
 <li>
-<p><strong>カスタムファームウェア設定</strong>&#8201;&#8212;&#8201;既存の preference では対応していない特定の BIOS/UEFI 設定が必要であり、単一の VM のためにカスタム preference を作成するのが妥当ではない場合。</p>
+<p><strong>カスタムファームウェア設定</strong>&#8201;&#8212;&#8201;既存のプリファレンスでは対応していない特定の BIOS/UEFI 設定が必要であり、単一の VM のためにカスタムプリファレンスを作成するのが妥当ではない場合。</p>
 </li>
 <li>
 <p><strong>VM 設定のデバッグ</strong>&#8201;&#8212;&#8201;ハードウェアレベルの問題をトラブルシューティングする際、(起動時に解決されるのではなく) すべての設定が VM マニフェストに表示されていると、診断を簡素化できます。ステップ 4 で示すように、VMI を検査して解決された spec を確認してください。</p>
@@ -1076,10 +1079,10 @@ spec:
 </div>
 </div>
 <div class="sect1">
-<h2 id="_ステップ_8_カスタム_preference_の作成"><a class="anchor" href="#_ステップ_8_カスタム_preference_の作成"></a>ステップ 8: カスタム Preference の作成</h2>
+<h2 id="_ステップ_8_カスタムプリファレンスの作成"><a class="anchor" href="#_ステップ_8_カスタムプリファレンスの作成"></a>ステップ 8: カスタムプリファレンスの作成</h2>
 <div class="sectionbody">
 <div class="paragraph">
-<p>EFI (SecureBoot なし) で起動し、virtio デバイスを使用し、vCPU をコアとして認識させる Linux サーバー用の namespace スコープの Preference を作成します。</p>
+<p>EFI (SecureBoot なし) で起動し、virtio デバイスを使用し、vCPU をコアとして認識させる Linux サーバー用の namespace スコープのプリファレンスを作成します。</p>
 </div>
 <div class="paragraph">
 <p><a href="_attachments/instancetype-preference/custom-preference.yaml" class="xref attachment">custom-preference.yaml のダウンロード</a></p>
@@ -1103,7 +1106,7 @@ spec:
 </div>
 </div>
 <div class="paragraph">
-<p>カスタム preference を適用します:</p>
+<p>カスタムプリファレンスを適用します:</p>
 </div>
 <div class="listingblock execute">
 <div class="content">
@@ -1121,10 +1124,10 @@ spec:
 </div>
 </div>
 <div class="sect1">
-<h2 id="_ステップ_9_カスタムインスタンスタイプと_preference_を使用した_vm_の作成"><a class="anchor" href="#_ステップ_9_カスタムインスタンスタイプと_preference_を使用した_vm_の作成"></a>ステップ 9: カスタムインスタンスタイプと Preference を使用した VM の作成</h2>
+<h2 id="_ステップ_9_カスタムインスタンスタイプとプリファレンスを使用した_vm_の作成"><a class="anchor" href="#_ステップ_9_カスタムインスタンスタイプとプリファレンスを使用した_vm_の作成"></a>ステップ 9: カスタムインスタンスタイプとプリファレンスを使用した VM の作成</h2>
 <div class="sectionbody">
 <div class="paragraph">
-<p>ここで、先ほど定義したカスタムインスタンスタイプと preference を使用する VM を作成します:</p>
+<p>ここで、先ほど定義したカスタムインスタンスタイプとプリファレンスを使用する VM を作成します:</p>
 </div>
 <div class="paragraph">
 <p><a href="_attachments/instancetype-preference/vm-with-custom-instancetype.yaml" class="xref attachment">vm-with-custom-instancetype.yaml のダウンロード</a></p>
@@ -1250,16 +1253,16 @@ spec:
 <div class="ulist">
 <ul>
 <li>
-<p>インスタンスタイプは再利用可能なコンピュートサイズ (CPU、メモリ) を定義し、Preference は OS 固有のマシン設定 (ファームウェア、CPU トポロジー、デバイスのデフォルト設定) を定義します。</p>
+<p>インスタンスタイプは再利用可能なコンピュートサイズ (CPU、メモリ) を定義し、プリファレンスは OS 固有のマシン設定 (ファームウェア、CPU トポロジー、デバイスのデフォルト設定) を定義します。</p>
 </li>
 <li>
-<p>OpenShift Virtualization には、事前定義されたクラスター単位のインスタンスタイプ (U、O、CX、M、N カテゴリー) および preference (OS ごと) が付属しています。</p>
+<p>OpenShift Virtualization には、事前定義されたクラスター単位のインスタンスタイプ (U、O、CX、M、N カテゴリー) およびプリファレンス (OS ごと) が付属しています。</p>
 </li>
 <li>
-<p><code>oc get</code> を使用して利用可能なインスタンスタイプおよび preference を検出し、<code>-o yaml</code> を使用してそれらを検査し、設定を確認できます。</p>
+<p><code>oc get</code> を使用して利用可能なインスタンスタイプおよびプリファレンスを検出し、<code>-o yaml</code> を使用してそれらを検査し、設定を確認できます。</p>
 </li>
 <li>
-<p>VM マニフェストでインスタンスタイプと preference を使用すると、インラインの domain spec フィールドが置き換えられ、マニフェストがより短く、一貫性のあるものになります。</p>
+<p>VM マニフェストでインスタンスタイプとプリファレンスを使用すると、インラインの domain spec フィールドが置き換えられ、マニフェストがより短く、一貫性のあるものになります。</p>
 </li>
 <li>
 <p><code>spec.instancetype</code> フィールドと <code>spec.template.spec.domain.cpu</code> / <code>memory</code> フィールドは相互排他的です。</p>
@@ -1271,7 +1274,7 @@ spec:
 <p>明示的な domain spec は、専用の CPU ピニング、HugePages、リアルタイムワークロード、一度限りのコンピュート構成に適しています。</p>
 </li>
 <li>
-<p>カスタムの namespace スコープのインスタンスタイプおよび preference を使用すると、組織固有またはワークロード固有の構成を定義できます。</p>
+<p>カスタムの namespace スコープのインスタンスタイプおよびプリファレンスを使用すると、組織固有またはワークロード固有の構成を定義できます。</p>
 </li>
 </ul>
 </div>
@@ -1283,10 +1286,10 @@ spec:
 <div class="ulist">
 <ul>
 <li>
-<p><a href="../api/api-component-overview.html" class="xref page">API コンポーネントの概要</a>&#8201;&#8212;&#8201;CPU トポロジースプレッドオプションおよびフィールド仕様を含む、インスタンスタイプおよび preference オブジェクトの詳細な API リファレンス</p>
+<p><a href="../api/api-component-overview.html" class="xref page">API コンポーネントの概要</a>&#8201;&#8212;&#8201;CPU トポロジースプレッドオプションおよびフィールド仕様を含む、インスタンスタイプおよびプリファレンスオブジェクトの詳細な API リファレンス</p>
 </li>
 <li>
-<p><a href="vm-templates.html" class="xref page">仮想マシンテンプレート</a>&#8201;&#8212;&#8201;再現可能なデプロイのために VM テンプレート内でインスタンスタイプおよび preference を使用する方法</p>
+<p><a href="vm-templates.html" class="xref page">仮想マシンテンプレート</a>&#8201;&#8212;&#8201;再現可能なデプロイのために VM テンプレート内でインスタンスタイプおよびプリファレンスを使用する方法</p>
 </li>
 <li>
 <p><a href="../getting-started/create-vm-cli-yaml.html" class="xref page">YAML マニフェストを使用した CLI からの VM の作成</a>&#8201;&#8212;&#8201;YAML を使用して VM を作成するための基礎ガイド</p>
@@ -1303,7 +1306,7 @@ spec:
 </div>
 <nav class="pagination">
   <span class="prev"><a href="vm-templates.html">仮想マシンテンプレート</a></span>
-  <span class="next"><a href="windows-vm-virtio-drivers.html">VirtIO ドライバーを使用した Windows VM のデプロイ</a></span>
+  <span class="next"><a href="change-vm-instancetype.html">既存の VM のインスタンスタイプの変更</a></span>
 </nav>
 </article>
   </div>
