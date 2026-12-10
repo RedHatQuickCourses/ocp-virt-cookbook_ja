@@ -1061,25 +1061,31 @@ class TestSyncNavOrder(unittest.TestCase):
     NAV_PATH = os.path.join("modules", "m", "nav.adoc")
 
     def _sync(self, up_nav: str, ja_nav: str, ai=None) -> tuple[str, str, int]:
+        """管理対象でない nav.adoc を ``_sync_nav`` で同期する (7.4 ステップ 9)。"""
         cwd = os.getcwd()
         out = io.StringIO()
-        stats = {"nav_synced": 0}
         with tempfile.TemporaryDirectory() as tmp:
             os.chdir(tmp)
             try:
                 os.makedirs(os.path.dirname(self.NAV_PATH))
                 with open(self.NAV_PATH, "w", encoding="utf-8") as fh:
                     fh.write(ja_nav)
+                run = st._Run(dry_run=False, progress={"files": {}, "cache": {}},
+                              manifest={"version": 2, "files": {}}, sha="0" * 40,
+                              tree={"modules/m/nav.adoc"}, scopes=["modules"],
+                              full_run=True)
+                run.translator = st._Translator(("k", "m"), run.sha,
+                                                run.progress["cache"], run.save)
                 with mock.patch.object(st, "git_show", lambda ref, p: up_nav), \
                      mock.patch.object(st, "_call_ai", side_effect=ai or AssertionError("AI call")), \
+                     mock.patch.object(st, "save_progress", lambda data: None), \
                      contextlib.redirect_stdout(out):
-                    st._sync_nav(os.path.join("modules", "m"), "upstream/main",
-                                 ("k", "m"), stats, [], False)
+                    st._sync_nav(run, "modules/m")
                 with open(self.NAV_PATH, encoding="utf-8") as fh:
                     result = fh.read()
             finally:
                 os.chdir(cwd)
-        return result, out.getvalue(), stats["nav_synced"]
+        return result, out.getvalue(), run.stats["nav_updated"]
 
     UP = (
         "* xref:index.adoc[Agentic VM Management]\n"
@@ -1112,7 +1118,9 @@ class TestSyncNavOrder(unittest.TestCase):
         )
         result, out, synced = self._sync(self.UP, ja)
         self.assertEqual(result, ja)
-        self.assertEqual((out, synced), ("", 0))
+        # 内容は変えない。管理対象でない nav.adoc なので、マニフェストに登録だけする
+        self.assertEqual((out, synced),
+                         ("NAV SYNC    modules/m/nav.adoc: registered in the manifest\n", 1))
 
     def test_section_labels_follow_their_sections(self):
         up = ("* Section A\n** xref:a.adoc[]\n"
@@ -1137,7 +1145,9 @@ class TestSyncNavOrder(unittest.TestCase):
               "** xref:p.adoc[Profiles again]\n")
         result, out, synced = self._sync(up, ja)
         self.assertEqual(result, ja)
-        self.assertEqual((out, synced), ("", 0))
+        # 内容は変えない (管理対象でない nav.adoc なので、登録だけする)
+        self.assertEqual((out, synced),
+                         ("NAV SYNC    modules/m/nav.adoc: registered in the manifest\n", 1))
 
     def test_added_occurrence_of_same_target_is_translated(self):
         prompts = []
@@ -1171,7 +1181,7 @@ class TestSyncNavOrder(unittest.TestCase):
     def test_removed_occurrence_is_counted(self):
         _, out, _ = self._sync("* xref:a.adoc[]\n",
                                "* xref:a.adoc[]\n** xref:a.adoc[]\n")
-        self.assertIn("-1 removed", out)
+        self.assertIn("-1 xref lines removed", out)
 
     def test_list_markers_follow_upstream(self):
         result, _, _ = self._sync("* xref:i.adoc[]\n** xref:a.adoc[A]\n",

@@ -22,14 +22,12 @@ if _TOOL_ROOT not in sys.path:
 
 from _lib.anchor_matching import (  # noqa: E402
     _RE_LATIN_TOKEN,
+    ja_only_anchor_blocks,
     split_absorbed_blocks,
 )
 from _lib.block_parser import generate_block_ids, parse_blocks  # noqa: E402
-from _lib.coverage import (  # noqa: E402
-    audit_stale_blocks,
-    find_stale_block_ids,
-    stale_refs,
-)
+from _lib.coverage import stale_refs  # noqa: E402
+from _lib.sync_analysis import analyze_file, write_audit  # noqa: E402
 from _lib.git_utils import git_ls_tree  # noqa: E402
 
 from .test_sync_e2e import (  # noqa: E402
@@ -38,6 +36,7 @@ from .test_sync_e2e import (  # noqa: E402
     PAGE,
     PROGRESS,
     _FakeAI,
+    _FakeHTTP,
     _git,
     _Repos,
     _run_main,
@@ -113,11 +112,16 @@ class TestNonAsciiPaths(unittest.TestCase):
     def test_asset_sync_keeps_identical_non_ascii_image(self):
         with tempfile.TemporaryDirectory() as tmp, _chdir(tmp):
             self._repo(tmp)
-            stats = {"assets_updated": 0, "assets_deleted": 0}
+            sha = _git(tmp, "rev-parse", "HEAD").strip()
+            run = st._Run(dry_run=False, progress={"files": {}, "cache": {}},
+                          manifest={"version": 2, "files": {}}, sha=sha,
+                          tree=set(git_ls_tree("HEAD", "modules/")),
+                          scopes=["modules"], full_run=True)
             with contextlib.redirect_stdout(io.StringIO()) as out:
-                st._sync_module_assets("modules/demo", "HEAD", stats, False)
+                st._sync_module_assets(run, "modules/demo")
             self.assertTrue(os.path.exists("modules/demo/images/構成.png"))
-        self.assertEqual(stats, {"assets_updated": 0, "assets_deleted": 0})
+        self.assertEqual(run.stats["images"], 0)
+        self.assertEqual(run.errors, set())
         self.assertNotIn("deleted", out.getvalue())
 
 
@@ -160,29 +164,54 @@ class TestFindDuplicates(unittest.TestCase):
 
 
 class TestResumeLoadsBranchManifest(unittest.TestCase):
+    """TR-08: main から --resume すると、記録したブランチに切り替え、そのブランチの
+    マニフェストと、記録したモデル・thinking level を使う。"""
+
     def test_resume_from_main_keeps_translation_branch_manifest(self):
         with tempfile.TemporaryDirectory() as tmp:
             r = _Repos(tmp)
             r.init_synced(JA)
+            sha = _git(r.ja, "rev-parse", "upstream/main").strip()
             # 翻訳ブランチにだけある manifest の記録
             _git(r.ja, "switch", "-q", "-c", "translate/test")
             data = r.manifest()
             data["resume_marker"] = "translate-branch"
             r.commit(r.ja, {MANIFEST: json.dumps(data)}, "progress")
             _git(r.ja, "switch", "-q", "main")
+            # upstream の変更 (再開で訳す)
+            r.commit(r.up, {PAGE: EN.replace("Third paragraph", "Updated third paragraph")})
+            new_sha = _git(r.ja, "rev-parse", "upstream/main").strip()
             r.write(r.ja, PROGRESS, json.dumps({
-                "branch": "translate/test", "model": "m",
-                "started_at": "2026-01-01T00:00:00",
-                "sync_check_done": True, "completed_files": [PAGE],
-                "completed_nav": [], "completed_modules": [],
-                "completed_assets": [],
+                "branch": "translate/test", "model": "recorded-model",
+                "thinking_level": "high", "target_sha": new_sha,
+                "paths": ["modules"], "full_run": True, "files": {}, "cache": {},
+                "started_at": "2026-01-01T00:00:00Z",
             }))
-            _run_main(r, "--resume", fake=_FakeAI())
+            http = _FakeHTTP()
+            urls: list[str] = []
+            orig = http.urlopen
 
+            def record(req, timeout=None):
+                urls.append(req.full_url)
+                return orig(req, timeout)
+
+            http.urlopen = record
+            out = _run_main(r, "--resume", http=http)
+
+            self.assertNotEqual(sha, new_sha)
+            self.assertIn("RESUME      Resuming on branch 'translate/test'", out)
+            self.assertIn(f"TARGET      {new_sha} (recorded)", out)
             self.assertEqual(
                 _git(r.ja, "branch", "--show-current").strip(), "translate/test"
             )
             self.assertEqual(r.manifest().get("resume_marker"), "translate-branch")
+            self.assertTrue(urls)
+            for u in urls:
+                self.assertIn("/models/recorded-model:generateContent", u)
+            for p in http.payloads:
+                self.assertEqual(p["generationConfig"]["thinkingConfig"],
+                                 {"thinkingLevel": "high"})
+            self.assertFalse(os.path.exists(os.path.join(r.ja, PROGRESS)))
 
 
 # ---------------------------------------------------------------------------
@@ -218,22 +247,25 @@ class TestStaleRefs(unittest.TestCase):
     def test_builtin_attributes_are_ignored(self):
         self.assertEqual(stale_refs(["a{nbsp}b{empty}"], ["ab"]), set())
 
-    def test_audit_marks_only_synced_stale_blocks_new(self):
+    def test_audit_marks_only_synced_stale_blocks_stale(self):
         en = ("= T\n\n== Intro\n\n"
               "Requires `virtctl` on OpenShift {ocp-min-version}.\n\n"
               "Uses `StorageClass` objects.\n")
         ja = ("= T\n\n== はじめに\n\n"
               "OpenShift 4.18 の `virtctl` が必要です。\n\n"
               "`StorageClass` を使います。\n")
-        self.assertEqual(find_stale_block_ids(en, ja), {"intro/prose/0"})
         entry = {"blocks": {
             "intro/prose/0": {"status": "synced", "en_hash": "x",
                               "synced_at": "t", "type": "prose"},
             "intro/prose/1": {"status": "synced", "en_hash": "y",
                               "synced_at": "t", "type": "prose"},
         }}
-        self.assertEqual(audit_stale_blocks(entry, en, ja), ["intro/prose/0"])
-        self.assertEqual(entry["blocks"]["intro/prose/0"]["status"], "new")
+        fa = analyze_file("p.adoc", entry, en, en, ja)
+        self.assertEqual([fa.old_blocks[i].block_id for i in fa.audit_stale],
+                         ["intro/prose/0"])
+        self.assertEqual(write_audit(entry, fa), 1)
+        self.assertEqual(entry["blocks"]["intro/prose/0"]["status"], "stale")
+        self.assertEqual(entry["blocks"]["intro/prose/0"]["synced_at"], "t")
         self.assertEqual(entry["blocks"]["intro/prose/1"]["status"], "synced")
 
 
@@ -639,12 +671,12 @@ class TestAdmonitionCase(unittest.TestCase):
         ja = "= T\n\nNOTE: 大文字 `a`。\n\n\nNOTE: 小文字 `b`。\n"
         with tempfile.TemporaryDirectory() as tmp, _chdir(tmp):
             _write(tmp, "modules/m/pages/p.adoc", ja)
-            _write(tmp, f"{ORIGINALS}/modules/m/pages/p.adoc", self.EN)
             with contextlib.redirect_stdout(io.StringIO()):
-                st._postprocess_admonitions_and_headings()
+                changed = st._postfix_page("modules/m/pages/p.adoc", self.EN)
             with open("modules/m/pages/p.adoc", encoding="utf-8") as fh:
                 result = fh.read()
         # 2 つ目だけを小文字に。JA の空行 (2 行) はそのまま
+        self.assertTrue(changed)
         self.assertEqual(
             result, "= T\n\nNOTE: 大文字 `a`。\n\n\nNote: 小文字 `b`。\n"
         )
@@ -694,7 +726,7 @@ class TestAnchors(unittest.TestCase):
 
     def test_ja_only_anchor_blocks(self):
         ja = _blocks("= T\n\n[[quick]]\n== 確認\n\n本文\n")
-        self.assertEqual(st._ja_only_anchor_blocks(ja, {0, 2, 3}), {2: ["[[quick]]"]})
+        self.assertEqual(ja_only_anchor_blocks(ja, {0, 2, 3}), {2: ["[[quick]]"]})
 
 
 # ---------------------------------------------------------------------------
@@ -769,7 +801,7 @@ class TestSyncTranslateFixes(unittest.TestCase):
             fake = _FakeAI(template="OpenShift {{ocp-min-version}} の訳文{n}。")
             out = _run_main(r, "--branch", "translate/test", fake=fake)
 
-            self.assertIn(f"STALE       {PAGE}: 1 blocks", out)
+            self.assertIn("  TRANSLATED  intro/prose/0  (stale)", out)
             self.assertEqual(len(fake.calls), 1)
             self.assertIn("現在の日本語翻訳 (古い)", fake.calls[0])
             self.assertIn("OpenShift {ocp-min-version} の訳文", r.read(PAGE))
@@ -850,9 +882,9 @@ class TestSyncTranslateFixes(unittest.TestCase):
         """同期の後に JA のコードブロックを手で消しても、隣のブロックと組にしない。
 
         JA のコードが崩れていて内容で対応づかないとき、位置で対応づけると
-        消したブロックの位置に隣のブロックが来るおそれがある。sync-check が
-        JA にないブロックを new にする (MISSING) ため、同期済みとして残される
-        ことはなく、A は EN から作り直し、B は重複しない。
+        消したブロックの位置に隣のブロックが来るおそれがある。check が
+        JA にないブロックを untranslated (missing) にする (MISSING) ため、
+        同期済みとして残されることはなく、A は EN から作り直し、B は重複しない。
         """
         drift = lambda block: block.replace("vm.yaml", "vm.yaml ").replace(
             "kind: Service", "kind:  Service")
@@ -863,11 +895,19 @@ class TestSyncTranslateFixes(unittest.TestCase):
             r = _Repos(tmp)
             _init(r, en_old, ja)
             r.commit(r.ja, {PAGE: JA.rstrip("\n") + drift(self.CODE_B_JA)}, "drop A")
+            check = r.run_script("sync-check.py")
+            missing = [line for line in check.stdout.splitlines()
+                       if line.strip().startswith("MISSING")]
+            info = {bid: b for bid, b in r.manifest()["files"][PAGE]["blocks"].items()
+                    if b["status"] != "synced"}
+            r.commit(r.ja, {}, "audit")
             r.commit(r.up, {PAGE: en_new})
-            out = _run_main(r, "--branch", "translate/test", fake=_FakeAI())
+            _run_main(r, "--branch", "translate/test", fake=_FakeAI())
             result = r.read(PAGE)
 
-        self.assertIn("1 blocks not found in JA -> new", out)
+        self.assertEqual(len(missing), 1, check.stdout)
+        self.assertEqual([(b["status"], b["reason"]) for b in info.values()],
+                         [("untranslated", "missing")])
         self.assertIn("oc apply -f vm.yaml", result)
         self.assertEqual(result.count("kind:"), 1)
 
@@ -927,8 +967,11 @@ class TestSyncTranslateFixes(unittest.TestCase):
         ), result)
 
     def test_expected_output_label_becomes_output_example_without_a_heading(self):
-        """TERMFIX で「期待される出力:」が「出力例:」(4 文字) になっても、
-        step 10b が [source,text] を補うため見出しにならない。"""
+        """保持するブロックの手訳「期待される出力:」は、用語の修正で変えない。
+
+        EN の ``Expected output:`` は変わっていないため、JA のまま残す
+        (今回訳したブロックの場合は TR-43)。
+        """
         out = "\n{0}\n----\nNAME   STATUS\n----\n"
         with tempfile.TemporaryDirectory() as tmp:
             r = _Repos(tmp)
@@ -937,8 +980,24 @@ class TestSyncTranslateFixes(unittest.TestCase):
             log = _run_main(r, "--branch", "translate/test", fake=_FakeAI())
             result = r.read(PAGE)
         self.assertTrue(result.endswith(
+            "\n期待される出力:\n----\nNAME   STATUS\n----\n"), result)
+        self.assertNotIn("TERMFIX", log)
+        self.assertNotIn("SETEXT", log)
+
+    def test_tr43_translated_label_becomes_output_example_without_a_heading(self):
+        """TR-43: 今回訳したラベルが用語の修正で「出力例:」(短い行) になっても、
+        setext の補完が [source,text] を補うため見出しにならない。"""
+        out = "\nExpected output:\n----\nNAME   STATUS\n----\n"
+        with tempfile.TemporaryDirectory() as tmp:
+            r = _Repos(tmp)
+            _init(r, EN, JA)
+            r.commit(r.up, {PAGE: EN + out})
+            log = _run_main(r, "--branch", "translate/test",
+                            fake=_FakeAI(template="期待される出力:"))
+            result = r.read(PAGE)
+        self.assertTrue(result.endswith(
             "\n出力例:\n[source,text]\n----\nNAME   STATUS\n----\n"), result)
-        self.assertIn(f"TERMFIX     {PAGE}", log)
+        self.assertIn("TERMFIX", log)
         self.assertIn(f"SETEXT      {PAGE}:", log)
 
     def test_source_text_added_where_a_new_line_becomes_a_title(self):
@@ -1006,7 +1065,8 @@ class TestSyncTranslateFixes(unittest.TestCase):
             "┌──────┬───────┐\n│ Name │ Value │\n└──────┴───────┘\n----\n",
             result,
         )
-        self.assertNotIn("WARNING", out)
+        # ページの処理の警告 (コードの復元の失敗など) がない
+        self.assertNotIn("  WARNING", out)
 
     def test_broken_code_in_synced_list_item_is_kept(self):
         """EN が変わっていないリスト項目は、中のコードも JA のまま残す。"""

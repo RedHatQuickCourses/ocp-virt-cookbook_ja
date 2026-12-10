@@ -43,6 +43,7 @@ from dataclasses import dataclass
 _TOOL_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, _TOOL_DIR)
 
+from _lib.finalize import SNAPSHOT_DIR  # noqa: E402
 from _lib.git_utils import changed_adoc_files  # noqa: E402
 from _lib.terms import _comment_start, adoc_files  # noqa: E402
 
@@ -407,7 +408,7 @@ def main(argv: list[str] | None = None) -> int:
         # スナップショットはリポジトリのルートからの相対パスで探す (絶対
         # パスを os.path.join に渡すと、originals/ の部分が捨てられる)
         rel = os.path.relpath(os.path.abspath(path))
-        snap = os.path.join(st.ORIGINALS_DIR, rel)
+        snap = os.path.join(SNAPSHOT_DIR, rel)
         if rel.startswith(os.pardir) or not os.path.exists(snap):
             if f"{os.sep}pages{os.sep}" in os.sep + rel:
                 no_snapshot.append(path)

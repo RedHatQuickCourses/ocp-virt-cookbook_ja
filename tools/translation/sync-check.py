@@ -28,9 +28,9 @@ import os
 import sys
 from collections import Counter
 
-from _lib.block_parser import compute_block_hash, generate_block_ids, parse_blocks
+from _lib.block_parser import parse_blocks
 from _lib.common import in_scope, is_sync_target, repo_relative
-from _lib.coverage import find_missing_block_ids, find_stale_block_ids
+from _lib.finalize import MigrationError, migrate_v1, verify_snapshots
 from _lib.git_utils import (
     GitError,
     git_fetch,
@@ -43,14 +43,12 @@ from _lib.manifest import (
     ManifestError,
     load_manifest_checked,
     save_manifest,
-    update_block_status,
 )
 from _lib.sync_analysis import (
-    COUNT_NAMES,
-    LABEL_ORDER,
     FileAnalysis,
     analyze_file,
     select_targets,
+    write_audit,
 )
 
 SNAPSHOT_DIR = os.path.join("tools", "translation", "originals")
@@ -75,100 +73,17 @@ def _error(message: str) -> None:
 
 
 # ---------------------------------------------------------------------------
-# PR 1 の間だけ使う、旧実装と同じマニフェストの書き込み
-# ---------------------------------------------------------------------------
-
-def _legacy_updates(
-    file_entry: dict,
-    snapshot_content: str,
-    upstream_content: str | None,
-    ja_content: str | None,
-) -> int:
-    """非 dry-run の check で、PR 1 の前の実装と同じ内容をマニフェストに書く。
-
-    報告は版間の対応づけで行うが、マニフェストの version 1 の状態の意味
-    (``outdated`` / ``new`` / ``removed`` を ID で比べて書く) は PR 2 で
-    version 2 に移行するまで変えない (SYNC-TEST-SPEC CK-11)。
-
-    Returns:
-        旧実装が保存の判断に使った件数 (0 なら保存しない)。
-    """
-    blocks = file_entry.get("blocks", {})
-    if upstream_content is None:
-        for block_id in list(blocks.keys()):
-            update_block_status(file_entry, block_id, "removed")
-        return len(blocks)
-
-    upstream_blocks = parse_blocks(upstream_content)
-    generate_block_ids(upstream_blocks)
-    upstream_by_id = {b.block_id: i for i, b in enumerate(upstream_blocks)}
-
-    file_outdated: list[str] = []
-    file_removed: list[str] = []
-    for block_id in sorted(blocks.keys()):
-        info = blocks[block_id]
-        if block_id in upstream_by_id:
-            up_hash = compute_block_hash(upstream_blocks[upstream_by_id[block_id]].lines)
-            if up_hash != info["en_hash"] and info["status"] != "new":
-                file_outdated.append(block_id)
-        else:
-            file_removed.append(block_id)
-    file_new = sorted(bid for bid in upstream_by_id if bid not in blocks)
-
-    missing_ids = find_missing_block_ids(snapshot_content, ja_content)
-    file_missing = sorted(
-        bid for bid in missing_ids
-        if blocks.get(bid, {}).get("status") == "synced"
-        and bid not in file_outdated and bid not in file_removed
-    )
-    stale_ids = find_stale_block_ids(snapshot_content, ja_content)
-    file_stale = sorted(
-        bid for bid in stale_ids
-        if blocks.get(bid, {}).get("status") == "synced"
-        and bid not in file_outdated and bid not in file_removed
-        and bid not in file_missing
-    )
-
-    for block_id in file_missing + file_stale:
-        update_block_status(file_entry, block_id, "new")
-        file_entry["blocks"][block_id]["synced_at"] = None
-    for block_id in file_outdated:
-        update_block_status(file_entry, block_id, "outdated")
-    for block_id in file_removed:
-        update_block_status(file_entry, block_id, "removed")
-    for block_id in file_new:
-        up_block = upstream_blocks[upstream_by_id[block_id]]
-        file_entry["blocks"][block_id] = {
-            "type": up_block.block_type,
-            "en_hash": compute_block_hash(up_block.lines),
-            "status": "new",
-            "synced_at": None,
-        }
-    return (len(file_outdated) + len(file_new) + len(file_removed)
-            + len(file_missing) + len(file_stale))
-
-
-# ---------------------------------------------------------------------------
 # 表示
 # ---------------------------------------------------------------------------
 
 def _print_file(fa: FileAnalysis, verbose: bool) -> None:
-    counts = fa.counts
-    parts = [
-        f"{counts[COUNT_NAMES[label]]} {COUNT_NAMES[label]}"
-        for label in LABEL_ORDER if counts[COUNT_NAMES[label]]
-    ]
-    notes = fa.notes()
-    if not parts:
-        print(f"{fa.rel_path}: {notes[0] if notes else 'synced'}")
-        for note in notes[1:]:
-            print(f"  {note}")
+    if not verbose or not fa.lines:
+        for text in fa.report():
+            print(text)
         return
-    print(f"{fa.rel_path}: {', '.join(parts)}")
+    print(fa.summary())
     for line in fa.lines:
         print(line.render())
-        if not verbose:
-            continue
         if line.label in ("OUTDATED", "RENAMED") and line.old is not None and line.new is not None:
             old_lines = [ln + "\n" for ln in fa.old_blocks[line.old].lines]
             new_lines = [ln + "\n" for ln in fa.new_blocks[line.new].lines]
@@ -179,7 +94,7 @@ def _print_file(fa: FileAnalysis, verbose: bool) -> None:
         elif line.label in ("NEW", "REVIEW") and line.new is not None:
             for text in fa.new_blocks[line.new].lines:
                 print(f"    {text}")
-    for note in notes:
+    for note in fa.notes():
         print(f"  {note}")
 
 
@@ -220,12 +135,12 @@ def main() -> None:
     )
     args = parser.parse_args()
 
-    # 1. マニフェストの読み込み
+    # 1. マニフェストの読み込み (version 1 はメモリの上で version 2 に読み替える。6.4.1)
     if not os.path.exists(MANIFEST_PATH):
         _error("manifest.json not found. Run sync-init.py first.")
     try:
-        manifest = load_manifest_checked()
-    except ManifestError as e:
+        manifest = migrate_v1(load_manifest_checked(MANIFEST_PATH))
+    except (ManifestError, MigrationError) as e:
         _error(str(e))
 
     # 2. 対象版の固定 (以降はこの SHA だけを読む)
@@ -259,33 +174,41 @@ def main() -> None:
         if is_sync_target(p) and p not in managed_upstream and in_scope(p, scopes)
     )
 
+    # マニフェストとスナップショットの整合性 (6.4.2)。対象 SHA にないファイル
+    # (削除するもの) は確かめない。--dry-run では復旧した内容をメモリの上だけで使う
+    existing = [rel for rel in targets
+                if files[rel].get("upstream_path", rel) in tree_all]
+    consistency = verify_snapshots(manifest, existing, git_show, write=not args.dry_run)
+    for message in consistency.messages:
+        print(message)
+    if consistency.errors:
+        for message in consistency.errors:
+            print(f"Error: {message}", file=sys.stderr)
+        sys.exit(1)
+
     # 4. 各ファイル
     files_with_changes = 0
     files_synced = 0
     totals: Counter = Counter()
     deleted_pages: list[str] = []
-    legacy_changes = 0
+    audit_changes = 0
 
     for rel_path in targets:
         file_entry = files[rel_path]
         upstream_path = file_entry.get("upstream_path", rel_path)
-        snapshot_path = os.path.join(SNAPSHOT_DIR, rel_path)
-        snapshot_content = None
-        if os.path.exists(snapshot_path):
-            with open(snapshot_path, encoding="utf-8") as fh:
-                snapshot_content = fh.read()
 
         # upstream で削除されたページ (スナップショットがなくても報告する)
         if upstream_path not in tree_all:
             deleted_pages.append(rel_path)
-            if snapshot_content is not None:
-                totals["removed"] += len(parse_blocks(snapshot_content))
-                # 旧実装はスナップショットのないファイルを書き換えなかった
-                if not args.dry_run:
-                    legacy_changes += _legacy_updates(file_entry, snapshot_content, None, None)
+            snapshot_path = os.path.join(SNAPSHOT_DIR, rel_path)
+            if os.path.exists(snapshot_path):
+                with open(snapshot_path, encoding="utf-8") as fh:
+                    totals["removed"] += len(parse_blocks(fh.read()))
             else:
                 totals["removed"] += len(file_entry.get("blocks", {}))
             continue
+
+        snapshot_content = consistency.snapshots.get(rel_path)
 
         if snapshot_content is None:
             print()
@@ -311,9 +234,7 @@ def main() -> None:
         # 重複する ID (3.4) があるファイルは、ID で書くと別のブロックの状態を
         # 上書きするため保存しない (HOLD として表示済み)
         if not args.dry_run and not fa.duplicates:
-            legacy_changes += _legacy_updates(
-                file_entry, snapshot_content, upstream_content, ja_content
-            )
+            audit_changes += write_audit(file_entry, fa)
 
     # 5. 管理対象外の upstream ページと、upstream で削除されたページ
     if new_pages or deleted_pages:
@@ -345,8 +266,8 @@ def main() -> None:
     if block_parts:
         print(", ".join(block_parts))
 
-    # 6. マニフェストの保存 (PR 1 の間は旧実装と同じ内容)
-    if not args.dry_run and legacy_changes:
+    # 6. マニフェストの保存 (監査の結果だけ。英語の変化は保存しない)
+    if not args.dry_run and audit_changes:
         save_manifest(manifest)
 
 

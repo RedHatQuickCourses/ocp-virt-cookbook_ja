@@ -381,25 +381,39 @@ class TestManifest(unittest.TestCase):
 
     # ---- 1. test_load_nonexistent ----
     def test_load_nonexistent(self):
-        """Returns default empty manifest when file does not exist."""
+        """MG-07: Returns default empty version 2 manifest when file does not exist."""
         data = load_manifest()
-        self.assertEqual(data["version"], 1)
+        self.assertEqual(data["version"], 2)
         self.assertEqual(data["files"], {})
         self.assertIn("upstream_remote", data)
         self.assertIn("upstream_branch", data)
 
     # ---- 2. test_save_and_load ----
+    def _v2_manifest(self) -> tuple[dict, str]:
+        """スナップショットと一致する version 2 のマニフェストとスナップショット。"""
+        snapshot = "= T\n\n== A\n\nText about `oc`.\n\nMore about `virtctl`.\n"
+        blocks = parse_blocks(snapshot)
+        generate_block_ids(blocks)
+        data = load_manifest()
+        add_file_entry(
+            data, "ja/test.adoc", "en/test.adoc", "f" * 40,
+            [(b.block_id, b.block_type, compute_block_hash(b.lines)) for b in blocks],
+            missing_ids={blocks[-1].block_id}, now="2026-12-09T00:00:00Z",
+        )
+        return data, snapshot
+
     def test_save_and_load(self):
-        """save -> load roundtrip preserves data."""
-        original = {
-            "version": 1,
-            "upstream_remote": "upstream",
-            "upstream_branch": "main",
-            "files": {"test.adoc": {"upstream_path": "en/test.adoc"}},
-        }
+        """save -> load roundtrip preserves a version 2 manifest that matches its snapshot."""
+        from _lib.finalize import entry_matches_blocks, parse
+        original, snapshot = self._v2_manifest()
         save_manifest(original)
-        loaded = load_manifest()
+        loaded = manifest_mod.load_manifest_checked(self.manifest_path)
         self.assertEqual(loaded, original)
+        self.assertEqual(loaded["version"], 2)
+        self.assertTrue(entry_matches_blocks(loaded["files"]["ja/test.adoc"], parse(snapshot)))
+        last = loaded["files"]["ja/test.adoc"]["blocks"]["a/prose/1"]
+        self.assertEqual((last["status"], last["reason"], last["synced_at"]),
+                         ("untranslated", "missing", None))
 
     # ---- 3. test_add_file_entry ----
     def test_add_file_entry(self):
@@ -448,17 +462,25 @@ class TestManifest(unittest.TestCase):
         self.assertIn("synced_at", entry["blocks"]["b/0"])
 
     # ---- 7. test_update_block_status_outdated ----
-    def test_update_block_status_outdated(self):
-        """Updates status but not synced_at when status is 'outdated'."""
+    def test_update_block_status_stale(self):
+        """Updates status but not synced_at when status is 'stale'; old states are rejected."""
         data = load_manifest()
         add_file_entry(data, "ja/t.adoc", "en/t.adoc", "aaa", [("b/0", "prose", "h1")])
         entry = get_file_entry(data, "ja/t.adoc")
         old_synced_at = entry["blocks"]["b/0"]["synced_at"]
-        update_block_status(entry, "b/0", "outdated", en_hash="h_new")
-        self.assertEqual(entry["blocks"]["b/0"]["status"], "outdated")
-        self.assertEqual(entry["blocks"]["b/0"]["en_hash"], "h_new")
+        update_block_status(entry, "b/0", "stale")
+        self.assertEqual(entry["blocks"]["b/0"]["status"], "stale")
+        self.assertNotIn("reason", entry["blocks"]["b/0"])
         # synced_at should NOT have changed
         self.assertEqual(entry["blocks"]["b/0"]["synced_at"], old_synced_at)
+        update_block_status(entry, "b/0", "untranslated", reason="failed")
+        self.assertEqual(entry["blocks"]["b/0"]["reason"], "failed")
+        self.assertEqual(entry["blocks"]["b/0"]["synced_at"], old_synced_at)
+        update_block_status(entry, "b/0", "synced")
+        self.assertNotIn("reason", entry["blocks"]["b/0"])
+        for status in ("outdated", "new", "removed"):
+            with self.subTest(status=status), self.assertRaises(ValueError):
+                update_block_status(entry, "b/0", status)
 
     # ---- 8. test_remove_file_entry ----
     def test_remove_file_entry(self):
@@ -481,13 +503,9 @@ class TestManifest(unittest.TestCase):
 
     # ---- 10. test_save_format ----
     def test_save_format(self):
-        """Output has sorted keys, indent=2, trailing newline."""
-        data = {
-            "version": 1,
-            "upstream_remote": "upstream",
-            "upstream_branch": "main",
-            "files": {},
-        }
+        """Output has sorted keys, indent=2, trailing newline, and Japanese as is."""
+        data, _ = self._v2_manifest()
+        data["files"]["ja/test.adoc"]["note"] = "日本語"
         save_manifest(data)
         with open(self.manifest_path, encoding="utf-8") as f:
             raw = f.read()
@@ -501,6 +519,8 @@ class TestManifest(unittest.TestCase):
         self.assertEqual(keys, sorted(keys))
         # Should use 2-space indent (check for "  " but not "    " at top level)
         self.assertIn('  "files"', raw)
+        self.assertIn("日本語", raw)
+        self.assertTrue(raw.endswith("}\n") and not raw.endswith("\n\n"))
 
 
 # =========================================================================
@@ -1592,7 +1612,7 @@ class TestDedupThenEnforceAlignment(unittest.TestCase):
 class TestSyncedPathRetranslationFlow(unittest.TestCase):
     """Integration test for the synced-path retranslation flow.
 
-    Simulates the exact logic from _process_file L1267-1300 to verify
+    Simulates the logic of the former _process_file (L1267-1300) to verify
     the complete pipeline: _ensure_heading_level → mismatch detection →
     AI retranslation → _ensure_heading_level again."""
 
@@ -1828,6 +1848,38 @@ class TestSyncAntoraPlaybook(unittest.TestCase):
         bd_idx = next(i for i, l in enumerate(lines) if "build-date" in l)
         pg_idx = next(i for i, l in enumerate(lines) if "page-pagination" in l)
         self.assertEqual(bd_idx, pg_idx + 1)
+
+    def _sync_lines(self, upstream):
+        self._write("antora.yml", "name: ocp-virt-cookbook_ja\n")
+        self._write("antora-playbook.yml", "")
+        with mock.patch.object(self.mod, "git_show", return_value=upstream):
+            self.mod._sync_antora_playbook_yml("upstream/main", {}, False)
+        return self._read("antora-playbook.yml").split("\n")
+
+    def test_build_date_added_to_empty_attributes(self):
+        # 属性が 1 つもない attributes の下に足す (ファイルの先頭に入れない)
+        lines = self._sync_lines(
+            "site:\n  title: Test\n\nasciidoc:\n  attributes:\n\nui:\n  x: 1\n")
+        idx = lines.index("  attributes:")
+        self.assertEqual(lines[idx + 1], "    build-date: '@'")
+        self.assertEqual(lines[0], "site:")
+
+    def test_build_date_not_added_under_sibling_key(self):
+        # attributes の後の、同じ階層のキー (extensions:) の下には入れない
+        lines = self._sync_lines(
+            "asciidoc:\n  attributes:\n    page-pagination: true\n"
+            "  extensions:\n  - ./ext.js\n")
+        self.assertEqual(lines[:4], ["asciidoc:", "  attributes:",
+                                     "    page-pagination: true",
+                                     "    build-date: '@'"])
+        self.assertEqual(lines[4:6], ["  extensions:", "  - ./ext.js"])
+
+    def test_build_date_after_nested_attribute_value(self):
+        # 値が複数行の属性の後でも、属性と同じ字下げで最後に足す
+        lines = self._sync_lines(
+            "asciidoc:\n  attributes:\n    a: true\n    b: >-\n      long\n")
+        self.assertEqual(lines[3:6], ["    b: >-", "      long",
+                                      "    build-date: '@'"])
 
     def test_build_date_value_overridden(self):
         self._write("antora.yml", "name: ocp-virt-cookbook_ja\n")
@@ -2362,7 +2414,8 @@ class TestCollectFiles(unittest.TestCase):
 # =========================================================================
 
 from _lib.anchor_matching import classify_unmatched_en_blocks  # noqa: E402
-from _lib.coverage import audit_file_entry, find_missing_block_ids  # noqa: E402
+from _lib.coverage import find_missing_block_ids  # noqa: E402
+from _lib.sync_analysis import analyze_file, write_audit  # noqa: E402
 
 
 def _blocks(text: str) -> list:
@@ -2548,7 +2601,7 @@ class TestCoverageRegistration(unittest.TestCase):
             {b.block_id for b in _blocks(self.EN)},
         )
 
-    def test_add_file_entry_registers_missing_as_new(self):
+    def test_add_file_entry_registers_missing_as_untranslated(self):
         data = {"files": {}}
         blocks = [
             (b.block_id, b.block_type, compute_block_hash(b.lines))
@@ -2557,12 +2610,15 @@ class TestCoverageRegistration(unittest.TestCase):
         add_file_entry(data, "p.adoc", "p.adoc", "abc", blocks,
                        missing_ids={"a/literal_block/0"})
         st = {k: v["status"] for k, v in data["files"]["p.adoc"]["blocks"].items()}
-        self.assertEqual(st["a/literal_block/0"], "new")
+        self.assertEqual(st["a/literal_block/0"], "untranslated")
+        self.assertEqual(
+            data["files"]["p.adoc"]["blocks"]["a/literal_block/0"]["reason"], "missing")
+        self.assertNotIn("reason", data["files"]["p.adoc"]["blocks"]["a/prose/0"])
         self.assertIsNone(
             data["files"]["p.adoc"]["blocks"]["a/literal_block/0"]["synced_at"])
         self.assertEqual(st["a/prose/0"], "synced")
 
-    def test_audit_file_entry_flips_synced_to_new(self):
+    def test_write_audit_flips_synced_to_untranslated(self):
         data = {"files": {}}
         blocks = [
             (b.block_id, b.block_type, compute_block_hash(b.lines))
@@ -2570,39 +2626,61 @@ class TestCoverageRegistration(unittest.TestCase):
         ]
         add_file_entry(data, "p.adoc", "p.adoc", "abc", blocks)  # 旧来: 全 synced
         entry = data["files"]["p.adoc"]
-        changed = audit_file_entry(entry, self.EN, self.JA)
-        self.assertEqual(changed, ["a/literal_block/0"])
-        self.assertEqual(entry["blocks"]["a/literal_block/0"]["status"], "new")
-        # 2 回目は変化なし (冪等)
-        self.assertEqual(audit_file_entry(entry, self.EN, self.JA), [])
+        fa = analyze_file("p.adoc", entry, self.EN, self.EN, self.JA)
+        self.assertEqual(write_audit(entry, fa), 1)
+        self.assertEqual(entry["blocks"]["a/literal_block/0"]["status"], "untranslated")
+        self.assertEqual(entry["blocks"]["a/literal_block/0"]["reason"], "missing")
+        # 2 回目は変化なし (冪等。既に untranslated のブロックは監査で数えない)
+        fa = analyze_file("p.adoc", entry, self.EN, self.EN, self.JA)
+        self.assertEqual(write_audit(entry, fa), 0)
 
 
 class TestSyncMarkScope(unittest.TestCase):
-    """sync-mark は完了したファイルだけを synced にする。"""
+    """確定処理 (``finalize_file``) は渡したファイルだけを書き換える。"""
 
     def test_only_listed_files_are_marked(self):
-        mod = _load_sync_translate()
-        en = "= T\n\n== A\n\nText.\n"
+        from _lib.finalize import finalize_file, snapshot_path
+        en_old = "= T\n\n== A\n\nText.\n"
+        en_new = "= T\n\n== A\n\nText.\n\nMore text.\n"
+        ja = "= T\n\n== A\n\nテキスト。\n\n追加のテキスト。\n"
+        cwd = os.getcwd()
         with tempfile.TemporaryDirectory() as tmp:
-            data = {"files": {}}
-            blocks = [(b.block_id, b.block_type, compute_block_hash(b.lines))
-                      for b in _blocks(en)]
-            for path in ("done.adoc", "pending.adoc"):
-                add_file_entry(data, path, path, "old", blocks,
-                               missing_ids={b[0] for b in blocks})
-            with mock.patch.object(mod, "git_show", lambda ref, p: en), \
-                 mock.patch.object(mod, "git_rev_parse", lambda ref: "new"), \
-                 mock.patch.object(mod, "ORIGINALS_DIR", tmp):
-                mod._sync_mark_inline(data, "upstream/main", only={"done.adoc"})
-            done = {v["status"] for v in data["files"]["done.adoc"]["blocks"].values()}
-            pending = {v["status"] for v in data["files"]["pending.adoc"]["blocks"].values()}
-            self.assertEqual(done, {"synced"})
-            self.assertEqual(pending, {"new"})
-            self.assertEqual(data["files"]["pending.adoc"]["upstream_commit"], "old")
+            os.chdir(tmp)
+            try:
+                data = {"version": 2, "files": {}}
+                blocks = [(b.block_id, b.block_type, compute_block_hash(b.lines))
+                          for b in _blocks(en_old)]
+                for path in ("done.adoc", "pending.adoc"):
+                    add_file_entry(data, path, path, "old", blocks,
+                                   missing_ids={"a/prose/0"},
+                                   now="2026-01-01T00:00:00Z")
+                    for rel, text in ((path, ja), (snapshot_path(path), en_old)):
+                        os.makedirs(os.path.dirname(rel) or ".", exist_ok=True)
+                        with open(rel, "w", encoding="utf-8") as fh:
+                            fh.write(text)
+                before = json.loads(json.dumps(data["files"]["pending.adoc"]))
+                finalize_file(data, "done.adoc", upstream_path="done.adoc",
+                              target_sha="new", old_text=en_old, new_text=en_new,
+                              ja_text=ja, now="2026-02-01T00:00:00Z")
+                with open(snapshot_path("pending.adoc"), encoding="utf-8") as fh:
+                    pending_snapshot = fh.read()
+                with open(snapshot_path("done.adoc"), encoding="utf-8") as fh:
+                    done_snapshot = fh.read()
+                saved = load_manifest()
+            finally:
+                os.chdir(cwd)
+        done = {v["status"] for v in data["files"]["done.adoc"]["blocks"].values()}
+        self.assertEqual(done, {"synced"})
+        self.assertEqual(data["files"]["done.adoc"]["upstream_commit"], "new")
+        self.assertEqual(done_snapshot, en_new)
+        # 対象外のファイルは状態、upstream_commit、スナップショットが変わらない
+        self.assertEqual(data["files"]["pending.adoc"], before)
+        self.assertEqual(saved["files"]["pending.adoc"], before)
+        self.assertEqual(pending_snapshot, en_old)
 
 
 class TestProcessFileCoverage(unittest.TestCase):
-    """_process_file: 統合済みブロックを重複挿入せず、new は再翻訳する。"""
+    """_process_page: 統合済みブロックを重複挿入せず、untranslated は訳し直す。"""
 
     SNAP = (
         "= Title\n\n== Issue\n\n**Common Causes**:\n\n- VM is not running\n- VMI not created\n\n"
@@ -2614,15 +2692,21 @@ class TestProcessFileCoverage(unittest.TestCase):
     )
 
     def _run(self, statuses):
+        from _lib.finalize import snapshot_path
+        from _lib.sync_analysis import analyze_file
         mod = _load_sync_translate()
+        rel = "modules/m/pages/p.adoc"
         snap_blocks = _blocks(self.SNAP)
         entry = {
-            "upstream_path": "p.adoc",
+            "upstream_path": rel,
+            "upstream_commit": "c" * 40,
             "blocks": {
                 b.block_id: {"type": b.block_type,
                              "en_hash": compute_block_hash(b.lines),
-                             "status": statuses.get(b.block_id, "synced"),
-                             "synced_at": None}
+                             "synced_at": None,
+                             **({"status": "untranslated", "reason": "failed"}
+                                if statuses.get(b.block_id) == "untranslated"
+                                else {"status": "synced"})}
                 for b in snap_blocks
             },
         }
@@ -2636,29 +2720,34 @@ class TestProcessFileCoverage(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             os.chdir(tmp)
             try:
-                os.makedirs(os.path.join("orig"), exist_ok=True)
-                with open(os.path.join("orig", "p.adoc"), "w", encoding="utf-8") as fh:
-                    fh.write(self.SNAP)
-                with open("p.adoc", "w", encoding="utf-8") as fh:
-                    fh.write(self.JA)
-                with mock.patch.object(mod, "ORIGINALS_DIR", "orig"), \
-                     mock.patch.object(mod, "git_show", lambda ref, p: self.SNAP), \
-                     mock.patch.object(mod, "_call_ai_batch_full", fake_batch):
-                    ok = mod._process_file("p.adoc", entry, "upstream/main",
-                                           ("k", "m"), {"files_updated": 0,
-                                           "blocks_translated": 0, "blocks_removed": 0},
-                                           [], False)
-                with open("p.adoc", encoding="utf-8") as fh:
+                for path, text in ((snapshot_path(rel), self.SNAP), (rel, self.JA)):
+                    os.makedirs(os.path.dirname(path), exist_ok=True)
+                    with open(path, "w", encoding="utf-8") as fh:
+                        fh.write(text)
+                manifest = {"version": 2, "files": {rel: entry}}
+                run = mod._Run(dry_run=False, progress={"files": {}, "cache": {}},
+                               manifest=manifest, sha="c" * 40, tree={rel},
+                               scopes=["modules"], full_run=True)
+                run.translator = mod._Translator(("k", "m"), run.sha,
+                                                 run.progress["cache"], run.save)
+                fa = analyze_file(rel, entry, self.SNAP, self.SNAP, self.JA)
+                with mock.patch.object(mod, "git_show", lambda ref, p: self.SNAP), \
+                     mock.patch.object(mod, "_call_ai_batch_full", fake_batch), \
+                     mock.patch.object(mod, "_call_ai", side_effect=AssertionError("AI")), \
+                     mock.patch.object(mod, "save_progress", lambda data: None), \
+                     mock.patch("sys.stdout", new_callable=__import__("io").StringIO):
+                    result = mod._process_page(run, rel, fa, self.SNAP, self.SNAP, self.JA)
+                with open(rel, encoding="utf-8") as fh:
                     out = fh.read()
             finally:
                 os.chdir(cwd)
-        return ok, out, calls
+        return result, out, calls
 
     def test_absorbed_block_not_duplicated(self):
         # EN の「**Common Causes**:」と箇条書きは、JA では 1 ブロックに統合
         # されている。どちらの EN ブロックも翻訳・挿入してはいけない。
-        ok, out, calls = self._run({})
-        self.assertTrue(ok)
+        result, out, calls = self._run({})
+        self.assertEqual(result, "finalized")
         self.assertEqual(calls, [])
         self.assertEqual(out.count("一般的な原因"), 1)
         self.assertEqual(out.count("VM が実行されていない"), 1)
@@ -2666,8 +2755,8 @@ class TestProcessFileCoverage(unittest.TestCase):
         self.assertNotIn("VM is not running", out)
 
     def test_new_status_block_is_retranslated_even_if_english_remains(self):
-        ok, out, calls = self._run({"diagram/prose/0": "new"})
-        self.assertTrue(ok)
+        result, out, calls = self._run({"diagram/prose/0": "untranslated"})
+        self.assertEqual(result, "finalized")
         self.assertNotIn("See the flow below.", out)
         self.assertEqual(len(calls), 1)
         self.assertIn("A -> B", out)   # 欠落していた literal_block は upstream から復元
@@ -2676,6 +2765,15 @@ class TestProcessFileCoverage(unittest.TestCase):
 class TestAssetSync(unittest.TestCase):
     """_sync_module_assets: upstream にないファイルは削除するが、
     CI が生成する日本語版 PDF は残す。"""
+
+    def _sync(self, mod, tree: set[str], read):
+        run = mod._Run(dry_run=False, progress={"files": {}, "cache": {}},
+                       manifest={"version": 2, "files": {}}, sha="c" * 40,
+                       tree=tree, scopes=["modules"], full_run=True)
+        with mock.patch.object(mod, "git_show_binary", read), \
+             mock.patch("sys.stdout", new_callable=__import__("io").StringIO) as out:
+            mod._sync_module_assets(run, "modules/appendix")
+        return run, out.getvalue()
 
     def test_ja_generated_pdf_is_kept(self):
         mod = _load_sync_translate()
@@ -2689,13 +2787,54 @@ class TestAssetSync(unittest.TestCase):
                     os.makedirs(os.path.dirname(p), exist_ok=True)
                     with open(p, "wb") as fh:
                         fh.write(b"x")
-                stats = {"assets_updated": 0, "assets_deleted": 0}
-                with mock.patch.object(mod, "git_ls_tree", lambda ref, prefix: []), \
-                     mock.patch.object(mod, "git_show_binary", lambda ref, p: None):
-                    mod._sync_module_assets("modules/appendix", "upstream/main", stats, False)
+                # 対象版のツリーにこのモジュールのアセットがない (成功した空の一覧)
+                run, out = self._sync(mod, {"modules/appendix/pages/index.adoc"},
+                                      lambda ref, p: None)
                 self.assertTrue(os.path.exists(pdf))
                 self.assertFalse(os.path.exists(stale))
-                self.assertEqual(stats["assets_deleted"], 1)
+                self.assertEqual(run.stats["attachments"], 1)
+                self.assertNotIn("WARNING", out)
+            finally:
+                os.chdir(cwd)
+
+    def test_read_failure_deletes_nothing(self):
+        """ツリーにあるファイルを読めなければ、削除せずにエラーにする (TR-26)。"""
+        mod = _load_sync_translate()
+        stale = "modules/appendix/attachments/stale.yaml"
+        cwd = os.getcwd()
+        with tempfile.TemporaryDirectory() as tmp:
+            os.chdir(tmp)
+            try:
+                os.makedirs(os.path.dirname(stale))
+                with open(stale, "wb") as fh:
+                    fh.write(b"x")
+                run, out = self._sync(mod, {"modules/appendix/attachments/a.yaml"},
+                                      lambda ref, p: None)
+                self.assertTrue(os.path.exists(stale))
+                self.assertEqual(run.errors, {"modules/appendix/attachments/a.yaml"})
+                self.assertIn("ERROR       modules/appendix/attachments/a.yaml", out)
+            finally:
+                os.chdir(cwd)
+
+
+class TestLsTreeChecked(unittest.TestCase):
+    """git_ls_tree_checked: 成功した空の一覧と、Git の失敗を区別する。"""
+
+    def test_empty_tree_and_failure(self):
+        from _lib.git_utils import GitError, git_ls_tree_checked
+        cwd = os.getcwd()
+        with tempfile.TemporaryDirectory() as tmp:
+            os.chdir(tmp)
+            try:
+                for args in (["init", "-q", "-b", "main"],
+                             ["config", "user.email", "test@example.invalid"],
+                             ["config", "user.name", "test"],
+                             ["config", "commit.gpgsign", "false"],
+                             ["commit", "-q", "--allow-empty", "-m", "c"]):
+                    subprocess.run(["git", *args], check=True, capture_output=True)
+                self.assertEqual(git_ls_tree_checked("HEAD"), [])
+                with self.assertRaises(GitError):
+                    git_ls_tree_checked("no-such-ref")
             finally:
                 os.chdir(cwd)
 
@@ -3175,6 +3314,315 @@ class TestCollectFilesDedup(unittest.TestCase):
                 os.chdir(cwd)
         self.assertEqual(got, ["modules/foo/pages/a.adoc", "modules/foo/pages/b.adoc"])
         self.assertIn("no/such/path", err.getvalue())
+
+
+
+# =========================================================================
+# manifest version 2: migration, consistency, finalize, atomic writes
+# =========================================================================
+
+def _entry_for(text: str, statuses: dict | None = None, synced_at: str = "2026-01-01T00:00:00Z",
+               commit: str = "a" * 40) -> dict:
+    """``text`` のブロックで作ったマニフェストのファイルエントリ (version 1 の状態も入れられる)。"""
+    statuses = statuses or {}
+    blocks = {}
+    for b in _blocks(text):
+        status = statuses.get(b.block_id, "synced")
+        blocks[b.block_id] = {
+            "type": b.block_type, "en_hash": compute_block_hash(b.lines),
+            "status": status, "synced_at": None if status == "new" else synced_at,
+        }
+    return {"upstream_path": "p.adoc", "upstream_commit": commit,
+            "initialized_at": synced_at, "blocks": blocks}
+
+
+class TestMigrationV1(unittest.TestCase):
+    """MG-02..05: version 1 のマニフェストの読み替え (6.4.1)。"""
+
+    EN = ("= T\n\n== Intro\n\nFirst about `virtctl`.\n\nSecond about `StorageClass`.\n\n"
+          "See https://example.com/docs for `KubeVirt`.\n\nFourth about `VolumeSnapshot`.\n")
+    JA = ("= T\n\n== はじめに\n\n`virtctl` について。\n\n"
+          "`KubeVirt` のドキュメントを参照。\n\n`VolumeSnapshot` について。\n")
+
+    def _migrate(self, files: dict, snapshots: dict, ja: dict) -> dict:
+        from _lib.finalize import migrate_v1
+        return migrate_v1({"version": 1, "files": files},
+                          read_snapshot=snapshots.get, read_ja=ja.get)
+
+    def test_mg02_new_blocks_are_audited(self):
+        """MG-02: 訳がない new は untranslated (missing)、属性参照や URL が欠けた new は stale"""
+        entry = _entry_for(self.EN, {"intro/prose/1": "new", "intro/prose/2": "new"})
+        got = self._migrate({"p.adoc": entry}, {"p.adoc": self.EN}, {"p.adoc": self.JA})
+        self.assertEqual(got["version"], 2)
+        blocks = got["files"]["p.adoc"]["blocks"]
+        self.assertEqual(blocks["intro/prose/1"]["status"], "untranslated")
+        self.assertEqual(blocks["intro/prose/1"]["reason"], "missing")
+        self.assertIsNone(blocks["intro/prose/1"]["synced_at"])
+        self.assertEqual(blocks["intro/prose/2"]["status"], "stale")
+        self.assertNotIn("reason", blocks["intro/prose/2"])
+        # synced のブロックと synced_at はそのまま
+        self.assertEqual(blocks["intro/prose/0"]["status"], "synced")
+        self.assertEqual(blocks["intro/prose/0"]["synced_at"], "2026-01-01T00:00:00Z")
+        # 元の辞書は変えない
+        self.assertEqual(entry["blocks"]["intro/prose/1"]["status"], "new")
+
+    def test_mg03_states_written_by_old_check(self):
+        """MG-03: outdated か removed があれば、main から戻すよう案内してエラー"""
+        from _lib.finalize import LEGACY_CHECK_ERROR, MigrationError
+        for status in ("outdated", "removed"):
+            with self.subTest(status=status):
+                entry = _entry_for(self.EN, {"intro/prose/0": status})
+                with self.assertRaises(MigrationError) as cm:
+                    self._migrate({"p.adoc": entry}, {"p.adoc": self.EN}, {"p.adoc": self.JA})
+                self.assertEqual(str(cm.exception), LEGACY_CHECK_ERROR)
+                self.assertIn("git checkout main -- tools/translation/manifest.json",
+                              str(cm.exception))
+
+    def test_mg04_new_block_with_translation(self):
+        """MG-04: 訳があり古くもない new はエラー。ID と行を表示する"""
+        from _lib.finalize import MigrationError
+        entry = _entry_for(self.EN, {"intro/prose/3": "new"})
+        with self.assertRaises(MigrationError) as cm:
+            self._migrate({"p.adoc": entry}, {"p.adoc": self.EN}, {"p.adoc": self.JA})
+        msg = str(cm.exception)
+        self.assertIn("p.adoc: intro/prose/3 (en: L11, ja: L9)", msg)
+
+    def test_mg05_manifest_does_not_match_snapshot(self):
+        """MG-05: 余分なキー、足りないキー、ハッシュだけが異なる、スナップショットがない"""
+        from _lib.finalize import MigrationError
+        cases = {}
+        extra = _entry_for(self.EN)
+        extra["blocks"]["ghost/prose/0"] = {"type": "prose", "en_hash": "0" * 16,
+                                            "status": "new", "synced_at": None}
+        cases["extra key"] = (extra, self.EN)
+        lacking = _entry_for(self.EN)
+        del lacking["blocks"]["intro/prose/3"]
+        cases["missing key"] = (lacking, self.EN)
+        changed = _entry_for(self.EN)
+        changed["blocks"]["intro/prose/0"]["en_hash"] = "0" * 16
+        cases["hash"] = (changed, self.EN)
+        cases["no snapshot"] = (_entry_for(self.EN), None)
+        for name, (entry, snapshot) in cases.items():
+            with self.subTest(name), self.assertRaises(MigrationError) as cm:
+                self._migrate({"p.adoc": entry}, {"p.adoc": snapshot}, {"p.adoc": self.JA})
+            self.assertIn("git checkout main -- tools/translation/manifest.json",
+                          str(cm.exception))
+
+    def test_version_2_is_returned_as_is(self):
+        from _lib.finalize import migrate_v1
+        data = {"version": 2, "files": {}}
+        self.assertIs(migrate_v1(data), data)
+
+    def test_manifest_validation_by_version(self):
+        """version 2 は 6.3 の状態だけ、version 1 は旧状態も読める (移行で扱う)"""
+        def load(data):
+            with tempfile.TemporaryDirectory() as d:
+                path = os.path.join(d, "manifest.json")
+                with open(path, "w", encoding="utf-8") as f:
+                    json.dump(data, f)
+                return manifest_mod.load_manifest_checked(path)
+
+        def block(**info):
+            return {"version": 2, "files": {"p.adoc": {"blocks": {"x": {
+                "en_hash": "0" * 16, **info}}}}}
+
+        load(block(status="untranslated", reason="failed"))
+        for bad in (block(status="new"), block(status="outdated"),
+                    block(status="untranslated"), block(status="untranslated", reason="x"),
+                    {"version": 3, "files": {}}):
+            with self.subTest(bad=bad), self.assertRaises(manifest_mod.ManifestError):
+                load(bad)
+        v1 = block(status="removed")
+        v1["version"] = 1
+        self.assertEqual(load(v1)["version"], 1)
+
+
+class TestConsistency(unittest.TestCase):
+    """6.4.2: マニフェストとスナップショットの整合性の分岐 (CK-22..24、26 の単体)。"""
+
+    OLD = "= T\n\nAlpha about `oc`.\n\nBeta about `virtctl`.\n"
+    NEW = "= T\n\nAlpha about `oc`.\n\nBeta, revised, about `virtctl`.\n"
+
+    def _check(self, entry, snapshot, contents):
+        from _lib.finalize import check_consistency
+        return check_consistency("p.adoc", entry, snapshot,
+                                 lambda commit, path: contents.get((commit, path)))
+
+    def test_branches(self):
+        from _lib.finalize import ERROR, OK, REPAIRED, WARNING
+        entry = _entry_for(self.NEW, commit="b" * 40)
+        read = {("b" * 40, "p.adoc"): self.NEW}
+        self.assertEqual(self._check(entry, self.NEW, read).status, OK)
+        res = self._check(entry, self.OLD, read)
+        self.assertEqual((res.status, res.snapshot), (REPAIRED, self.NEW))
+        self.assertEqual(res.message, f"REPAIRED p.adoc (snapshot restored to {'b' * 40})")
+        # 空行だけの違いも全文で比べて直す (CK-23)
+        blank = self.NEW.replace("\n\nBeta", "\n\n\nBeta")
+        self.assertEqual(self._check(_entry_for(blank, commit="b" * 40), self.NEW,
+                                     {("b" * 40, "p.adoc"): blank}).status, REPAIRED)
+        # 読めない: キーとハッシュがスナップショットと一致すれば WARNING、しなければ ERROR
+        self.assertEqual(self._check(entry, self.NEW, {}).status, WARNING)
+        self.assertEqual(self._check(entry, self.OLD, {}).status, ERROR)
+        # 読めるが、どちらとも一致しない
+        other = _entry_for(self.OLD, commit="b" * 40)
+        res = self._check(other, "= T\n\nSomething else.\n", read)
+        self.assertEqual(res.status, ERROR)
+        self.assertEqual(res.message, "p.adoc: manifest and snapshot disagree")
+        # スナップショットがないファイルは確かめない
+        self.assertEqual(self._check(entry, None, read).status, OK)
+        # スナップショットが Git と一致しても、blocks が欠けていれば ERROR (CK-26)
+        lacking = _entry_for(self.NEW, commit="b" * 40)
+        del lacking["blocks"][next(iter(lacking["blocks"]))]
+        res = self._check(lacking, self.NEW, read)
+        self.assertEqual(res.status, ERROR)
+        self.assertEqual(res.message, "p.adoc: manifest blocks do not match the snapshot")
+
+    def test_no_repair_is_written_when_another_file_fails(self):
+        """直せるファイルがあっても、ほかのファイルがエラーなら何も書かない (6.4.2)。"""
+        from _lib import finalize
+        good = _entry_for(self.NEW, commit="b" * 40)
+        bad = _entry_for(self.OLD, commit="b" * 40)
+        manifest = {"version": 2, "files": {"a.adoc": good, "z.adoc": bad}}
+        read = {("b" * 40, "p.adoc"): self.NEW}   # _entry_for の upstream_path は p.adoc
+        snaps = {"a.adoc": self.OLD, "z.adoc": "= T\n\nSomething else.\n"}
+        written = []
+        with mock.patch.object(finalize, "read_text", lambda path: snaps[os.path.basename(path)]), \
+                mock.patch.object(finalize._manifest, "atomic_write_text",
+                                  lambda path, text: written.append(path)):
+            res = finalize.verify_snapshots(manifest, ["a.adoc", "z.adoc"],
+                                            lambda c, p: read.get((c, p)), write=True)
+            self.assertEqual(written, [])
+            self.assertEqual(res.errors, ["z.adoc: manifest and snapshot disagree"])
+            self.assertEqual(res.messages,
+                             [f"REPAIRED a.adoc (snapshot restored to {'b' * 40}; not written)"])
+            # エラーがなければ書く
+            del manifest["files"]["z.adoc"]
+            res = finalize.verify_snapshots(manifest, ["a.adoc"],
+                                            lambda c, p: read.get((c, p)), write=True)
+            self.assertEqual(len(written), 1)
+            self.assertEqual(res.messages,
+                             [f"REPAIRED a.adoc (snapshot restored to {'b' * 40})"])
+
+
+class TestFinalizePlan(unittest.TestCase):
+    """MK-08、MK-10: 確定処理の辞書の作り方。"""
+
+    def test_mk08_duplicate_keys_are_an_error(self):
+        """MK-08: キー数がブロック数と異なれば、マニフェストを書かずにエラー"""
+        from _lib import finalize
+        en = "= T\n\nAlpha about `oc`.\n\nBeta about `virtctl`.\n"
+        ja = "= T\n\n`oc` について。\n\n`virtctl` について。\n"
+        real_ids = finalize.generate_block_ids
+
+        def duplicate_ids(blocks):
+            real_ids(blocks)
+            for b in blocks:
+                if b.block_type == "prose":
+                    b.block_id = "_root/prose/0"
+
+        manifest = {"version": 2, "files": {"p.adoc": _entry_for(en)}}
+        before = json.dumps(manifest, sort_keys=True)
+        with mock.patch.object(finalize, "generate_block_ids", duplicate_ids), \
+             mock.patch.object(manifest_mod, "save_manifest") as save, \
+             mock.patch.object(manifest_mod, "atomic_write_text") as write:
+            with self.assertRaises(finalize.FinalizeError):
+                finalize.finalize_file(
+                    manifest, "p.adoc", upstream_path="p.adoc", target_sha="b" * 40,
+                    old_text=en, new_text=en, ja_text=ja, now="2026-12-09T00:00:00Z",
+                )
+        save.assert_not_called()
+        write.assert_not_called()
+        self.assertEqual(json.dumps(manifest, sort_keys=True), before)
+
+    def test_mk10_pairs_and_time_from_translate(self):
+        """MK-10: 翻訳の前に決めた組と記録した時刻で synced_at を決める"""
+        from _lib.finalize import plan_finalize
+        x = "See https://example.com/docs for `KubeVirt`."
+        old = f"= T\n\n{x}\n\n{x}\n\nGamma about `oc`.\n\nDelta about `virtctl`.\n"
+        new = f"= T\n\n{x}\n\nGamma, revised, about `oc`.\n\nDelta about `virtctl`.\n\nNew about `odf`.\n"
+        ja = ("= T\n\n`KubeVirt` のドキュメントを参照。\n\n改訂した `oc` について。\n\n"
+              "`virtctl` について。\n\n`odf` について。\n")
+        entry = _entry_for(old)
+        times = {"_root/document_header/0": "t0", "_root/prose/0": "t1", "_root/prose/1": "t2",
+                 "_root/prose/2": "t3", "_root/prose/3": "t4"}
+        for bid, t in times.items():
+            entry["blocks"][bid]["synced_at"] = t
+        entry["blocks"]["_root/prose/1"]["status"] = "stale"
+        # 曖昧な候補 (旧 /0 と /1 の同じ英語) を、translate が順に組にしたもの
+        pairs = [(0, 0, "unchanged"), (1, 1, "unchanged"), (3, 2, "edited"), (4, 3, "unchanged")]
+        res = plan_finalize("p.adoc", entry, old, new, ja, now="T", pairs=pairs)
+        got = {bid: (info["status"], info["synced_at"]) for bid, info in res.blocks.items()}
+        self.assertEqual(got, {
+            "_root/document_header/0": ("synced", "t0"),  # unchanged、状態も同じ
+            "_root/prose/0": ("stale", "t1"),              # URL が欠けた訳: 組の旧の値
+            "_root/prose/1": ("synced", "T"),              # edited で synced: 記録した時刻
+            "_root/prose/2": ("synced", "t4"),             # unchanged (ID がずれた)
+            "_root/prose/3": ("synced", "T"),              # added
+        })
+        self.assertEqual(res.removed, ["_root/prose/1"])
+        self.assertEqual(res.synced, [("_root/prose/1", "edited"), ("_root/prose/3", "added")])
+        self.assertEqual(res.stale, ["_root/prose/0"])
+        self.assertEqual((res.kept, res.shifted), (2, 1))
+
+    def test_pair_out_of_range_is_an_error(self):
+        """プログレスファイルから読んだ組の範囲外のインデックスは、例外でなく FinalizeError"""
+        from _lib.finalize import FinalizeError, plan_finalize
+        en = "= T\n\nAlpha about `oc`.\n"
+        with self.assertRaises(FinalizeError) as cm:
+            plan_finalize("p.adoc", _entry_for(en), en, en, en, now="T",
+                          pairs=[(5, 0, "unchanged")])
+        self.assertIn("block pair (5, 0) is out of range", str(cm.exception))
+
+    def test_states_from_audit_and_failed_ids(self):
+        """監査で状態を決め、渡された失敗の一覧は untranslated (failed) にする (9.16)"""
+        from _lib.finalize import plan_finalize
+        new = "= T\n\nAlpha about `oc`.\n\nBeta about `virtctl`.\n\nGamma about `odf`.\n"
+        ja = "= T\n\n`oc` について。\n\nBeta about `virtctl`.\n"
+        res = plan_finalize("p.adoc", None, None, new, ja, now="T",
+                            failed_ids=["_root/prose/1"])
+        got = {bid: (i["status"], i.get("reason"), i["synced_at"]) for bid, i in res.blocks.items()}
+        self.assertEqual(got, {
+            "_root/document_header/0": ("synced", None, "T"),
+            "_root/prose/0": ("synced", None, "T"),
+            "_root/prose/1": ("untranslated", "failed", None),
+            "_root/prose/2": ("untranslated", "missing", None),
+        })
+        self.assertFalse(res.unchanged)
+
+
+class TestAtomicWrite(unittest.TestCase):
+    """RC-16: マニフェストとプログレスファイルの原子的な書き込み。"""
+
+    def test_rc16_failed_replace_keeps_original(self):
+        from _lib import progress
+        with tempfile.TemporaryDirectory() as d:
+            for name, save in (("manifest.json", manifest_mod.save_manifest),
+                               (".translate-progress.json", progress.save_progress)):
+                with self.subTest(name):
+                    path = os.path.join(d, name)
+                    save({"version": 2, "files": {"a": 1}}, path)
+                    with open(path, encoding="utf-8") as f:
+                        original = f.read()
+                    with mock.patch("os.replace", side_effect=OSError("boom")):
+                        with self.assertRaises(OSError):
+                            save({"version": 2, "files": {"b": "x" * 10000}}, path)
+                    with open(path, encoding="utf-8") as f:
+                        self.assertEqual(f.read(), original)
+                    self.assertEqual(json.loads(original)["files"], {"a": 1})
+            # 一時ファイルは残らない
+            self.assertEqual(sorted(os.listdir(d)), [".translate-progress.json", "manifest.json"])
+
+    def test_mode_of_existing_file_is_kept(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "manifest.json")
+            with open(path, "w") as f:
+                f.write("{}")
+            os.chmod(path, 0o640)
+            manifest_mod.atomic_write_text(path, "x")
+            self.assertEqual(os.stat(path).st_mode & 0o777, 0o640)
+            new = os.path.join(d, "sub", "new.json")
+            manifest_mod.atomic_write_text(new, "y")
+            self.assertEqual(os.stat(new).st_mode & 0o777, 0o644)
 
 
 if __name__ == "__main__":
