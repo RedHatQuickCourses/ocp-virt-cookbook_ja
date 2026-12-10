@@ -1,0 +1,1235 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>OpenShift Virtualization 向け Cloud-init 詳細解説 :: OpenShift Virtualization cookbook</title>
+    <link rel="prev" href="cloud-init-fundamentals.html">
+    <link rel="next" href="installing-qemu-guest-agent.html">
+    <meta name="generator" content="Antora 3.2.0-alpha.12">
+    <link rel="stylesheet" href="../../../_/css/site.css">
+    <link rel="stylesheet" href="../../../_/css/vendor/tabs.css">
+    <link rel="stylesheet" href="../../../_/css/vendor/collapsible.css">
+    <link rel="stylesheet" href="../../../_/css/vendor/reading-time.css">
+    <link rel="stylesheet" href="../../../_/css/vendor/audio-transcript.css">
+    <link rel="stylesheet" href="../../../_/css/vendor/diagram-font.css">
+    <script>var uiRootPath = '../../../_'</script>
+  </head>
+  <body class="article">
+<header class="header">
+  <nav class="navbar">
+    <div class="navbar-brand">
+      <a class="navbar-item" href="https://www.redhat.com" target="_blank"><img src="../../../_/img/redhat-logo.png" height="40px" alt="Red Hat"></a>
+      <a class="navbar-item" style="font-size: 24px; color: white" href="../../..">OpenShift Virtualization cookbook</a>
+      <button class="navbar-burger" data-target="topbar-nav">
+        <span></span>
+        <span></span>
+        <span></span>
+      </button>
+    </div>
+    <div id="topbar-nav" class="navbar-menu">
+      <div class="navbar-end">
+        <a class="navbar-item" href="https://github.com/RedHatQuickCourses/REPLACEREPONAME/issues" target="_blank">Report Issues</a>
+      </div>
+    </div>
+  </nav>
+</header>
+<div class="body">
+<div class="nav-container" data-component="ocp-virt-cookbook_ja" data-version="1">
+  <aside class="nav">
+    <div class="panels">
+<div class="nav-panel-menu is-active" data-panel="menu">
+  <nav class="nav-menu">
+    <h3 class="title"><a href="../index.html">OpenShift Virtualization cookbook</a></h3>
+<ul class="nav-list">
+  <li class="nav-item" data-depth="0">
+<ul class="nav-list">
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="../index.html">はじめに</a>
+  </li>
+</ul>
+  </li>
+  <li class="nav-item" data-depth="0">
+<ul class="nav-list">
+  <li class="nav-item" data-depth="1">
+    <button class="nav-item-toggle"></button>
+    <a class="nav-link" href="index.html">スタートガイド</a>
+<ul class="nav-list">
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="vm-quick-start.html">クイックスタート</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="prerequisites.html">前提条件</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="architecture-overview.html">アーキテクチャの概要</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="install-openshift-virtualization.html">OpenShift Virtualization のインストール</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="default-storage-class.html">ストレージ設定</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="create-vm-web-console.html">Web コンソールを使用した VM の作成</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="create-vm-cli-yaml.html">CLI からの VM の作成</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="vm-lifecycle-states.html">VM ライフサイクルの状態</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="virtctl-basics.html">Virtctl の基礎</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="cloud-init-fundamentals.html">cloud-init の基礎</a>
+  </li>
+  <li class="nav-item is-current-page" data-depth="2">
+    <a class="nav-link" href="cloud-init-deep-dive.html">Cloud-init 詳細解説</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="installing-qemu-guest-agent.html">QEMU Guest Agent のインストール</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="hosted-control-planes.html">Hosted Control Plane</a>
+  </li>
+</ul>
+  </li>
+</ul>
+  </li>
+  <li class="nav-item" data-depth="0">
+<ul class="nav-list">
+  <li class="nav-item" data-depth="1">
+    <button class="nav-item-toggle"></button>
+    <a class="nav-link" href="../storage/index.html">ストレージ設定</a>
+<ul class="nav-list">
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/choosing-storage-class.html">Storage Class の選択</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/creating-managing-storage-class.html">Storage Class の作成と管理</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/storage-profiles.html">Storage Profile</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/lvm-operator.html">LVM Operator のインストール</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/odf-ceph-storage.html">ODF/Ceph Storage</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/hostpath-provisioner.html">HostPath Provisioner</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/lvm-troubleshooting.html">LVM のトラブルシューティング</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/multi-disk-configuration.html">マルチディスク VM</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/expanding-vm-disk-size.html">VM ディスクサイズの拡張</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/cdi-operations.html">CDI Operations</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/disk-io-tuning.html">ディスク I/O チューニング</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/storage-profiles.html">Storage Profile</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/nfs-storage.html">VM 向け NFS ストレージ</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/live-migration-storage.html">ライブマイグレーションストレージ</a>
+  </li>
+</ul>
+  </li>
+</ul>
+  </li>
+  <li class="nav-item" data-depth="0">
+<ul class="nav-list">
+  <li class="nav-item" data-depth="1">
+    <button class="nav-item-toggle"></button>
+    <a class="nav-link" href="../networking/index.html">ネットワーク構成</a>
+<ul class="nav-list">
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/static-ip-configuration.html">静的 IP の設定</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/dual-stack-vms.html">デュアルスタック IPv4/IPv6 VM</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/cloud-init-troubleshooting.html">cloud-init トラブルシューティング</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/udn-primary-networks.html">UDN プライマリネットワーク</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/udn-deep-dive.html">UDN の詳細</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/layer2-secondary.html">Layer 2 セカンダリーネットワーク</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/localnet-secondary.html">CUDN を使用した Localnet セカンダリーネットワーク</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/localnet-vlan.html">NAD を使用した VLAN 対応の localnet セカンダリーネットワーク</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/cudn-localnet-vlan.html">CUDN を使用した VLAN 対応の localnet セカンダリーネットワーク</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/linux-bridges.html">Linux bridge</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/sriov-secondary.html">SR-IOV セカンダリーネットワーク</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/network-policies-vms.html">VM の Network Policy</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/metallb-loadbalancer.html">VM 向け MetalLB ロードバランサー</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/vm-ingress-routes.html">VM Ingress および Routes</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/ovs-bridge-troubleshooting.html">Localnet ネットワークのトラブルシューティング</a>
+  </li>
+</ul>
+  </li>
+</ul>
+  </li>
+  <li class="nav-item" data-depth="0">
+<ul class="nav-list">
+  <li class="nav-item" data-depth="1">
+    <button class="nav-item-toggle"></button>
+    <a class="nav-link" href="../vm-configuration/index.html">仮想マシンの設定</a>
+<ul class="nav-list">
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/remote-access-linux-vms.html">Linux 仮想マシンへのリモートアクセス</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/remote-access-windows-vms.html">RDP を使用した Windows VM へのリモートアクセス</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/ssh-access-windows-vms.html">SSH 経由での Windows VM へのリモートアクセス</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/vm-file-transfer.html">VM ファイル転送</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/internal-dns-for-vms.html">VM の内部 DNS</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/remote-access-linux-troubleshooting.html">Linux VM リモートアクセスのトラブルシューティング</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/vm-templates.html">仮想マシンテンプレート</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/instancetype-preference.html">インスタンスタイプと Preference</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/change-vm-instancetype.html">既存の VM のインスタンスタイプの変更</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/windows-vm-virtio-drivers.html">VirtIO ドライバーを使用した Windows VM のデプロイ</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/legacy-windows-versions.html">レガシー Windows バージョン</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/infrastructure-node-placement.html">Infrastructure 配置戦略</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/node-placement-affinity.html">ノードの配置と Affinity</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/scheduling-tolerations-taints.html">Toleration と Taint を使用したスケジューリング</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/hyperconverged-configuration.html">HyperConverged の設定</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/hotplug-volumes-interfaces.html">ボリュームとインターフェースのホットプラグ詳細解説</a>
+  </li>
+</ul>
+  </li>
+</ul>
+  </li>
+  <li class="nav-item" data-depth="0">
+<ul class="nav-list">
+  <li class="nav-item" data-depth="1">
+    <button class="nav-item-toggle"></button>
+    <a class="nav-link" href="../performance/index.html">VM パフォーマンスチューニング</a>
+<ul class="nav-list">
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../performance/resource-limits-qos.html">Resource limits と QoS</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../performance/cpu-pinning.html">専用 CPU 配置</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../performance/numa-hugepages.html">NUMA と Hugepages</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../performance/realtime-vms.html">リアルタイム VM</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../performance/vm-monitoring-metrics.html">VM のモニタリングとメトリクス</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../performance/nested-virtualization.html">Nested Virtualization</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../performance/windows-vm-optimization.html">Windows VM の最適化</a>
+  </li>
+</ul>
+  </li>
+</ul>
+  </li>
+  <li class="nav-item" data-depth="0">
+<ul class="nav-list">
+  <li class="nav-item" data-depth="1">
+    <button class="nav-item-toggle"></button>
+    <a class="nav-link" href="../vm-lifecycle/index.html">VM のライフサイクル管理</a>
+<ul class="nav-list">
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-lifecycle/boot-order-boot-sources.html">VM のブート順序とブートソース</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-lifecycle/custom-golden-images.html">カスタムゴールデンイメージ</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-lifecycle/windows-golden-images.html">Windows ゴールデンイメージ</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-lifecycle/automated-golden-image-pipeline.html">自動化されたゴールデンイメージパイプライン</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-lifecycle/import-qcow2-boot-volume.html">qcow2 ブートボリュームのインポート</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-lifecycle/cloning-vms.html">VM のクローン作成</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-lifecycle/vm-snapshots.html">VM スナップショット</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-lifecycle/vm-export-import.html">VM のエクスポートとインポート</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-lifecycle/live-migration.html">ライブマイグレーション</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-lifecycle/migrate-from-vmware-mtv.html">VMware からの移行 (MTV)</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-lifecycle/golden-images-troubleshooting.html">ゴールデンイメージトラブルシューティング</a>
+  </li>
+</ul>
+  </li>
+</ul>
+  </li>
+  <li class="nav-item" data-depth="0">
+<ul class="nav-list">
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="../manifests/index.html">マニフェスト</a>
+  </li>
+</ul>
+  </li>
+  <li class="nav-item" data-depth="0">
+<ul class="nav-list">
+  <li class="nav-item" data-depth="1">
+    <button class="nav-item-toggle"></button>
+    <a class="nav-link" href="../api/index.html">API ガイド</a>
+<ul class="nav-list">
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../api/api-component-overview.html">API コンポーネントの概要</a>
+  </li>
+</ul>
+  </li>
+</ul>
+  </li>
+  <li class="nav-item" data-depth="0">
+<ul class="nav-list">
+  <li class="nav-item" data-depth="1">
+    <button class="nav-item-toggle"></button>
+    <a class="nav-link" href="../agentic-vm-management/index.html">AI エージェントによる VM 管理</a>
+<ul class="nav-list">
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../agentic-vm-management/getting-started.html">rh-virt の開始</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../agentic-vm-management/natural-language-vm-create.html">自然言語による VM 作成</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../agentic-vm-management/ai-vm-lifecycle.html">AI VM ライフサイクル操作</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../agentic-vm-management/vm-clone.html">VM のクローン作成</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../agentic-vm-management/ai-vm-snapshot-management.html">VM スナップショット管理</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../agentic-vm-management/ai-vm-rebalance.html">VM のリバランスとライブマイグレーション</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../agentic-vm-management/ai-skill-chaining.html">Day-2 スキルチェイニング</a>
+  </li>
+</ul>
+  </li>
+</ul>
+  </li>
+  <li class="nav-item" data-depth="0">
+<ul class="nav-list">
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="../appendix/glossary.html">Glossary</a>
+  </li>
+</ul>
+  </li>
+</ul>
+  </nav>
+</div>
+<div class="nav-panel-explore" data-panel="explore">
+  <div class="context">
+    <span class="title">OpenShift Virtualization cookbook</span>
+    <span class="version">1</span>
+  </div>
+  <ul class="components">
+    <li class="component is-current">
+      <a class="title" href="../index.html">OpenShift Virtualization cookbook</a>
+      <ul class="versions">
+        <li class="version is-current is-latest">
+          <a href="../index.html">1</a>
+        </li>
+      </ul>
+    </li>
+  </ul>
+</div>
+    </div>
+  </aside>
+</div>
+<main class="article">
+<div class="toolbar" role="navigation">
+<button class="nav-toggle"></button>
+  <a href="../index.html" class="home-link"></a>
+<nav class="breadcrumbs" aria-label="breadcrumbs">
+  <ul>
+    <li><a href="../index.html">OpenShift Virtualization cookbook</a></li>
+    <li><a href="index.html">スタートガイド</a></li>
+    <li><a href="cloud-init-deep-dive.html">Cloud-init 詳細解説</a></li>
+  </ul>
+</nav>
+</div>
+  <div class="content">
+<aside class="toc sidebar" data-title="Contents" data-levels="2">
+  <div class="toc-menu"></div>
+</aside>
+<article class="doc">
+<h1 class="page">OpenShift Virtualization 向け Cloud-init 詳細解説</h1>
+<div class="sect1">
+<h2 id="_概要"><a class="anchor" href="#_概要"></a>概要</h2>
+<div class="sectionbody">
+<div class="paragraph">
+<p>このチュートリアルは <a href="cloud-init-fundamentals.html" class="xref page">cloud-init の基礎</a> をベースとしています。Linux VM の再現可能な初回起動時の設定に焦点を当て、ユーザーデータの作成、ゲストネットワークの設定、Kustomize を使用したデータの配信、失敗した実行の診断について説明します。</p>
+</div>
+<div class="paragraph">
+<p>Cloud-init はゲスト内部で動作します。OpenShift Virtualization は、接続されたディスク上で NoCloud シードを提供します。ゲストイメージには互換性のある cloud-init パッケージとデータソースが含まれている必要があります。その後、cloud-init はゲストディストリビューションの設定とモジュールリストに従ってシードを解釈します。</p>
+</div>
+<div class="sect2">
+<h3 id="_学習内容"><a class="anchor" href="#_学習内容"></a>学習内容</h3>
+<div class="ulist">
+<ul>
+<li>
+<p>NoCloud データがゲストに到達する仕組みと cloud-init モジュールが実行されるタイミング</p>
+</li>
+<li>
+<p>ユーザー、パッケージ、ファイル、コマンド、サービス、新しいデータディスクの管理方法</p>
+</li>
+<li>
+<p>DHCP、静的アドレス、ルート、DNS、MTU、仮想インターフェース用の network-config v2 の設定方法</p>
+</li>
+<li>
+<p>Secret からユーザーデータを参照し、Kustomize でその名前をレンダリングする方法</p>
+</li>
+<li>
+<p>cloud-config とスクリプトをマルチパート MIME で組み合わせ、<code>phone_home</code> で完了を報告する方法</p>
+</li>
+<li>
+<p>cloud-init を検証、検査、安全に再実行する方法</p>
+</li>
+</ul>
+</div>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="_前提条件"><a class="anchor" href="#_前提条件"></a>前提条件</h2>
+<div class="sectionbody">
+<div class="ulist">
+<ul>
+<li>
+<p>OpenShift Virtualization がインストールされた OpenShift 4.18+</p>
+</li>
+<li>
+<p>OpenShift CLI (<code>oc</code>) および <code>virtctl</code> がインストールされていること</p>
+</li>
+<li>
+<p>namespace、VM、Secret、DataVolume を作成する権限</p>
+</li>
+<li>
+<p>Storage Class と <code>openshift-virtualization-os-images</code> 内の Fedora <code>DataSource</code>、または同等の cloud-init が有効な Linux ブートソース</p>
+</li>
+<li>
+<p>ワークステーションで利用可能な <code>ssh-keygen</code> (既存の Ed25519 鍵ペアは任意)</p>
+</li>
+<li>
+<p>VM マニフェストおよび cloud-init の基本に関する知識。最初に <a href="cloud-init-fundamentals.html" class="xref page">OpenShift Virtualization VM のための cloud-init 基礎</a> を完了してください</p>
+</li>
+</ul>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="_手順"><a class="anchor" href="#_手順"></a>手順</h2>
+<div class="sectionbody">
+<div class="olist arabic">
+<ol class="arabic">
+<li>
+<p>ラボリソース用の namespace を作成します。</p>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc create namespace cloud-init-deep-dive</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>この名前がすでに使用されている場合は、新しい namespace を選択し、Kustomize ベースの <code>namespace</code> 値と残りのコマンドの namespace 引数を更新してください。</p>
+</div>
+</li>
+<li>
+<p>ローカルに Kustomize ベースファイルを作成します。</p>
+<div class="paragraph">
+<p>ディレクトリを作成し、以下の各ブロックを同じ名前のファイルにコピーします。ファイルをダウンロードする場合は、リンクされた添付ファイルを代わりに使用できます。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">mkdir -p cloud-init-deep-dive/base</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p><code>cloud-config.yaml</code> — <a href="_attachments/cloud-init-deep-dive/base/cloud-config.yaml" class="xref attachment">ダウンロード</a></p>
+</div>
+<div class="listingblock">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-yaml hljs" data-lang="yaml">#cloud-config
+ssh_pwauth: false
+users:
+  - name: ops
+    groups:
+      - wheel
+    shell: /bin/bash
+    sudo: "ALL=(ALL) NOPASSWD:ALL"
+    lock_passwd: true
+    ssh_authorized_keys:
+      - REPLACE_WITH_YOUR_ED25519_PUBLIC_KEY
+write_files:
+  - path: /etc/cloud-init-deep-dive.conf
+    owner: root:root
+    permissions: '0640'
+    content: |
+      provisioned_by: cloud-init
+      purpose: deep-dive-lab
+  - path: /etc/cloud-init-deep-dive-encoded.txt
+    owner: root:root
+    permissions: '0644'
+    encoding: b64
+    content: SGVsbG8K
+runcmd:
+  - [sh, -c, 'test -s /etc/cloud-init-deep-dive.conf &amp;&amp; printf "complete\n" &gt; /var/lib/cloud-init-deep-dive.status']</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p><code>cloud-init-reference.yaml</code> — <a href="_attachments/cloud-init-deep-dive/base/cloud-init-reference.yaml" class="xref attachment">ダウンロード</a></p>
+</div>
+<div class="listingblock">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-yaml hljs" data-lang="yaml">nameReference:
+  - kind: Secret
+    version: v1
+    fieldSpecs:
+      - group: kubevirt.io
+        version: v1
+        kind: VirtualMachine
+        path: spec/template/spec/volumes/cloudInitNoCloud/secretRef/name</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p><code>kustomization.yaml</code> — <a href="_attachments/cloud-init-deep-dive/base/kustomization.yaml" class="xref attachment">ダウンロード</a></p>
+</div>
+<div class="listingblock">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-yaml hljs" data-lang="yaml">apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: cloud-init-deep-dive
+resources:
+  - virtualmachine.yaml
+configurations:
+  - cloud-init-reference.yaml
+secretGenerator:
+  - name: cloud-init-bootstrap
+    files:
+      - userdata=cloud-config.yaml</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p><code>virtualmachine.yaml</code> — <a href="_attachments/cloud-init-deep-dive/base/virtualmachine.yaml" class="xref attachment">ダウンロード</a></p>
+</div>
+<div class="listingblock">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-yaml hljs" data-lang="yaml">apiVersion: kubevirt.io/v1
+kind: VirtualMachine
+metadata:
+  name: cloud-init-deep-dive
+spec:
+  runStrategy: Always
+  dataVolumeTemplates:
+    - metadata:
+        name: cloud-init-deep-dive-rootdisk
+      spec:
+        sourceRef:
+          kind: DataSource
+          name: fedora
+          namespace: openshift-virtualization-os-images
+        storage:
+          resources:
+            requests:
+              storage: 30Gi
+  template:
+    metadata:
+      labels:
+        app: cloud-init-deep-dive
+    spec:
+      domain:
+        resources:
+          requests:
+            memory: 2Gi
+        devices:
+          disks:
+            - name: rootdisk
+              disk:
+                bus: virtio
+            - name: cloudinitdisk
+              disk:
+                bus: virtio
+          interfaces:
+            - name: default
+              masquerade: {}
+      networks:
+        - name: default
+          pod: {}
+      volumes:
+        - name: rootdisk
+          dataVolume:
+            name: cloud-init-deep-dive-rootdisk
+        - name: cloudinitdisk
+          cloudInitNoCloud:
+            secretRef:
+              name: cloud-init-bootstrap</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>cloud-config は <code>ops</code> ユーザーを作成し、2 つのファイルを書き込み、メイン設定ファイルが存在することを確認する最後のコマンドを実行します。Kustomize 設定は、必要な <code>userdata</code> キーを含む Secret を生成し、VM の Secret 参照を生成された Secret 名に更新します。</p>
+</div>
+</li>
+<li>
+<p>VM 用の SSH 公開鍵を準備します。</p>
+<div class="paragraph">
+<p>すでに SSH 鍵ペアがある場合は、その公開鍵を使用します。ない場合は、次のコマンドで Ed25519 鍵ペアを生成します。Enter キーを押して、デフォルトのファイルパス <code>~/.ssh/id_ed25519</code> を使用します。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">ssh-keygen -t ed25519 -C "cloud-init-deep-dive"</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p><code>cloud-init-deep-dive/base/cloud-config.yaml</code> の <code>REPLACE_WITH_YOUR_ED25519_PUBLIC_KEY</code> を、<code>~/.ssh/id_ed25519.pub</code> などの公開鍵ファイルの内容に置き換えます。オプションの dev オーバーレイを使用する場合は、<code>cloud-config-dev.yaml</code> の同じマーカーも置き換えてください。秘密鍵はワークステーション上に保管し、cloud-init データには追加しないでください。</p>
+</div>
+</li>
+<li>
+<p>Kustomize リソースをレンダリングし、生成された Secret 参照を確認します。</p>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc kustomize ./cloud-init-deep-dive/base</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>VM の <code>spec.template.spec.volumes</code> が生成された Secret 名を指していることを確認します。レンダリングされた出力には、base64 形式の Secret データが含まれています。cloud-config ファイルに認証情報を追加する場合は、機密情報として扱ってください。base64 は暗号化ではありません。</p>
+</div>
+</li>
+<li>
+<p>Kustomize ディレクトリを適用して Secret と VM を作成します。</p>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc apply -k ./cloud-init-deep-dive/base</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>VM テンプレートは Fedora DataSource を使用し、30 GiB のルートディスクを要求します。クラスターで異なるイメージやストレージポリシーを使用している場合は、ブートソースとディスクサイズを変更してください。</p>
+</div>
+</li>
+<li>
+<p>VM とその DataVolume が準備完了になるまで待ちます。</p>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc get vm,vmi,dv -n cloud-init-deep-dive</code></pre>
+</div>
+</div>
+</li>
+<li>
+<p>SSH 経由でゲストに接続します。</p>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">virtctl -n cloud-init-deep-dive ssh ops@vm/cloud-init-deep-dive -i ~/.ssh/id_ed25519</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>ターゲットにリソースタイプ (<code>vm/</code> または <code>vmi/</code>) を含めます。別の鍵ファイルを使用した場合は、<code>-i</code> に一致する秘密鍵のパスを設定してください。</p>
+</div>
+</li>
+<li>
+<p>cloud-init のステータスと設定によって作成されたファイルを確認します。</p>
+<div class="listingblock">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">sudo cloud-init status --long
+sudo cat /etc/cloud-init-deep-dive.conf
+sudo cat /etc/cloud-init-deep-dive-encoded.txt
+sudo cat /var/lib/cloud-init-deep-dive.status</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>ステータスはエラーなしで <code>done</code> と報告されるはずです。最後の 2 つのファイルには、それぞれ <code>Hello</code> と <code>complete</code> が含まれているはずです。</p>
+</div>
+</li>
+</ol>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="_cloud_init_の配信と実行"><a class="anchor" href="#_cloud_init_の配信と実行"></a>Cloud-init の配信と実行</h2>
+<div class="sectionbody">
+<div class="paragraph">
+<p>KubeVirt は、VM の <code>cloudInitNoCloud</code> データまたは参照される Secret からシードディスクを作成し、ゲストにアタッチします。これが NoCloud データソースです。Cloud-init は起動時にシードを読み取り、メタデータの <code>instance-id</code> を使用して、インスタンスごとのモジュールがすでに実行されたかどうかを判断します。</p>
+</div>
+<div class="paragraph">
+<p>KubeVirt は <code>cloudInitConfigDrive</code> もサポートしています。ゲストの cloud-init 実装で ConfigDrive が必要な場合を除き、標準的な Linux クラウドイメージには NoCloud を使用してください。両者の network-data 形式は異なります。NoCloud は cloud-init network-config を受け入れますが、ConfigDrive は OpenStack Metadata Service 形式を使用します。データソース形式を選択しても、ゲスト初期化エージェントがインストールされたり、Windows 向けのドキュメント化された Sysprep ワークフローが置き換えられたりすることはありません。</p>
+</div>
+<div class="paragraph">
+<p>Cloud-init には複数の起動ステージがあります。generator は cloud-init が有効かどうかを決定します。local ステージは、ネットワークが利用可能になる前にデータソースを識別します。network ステージはネットワーク設定を適用し、インスタンスデータを取得します。config ステージは設定モジュールを実行し、final ステージはユーザースクリプトなどの残りの処理を実行します。ディストリビューションによってステージ内のモジュールの順序が異なる場合があるため、タスクが別のモジュールの完了に依存する場合は、ゲストの <code>/etc/cloud/cloud.cfg</code> を確認してください。</p>
+</div>
+<div class="paragraph">
+<p>Cloud-init は、再起動のたびにすべてのユーザーデータを再適用するわけではありません。モジュールの実行頻度は異なり、インスタンスごとに 1 回だけ実行されるものもあれば、起動のたびに実行されるものもあります。Secret を置き換えたり VM テンプレートを編集したりしても、すでに初期化されたゲストですべてのモジュールが再実行されるわけではありません。</p>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="_user_data_の詳細"><a class="anchor" href="#_user_data_の詳細"></a>User-data の詳細</h2>
+<div class="sectionbody">
+<div class="paragraph">
+<p><code>userData</code> が <code>#cloud-config</code> で始まる場合、それは cloud-config ドキュメントです。このドキュメントは YAML 形式であり、cloud-init モジュールが消費する最上位の設定キーを持ちます。キーは必ずしもモジュールの内部名と一致するわけではありません。たとえば、<code>packages</code> は <code>cc_package_update_upgrade_install</code> を有効にします。ゲストにインストールされている cloud-init のバージョンに対して構文とスキーマを検証してください。新しいモジュールやオプションは古いイメージには存在しない可能性があります。</p>
+</div>
+<div class="sect2">
+<h3 id="_ユーザーとアクセス"><a class="anchor" href="#_ユーザーとアクセス"></a>ユーザーとアクセス</h3>
+<div class="paragraph">
+<p><code>users</code> に追加のユーザーを定義します。ゲストのデフォルトユーザーはイメージによって異なります。イメージのデフォルトアカウントを保持する場合は、特別な <code>default</code> エントリを含めてください。</p>
+</div>
+<div class="listingblock">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-yaml hljs" data-lang="yaml">#cloud-config
+ssh_pwauth: false
+users:
+  - default
+  - name: appops
+    groups:
+      - wheel
+    shell: /bin/bash
+    sudo: "ALL=(ALL) NOPASSWD:ALL"
+    lock_passwd: true
+    ssh_authorized_keys:
+      - ssh-ed25519 AAAA...replace-with-a-public-key...</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>可能な限り SSH 公開鍵を使用してください。パスワードを設定する必要がある場合は、<code>plain_text_passwd</code> ではなく <code>hashed_passwd</code> フィールドを使用し、アクセス範囲を限定した Secret にデータを保存してください。SSH パスワード認証は必要な場合にのみ有効にしてください。Secret は、それを受け取るゲストからユーザーデータを隠蔽するわけではなく、cloud-init が <code>/var/lib/cloud/instance/</code> 配下に入力を保持する場合があります。</p>
+</div>
+</div>
+<div class="sect2">
+<h3 id="_パッケージのインストールおよびアップグレード"><a class="anchor" href="#_パッケージのインストールおよびアップグレード"></a>パッケージのインストールおよびアップグレード</h3>
+<div class="paragraph">
+<p><code>cc_package_update_upgrade_install</code> モジュールは、ゲストに設定されたパッケージマネージャーを使用します。<code>packages</code>、<code>package_update</code>、<code>package_upgrade</code> キーを使用すると、パッケージのインストール、パッケージメタデータの更新、アップグレードの要求を実行できます。</p>
+</div>
+<div class="listingblock">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-yaml hljs" data-lang="yaml">#cloud-config
+package_update: true
+package_upgrade: false
+packages:
+  - qemu-guest-agent</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>起動時間、リポジトリアクセス、パッケージの変更が許容される場合にのみ <code>package_upgrade: true</code> を設定してください。パッケージ名とリポジトリはゲストディストリビューションに依存します。予測可能な VM 作成を実現するには、安定した依存関係を汎用イメージに組み込み、小さな差分に対してのみ初回起動時のパッケージ処理を使用します。</p>
+</div>
+</div>
+<div class="sect2">
+<h3 id="_ファイル所有権パーミッションエンコーディング"><a class="anchor" href="#_ファイル所有権パーミッションエンコーディング"></a>ファイル、所有権、パーミッション、エンコーディング</h3>
+<div class="paragraph">
+<p><code>write_files</code> は設定時にファイルを作成または置換します。YAML によって数値に変換されないように、所有者を指定し、パーミッションモードを引用符で囲んでください。</p>
+</div>
+<div class="listingblock">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-yaml hljs" data-lang="yaml">#cloud-config
+write_files:
+  - path: /etc/example-app.conf
+    owner: root:root
+    permissions: '0640'
+    content: |
+      mode: production
+      listen_port: 8443
+  - path: /etc/example-message.txt
+    permissions: '0644'
+    encoding: b64
+    content: SGVsbG8K</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>エンコードされた値は、<code>Hello</code> とそれに続く改行にデコードされます。Cloud-init はエンコードされたファイルコンテンツをサポートしています。サポートされているエンコーディングについては、インストールされているリリースのスキーマを確認してください。初期起動時に <code>/tmp</code> 配下に一時ファイルを書き込むことは避けてください。システムのクリーンアップによって削除される可能性があります。</p>
+</div>
+</div>
+<div class="sect2">
+<h3 id="_コマンドとサービスの順序付け"><a class="anchor" href="#_コマンドとサービスの順序付け"></a>コマンドとサービスの順序付け</h3>
+<div class="paragraph">
+<p><code>bootcmd</code> は、非常に早い段階で実行する必要がある処理にのみ使用してください。これは起動のたびに実行され、ネットワークの準備が整う前に実行される場合があります。最終ステージまで待機できる初回起動時のコマンドには <code>runcmd</code> を使用してください:</p>
+</div>
+<div class="listingblock">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-yaml hljs" data-lang="yaml">#cloud-config
+bootcmd:
+  - [cloud-init-per, once, create-example-dir, install, -d, /var/lib/example]
+runcmd:
+  - [systemctl, enable, --now, qemu-guest-agent.service]
+  - [test, -s, /etc/example-app.conf]</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p><code>runcmd</code> のエントリはリストの順序で実行されます。文字列のエントリはシェル経由で実行され、リストのエントリは実行可能ファイルと引数を直接実行します。<code>runcmd</code> モジュールは設定中にスクリプトを書き込み、最終ステージの <code>scripts_user</code> モジュールがそれを実行します。<code>cloud-init-per</code> などのコマンドで 1 回限りの処理を保護しない限り、<code>bootcmd</code> は起動のたびに繰り返されます。イメージにすでに存在するサービスを管理するには、<code>runcmd</code> で <code>systemctl enable --now</code> または <code>systemctl disable --now</code> を使用してください。すべてのイメージで <code>packages</code> と <code>runcmd</code> の間に特定の順序があると想定しないでください。ゲストのモジュールリストを確認するか、テスト済みのイメージビルドでサービスをインストールして有効にしてください。</p>
+</div>
+<div class="paragraph">
+<p>Cloud-init は構成管理システムの代替ではありません。コマンドは小さくべき等に保ち、複雑または時間のかかるセットアップは、専用にビルドされたイメージや起動後の設定ツールに移行してください。</p>
+</div>
+</div>
+<div class="sect2">
+<h3 id="_新しいディスクのパーティション分割とマウント"><a class="anchor" href="#_新しいディスクのパーティション分割とマウント"></a>新しいディスクのパーティション分割とマウント</h3>
+<div class="paragraph">
+<p><code>disk_setup</code> キーおよび <code>fs_setup</code> キーは、追加の空のディスクをパーティション分割してフォーマットするように <code>cc_disk_setup</code> モジュールを設定します。<code>mounts</code> キーは、起動間でファイルシステムを永続化するように <code>cc_mounts</code> を設定します。</p>
+</div>
+<div class="listingblock">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-yaml hljs" data-lang="yaml">#cloud-config
+device_aliases:
+  data_disk: /dev/vdb
+disk_setup:
+  data_disk:
+    table_type: gpt
+    layout: true
+    overwrite: false
+fs_setup:
+  - label: vmdata
+    filesystem: ext4
+    device: data_disk.1
+mounts:
+  - [LABEL=vmdata, /srv/data, ext4, "defaults,nofail", "0", "2"]</code></pre>
+</div>
+</div>
+<div class="admonitionblock warning">
+<table>
+<tr>
+<td class="icon">
+<i class="fa icon-warning" title="Warning"></i>
+</td>
+<td class="content">
+このパターンは、新しく接続された空のデータディスクにのみ使用してください。適用する前に、<code>lsblk</code> でゲストデバイスのマッピングを確認してください。データが含まれている VM 上のデバイスパスを推測しないでください。パーティション操作やファイルシステム操作を誤ると、データが破壊される可能性があります。ブートディスクのフォーマットにはこの例を使用しないでください。
+</td>
+</tr>
+</table>
+</div>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="_network_data_の詳細"><a class="anchor" href="#_network_data_の詳細"></a>Network-data の詳細</h2>
+<div class="sectionbody">
+<div class="paragraph">
+<p><code>networkData</code> は独立した network-config ドキュメントです。NoCloud の場合は <code>version: 2</code> から直接開始し、最上位に <code>network:</code> ラッパーを追加しないでください。Network-config v2 はイーサネットデバイス、bond、bridge、VLAN をサポートしますが、正確な機能はゲスト内の cloud-init バージョンおよびネットワークレンダラーによって異なります。サポートされている YAML キーを使用しても、OpenShift ネットワークや NetworkAttachmentDefinition は作成されません。</p>
+</div>
+<div class="paragraph">
+<p>変更する特別な理由がない限り、VM の最初のインターフェースは通常の Pod ネットワーク設定のままにしてください。セカンダリーインターフェースには、接続されたネットワークに一致するアドレス、ルート、MTU 値のみを設定してください。OpenShift 固有の静的 IP の選択肢については <a href="../networking/static-ip-configuration.html" class="xref page">VM への静的 IP の設定</a> を、IP の診断については <a href="../networking/cloud-init-troubleshooting.html" class="xref page">cloud-init IP 設定トラブルシューティングガイド</a> を参照してください。</p>
+</div>
+<div class="sect2">
+<h3 id="_インターフェースの照合dhcp_または静的アドレスの設定"><a class="anchor" href="#_インターフェースの照合dhcp_または静的アドレスの設定"></a>インターフェースの照合、DHCP または静的アドレスの設定</h3>
+<div class="paragraph">
+<p>ゲストのインターフェース名は、イメージやデバイスモデルによって異なります。<code>ip -brief link</code> で確認してください。VM マニフェストで固定の MAC アドレスが割り当てられている場合は、<code>enp1s0</code>、<code>enp2s0</code>、または <code>eth0</code> などの名前に依存せず、それらのアドレスを照合してください。</p>
+</div>
+<div class="listingblock">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-yaml hljs" data-lang="yaml">version: 2
+ethernets:
+  primary:
+    match:
+      macaddress: "02:00:00:00:00:01"
+    set-name: enp1s0
+    dhcp4: true
+  application:
+    match:
+      macaddress: "02:00:00:00:00:02"
+    set-name: enp2s0
+    dhcp4: false
+    addresses:
+      - 192.0.2.50/24
+      - 2001:db8:100::50/64
+    mtu: 1400
+    nameservers:
+      addresses:
+        - 192.0.2.53
+        - 2001:db8:100::53
+      search:
+        - example.test
+    routes:
+      - to: 10.40.0.0/16
+        via: 192.0.2.1</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>この例では、プライマリインターフェースを DHCP のままにし、アプリケーションインターフェースに IPv4 および IPv6 アドレスを割り当て、プライベートネットワーク用のルートを追加しています。VM の出力パスを変更する意図がない限り、2 つ目のデフォルトルートを追加しないでください。デフォルトの Pod ネットワークの IPv6 アドレスについては、任意のアドレスを選択するのではなく、クラスターのデュアルスタック設定に従ってください。</p>
+</div>
+<div class="paragraph">
+<p>VM でこの設定を使用するには、<code>networkData</code> フィールドとして追加し、最小限の <code>userData</code> ドキュメントを保持します。</p>
+</div>
+<div class="listingblock">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-yaml hljs" data-lang="yaml">volumes:
+  - name: cloudinitdisk
+    cloudInitNoCloud:
+      userData: |
+        #cloud-config
+      networkData: |
+        version: 2
+        ethernets:
+          enp1s0:
+            dhcp4: true</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>OpenShift のネットワーク設定、ゲストのネットワークレンダラー、cloud-init のネットワーク設定は一致している必要があります。<code>networkDataSecretRef</code> を使用する場合は、ご使用の KubeVirt リリースでの動作を確認してください。cookbook の <a href="../networking/static-ip-configuration.html" class="xref page">VM への静的 IP の設定</a> では、現在、例としてインラインの <code>networkData</code> を推奨しています。</p>
+</div>
+</div>
+<div class="sect2">
+<h3 id="_vlanbondbridge"><a class="anchor" href="#_vlanbondbridge"></a>VLAN、Bond、Bridge</h3>
+<div class="paragraph">
+<p>これらはゲスト側の仮想デバイスです。基盤となる NIC がすでに VM にアタッチされており、ネットワークが選択したトポロジをサポートしている必要があります。<code>link</code> および <code>interfaces</code> の値を、同じ network-config ドキュメント内で宣言された ID と一致させてください。</p>
+</div>
+<div class="listingblock">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-yaml hljs" data-lang="yaml">version: 2
+ethernets:
+  uplink-a:
+    match:
+      macaddress: "02:00:00:00:00:02"
+    set-name: enp2s0
+  uplink-b:
+    match:
+      macaddress: "02:00:00:00:00:03"
+    set-name: enp3s0
+bonds:
+  bond0:
+    interfaces:
+      - uplink-a
+      - uplink-b
+    parameters:
+      mode: active-backup
+vlans:
+  vlan100:
+    id: 100
+    link: bond0
+bridges:
+  br100:
+    interfaces:
+      - vlan100
+    addresses:
+      - 192.0.2.100/24</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>bond は、接続されたネットワークとアタッチされた両方の NIC が選択した bond モードをサポートしている場合にのみ使用してください。ゲスト VLAN デバイスはゲスト内部でトラフィックにタグを付けますが、OpenShift ネットワーク上に VLAN を設定するわけではありません。ブリッジは Layer 2 でゲストインターフェースを接続し、VM が DHCP とルートを処理する方法を変更する場合があります。セカンダリーネットワークの CNI 設定と照らし合わせて、これらの設計を確認してください。</p>
+</div>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="_高度なデータ配信パターン"><a class="anchor" href="#_高度なデータ配信パターン"></a>高度なデータ配信パターン</h2>
+<div class="sectionbody">
+<div class="sect2">
+<h3 id="_secret_と_kustomize"><a class="anchor" href="#_secret_と_kustomize"></a>Secret と Kustomize</h3>
+<div class="paragraph">
+<p>KubeVirt は Secret 参照から NoCloud の <code>userData</code> を読み取ることができます。Secret キーは <code>userdata</code> です。機密データはインラインの VM マニフェストに含めないようにしてください。ただし、Kubernetes の Secret は base64 エンコードされた API オブジェクトであり、保存時の暗号化とアクセス制御はクラスター設定に依存することに注意してください。Secret または初期化されたゲストを読み取れるユーザーは誰でも、配信されたデータを取り出せます。プライベート SSH 鍵をユーザーデータに保存しないでください。</p>
+</div>
+<div class="paragraph">
+<p>添付のラボでは、Kustomize の <code>secretGenerator</code> を使用して <code>cloud-config.yaml</code> から Secret を作成します。Kustomize は Secret 名にコンテンツハッシュを追加します。カスタムの名前参照設定は、ネストされた KubeVirt の <code>secretRef.name</code> フィールドをマッピングするため、Secret 名が変更されると Kustomize が VM 参照を更新します。Kustomize はすべてのカスタムリソースフィールドを組み込みの Secret 参照として扱うわけではないため、これが必要になります。</p>
+</div>
+<div class="paragraph">
+<p>生成された <code>userdata</code> の内容を環境固有のファイルに置き換える環境オーバーレイを追加できます。同じジェネレーター名とカスタムの名前参照設定を維持してください。<code>oc apply -k &lt;overlay-directory&gt;</code> で適用する前に、<code>oc kustomize &lt;overlay-directory&gt;</code> で各オーバーレイをレンダリングし、VM の Secret 参照を確認してください。パスワードを含む入力ファイルを Git にコミットしないでください。本番環境では承認されたシークレット管理ワークフローを使用してください。</p>
+</div>
+<div class="paragraph">
+<p>VM を作成するときにベースまたはオーバーレイを選択します。初期化された VM にオーバーレイを適用して cloud-init が再実行されることを期待しないでください。異なる初回起動設定を比較するには、新しいテスト用 VM を使用してください。</p>
+</div>
+<div class="paragraph">
+<p>たとえば、<a href="_attachments/cloud-init-deep-dive/overlays/dev/kustomization.yaml" class="xref attachment">dev オーバーレイ</a> と <a href="_attachments/cloud-init-deep-dive/overlays/dev/cloud-config-dev.yaml" class="xref attachment">環境固有のユーザーデータ</a> を <code>overlays/dev/</code> の下に配置します。オーバーレイは <code>base/</code> をインポートし、生成されたユーザーデータのみを置き換えます。</p>
+</div>
+<div class="listingblock">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-yaml hljs" data-lang="yaml">apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../../base
+secretGenerator:
+  - name: cloud-init-bootstrap
+    behavior: replace
+    files:
+      - userdata=cloud-config-dev.yaml</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p><code>cloud-config-dev.yaml</code> はオーバーレイの <code>kustomization.yaml</code> の横に配置したままにします。Kustomize はベースからオーバーレイへカスタム名参照設定を引き継ぐため、VM の Secret 参照は生成された Secret 名に従います。オーバーレイを適用する前に、<code>cloud-config-dev.yaml</code> 内の SSH 鍵マーカーを公開鍵に置き換えてください。</p>
+</div>
+</div>
+<div class="sect2">
+<h3 id="_マルチパート_mime_ユーザーデータ"><a class="anchor" href="#_マルチパート_mime_ユーザーデータ"></a>マルチパート MIME ユーザーデータ</h3>
+<div class="paragraph">
+<p>cloud-config ドキュメントとシェルスクリプトなど、1 つのシードに複数のユーザーデータ形式を含める必要がある場合は、マルチパート MIME を使用します。各パートにはサポートされている MIME コンテンツタイプが必要です。ヘルパーを含む cloud-init リリースでは、個別のファイルからペイロードをビルドします。</p>
+</div>
+<div class="listingblock">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">cloud-init devel make-mime \
+  -a cloud-config.yaml:cloud-config \
+  -a configure.sh:x-shellscript &gt; userdata.mime</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p><code>userdata.mime</code> を <code>userdata</code> Secret キーの値として、またはインラインの <code>userData</code> として使用します。ヘルパーの可用性と受け入れられる形式は、cloud-init のバージョンによって異なります。要件を満たす場合は 1 つの cloud-config ドキュメントを使用することを推奨します。マルチパートデータでは、実行順序やデバッグの追跡が難しくなる可能性があります。</p>
+</div>
+</div>
+<div class="sect2">
+<h3 id="_phone_home_を使用した完了コールバック"><a class="anchor" href="#_phone_home_を使用した完了コールバック"></a><code>phone_home</code> を使用した完了コールバック</h3>
+<div class="paragraph">
+<p><code>phone_home</code> モジュールは、cloud-init の完了後に、選択したインスタンスの詳細を HTTP エンドポイントに送信できます。HTTPS を使用し、ゲストからエンドポイントに到達可能にして、受信側が必要とするフィールドのみを選択してください。エンドポイントが公開 SSH 鍵情報を必要としない場合は、デフォルトの <code>post: all</code> を使用しないでください。</p>
+</div>
+<div class="listingblock">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-yaml hljs" data-lang="yaml">#cloud-config
+phone_home:
+  url: https://provisioner.example.net/cloud-init
+  post:
+    - instance_id
+    - hostname
+    - fqdn
+  tries: 5</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>コールバックは外部ワークフローへのシグナルであり、アプリケーションが正常であることの証明ではありません。受信側で VM の ID を検証し、アプリケーションを個別に確認するようにしてください。</p>
+</div>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="_cloud_init_のデバッグと再実行"><a class="anchor" href="#_cloud_init_のデバッグと再実行"></a>Cloud-init のデバッグと再実行</h2>
+<div class="sectionbody">
+<div class="sect2">
+<h3 id="_ステータスログ入力の確認"><a class="anchor" href="#_ステータスログ入力の確認"></a>ステータス、ログ、入力の確認</h3>
+<div class="paragraph">
+<p>ゲスト内で以下のコマンドを実行します:</p>
+</div>
+<div class="listingblock">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">sudo cloud-init status --long
+sudo cloud-init analyze blame
+sudo tail -n 100 /var/log/cloud-init.log
+sudo tail -n 100 /var/log/cloud-init-output.log
+sudo cat /var/lib/cloud/instance/user-data.txt
+sudo cat /var/lib/cloud/instance/network-config.txt</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>古いゲストイメージでは、<code>cloud-init analyze blame</code> を使用できない場合があります。詳細なステータス出力で <code>errors</code> および <code>recoverable_errors</code> を確認してください。メインログにはモジュールのアクティビティが記録され、出力ログにはコマンドの出力が記録されます。インスタンスディレクトリには、cloud-init が使用したデータが表示されます。これらのファイルには認証情報が含まれている可能性があるため、ログや <code>cloud-init collect-logs</code> アーカイブを共有する前に、認証情報を編集して削除してください。</p>
+</div>
+<div class="paragraph">
+<p>起動前に YAML ドキュメントを確認するには、ゲストの cloud-init リリースで利用可能な schema コマンドを使用します:</p>
+</div>
+<div class="listingblock">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">sudo cloud-init schema --config-file /path/to/cloud-config.yaml</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>そのサブコマンドがない場合は、<code>cloud-init --help</code> とインストールされているリリースのドキュメントを確認してください。YAML の解析が成功しても、すべてのキーがそのリリースでサポートされていることや、ゲストネットワークがその設定を満たせることを証明するものではありません。</p>
+</div>
+</div>
+<div class="sect2">
+<h3 id="_一般的な障害の診断"><a class="anchor" href="#_一般的な障害の診断"></a>一般的な障害の診断</h3>
+<div class="ulist">
+<ul>
+<li>
+<p><strong>Cloud-init が実行されない:</strong> ゲストイメージに cloud-init が含まれており、選択した NoCloud データソースを認識し、アタッチされたシードディスクを読み取れることを確認してください。VM イベントと <code>cloud-init status --long</code> を確認してください。</p>
+</li>
+<li>
+<p><strong>設定が無視される:</strong> ユーザーデータが <code>#cloud-config</code> で始まり、インデントが有効であり、Secret に予期される <code>userdata</code> キーがあることを確認してください。ネットワーク設定を組み合わせる場合は、最小限のユーザーデータドキュメントを含めてください。</p>
+</li>
+<li>
+<p><strong>コマンドが失敗した:</strong> <code>/var/log/cloud-init-output.log</code> でその出力を見つけ、最終ステージのモジュールログを調査してください。そのゲストディストリビューションのパッケージリポジトリ、実行可能ファイルのパス、サービス名を確認してください。</p>
+</li>
+<li>
+<p><strong>ネットワーク設定が欠落している:</strong> ゲストインターフェース名または MAC アドレス、インストールされている cloud-init ビルドでの network-config v2 サポート、ゲストレンダラーを確認してください。<code>ip address</code>、<code>ip route</code>、DNS 設定、VM インターフェースの順序を、意図したネットワークと比較してください。</p>
+</li>
+<li>
+<p><strong>更新が有効にならない:</strong> Cloud-init は通常、初回起動時またはインスタンスごとに 1 回実行されるツールです。Secret の更新だけでは、初期化済みのゲストでモジュールが再実行されることはありません。変更した設定をテストするには、クリーンなブートソースから使い捨ての VM を再作成してください。</p>
+</li>
+</ul>
+</div>
+</div>
+<div class="sect2">
+<h3 id="_使い捨て_vm_でのみ状態をリセットする"><a class="anchor" href="#_使い捨て_vm_でのみ状態をリセットする"></a>使い捨て VM でのみ状態をリセットする</h3>
+<div class="paragraph">
+<p><code>cloud-init clean</code> はキャッシュされた状態を削除し、再起動後に cloud-init が再び実行されるようにします。これにより、コマンドの再実行、ユーザーの変更、ネットワークの再構成、接続されたディスクの再パーティション分割が行われる可能性があります。保持すべきデータがない使い捨て VM でのみ、これをテストしてください:</p>
+</div>
+<div class="listingblock">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">sudo cloud-init clean --logs --seed
+sudo reboot</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>既存のワークロードの日常的な更新方法として状態のリセットを使用しないでください。反復可能なテストを行うには、クリーンな cloud-init 状態を持つ一般化されたイメージを構築し、新しい VM を作成してください。</p>
+</div>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="_windows_vm"><a class="anchor" href="#_windows_vm"></a>Windows VM</h2>
+<div class="sectionbody">
+<div class="paragraph">
+<p>Linux の cloud-init パッケージは Windows では実行されません。ドキュメント化されている OpenShift Virtualization のワークフローでは、Windows の初回起動時のカスタマイズに Sysprep と <code>unattend.xml</code> 応答ファイルを使用します。Cloudbase-Init を含む Windows イメージは、<code>cloudInitConfigDrive</code> を介して ConfigDriveV2 データを使用できますが、これはその Guest Agent とイメージ設定に依存します。Sysprep ワークフローについては <a href="../vm-lifecycle/windows-golden-images.html" class="xref page">Windows ゴールデンイメージの作成</a> を、Windows ゲストの動作については <a href="https://cloudbase.it/cloudbase-init/" target="_blank" rel="noopener">Cloudbase-Init</a> を参照してください。</p>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="_クリーンアップ"><a class="anchor" href="#_クリーンアップ"></a>クリーンアップ</h2>
+<div class="sectionbody">
+<div class="paragraph">
+<p>このチュートリアルで作成したラボリソースのみを削除します:</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc delete namespace cloud-init-deep-dive</code></pre>
+</div>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="_まとめ"><a class="anchor" href="#_まとめ"></a>まとめ</h2>
+<div class="sectionbody">
+<div class="ulist">
+<ul>
+<li>
+<p>KubeVirt はアタッチされたシードディスク上で NoCloud ユーザーデータとネットワークデータを提供します。cloud-init モジュールの動作はゲストイメージとそのリリースに依存します。</p>
+</li>
+<li>
+<p>初回起動タスクには、<code>users</code>、<code>packages</code>、<code>write_files</code>、<code>runcmd</code> などの cloud-config キーとディスクセットアップディレクティブを使用してください。対応するモジュールの頻度とステージを考慮する必要があります。</p>
+</li>
+<li>
+<p>可能な限り安定した MAC アドレスでネットワークインターフェースを照合し、ゲストのネットワーク設定を OpenShift の Pod またはセカンダリーネットワーク構成に合わせます。</p>
+</li>
+<li>
+<p>Kustomize は Secret を生成し、VM のネストされた Secret 参照を更新できますが、Secret の内容は暗号化しません。</p>
+</li>
+<li>
+<p>ステータス、ログ、スキーマチェックを使用して障害を診断します。cloud-init の状態のリセットは、破棄可能な VM でのみ実行してください。</p>
+</li>
+<li>
+<p>Windows VM には Sysprep と <code>unattend.xml</code> を使用します。</p>
+</li>
+</ul>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="_参照"><a class="anchor" href="#_参照"></a>参照</h2>
+<div class="sectionbody">
+<div class="ulist">
+<ul>
+<li>
+<p><a href="cloud-init-fundamentals.html" class="xref page">OpenShift Virtualization VM のための cloud-init 基礎</a> - 初回起動の基本、データ型、最小構成の VM</p>
+</li>
+<li>
+<p><a href="../networking/static-ip-configuration.html" class="xref page">VM への静的 IP の設定</a> - OpenShift Virtualization における静的 IP の選択肢とネットワーク設定</p>
+</li>
+<li>
+<p><a href="../networking/cloud-init-troubleshooting.html" class="xref page">cloud-init IP 設定トラブルシューティングガイド</a> - Cloud-init とゲストネットワークの診断</p>
+</li>
+<li>
+<p><a href="../vm-lifecycle/windows-golden-images.html" class="xref page">Windows ゴールデンイメージの作成</a> - Sysprep を使用した Windows VM のカスタマイズ</p>
+</li>
+<li>
+<p><a href="https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/virtualization/managing-vms" target="_blank" rel="noopener">OpenShift Container Platform 4.22 VM 管理</a></p>
+</li>
+<li>
+<p><a href="https://kubevirt.io/user-guide/user_workloads/startup_scripts/" target="_blank" rel="noopener">KubeVirt 起動スクリプトと cloud-init</a></p>
+</li>
+<li>
+<p><a href="https://docs.cloud-init.io/en/latest/reference/modules.html" target="_blank" rel="noopener">Cloud-init モジュールリファレンス</a></p>
+</li>
+<li>
+<p><a href="https://docs.cloud-init.io/en/latest/reference/network-config-format-v2.html" target="_blank" rel="noopener">Cloud-init network-config v2</a></p>
+</li>
+<li>
+<p><a href="https://kubernetes.io/docs/tasks/manage-kubernetes-objects/kustomization/" target="_blank" rel="noopener">Kustomize ドキュメント</a></p>
+</li>
+</ul>
+</div>
+</div>
+</div>
+<nav class="pagination">
+  <span class="prev"><a href="cloud-init-fundamentals.html">cloud-init の基礎</a></span>
+  <span class="next"><a href="installing-qemu-guest-agent.html">QEMU Guest Agent のインストール</a></span>
+</nav>
+</article>
+  </div>
+</main>
+</div>
+<footer class="footer">
+  <img src="../../../_/img/rhl-logo-red.png" height="40px" alt="Red Hat"  href="https://redhat.com" >
+</footer><script id="site-script" src="../../../_/js/site.js" data-ui-root-path="../../../_"></script>
+<script async src="../../../_/js/vendor/highlight.js"></script>
+<script defer src="../../../_/js/vendor/tabs.js"></script>
+<script defer src="../../../_/js/vendor/reading-time.js"></script>
+<script src="../../../_/js/vendor/lunr.js"></script>
+<script src="../../../_/js/search-ui.js" id="search-ui-script" data-site-root-path="../../.." data-snippet-length="100" data-stylesheet="../../../_/css/search.css"></script>
+<script async src="../../../search-index.js"></script>
+  </body>
+</html>
