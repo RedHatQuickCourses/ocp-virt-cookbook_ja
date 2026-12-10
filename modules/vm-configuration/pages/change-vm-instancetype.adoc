@@ -1,0 +1,288 @@
+= 既存の VM のインスタンスタイプの変更
+:navtitle: 既存の VM のインスタンスタイプの変更
+
+== 概要
+
+インスタンスタイプは、VM の CPU およびメモリプロファイルを定義します。ワークロードに異なるサイズが必要になった場合、VM を再作成せずに別のインスタンスタイプを選択できます。このチュートリアルでは、`u1.medium` (1 vCPU、4Gi メモリ) を使用して使い捨ての VM を作成し、その VM を `u1.large` (2 vCPU、8Gi メモリ) に変更してから、保存された VM の設定と実行中の仮想マシンインスタンス (VMI) の両方を確認します。
+
+VM の実行中にインスタンスタイプを変更すると、クラスターの VM 更新動作が呼び出されます。OpenShift は新しい CPU とメモリをホットプラグしたり、ライブマイグレーションを開始したり、再起動が必要であることを報告したりする場合があります。マイグレーションで移行先 Pod をスケジュールできない場合、ゲストは新しいプロファイルが完全には適用されないまま実行を続けることがあります。変更前に VM を停止すると、再起動時に新しいプロファイルが適用されます。
+
+このラボでは、専用の `instancetype-change-demo` プロジェクトと、汎用のクラスタースコープのインスタンスタイプを使用します。VM を変更する前に、クラスターでそれらの値を確認してください。Web コンソールの手順では実行中の VM のインスタンスタイプを変更し、CLI の手順では最初に VM を停止します。
+
+== 前提条件
+
+* OpenShift Virtualization がインストールされた OpenShift {ocp-min-version}+
+* プロジェクトを作成し、そのプロジェクト内で VM を操作する権限
+* `u1.medium` および `u1.large` クラスターインスタンスタイプと `fedora` クラスタープリファレンスが利用可能であり、より大きなプロファイルに十分な namespace クォータとクラスター容量があること
+* ゲストを再起動せずにライブマイグレーションを実行するには、互換性のある CPU 機能とターゲットプロファイルに十分なリソースを備えた、別のスケジュール可能なノード
+* `oc` および `virtctl` CLI がインストールされ、クラスターに対して認証されていること
+* `quay.io/containerdisks/fedora:latest` をプルするためのクラスターアクセス (エフェメラルコンテナディスクには Storage Class は不要です)
+
+== ステップ 1: インスタンスタイプを使用したラボ VM の作成
+
+必要なインスタンスタイプとプリファレンスが存在することを確認します。
+
+[source,bash,role=execute]
+----
+oc get virtualmachineclusterinstancetype u1.medium u1.large
+oc get virtualmachineclusterpreference fedora
+----
+
+このチュートリアル用のプロジェクトを作成します。
+
+[source,bash,role=execute]
+----
+oc new-project instancetype-change-demo
+----
+
+以下のマニフェストをダウンロードします。これにより、`u1.medium` インスタンスタイプとコンテナディスクを使用して VM が作成されます。`Manual` 実行戦略を使用すると、VM がすぐに再起動されることなく、CLI の手順のために VM を停止できます。
+
+xref:attachment$change-vm-instancetype/vm-with-instancetype.yaml[vm-with-instancetype.yaml のダウンロード]
+
+[source,yaml]
+----
+apiVersion: kubevirt.io/v1
+kind: VirtualMachine
+metadata:
+  name: fedora-instancetype-change
+  namespace: instancetype-change-demo
+spec:
+  runStrategy: Manual
+  instancetype:
+    name: u1.medium
+    kind: VirtualMachineClusterInstancetype
+  preference:
+    name: fedora
+    kind: VirtualMachineClusterPreference
+  template:
+    metadata:
+      labels:
+        kubevirt.io/domain: fedora-instancetype-change
+    spec:
+      domain:
+        devices:
+          disks:
+            - name: rootdisk
+              disk:
+                bus: virtio
+            - name: cloudinitdisk
+              disk:
+                bus: virtio
+      volumes:
+        - name: rootdisk
+          containerDisk:
+            image: quay.io/containerdisks/fedora:latest
+        - name: cloudinitdisk
+          cloudInitNoCloud:
+            userData: |
+              #cloud-config
+              user: fedora
+              password: fedora123
+              chpasswd:
+                expire: false
+----
+
+WARNING: このラボマニフェストのパスワードはテスト専用です。他の VM には SSH 鍵または一意のシークレットを使用してください。
+
+ダウンロードしたファイルを適用し、VM を起動して、VMI の準備が整うまで待ちます。
+
+[source,bash,role=execute]
+----
+oc apply -f vm-with-instancetype.yaml
+virtctl start fedora-instancetype-change -n instancetype-change-demo
+oc wait --for=condition=Ready vmi/fedora-instancetype-change -n instancetype-change-demo --timeout=300s
+----
+
+== ステップ 2: 現在のプロファイルの記録
+
+VM に実行中の VMI があり、`u1.medium` を参照していることを確認します。
+
+[source,bash,role=execute]
+----
+oc get vmi fedora-instancetype-change -n instancetype-change-demo
+oc get vmi fedora-instancetype-change -n instancetype-change-demo -o jsonpath='{.metadata.uid}{"\n"}'
+oc get vm fedora-instancetype-change -n instancetype-change-demo -o jsonpath='{.spec.instancetype.kind}{" "}{.spec.instancetype.name}{"\n"}'
+----
+
+期待される結果:
+
+* VMI は `Running` と表示されます。変更後に実行中のインスタンスが置き換えられたかどうかを判別できるよう、その UID を記録します。
+* VM は `VirtualMachineClusterInstancetype` として `u1.medium` を参照しています。
+
+変更前のプロファイルと実行中の VMI を確認します。
+
+[source,bash,role=execute]
+----
+oc get virtualmachineclusterinstancetype u1.medium -o jsonpath='{.spec.cpu.guest}{" vCPU, "}{.spec.memory.guest}{" memory\n"}'
+oc get vm fedora-instancetype-change -n instancetype-change-demo -o jsonpath='{.status.instancetypeRef.controllerRevisionRef.name}{"\n"}'
+oc get vmi fedora-instancetype-change -n instancetype-change-demo -o yaml
+----
+
+コントローラーリビジョン名を記録します。VMI の出力で、`spec.domain.cpu` と `spec.domain.memory.guest` を記録します。`sockets`、`cores`、`threads` を乗算して、設定されている vCPU 数を求めます。変更後に比較できるよう、これらの変更前の値を保持します。
+
+ゲストからの見え方を記録するには、そのシリアルコンソールに接続します。
+
+[source,bash,role=execute]
+----
+virtctl console fedora-instancetype-change -n instancetype-change-demo
+----
+
+コンソールが空白の場合は、`Enter` を押して Fedora のログインプロンプトを表示します。
+`Ready` とマークされた VMI でも、ゲストを起動している最中の場合があります。
+ログインに失敗した場合は、cloud-init が完了するまで待ってから再試行してください。
+
+ラボマニフェストのパスワード `fedora123` を使用して、`fedora` としてサインインします。
+*ゲスト内で* 次のコマンドを実行します。
+
+[source,bash,role=execute]
+----
+nproc
+free -h
+----
+
+CPU 数と `total` メモリ値を記録します。`Ctrl+]` を押してコンソールから切断します。
+
+== ステップ 3: ターゲットプロファイルの確認
+
+[source,bash,role=execute]
+----
+oc get virtualmachineclusterinstancetype u1.large -o jsonpath='{.spec.cpu.guest}{" vCPU, "}{.spec.memory.guest}{" memory\n"}'
+----
+
+一般的な `u1.large` プロファイルでは、2 vCPU と 8Gi のゲストメモリが想定されます。オブジェクトが存在しない場合、またはその値が異なる場合、このラボのコマンドと期待される結果はそのままでは適用されません。続行する前に、期待されるプロファイルを持つクラスターを使用してください。
+
+== ステップ 4: Web コンソールでのインスタンスタイプの変更
+
+. OpenShift Web コンソールで、左上のパースペクティブスイッチャーを使用して *Virtualization* を選択します。左側のナビゲーションメニューから *VirtualMachines* を選択します。ツリービューで *Local cluster* を展開し、`instancetype-change-demo` プロジェクトを選択して、`fedora-instancetype-change` を開きます。
+. *Configuration* -> *Details* を選択します。
+. 現在のインスタンスタイプの CPU とメモリのテキストをクリックして、*Edit Instancetype* を開きます。
+. *Series* から *General Purpose* を選択し、*Size* から `large` を選択します。表示されるプロファイルが 2 CPU と 8Gi メモリであることを確認します。
+. *Save* をクリックします。
+
+*Save* をクリックしても、VM はリセット、停止、再起動されません。OpenShift が新しいインスタンスタイプを処理している間も、ゲストは実行を続けます。次のいずれかの結果になります。
+
+* クラスターとゲストが CPU とメモリ両方の変更のライブアップデートをサポートしている場合、OpenShift は追加の CPU とメモリをホットプラグします。ゲストは新しいプロファイルで実行を続けます。ライブマイグレーションによって、再起動せずに新しい launcher Pod に移動する場合があります。
+* 新しいプロファイルをライブで適用できない場合、ゲストは新しい CPU とメモリのプロファイル全体が適用されないまま実行を続けます。VM の詳細ページの VM 名の下に *Restart required* という警告が表示されます。展開すると理由を確認できます。同じ状態が VM の *YAML* タブの `status.conditions` の下に `type: RestartRequired` および `status: "True"` として表示されます。新しいプロファイルを適用するには、VM の詳細ページで *Actions* -> *Restart* を選択し、`Running` に戻るまで待機します。インスタンスタイプを保存しても、この再起動は自動的に実行されません。
+* ライブマイグレーションが開始されてもターゲット Pod をスケジュールできない場合、元のゲストは実行を続け、新しい Pod は `Pending` のままになります。ゲストは変更前の CPU とメモリのまま動作している可能性があり、*Restart required* の警告が表示されない場合があります。*検証* の説明に従って Pod の Events を確認してください。
+
+*検証* に進み、どの結果になったかを確認してください。Save 操作だけから実行中のゲストのリソースを推測しないでください。
+
+=== CLI による代替手順
+
+`oc` を使用して変更を行う場合は、Web コンソールの手順の代わりにこの手順を使用してください。インスタンスタイプ名にパッチを適用する前に、VM を停止してください。このラボの VM は `Manual` 実行戦略を使用しているため、再度起動するまで停止したままになります。
+
+[source,bash,role=execute]
+----
+virtctl stop fedora-instancetype-change -n instancetype-change-demo
+oc wait --for=delete vmi/fedora-instancetype-change -n instancetype-change-demo --timeout=180s
+oc patch vm/fedora-instancetype-change -n instancetype-change-demo --type merge -p '{"spec":{"instancetype":{"name":"u1.large"}}}'
+virtctl start fedora-instancetype-change -n instancetype-change-demo
+----
+
+このパッチは VM の既存の `spec.instancetype.kind` を保持します。この例では、`VirtualMachineClusterInstancetype` であることを前提としています。新しい VMI を確認する前に、VM が準備完了になるまで待機してください。
+
+[source,bash,role=execute]
+----
+oc wait --for=condition=Ready vmi/fedora-instancetype-change -n instancetype-change-demo --timeout=300s
+----
+
+== 検証
+
+変更後に VM の launcher Pod を確認します。
+
+[source,bash,role=execute]
+----
+oc get pods -n instancetype-change-demo -l kubevirt.io/domain=fedora-instancetype-change
+----
+
+元の launcher Pod が `Running` のままで、新しい launcher Pod が `Pending` になっている場合は、ライブマイグレーションが進行中であると考えられます。マイグレーションオブジェクトがあるか確認します。
+
+[source,bash,role=execute]
+----
+oc get vmim -n instancetype-change-demo
+----
+
+マイグレーションが進行中の場合、移行先の準備が整うまでゲストは元の Pod 上で実行され続けます。これは VM のリセットではありません。
+
+新しい Pod が `Pending` のままの場合は、続行する前にその Events でスケジューリングエラーやリソースエラーがないか確認します。
+
+[source,bash,role=execute]
+----
+oc describe pods -n instancetype-change-demo -l kubevirt.io/domain=fedora-instancetype-change
+----
+
+あるノードが Pod の Node Selector に一致せず、移行元ノードが Pod Anti-Affinity に違反していることが Events に記載されている場合、マイグレーションに適格な移行先がありません。OpenShift は、元のゲストが実行されたままの状態でタイムアウトして再試行することがあります。互換性のある移行先ノードを用意するか、この使い捨てのラボ VM を停止して起動し、ダウンタイムを伴って保存されたインスタンスタイプを適用してください。保留中のマイグレーションでは、必ずしも `RestartRequired` が設定されるわけではありません。
+
+Web コンソールで、VM の *YAML* タブを開き、*Reload* をクリックします。`spec.instancetype.name` が `u1.large` であることを確認します。CLI から同じ確認を行うには、次のコマンドを実行します。
+
+[source,bash,role=execute]
+----
+oc get vm fedora-instancetype-change -n instancetype-change-demo -o jsonpath='{.spec.instancetype.name}{"\n"}'
+oc get vm fedora-instancetype-change -n instancetype-change-demo -o jsonpath='{.status.instancetypeRef.controllerRevisionRef.name}{"\n"}'
+----
+
+コントローラーリビジョンの参照は、選択したインスタンスタイプの不変のスナップショットを識別します。その名前は、変更前に記録した参照とは異なっているはずです。次に、*実行中* の VMI を確認します。
+
+[source,bash,role=execute]
+----
+oc get vmi fedora-instancetype-change -n instancetype-change-demo -o yaml
+oc get vmi fedora-instancetype-change -n instancetype-change-demo -o jsonpath='{.metadata.uid}{"\n"}'
+----
+
+VMI UID を変更前に記録したものと比較します。同じであれば、実行中のインスタンスは置き換えられていません。異なっていれば、新しい VMI が作成されています。次に、`spec.domain.cpu` と `spec.domain.memory.guest` をターゲットのインスタンスタイプと比較します。この例では、CPU トポロジーの積が 2 vCPU になり、ゲストメモリは `8Gi` になるはずです。VM に保存したインスタンスタイプ名だけでは、実行中の VMI に新しいプロファイルが適用されていることは証明されません。
+
+[cols="1,2,2",options="header"]
+|===
+|確認項目 |変更前 (`u1.medium`) |変更後 (`u1.large`)
+
+|VM の `spec.instancetype.name`
+|`u1.medium`
+|`u1.large`
+
+|インスタンスタイプの `spec.cpu.guest`
+|1
+|2
+
+|VMI の vCPU (`sockets` × `cores` × `threads`)
+|1
+|2
+
+|インスタンスタイプおよび VMI のゲストメモリ
+|`4Gi`
+|`8Gi`
+|===
+
+VM 参照が変更されても VMI に古いプロファイルが表示されたままの場合は、変更が検証されたとみなさないでください。VM の状態とイベントを確認します。VM が `RestartRequired` を報告している場合は、ステップ 4 の説明に従って Web コンソールから再起動し、新しい VMI を確認します。マイグレーションが `Scheduling` で停止している場合は、Pod のスケジューリングエラーを解決するか、使い捨ての VM を停止してから起動して、ダウンタイムを伴いながら保存されたプロファイルを適用します。
+
+ゲストに再接続して、変更後の CPU とメモリの値を比較します。
+
+[source,bash,role=execute]
+----
+virtctl console fedora-instancetype-change -n instancetype-change-demo
+----
+
+コンソールが空白の場合は、`Enter` を押してログインプロンプトを表示します。
+ラボマニフェストのパスワード `fedora123` を使用して、`fedora` としてサインインします。
+*ゲスト内で* 次のコマンドを実行します。
+
+[source,bash,role=execute]
+----
+nproc
+free -h
+----
+
+結果を、変更前に記録した値と比較します。`nproc` の結果が `2` であれば、ゲストがターゲットの CPU 数を認識していることが確認できます。ゲストオペレーティングシステムが一部のメモリを予約するため、`free -h` で表示される `total` メモリは `8Gi` より少なくなる場合があります。ゲストに古い値が表示されたままの場合は、VM の状態と、お使いのリリースで再起動が必要かどうかを確認してください。切断するには `Ctrl+]` を押します。
+
+== クリーンアップ
+
+このチュートリアル用に作成したプロジェクトと使い捨ての VM を削除します。
+
+[source,bash,role=execute]
+----
+oc delete project instancetype-change-demo
+----
+
+== 追加リソース
+
+* xref:instancetype-preference.adoc[仮想マシン定義のインスタンスタイプとプリファレンス]
+* link:https://docs.redhat.com/en/documentation/openshift_container_platform/4.21/html/virtualization/creating-a-virtual-machine[OpenShift Virtualization ドキュメント: VM のインスタンスタイプの変更,window=_blank]
