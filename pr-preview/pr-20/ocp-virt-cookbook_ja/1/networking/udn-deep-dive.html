@@ -1,0 +1,2108 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>OpenShift Virtualization における User Defined Networks の詳細 :: OpenShift Virtualization cookbook</title>
+    <link rel="prev" href="udn-primary-networks.html">
+    <link rel="next" href="layer2-secondary.html">
+    <meta name="generator" content="Antora 3.2.0-alpha.12">
+    <link rel="stylesheet" href="../../../_/css/site.css">
+    <link rel="stylesheet" href="../../../_/css/vendor/tabs.css">
+    <link rel="stylesheet" href="../../../_/css/vendor/collapsible.css">
+    <link rel="stylesheet" href="../../../_/css/vendor/reading-time.css">
+    <link rel="stylesheet" href="../../../_/css/vendor/audio-transcript.css">
+    <link rel="stylesheet" href="../../../_/css/vendor/diagram-font.css">
+    <script>var uiRootPath = '../../../_'</script>
+  </head>
+  <body class="article">
+<header class="header">
+  <nav class="navbar">
+    <div class="navbar-brand">
+      <a class="navbar-item" href="https://www.redhat.com" target="_blank"><img src="../../../_/img/redhat-logo.png" height="40px" alt="Red Hat"></a>
+      <a class="navbar-item" style="font-size: 24px; color: white" href="../../..">OpenShift Virtualization cookbook</a>
+      <button class="navbar-burger" data-target="topbar-nav">
+        <span></span>
+        <span></span>
+        <span></span>
+      </button>
+    </div>
+    <div id="topbar-nav" class="navbar-menu">
+      <div class="navbar-end">
+        <a class="navbar-item" href="https://github.com/RedHatQuickCourses/REPLACEREPONAME/issues" target="_blank">Report Issues</a>
+      </div>
+    </div>
+  </nav>
+</header>
+<div class="body">
+<div class="nav-container" data-component="ocp-virt-cookbook_ja" data-version="1">
+  <aside class="nav">
+    <div class="panels">
+<div class="nav-panel-menu is-active" data-panel="menu">
+  <nav class="nav-menu">
+    <h3 class="title"><a href="../index.html">OpenShift Virtualization cookbook</a></h3>
+<ul class="nav-list">
+  <li class="nav-item" data-depth="0">
+<ul class="nav-list">
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="../index.html">はじめに</a>
+  </li>
+</ul>
+  </li>
+  <li class="nav-item" data-depth="0">
+<ul class="nav-list">
+  <li class="nav-item" data-depth="1">
+    <button class="nav-item-toggle"></button>
+    <a class="nav-link" href="../getting-started/index.html">スタートガイド</a>
+<ul class="nav-list">
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../getting-started/vm-quick-start.html">クイックスタート</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../getting-started/prerequisites.html">前提条件</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../getting-started/architecture-overview.html">アーキテクチャの概要</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../getting-started/install-openshift-virtualization.html">OpenShift Virtualization のインストール</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../getting-started/default-storage-class.html">ストレージ設定</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../getting-started/create-vm-web-console.html">Web コンソールを使用した VM の作成</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../getting-started/create-vm-cli-yaml.html">CLI からの VM の作成</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../getting-started/vm-lifecycle-states.html">VM ライフサイクルの状態</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../getting-started/virtctl-basics.html">Virtctl の基礎</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../getting-started/cloud-init-fundamentals.html">cloud-init の基礎</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../getting-started/cloud-init-deep-dive.html">Cloud-init 詳細解説</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../getting-started/installing-qemu-guest-agent.html">QEMU Guest Agent のインストール</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../getting-started/hosted-control-planes.html">Hosted Control Plane</a>
+  </li>
+</ul>
+  </li>
+</ul>
+  </li>
+  <li class="nav-item" data-depth="0">
+<ul class="nav-list">
+  <li class="nav-item" data-depth="1">
+    <button class="nav-item-toggle"></button>
+    <a class="nav-link" href="../storage/index.html">ストレージ設定</a>
+<ul class="nav-list">
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/choosing-storage-class.html">Storage Class の選択</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/creating-managing-storage-class.html">Storage Class の作成と管理</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/storage-profiles.html">Storage Profile</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/lvm-operator.html">LVM Operator のインストール</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/odf-ceph-storage.html">ODF/Ceph Storage</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/hostpath-provisioner.html">HostPath Provisioner</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/lvm-troubleshooting.html">LVM のトラブルシューティング</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/multi-disk-configuration.html">マルチディスク VM</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/expanding-vm-disk-size.html">VM ディスクサイズの拡張</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/cdi-operations.html">CDI Operations</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/disk-io-tuning.html">ディスク I/O チューニング</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/storage-profiles.html">Storage Profile</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/nfs-storage.html">VM 向け NFS ストレージ</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/live-migration-storage.html">ライブマイグレーションストレージ</a>
+  </li>
+</ul>
+  </li>
+</ul>
+  </li>
+  <li class="nav-item" data-depth="0">
+<ul class="nav-list">
+  <li class="nav-item" data-depth="1">
+    <button class="nav-item-toggle"></button>
+    <a class="nav-link" href="index.html">ネットワーク構成</a>
+<ul class="nav-list">
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="static-ip-configuration.html">静的 IP の設定</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="dual-stack-vms.html">デュアルスタック IPv4/IPv6 VM</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="cloud-init-troubleshooting.html">cloud-init トラブルシューティング</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="udn-primary-networks.html">UDN プライマリネットワーク</a>
+  </li>
+  <li class="nav-item is-current-page" data-depth="2">
+    <a class="nav-link" href="udn-deep-dive.html">UDN の詳細</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="layer2-secondary.html">Layer 2 セカンダリーネットワーク</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="localnet-secondary.html">CUDN を使用した Localnet セカンダリーネットワーク</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="localnet-vlan.html">NAD を使用した VLAN 対応の localnet セカンダリーネットワーク</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="cudn-localnet-vlan.html">CUDN を使用した VLAN 対応の localnet セカンダリーネットワーク</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="linux-bridges.html">Linux bridge</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="sriov-secondary.html">SR-IOV セカンダリーネットワーク</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="network-policies-vms.html">VM の Network Policy</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="metallb-loadbalancer.html">VM 向け MetalLB ロードバランサー</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="vm-ingress-routes.html">VM Ingress および Routes</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="ovs-bridge-troubleshooting.html">Localnet ネットワークのトラブルシューティング</a>
+  </li>
+</ul>
+  </li>
+</ul>
+  </li>
+  <li class="nav-item" data-depth="0">
+<ul class="nav-list">
+  <li class="nav-item" data-depth="1">
+    <button class="nav-item-toggle"></button>
+    <a class="nav-link" href="../vm-configuration/index.html">仮想マシンの設定</a>
+<ul class="nav-list">
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/remote-access-linux-vms.html">Linux 仮想マシンへのリモートアクセス</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/remote-access-windows-vms.html">RDP を使用した Windows VM へのリモートアクセス</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/ssh-access-windows-vms.html">SSH 経由での Windows VM へのリモートアクセス</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/vm-file-transfer.html">VM ファイル転送</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/internal-dns-for-vms.html">VM の内部 DNS</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/remote-access-linux-troubleshooting.html">Linux VM リモートアクセスのトラブルシューティング</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/vm-templates.html">仮想マシンテンプレート</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/instancetype-preference.html">インスタンスタイプとプリファレンス</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/change-vm-instancetype.html">既存の VM のインスタンスタイプの変更</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/windows-vm-virtio-drivers.html">VirtIO ドライバーを使用した Windows VM のデプロイ</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/legacy-windows-versions.html">レガシー Windows バージョン</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/infrastructure-node-placement.html">Infrastructure 配置戦略</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/node-placement-affinity.html">ノードの配置と Affinity</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/scheduling-tolerations-taints.html">Toleration と Taint を使用したスケジューリング</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/hyperconverged-configuration.html">HyperConverged の設定</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/hotplug-volumes-interfaces.html">ボリュームとインターフェースのホットプラグ詳細解説</a>
+  </li>
+</ul>
+  </li>
+</ul>
+  </li>
+  <li class="nav-item" data-depth="0">
+<ul class="nav-list">
+  <li class="nav-item" data-depth="1">
+    <button class="nav-item-toggle"></button>
+    <a class="nav-link" href="../performance/index.html">VM パフォーマンスチューニング</a>
+<ul class="nav-list">
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../performance/resource-limits-qos.html">Resource limits と QoS</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../performance/cpu-pinning.html">専用 CPU 配置</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../performance/numa-hugepages.html">NUMA と Hugepages</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../performance/realtime-vms.html">リアルタイム VM</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../performance/vm-monitoring-metrics.html">VM のモニタリングとメトリクス</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../performance/nested-virtualization.html">Nested Virtualization</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../performance/windows-vm-optimization.html">Windows VM の最適化</a>
+  </li>
+</ul>
+  </li>
+</ul>
+  </li>
+  <li class="nav-item" data-depth="0">
+<ul class="nav-list">
+  <li class="nav-item" data-depth="1">
+    <button class="nav-item-toggle"></button>
+    <a class="nav-link" href="../vm-lifecycle/index.html">VM のライフサイクル管理</a>
+<ul class="nav-list">
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-lifecycle/boot-order-boot-sources.html">VM のブート順序とブートソース</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-lifecycle/custom-golden-images.html">カスタムゴールデンイメージ</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-lifecycle/windows-golden-images.html">Windows ゴールデンイメージ</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-lifecycle/automated-golden-image-pipeline.html">自動化されたゴールデンイメージパイプライン</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-lifecycle/import-qcow2-boot-volume.html">qcow2 ブートボリュームのインポート</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-lifecycle/cloning-vms.html">VM のクローン作成</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-lifecycle/vm-snapshots.html">VM スナップショット</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-lifecycle/vm-export-import.html">VM のエクスポートとインポート</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-lifecycle/live-migration.html">ライブマイグレーション</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-lifecycle/migrate-from-vmware-mtv.html">VMware からの移行 (MTV)</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-lifecycle/golden-images-troubleshooting.html">ゴールデンイメージトラブルシューティング</a>
+  </li>
+</ul>
+  </li>
+</ul>
+  </li>
+  <li class="nav-item" data-depth="0">
+<ul class="nav-list">
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="../manifests/index.html">マニフェスト</a>
+  </li>
+</ul>
+  </li>
+  <li class="nav-item" data-depth="0">
+<ul class="nav-list">
+  <li class="nav-item" data-depth="1">
+    <button class="nav-item-toggle"></button>
+    <a class="nav-link" href="../api/index.html">API ガイド</a>
+<ul class="nav-list">
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../api/api-component-overview.html">API コンポーネントの概要</a>
+  </li>
+</ul>
+  </li>
+</ul>
+  </li>
+  <li class="nav-item" data-depth="0">
+<ul class="nav-list">
+  <li class="nav-item" data-depth="1">
+    <button class="nav-item-toggle"></button>
+    <a class="nav-link" href="../agentic-vm-management/index.html">AI エージェントによる VM 管理</a>
+<ul class="nav-list">
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../agentic-vm-management/getting-started.html">rh-virt の開始</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../agentic-vm-management/natural-language-vm-create.html">自然言語による VM 作成</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../agentic-vm-management/ai-vm-lifecycle.html">AI VM ライフサイクル操作</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../agentic-vm-management/vm-clone.html">VM のクローン作成</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../agentic-vm-management/ai-vm-snapshot-management.html">VM スナップショット管理</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../agentic-vm-management/ai-vm-rebalance.html">VM のリバランスとライブマイグレーション</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../agentic-vm-management/ai-skill-chaining.html">Day-2 スキルチェイニング</a>
+  </li>
+</ul>
+  </li>
+</ul>
+  </li>
+  <li class="nav-item" data-depth="0">
+<ul class="nav-list">
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="../appendix/glossary.html">Glossary</a>
+  </li>
+</ul>
+  </li>
+</ul>
+  </nav>
+</div>
+<div class="nav-panel-explore" data-panel="explore">
+  <div class="context">
+    <span class="title">OpenShift Virtualization cookbook</span>
+    <span class="version">1</span>
+  </div>
+  <ul class="components">
+    <li class="component is-current">
+      <a class="title" href="../index.html">OpenShift Virtualization cookbook</a>
+      <ul class="versions">
+        <li class="version is-current is-latest">
+          <a href="../index.html">1</a>
+        </li>
+      </ul>
+    </li>
+  </ul>
+</div>
+    </div>
+  </aside>
+</div>
+<main class="article">
+<div class="toolbar" role="navigation">
+<button class="nav-toggle"></button>
+  <a href="../index.html" class="home-link"></a>
+<nav class="breadcrumbs" aria-label="breadcrumbs">
+  <ul>
+    <li><a href="../index.html">OpenShift Virtualization cookbook</a></li>
+    <li><a href="index.html">ネットワーク構成</a></li>
+    <li><a href="udn-deep-dive.html">UDN の詳細</a></li>
+  </ul>
+</nav>
+</div>
+  <div class="content">
+<aside class="toc sidebar" data-title="Contents" data-levels="2">
+  <div class="toc-menu"></div>
+</aside>
+<article class="doc">
+<h1 class="page">OpenShift Virtualization における User Defined Networks の詳細</h1>
+<div class="sect1">
+<h2 id="_概要"><a class="anchor" href="#_概要"></a>概要</h2>
+<div class="sectionbody">
+<div class="paragraph">
+<p>User Defined Networks (UDN) を使用すると、クラスターのデフォルト Pod ネットワークを、宣言的に記述したネットワークで置き換えたり拡張したりできます。OVN-Kubernetes は各 UDN を OVN 内の独立した論理ネットワークとして実装し、それぞれに独自の論理スイッチ、ルーター、IP アドレス管理、分離境界を持ちます。これは Pod よりも仮想マシンにとって重要です。VM は安定したアドレスを期待し、ノード間でライブマイグレーションを行い、クラスターのデフォルトネットワークがまったく到達しないネットワークに接続する必要があることが多いためです。</p>
+</div>
+<div class="paragraph">
+<p>この詳細解説では、OVN-Kubernetes 内で UDN がどのように構築されるか、トポロジと IPAM の選択によって VM の動作がどのように変わるか、そして VM が UDN に依存するようになった後に UDN をどのように運用するかを説明します。デュアルスタックサブネット、Primary UDN と localnet セカンダリーインターフェースの組み合わせ、Primary UDN 上の Network Policy、複数の namespace 間で 1 つのネットワークを共有するための <code>ClusterUserDefinedNetwork</code> について説明します。</p>
+</div>
+<div class="paragraph">
+<p>短い単一シナリオのウォークスルーについては、<a href="udn-primary-networks.html" class="xref page">UDN を使用した Layer 2 プライマリネットワークの設定</a> から始め、詳細が必要なときにここに戻ってください。</p>
+</div>
+<div class="paragraph">
+<p>このページには、コアとなるウォークスルーとオプションの詳細解説が含まれています。ステップ 1〜4 では Primary UDN VM を作成して検証します。ステップ 5〜8 では localnet、Network Policy、共有 CUDN、デュアルスタックネットワーキングについて説明します。アーキテクチャ、運用、意思決定のセクションはリファレンス資料です。不要なオプションのシナリオはスキップしてください。</p>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="_学習内容"><a class="anchor" href="#_学習内容"></a>学習内容</h2>
+<div class="sectionbody">
+<div class="ulist">
+<ul>
+<li>
+<p>OVN-Kubernetes が <code>UserDefinedNetwork</code> リソースを OVN の論理スイッチ、ルーター、ポートに変換する仕組み</p>
+</li>
+<li>
+<p>VM ワークロードにおいて Layer 2 が Layer 3 より優れているケースと、各トポロジーのコスト</p>
+</li>
+<li>
+<p>2 つの IPAM モードと永続的なライフサイクルの動作、および <code>IPAMClaim</code> が再起動やライブマイグレーションを通じて VM アドレスを安定して維持する仕組み</p>
+</li>
+<li>
+<p>同じ VM 上で Primary UDN と localnet セカンダリーインターフェースを組み合わせる方法</p>
+</li>
+<li>
+<p>Primary UDN における Network Policy と <code>k8s.ovn.org/open-default-ports</code> アノテーションの仕組み</p>
+</li>
+<li>
+<p><code>ClusterUserDefinedNetwork</code> を使用して複数の namespace 間で 1 つのネットワークを共有する方法</p>
+</li>
+<li>
+<p>IPAM クレームのトラブルシューティング、UDN の健全性の監視、アドレスが不足する前にサブネットのサイズを決める方法</p>
+</li>
+<li>
+<p>UDN と localnet および Linux bridge ネットワークの比較、および <code>NetworkAttachmentDefinition</code> ベースのネットワークからの移行方法</p>
+</li>
+</ul>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="_前提条件"><a class="anchor" href="#_前提条件"></a>前提条件</h2>
+<div class="sectionbody">
+<div class="ulist">
+<ul>
+<li>
+<p>OpenShift Virtualization Operator がインストールされた OpenShift 4.18+ クラスター</p>
+</li>
+<li>
+<p>ライブマイグレーションのセクションを実行する場合は、<code>ReadWriteMany</code> をサポートする <code>StorageClass</code> が必要です。どちらの VM の例でもこれを要求しています。使用しているクラスが <code>ReadWriteOnce</code> のみをサポートしている場合は、各 DataVolumeTemplate の Access Mode を変更し、ライブマイグレーションをスキップしてください。</p>
+</li>
+<li>
+<p>クラスターネットワークプラグインとしての OVN-Kubernetes</p>
+</li>
+<li>
+<p><code>ClusterUserDefinedNetwork</code> および OVN データベースの検査に必要なクラスター管理者アクセス</p>
+</li>
+<li>
+<p>インストール済みでログイン済みの CLI ツール: <code>oc</code>、<code>virtctl</code></p>
+</li>
+<li>
+<p><code>openshift-virtualization-os-images</code> namespace で <code>DataSource</code> として利用可能な Fedora ブートソース</p>
+</li>
+<li>
+<p><a href="udn-primary-networks.html" class="xref page">UDN を使用した Layer 2 プライマリネットワークの設定</a> の基本を理解していること</p>
+</li>
+</ul>
+</div>
+<div class="paragraph">
+<p>UDN API がクラスターによって提供されていることを確認します:</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc api-resources | grep -E 'userdefinednetworks|clusteruserdefinednetworks|ipamclaims'</code></pre>
+</div>
+</div>
+<div class="listingblock">
+<div class="title">出力例</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-text hljs" data-lang="text">userdefinednetworks                              k8s.ovn.org/v1                true    UserDefinedNetwork
+clusteruserdefinednetworks                       k8s.ovn.org/v1                false   ClusterUserDefinedNetwork
+ipamclaims                                       k8s.cni.cncf.io/v1alpha1      true    IPAMClaim</code></pre>
+</div>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="_ovn_kubernetes_内の_udn_アーキテクチャ"><a class="anchor" href="#_ovn_kubernetes_内の_udn_アーキテクチャ"></a>OVN-Kubernetes 内の UDN アーキテクチャ</h2>
+<div class="sectionbody">
+<div class="paragraph">
+<p><code>UserDefinedNetwork</code> はリクエストであり、実装ではありません。2 つのコントローラーがこれに対して動作します。</p>
+</div>
+<div class="paragraph">
+<p><code>ovnkube-control-plane</code> の UDN コントローラーはリソースを検証し、同じ namespace に同じ名前の <code>NetworkAttachmentDefinition</code> をレンダリングします。その NAD には、トポロジー、サブネット、ロール、MTU を記述する <code>ovn-k8s-cni-overlay</code> CNI 設定が含まれます。NAD は UDN によって所有されているため、UDN を削除すると NAD も削除されます。</p>
+</div>
+<div class="paragraph">
+<p>次に、各 <code>ovnkube-node</code> Pod 内のネットワークコントローラーがそのネットワークの OVN 論理トポロジーを構築し、Pod をそこに接続します。作成されるすべての論理エンティティにはネットワークにちなんだ名前が付けられ、外部 ID でタグ付けされるため、トラブルシューティング時にデータベースが読みやすくなります。</p>
+</div>
+<div class="paragraph">
+<p>Layer 2 Primary UDN の結果は次のようになります。</p>
+</div>
+<div class="listingblock">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-text hljs" data-lang="text">  Namespace: udn-primary-vm-guests   (label k8s.ovn.org/primary-user-defined-network: "")
+  UserDefinedNetwork: udn-primary   topology: Layer2   role: Primary
+
+          node-1                                    node-2
+  +----------------------------+            +----------------------------+
+  |     virt-launcher pod      |            |     virt-launcher pod      |
+  |   eth0      default net    |            |   eth0      default net    |
+  |   ovn-udn1  udn-primary    |            |   ovn-udn1  udn-primary    |
+  +------+---------------+-----+            +-----+---------------+------+
+         |               |                        |               |
+     br-int (OVS)        |                        |          br-int (OVS)
+         |               |                        |               |
+         |       +-------+------------------------+-------+       |
+         |       |  udn-primary logical switch            |       |
+         |       |  one switch shared by every node       |       |
+         |       +-------------------+--------------------+       |
+         |                           |                            |
+         |              udn-primary cluster router                |
+         |                           |                            |
+         |         +-----------------+-----------------+          |
+         |         |                                   |          |
+         |   gateway router node-1          gateway router node-2 |
+         |         |                                   |          |
+         |     node-1 VRF + br-ex             node-2 VRF + br-ex  |
+         |                                                        |
+      default cluster network (eth0) stays attached for kubelet probes,
+      health checks, and access to the Kubernetes API</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>その図の 3 つのポイントが、VM での UDN の動作の大部分を決定づけます。</p>
+</div>
+<div class="paragraph">
+<p>Pod は 2 つのインターフェースを保持します。<code>eth0</code> はデフォルトのクラスターネットワークに残り、<code>ovn-udn1</code> は UDN を伝送します。<code>l2bridge</code> ネットワークバインディングプラグインがゲスト NIC を <code>ovn-udn1</code> にブリッジするため、VM からは UDN インターフェースのみが見えます。デフォルトのインターフェースは、kubelet Probe や virt-launcher プロセス自体のために引き続き存在し、OVN-Kubernetes によって他の namespace から到達できないように分離されています。</p>
+</div>
+<div class="paragraph">
+<p>各 Primary UDN は、ワークロードが存在するすべてのノード上で Linux VRF デバイスを取得します。UDN のルーティングはメインのルーティングテーブルではなくその VRF 内に存在するため、2 つの UDN が重複するサブネットを衝突することなく使用できます。</p>
+</div>
+<div class="paragraph">
+<p>Egress はノードごとのゲートウェイルーターを経由して外部に出ます。UDN の North-South トラフィックはデフォルトネットワークのゲートウェイルーターを通過しないため、egress IP、egress ファイアウォール、ゲートウェイ設定はネットワークごとに評価されます。</p>
+</div>
+<div class="sect2">
+<h3 id="_生成された_networkattachmentdefinition_の検査"><a class="anchor" href="#_生成された_networkattachmentdefinition_の検査"></a>生成された NetworkAttachmentDefinition の検査</h3>
+<div class="admonitionblock note">
+<table>
+<tr>
+<td class="icon">
+<i class="fa icon-note" title="Note"></i>
+</td>
+<td class="content">
+このセクションおよび次のセクションのコマンドは、ステップ 1 で構築した <code>udn-primary-vm-guests</code> namespace と <code>udn-primary</code> ネットワークを検査します。これらのコマンドはそのステップの後に実行するか、既存の UDN の名前に置き換えて実行してください。
+</td>
+</tr>
+</table>
+</div>
+<div class="paragraph">
+<p>UDN を作成した後、生成された NAD を読み取ります。CNI 設定内の <code>netAttachDefName</code> および <code>name</code> フィールドは、他のすべてのコンポーネントが参照するネットワーク ID です。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc get net-attach-def -n udn-primary-vm-guests -o jsonpath='{.items[0].spec.config}' | python3 -m json.tool</code></pre>
+</div>
+</div>
+<div class="listingblock">
+<div class="title">出力例</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-json hljs" data-lang="json">{
+    "cniVersion": "1.0.0",
+    "type": "ovn-k8s-cni-overlay",
+    "name": "udn-primary-vm-guests.udn-primary",
+    "netAttachDefName": "udn-primary-vm-guests/udn-primary",
+    "topology": "layer2",
+    "role": "primary",
+    "subnets": "192.168.100.0/24",
+    "allowPersistentIPs": true
+}</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p><code>name</code> フィールドは OVN ネットワーク名です。このネットワークの論理スイッチ、ルーター、ポートにこの名前が付与されるため、UDN 名は短くわかりやすいものにしてください。</p>
+</div>
+</div>
+<div class="sect2">
+<h3 id="_ovn_northbound_データベースの確認"><a class="anchor" href="#_ovn_northbound_データベースの確認"></a>OVN Northbound データベースの確認</h3>
+<div class="paragraph">
+<p>OpenShift は OVN をインターコネクトモードで実行しているため、各ノードは独自のノースバウンドデータベースを保持します。ネットワーク上で VM を実行しているノードを選択し、その論理スイッチを一覧表示します:</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">NODE=$(oc get pods -n udn-primary-vm-guests -l kubevirt.io=virt-launcher -o jsonpath='{.items[0].spec.nodeName}')
+OVNPOD=$(oc get pods -n openshift-ovn-kubernetes -l app=ovnkube-node \
+  --field-selector "spec.nodeName=$NODE" -o jsonpath='{.items[0].metadata.name}')
+printf 'Node: %s\nOVN pod: %s\n' "$NODE" "$OVNPOD"</code></pre>
+</div>
+</div>
+<div class="listingblock">
+<div class="title">出力例</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-text hljs" data-lang="text">Node: worker-1
+OVN pod: ovnkube-node-rpqns</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>以降の <code>oc exec</code> コマンドでも同じターミナルを使用し続け、<code>$OVNPOD</code> が定義された状態を維持します:</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc exec -n openshift-ovn-kubernetes "$OVNPOD" -c nbdb -- ovn-nbctl ls-list</code></pre>
+</div>
+</div>
+<div class="listingblock">
+<div class="title">出力例</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-text hljs" data-lang="text">8c0a4a20-...    (udn-primary-vm-guests.udn-primary_ovn_layer2_switch)
+3f9e1b77-...    (ext_node-1)
+a1d2c3e4-...    (node-1)</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>VM ポートを保持するスイッチは、ネットワークにちなんで名付けられています。ポートを一覧表示して VM を見つけます:</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc exec -n openshift-ovn-kubernetes "$OVNPOD" -c nbdb -- \
+  ovn-nbctl --columns=name,addresses,external_ids list Logical_Switch_Port | grep -A2 udn-primary-vm-guests</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>VM の論理スイッチポートには、<code>k8s.ovn.org/vm</code> および <code>k8s.ovn.org/namespace</code> 外部 ID が含まれます。OVN-Kubernetes はこれらの ID を使用してライブマイグレーション中に VM のネットワーク状態を検索し、再プログラムするため、VM ポートは通常の Pod ポートとは異なる方法で追跡されます。</p>
+</div>
+<div class="admonitionblock note">
+<table>
+<tr>
+<td class="icon">
+<i class="fa icon-note" title="Note"></i>
+</td>
+<td class="content">
+<code>ovn-nbctl</code> の出力は読み取り専用の診断データとして扱ってください。本番クラスター上で OVN オブジェクトを手動で変更しないでください。コントローラーがそれらの整合性をとるため、変更は元に戻されるか、ネットワーク状態が破損します。
+</td>
+</tr>
+</table>
+</div>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="_トポロジーの選択_layer_2_と_layer_3"><a class="anchor" href="#_トポロジーの選択_layer_2_と_layer_3"></a>トポロジーの選択: Layer 2 と Layer 3</h2>
+<div class="sectionbody">
+<div class="paragraph">
+<p><code>topology</code> フィールドはイミュータブルです。これを変更するには UDN を削除する必要があり、つまり接続されているすべてのワークロードを削除することになるため、最初の VM が起動する前に決定してください。</p>
+</div>
+<div class="paragraph">
+<p>Layer 2 では、すべてのノードで共有される 1 つの論理スイッチが作成されます。ネットワーク上のすべてのワークロードは、どのノードで実行されているかに関係なく、同じブロードキャストドメインおよび同じサブネット内に配置されます。OVN はフラッディングする代わりに ARP および近隣探索にローカルで応答するため、共有セグメントは物理 VLAN のようなブロードキャスト負荷を生成しません。</p>
+</div>
+<div class="paragraph">
+<p>Layer 3 では、ノードごとに 1 つのセグメントが作成され、それぞれが親 CIDR から切り出された独自のサブネットを持ち、それらの間でルーティングが行われます。これは、デフォルトのクラスターネットワークの仕組みを反映しています。Pod は、配置されたノードに割り当てられたサブネットからアドレスを取得します。</p>
+</div>
+<table class="tableblock frame-all grid-all stretch">
+<colgroup>
+<col style="width: 20%;">
+<col style="width: 40%;">
+<col style="width: 40%;">
+</colgroup>
+<thead>
+<tr>
+<th class="tableblock halign-left valign-top">項目</th>
+<th class="tableblock halign-left valign-top">Layer 2</th>
+<th class="tableblock halign-left valign-top">Layer 3</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">アドレス空間</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">クラスター全体で 1 つのサブネット</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">ノードごとの <code>hostSubnet</code> ブロックに分割された親 CIDR</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">再スケジュール時のアドレス</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">サブネットはすべてのノードで利用可能。アドレスの保持には永続的 IPAM が必要</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">ワークロードが別のノードに移動するとアドレスが変更される可能性がある</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">永続的 IPAM</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>ipam.lifecycle: Persistent</code> によりサポート</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">利用不可。<code>spec.layer3</code> には <code>ipam</code> フィールドがない</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">ライブマイグレーション</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">永続的 IPAM によりアドレスが安定して維持される</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">アドレスが変更される可能性がある。永続的 IPAM は利用不可</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">East-West パス</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">論理スイッチ内でスイッチングされる</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">ネットワークのクラスタールーター経由でルーティングされる</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">スケール特性</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">サブネットサイズがクラスター全体を制限する</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">ノード数に応じてスケールし、ノードあたりの <code>hostSubnet</code> サイズによって制限される</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">代表的な用途</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">VM、アプライアンス、ハードコードされた IP やライセンスされた IP を持つもの</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">アドレスを使い捨てとして扱う水平スケーリングされた Pod ワークロード</p></td>
+</tr>
+</tbody>
+</table>
+<div class="paragraph">
+<p>アドレスがアイデンティティの一部である VM には、永続的 IPAM を備えた Layer 2 を使用します。Layer 2 を使用すると、アドレスはすべてのノードで有効になり、永続的ライフサイクルによって再起動やマイグレーションをまたいで割り当てが保持されます。ワークロードがノード固有のアドレスを許容でき、ノードごとのサブネット集約のメリットを受けられる場合は、Layer 3 を選択してください。</p>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="_ipam_モード"><a class="anchor" href="#_ipam_モード"></a>IPAM モード</h2>
+<div class="sectionbody">
+<div class="paragraph">
+<p><code>ipam</code> セクションは、<code>spec.layer2</code> (および CUDN の localnet 設定) にのみ存在します。このセクションには、<code>mode</code> と <code>lifecycle</code> の 2 つのフィールドがあります。</p>
+</div>
+<div class="paragraph">
+<p>デフォルトは <code>mode: Enabled</code> です。OVN-Kubernetes はすべてのアタッチメントに対して <code>subnets</code> からアドレスを割り当て、それを OVN にプログラムして、IP ポートセキュリティーを適用します。Service、Network Policy、IP でワークロードを選択するその他の機能はすべて正常に動作します。</p>
+</div>
+<div class="paragraph">
+<p><code>mode: Disabled</code> はアドレスの割り当てを無効にします。OVN は MAC を割り当てて Layer 2 接続を提供し、ユーザーはゲスト内でアドレスを設定します。これは <code>role: Secondary</code> でのみ有効であり、<code>subnets</code> は省略する必要があります。ワークロードのアドレスを把握することに依存する機能 (Service、Network Policy、IP ポートセキュリティなど) は、そのネットワーク上で動作しなくなります。外部の DHCP サーバーまたは静的なアドレスの割り当て計画がアドレス空間を所有している場合に使用します。</p>
+</div>
+<div class="paragraph">
+<p><code>lifecycle: Persistent</code> は <code>mode: Enabled</code> の代替ではなく、追加機能です。設定すると、割り当てられたアドレスは Pod よりも長く存続する <code>IPAMClaim</code> オブジェクトに記録されます。同じ VM の新しい Pod は、新しいアドレスを要求する代わりにそのクレームを再利用します。Layer 2 設定は次のようになります。</p>
+</div>
+<div class="listingblock">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-yaml hljs" data-lang="yaml">layer2:
+  ipam:
+    mode: Enabled
+    lifecycle: Persistent</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>VM のクレームのライフサイクルは次のように進みます。</p>
+</div>
+<div class="olist arabic">
+<ol class="arabic">
+<li>
+<p>NAD に <code>allowPersistentIPs</code> が設定されているネットワーク上に VM を作成します。</p>
+</li>
+<li>
+<p>KubeVirt は VM とネットワークにちなんだ名前の <code>IPAMClaim</code> を作成し、virt-launcher Pod のネットワーク選択からそれを参照します。</p>
+</li>
+<li>
+<p>OVN-Kubernetes がアドレスを割り当て、クレームの <code>status.ips</code> に書き込み、所有する Pod を記録します。</p>
+</li>
+<li>
+<p>VM が再起動またはマイグレーションされます。新しい virt-launcher Pod が同じクレームを参照するため、OVN-Kubernetes は記録されたアドレスを再利用します。</p>
+</li>
+<li>
+<p><code>VirtualMachine</code> を削除します。KubeVirt がクレームを削除し、アドレスがプールに解放されます。</p>
+</li>
+</ol>
+</div>
+<div class="paragraph">
+<p>停止した VM はクレームを保持します。VM が停止している間もアドレスは予約されたままになります。これは、DNS レコードが指すサーバーにとって望ましい動作ですが、VM を削除せずに放置した場合に注意が必要なリークでもあります。</p>
+</div>
+<div class="sect2">
+<h3 id="_サブネット内のアドレス範囲の予約"><a class="anchor" href="#_サブネット内のアドレス範囲の予約"></a>サブネット内のアドレス範囲の予約</h3>
+<div class="paragraph">
+<p>最近のリリースでは、Layer 2 サブネットを複数の領域に分割する 3 つのフィールドが追加されています。これらを使用する前に、クラスターがこれらを提供しているかどうかを確認してください。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc explain userdefinednetwork.spec.layer2 --recursive | grep -E 'reservedSubnets|infrastructureSubnets|defaultGatewayIPs'</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>これらのフィールドが存在する場合、自身で管理する範囲から自動割り当てを除外できます。</p>
+</div>
+<div class="listingblock">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-yaml hljs" data-lang="yaml">layer2:
+  role: Primary
+  subnets:
+    - "10.210.0.0/16"
+  infrastructureSubnets:
+    - "10.210.0.0/24"
+  reservedSubnets:
+    - "10.210.1.0/24"
+  defaultGatewayIPs:
+    - "10.210.0.1"
+  ipam:
+    mode: Enabled
+    lifecycle: Persistent</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p><code>infrastructureSubnets</code> は、ゲートウェイやノードごとの管理ポートなど、OVN-Kubernetes インフラストラクチャ用の CIDR を識別します。これらの CIDR が十分なアドレスを提供しない場合、OVN-Kubernetes は設定された <code>subnets</code> にフォールバックできるため、ネットワークに合わせてインフラストラクチャの範囲のサイズを設定してください。<code>reservedSubnets</code> は、明示的なリクエストを許可しつつ、自動割り当てから範囲を除外します。<code>defaultGatewayIPs</code> は、プラットフォームに選択させるのではなく、ゲートウェイアドレスを固定します。これらのフィールドがない場合、OVN-Kubernetes は設定されたサブネットからインフラストラクチャアドレスを選択し、正確な割り当てはプラットフォームによって管理されます。</p>
+</div>
+<div class="admonitionblock note">
+<table>
+<tr>
+<td class="icon">
+<i class="fa icon-note" title="Note"></i>
+</td>
+<td class="content">
+サブネットレイアウトは不変であるため、これらのフィールドも事実上不変です。ネットワークの作成時に設定してください。
+</td>
+</tr>
+</table>
+</div>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="_プライマリロールとセカンダリーロール"><a class="anchor" href="#_プライマリロールとセカンダリーロール"></a>プライマリロールとセカンダリーロール</h2>
+<div class="sectionbody">
+<div class="paragraph">
+<p><code>role: Primary</code> は、namespace 内のすべてのワークロードのデフォルト Pod ネットワークを置き換えます。namespace は作成時に <code>k8s.ovn.org/primary-user-defined-network</code> ラベルを持っている必要があり、UDN は最初の Pod の前に存在している必要があり、1 つの namespace に設定できるプライマリネットワークは 1 つだけです。</p>
+</div>
+<div class="paragraph">
+<p><code>role: Secondary</code> はインターフェースを追加します。ワークロードは <code>k8s.v1.cni.cncf.io/networks</code> アノテーションを使用してオプトインするか、VM 内で <code>spec.template.spec.networks</code> のネットワークを参照してオプトインします。デフォルトの Pod ネットワークはプライマリのまま維持されます。</p>
+</div>
+<table class="tableblock frame-all grid-all stretch">
+<colgroup>
+<col style="width: 20%;">
+<col style="width: 40%;">
+<col style="width: 40%;">
+</colgroup>
+<thead>
+<tr>
+<th class="tableblock halign-left valign-top">動作</th>
+<th class="tableblock halign-left valign-top">Primary</th>
+<th class="tableblock halign-left valign-top">Secondary</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">アタッチメント</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">namespace 内のすべての Pod に自動適用</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">ワークロードごとに明示的に指定</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">ゲスト内のデフォルトルート</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">UDN ゲートウェイを指す</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">ゲスト内で設定しない限り変更されない</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Kubernetes Services</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">UDN から到達可能。VM をエンドポイントとして選択可能</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">セカンダリーインターフェースでは提供されない</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">namespace の分離</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">強制される。他の namespace はネットワークに到達できない</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">トポロジーとポリシーに依存する</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">namespace あたりの数</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">1 つ</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">複数</p></td>
+</tr>
+</tbody>
+</table>
+<div class="paragraph">
+<p>一般的な本番環境のレイアウトでは、クラスターが管理するトラフィックと Service 用の Primary UDN と、アプリケーションのクライアントが存在する VLAN 用の localnet セカンダリーの両方を使用します。</p>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="_ステップ_1_layer_2_primary_udn_の作成"><a class="anchor" href="#_ステップ_1_layer_2_primary_udn_の作成"></a>ステップ 1: Layer 2 Primary UDN の作成</h2>
+<div class="sectionbody">
+<div class="paragraph">
+<p>Primary UDN ラベルを使用して namespace を作成します。<code>ValidatingAdmissionPolicy</code> は後でこのラベルを追加または削除することを拒否するため、このラベルなしで既存の namespace を変換することはできません。</p>
+</div>
+<div class="admonitionblock note">
+<table>
+<tr>
+<td class="icon">
+<i class="fa icon-note" title="Note"></i>
+</td>
+<td class="content">
+この namespace と UDN は、<a href="udn-primary-networks.html" class="xref page">UDN を使用した Layer 2 プライマリネットワークの設定</a> と同じ名前とサブネットを使用します。そのチュートリアルを完了した場合は、<code>oc get userdefinednetwork udn-primary -n udn-primary-vm-guests -o jsonpath='{.spec.layer2.ipam.lifecycle}'</code> が <code>Persistent</code> を返す場合にのみ既存のリソースを保持してください。UDN 設定は不変です。フィールドがない場合は、永続化の手順に新しい namespace と UDN を使用してください。
+</td>
+</tr>
+</table>
+</div>
+<div class="paragraph">
+<p><a href="_attachments/udn-deep-dive/udn-primary-namespace.yaml" class="xref attachment">udn-primary-namespace.yaml のダウンロード</a></p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc apply -f - &lt;&lt;EOF
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: udn-primary-vm-guests
+  labels:
+    k8s.ovn.org/primary-user-defined-network: ""
+EOF</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>ネットワークを作成します。永続的 IPAM により、再起動やライブマイグレーション後も VM アドレスが安定して維持されます。</p>
+</div>
+<div class="paragraph">
+<p><a href="_attachments/udn-deep-dive/udn-primary.yaml" class="xref attachment">udn-primary.yaml のダウンロード</a></p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc apply -f - &lt;&lt;EOF
+apiVersion: k8s.ovn.org/v1
+kind: UserDefinedNetwork
+metadata:
+  name: udn-primary
+  namespace: udn-primary-vm-guests
+spec:
+  topology: Layer2
+  layer2:
+    role: Primary
+    subnets:
+    - "192.168.100.0/24"
+    ipam:
+      lifecycle: Persistent
+EOF</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>NAD が作成され、同期されたノードでのネットワーク割り当てが成功するまで待機します。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc wait userdefinednetwork/udn-primary -n udn-primary-vm-guests \
+  --for=condition=NetworkCreated=True --timeout=60s
+oc wait userdefinednetwork/udn-primary -n udn-primary-vm-guests \
+  --for=condition=NetworkAllocationSucceeded=True --timeout=60s
+oc get userdefinednetwork udn-primary -n udn-primary-vm-guests -o jsonpath='{.status.conditions}' | python3 -m json.tool</code></pre>
+</div>
+</div>
+<div class="listingblock">
+<div class="title">出力例</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-json hljs" data-lang="json">[
+    {
+        "message": "NetworkAttachmentDefinition has been created",
+        "reason": "NetworkAttachmentDefinitionCreated",
+        "status": "True",
+        "type": "NetworkCreated"
+    },
+    {
+        "message": "Network allocation succeeded for all synced nodes.",
+        "reason": "NetworkAllocationSucceeded",
+        "status": "True",
+        "type": "NetworkAllocationSucceeded"
+    }
+]</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p><code>False</code> 条件には、障害を特定するのに役立つ理由とメッセージが含まれます。一般的な <code>NetworkCreated</code> の障害には、クラスターネットワークまたはサービスネットワークと重複するサブネット、namespace 内の 2 つ目のプライマリネットワーク、または Primary UDN ラベルの欠落などがあります。割り当ての障害では、メッセージ内で影響を受けるノードが特定されます。</p>
+</div>
+<div class="admonitionblock important">
+<table>
+<tr>
+<td class="icon">
+<i class="fa icon-important" title="Important"></i>
+</td>
+<td class="content">
+サブネットを選択する前に、クラスターおよびサービスの CIDR を確認してください。<code>oc get network.config cluster -o jsonpath='{.spec}'</code> を実行し、どちらとも重複しない範囲を選択します。
+</td>
+</tr>
+</table>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="_ステップ_2_udn_上への_vm_のデプロイ"><a class="anchor" href="#_ステップ_2_udn_上への_vm_のデプロイ"></a>ステップ 2: UDN 上への VM のデプロイ</h2>
+<div class="sectionbody">
+<div class="paragraph">
+<p><code>l2bridge</code> ネットワークバインディングプラグインは、ゲスト NIC を Pod 内の Primary UDN インターフェースに接続します。プラグインが登録されていることを確認します。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc get hyperconverged kubevirt-hyperconverged -n openshift-cnv \
+  -o jsonpath='{.spec.network.binding}' | python3 -m json.tool</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>VM をデプロイします。Primary UDN が Pod ネットワークを置き換えるため、ネットワークエントリは <code>pod: {}</code> のままになり、バインディングのみが変更されます。</p>
+</div>
+<div class="admonitionblock warning">
+<table>
+<tr>
+<td class="icon">
+<i class="fa icon-warning" title="Warning"></i>
+</td>
+<td class="content">
+以下の cloud-init パスワードはラボ用です。チュートリアル後も継続して使用する場合は、SSH 鍵を使用してください。
+</td>
+</tr>
+</table>
+</div>
+<div class="paragraph">
+<p><a href="_attachments/udn-deep-dive/vm-tenant-app.yaml" class="xref attachment">vm-tenant-app.yaml をダウンロード</a></p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc apply -f - &lt;&lt;EOF
+apiVersion: kubevirt.io/v1
+kind: VirtualMachine
+metadata:
+  name: tenant-app
+  namespace: udn-primary-vm-guests
+  labels:
+    app: tenant-app
+spec:
+  runStrategy: Always
+  instancetype:
+    name: u1.small
+  preference:
+    name: fedora
+  dataVolumeTemplates:
+  - metadata:
+      name: tenant-app-volume
+    spec:
+      storage:
+        accessModes:
+        - ReadWriteMany
+        resources:
+          requests:
+            storage: 33Gi
+      sourceRef:
+        kind: DataSource
+        name: fedora
+        namespace: openshift-virtualization-os-images
+  template:
+    metadata:
+      labels:
+        app: tenant-app
+      annotations:
+        k8s.ovn.org/open-default-ports: |
+          - protocol: tcp
+            port: 8080
+    spec:
+      domain:
+        devices:
+          disks:
+          - name: rootdisk
+            disk:
+              bus: virtio
+          - name: cloudinitdisk
+            disk:
+              bus: virtio
+          interfaces:
+          - name: default
+            binding:
+              name: l2bridge
+      networks:
+      - name: default
+        pod: {}
+      volumes:
+      - name: rootdisk
+        dataVolume:
+          name: tenant-app-volume
+      - name: cloudinitdisk
+        cloudInitNoCloud:
+          userData: |
+            #cloud-config
+            user: fedora
+            password: fedora
+            chpasswd:
+              expire: false
+            packages:
+            - python3
+            runcmd:
+            - echo "&lt;h1&gt;tenant-app on UDN&lt;/h1&gt;" &gt; /root/index.html
+            - cd /root &amp;&amp; nohup python3 -m http.server 8080 &gt; /dev/null 2&gt;&amp;1 &amp;
+EOF</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>VM の起動を待ち、そのアドレスを読み取ります。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc wait vmi/tenant-app -n udn-primary-vm-guests --for=condition=Ready --timeout=600s
+oc get vmi tenant-app -n udn-primary-vm-guests -o wide</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>アドレスはクラスターネットワーク範囲からではなく、<code>192.168.100.0/24</code> から取得されます。</p>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="_ステップ_3_ipamclaim_と_pod_アノテーションの確認"><a class="anchor" href="#_ステップ_3_ipamclaim_と_pod_アノテーションの確認"></a>ステップ 3: IPAMClaim と Pod アノテーションの確認</h2>
+<div class="sectionbody">
+<div class="paragraph">
+<p>VM の起動時に、永続的 IPAM によってクレームが生成されました。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc get ipamclaims -n udn-primary-vm-guests</code></pre>
+</div>
+</div>
+<div class="listingblock">
+<div class="title">出力例</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-text hljs" data-lang="text">NAME                  AGE
+tenant-app.default    3m</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>クレーム名は、VM 名と VM spec のネットワーク名を組み合わせたものです。ステータスを読み取ります。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc get ipamclaim tenant-app.default -n udn-primary-vm-guests -o yaml</code></pre>
+</div>
+</div>
+<div class="listingblock">
+<div class="title">出力例</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-yaml hljs" data-lang="yaml">apiVersion: k8s.cni.cncf.io/v1alpha1
+kind: IPAMClaim
+metadata:
+  name: tenant-app.default
+  namespace: udn-primary-vm-guests
+  ownerReferences:
+  - apiVersion: kubevirt.io/v1
+    kind: VirtualMachine
+    name: tenant-app
+spec:
+  interface: 6c5b7c0a1f2
+  network: udn-primary-vm-guests.udn-primary
+status:
+  ips:
+  - 192.168.100.5/24
+  ownerPod:
+    name: virt-launcher-tenant-app-8xq2n</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p><code>spec.network</code> は生成された NAD の <code>name</code> フィールドと一致します。<code>status.ips</code> は予約です。<code>status.ownerPod</code> は現在それを保持している Pod の名前を示しており、マイグレーション中に監視するフィールドです。</p>
+</div>
+<div class="paragraph">
+<p>virt-launcher Pod には、対応する OVN アノテーションが含まれています。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">POD=$(oc get pods -n udn-primary-vm-guests -l kubevirt.io=virt-launcher -o jsonpath='{.items[0].metadata.name}')
+oc get pod "$POD" -n udn-primary-vm-guests \
+  -o jsonpath='{.metadata.annotations.k8s\.ovn\.org/pod-networks}' | python3 -m json.tool</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>アノテーションにはネットワークごとに 1 つのエントリがあります。UDN エントリは <code>&lt;namespace&gt;/&lt;udn-name&gt;</code> をキーとし、<code>"role": "primary"</code> を報告し、OVN-Kubernetes がプログラムしたアドレス、MAC、ゲートウェイ、ルートを一覧表示します。ゲストにアドレスがない場合は、このアノテーションとゲストが実際に設定した内容を比較します。アノテーションが正しい場合、問題は OVN ではなく VM 内部にあります。</p>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="_ステップ_4_再起動およびライブマイグレーションをまたぐ永続性の確認"><a class="anchor" href="#_ステップ_4_再起動およびライブマイグレーションをまたぐ永続性の確認"></a>ステップ 4: 再起動およびライブマイグレーションをまたぐ永続性の確認</h2>
+<div class="sectionbody">
+<div class="paragraph">
+<p>現在のアドレスを記録し、VM を再起動して比較します。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc get vmi tenant-app -n udn-primary-vm-guests -o jsonpath='{.status.interfaces[0].ipAddress}{"\n"}'
+virtctl restart tenant-app -n udn-primary-vm-guests
+oc wait vmi/tenant-app -n udn-primary-vm-guests --for=condition=Ready --timeout=600s
+oc get vmi tenant-app -n udn-primary-vm-guests -o jsonpath='{.status.interfaces[0].ipAddress}{"\n"}'</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>アドレスは同じです。<code>lifecycle: Persistent</code> がない場合、代替の Pod はプールからアドレスを取得するため、異なるアドレスを受け取る可能性があります。</p>
+</div>
+<div class="paragraph">
+<p>次に VM をマイグレーションします。<code>tenant-app</code> の例では <code>ReadWriteMany</code> ストレージを要求しており、マイグレーションにはスケジュール可能なノードも少なくとも 2 つ必要です。ボリュームを <code>ReadWriteOnce</code> に変更した場合は、マイグレーションテストをスキップしてステップ 5 に進んでください。</p>
+</div>
+<div class="paragraph">
+<p>VM を移行できるかどうかを確認します。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc get vmi tenant-app -n udn-primary-vm-guests -o jsonpath='{.status.conditions[?(@.type=="LiveMigratable")].status}{"\n"}'</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>出力が <code>True</code> の場合は、移行を続行します。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">virtctl migrate tenant-app -n udn-primary-vm-guests
+oc get virtualmachineinstancemigration -n udn-primary-vm-guests -w</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>移行が <code>Succeeded</code> と報告されたら、アドレスとクレームの所有者を確認します。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc get vmi tenant-app -n udn-primary-vm-guests -o wide
+oc get ipamclaim tenant-app.default -n udn-primary-vm-guests -o jsonpath='{.status.ownerPod.name}{"\n"}'</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>アドレスと MAC は変更されず、<code>ownerPod</code> にはターゲット Pod の名前が設定されます。Layer 2 トポロジでは、論理スイッチがすべてのノードにまたがっているため、再ルーティングを行う必要はありません。OVN-Kubernetes は論理スイッチポートのバインディングを新しいシャーシに移動し、ゲストがリンクイベントを認識することはありません。</p>
+</div>
+<div class="paragraph">
+<p>Layer 3 トポロジの動作は異なります。OVN-Kubernetes は、ネットワークのクラスタールーターに <code>k8s.ovn.org/vm</code> 外部 ID でタグ付けされた VM ごとのルートとポリシーをプログラミングすることで、移行された VM への到達可能性を維持します。これにより、移行後もトラフィックの流れは維持されますが、VM の再起動後は維持されません。また、<code>spec.layer3</code> には IPAM 設定がないため、再利用できる <code>IPAMClaim</code> もありません。VM のアドレスがその ID の一部である場合は、常に Layer 2 を計画してください。</p>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="_ステップ_5_localnet_セカンダリーインターフェースの追加"><a class="anchor" href="#_ステップ_5_localnet_セカンダリーインターフェースの追加"></a>ステップ 5: Localnet セカンダリーインターフェースの追加</h2>
+<div class="sectionbody">
+<div class="paragraph">
+<p>Primary UDN はクラスタートラフィックを伝送します。同じ VM を物理 VLAN 上にも配置する必要がある場合は、localnet セカンダリーネットワークを追加します。この組み合わせは、従来のハイパーバイザーから移行された VM で一般的です。Service とクラスタートラフィックは UDN 上に、既存のクライアントは VLAN 上に配置されます。</p>
+</div>
+<div class="paragraph">
+<p>このステップでは、Worker Node 上に OVS bridge mapping が必要です。まだ設定していない場合は、最初に <a href="cudn-localnet-vlan.html" class="xref page">CUDN を使用した Localnet VLAN</a> に従って設定し、ここに戻ってください。</p>
+</div>
+<div class="admonitionblock note">
+<table>
+<tr>
+<td class="icon">
+<i class="fa icon-note" title="Note"></i>
+</td>
+<td class="content">
+<code>ClusterUserDefinedNetwork</code> を使用した localnet トポロジーは、OpenShift 4.19 以降で一般提供 (GA) されています。OpenShift 4.18 では、このステップを使用する前にクラスターでの機能のサポート状況を確認してください。
+</td>
+</tr>
+</table>
+</div>
+<div class="admonitionblock note">
+<table>
+<tr>
+<td class="icon">
+<i class="fa icon-note" title="Note"></i>
+</td>
+<td class="content">
+関連する VLAN チュートリアルでは <code>192.168.100.0/24</code> を使用していますが、これはこのチュートリアルの Primary UDN サブネットと重複しています。Primary UDN やクラスター/サービスの CIDR と重複しないサブネットで物理 VLAN を設定し、以下の手順ではそのサブネットのアドレスを使用してください。サンプルでは <code>192.168.200.51/24</code> を使用しています。ご使用の VLAN に合わせて調整してください。関連チュートリアルの VLAN の例をそのまま使用する場合は、このステップをスキップしてください。
+</td>
+</tr>
+</table>
+</div>
+<div class="paragraph">
+<p>UDN namespace を選択する localnet CUDN を作成します。Localnet はセカンダリーロールとしてのみ、かつ <code>ClusterUserDefinedNetwork</code> でのみ有効です。</p>
+</div>
+<div class="paragraph">
+<p><a href="_attachments/udn-deep-dive/cudn-vlan100.yaml" class="xref attachment">cudn-vlan100.yaml をダウンロード</a></p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc apply -f - &lt;&lt;EOF
+apiVersion: k8s.ovn.org/v1
+kind: ClusterUserDefinedNetwork
+metadata:
+  name: vlan100-net
+spec:
+  namespaceSelector:
+    matchLabels:
+      vlan100-access: "true"
+  network:
+    topology: Localnet
+    localnet:
+      role: Secondary
+      physicalNetworkName: localnet-vlan
+      vlan:
+        mode: Access
+        access:
+          id: 100
+      ipam:
+        mode: Disabled
+EOF</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>Selector が一致するように namespace にラベルを付けます。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc label namespace udn-primary-vm-guests vlan100-access=true
+oc get clusteruserdefinednetwork vlan100-net \
+  -o jsonpath='{.status.conditions[?(@.type=="NetworkCreated")].message}{"\n"}'</code></pre>
+</div>
+</div>
+<div class="listingblock">
+<div class="title">出力例</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-text hljs" data-lang="text">NetworkAttachmentDefinition has been created in following namespaces: [udn-primary-vm-guests]</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>VM を両方のネットワークに接続します。Primary UDN は <code>default</code> ネットワークエントリに残り、localnet インターフェースはブリッジバインディングを持つ Multus アタッチメントとして追加されます。</p>
+</div>
+<div class="paragraph">
+<p><a href="_attachments/udn-deep-dive/vm-dual-attached.yaml" class="xref attachment">vm-dual-attached.yaml をダウンロード</a></p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc apply -f - &lt;&lt;EOF
+apiVersion: kubevirt.io/v1
+kind: VirtualMachine
+metadata:
+  name: dual-attached
+  namespace: udn-primary-vm-guests
+  labels:
+    app: dual-attached
+spec:
+  runStrategy: Always
+  instancetype:
+    name: u1.small
+  preference:
+    name: fedora
+  dataVolumeTemplates:
+  - metadata:
+      name: dual-attached-volume
+    spec:
+      storage:
+        accessModes:
+        - ReadWriteMany
+        resources:
+          requests:
+            storage: 33Gi
+      sourceRef:
+        kind: DataSource
+        name: fedora
+        namespace: openshift-virtualization-os-images
+  template:
+    metadata:
+      labels:
+        app: dual-attached
+    spec:
+      domain:
+        devices:
+          disks:
+          - name: rootdisk
+            disk:
+              bus: virtio
+          - name: cloudinitdisk
+            disk:
+              bus: virtio
+          interfaces:
+          - name: default
+            binding:
+              name: l2bridge
+          - name: vlan100
+            bridge: {}
+      networks:
+      - name: default
+        pod: {}
+      - name: vlan100
+        multus:
+          networkName: udn-primary-vm-guests/vlan100-net
+      volumes:
+      - name: rootdisk
+        dataVolume:
+          name: dual-attached-volume
+      - name: cloudinitdisk
+        cloudInitNoCloud:
+          networkData: |
+            version: 2
+            ethernets:
+              eth1:
+                addresses:
+                - 192.168.200.51/24
+          userData: |
+            #cloud-config
+            user: fedora
+            password: fedora
+            chpasswd:
+              expire: false
+EOF</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>localnet ネットワークは <code>ipam.mode: Disabled</code> を使用しているため、ゲストが <code>eth1</code> のアドレスを所有します。VM が起動したら、両方のインターフェースを確認してください:</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc get vmi dual-attached -n udn-primary-vm-guests -o jsonpath='{range .status.interfaces[*]}{.name}{"\t"}{.ipAddress}{"\n"}{end}'</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>デフォルトルートは引き続き UDN ゲートウェイを指します。代わりに VLAN でデフォルトルートのトラフィックを伝送する場合は、cloud-init の <code>networkData</code> ルートを使用してゲスト内で設定します。パターンについては、<a href="static-ip-configuration.html" class="xref page">静的 IP 設定</a> を参照してください。</p>
+</div>
+<div class="admonitionblock important">
+<table>
+<tr>
+<td class="icon">
+<i class="fa icon-important" title="Important"></i>
+</td>
+<td class="content">
+ゲスト内のインターフェースの順序は、VM spec の順序ではなく、PCI 列挙に従います。順序が重要な場合は、<code>networkData</code> 内で MAC アドレスと照合してください。
+</td>
+</tr>
+</table>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="_ステップ_6_primary_udn_への_network_policy_の適用"><a class="anchor" href="#_ステップ_6_primary_udn_への_network_policy_の適用"></a>ステップ 6: Primary UDN への Network Policy の適用</h2>
+<div class="sectionbody">
+<div class="paragraph">
+<p>Primary UDN 上の Network Policy は、UDN 自体で評価されます。従来のオブジェクトも機能しますが、知っておくべき 2 つの違いがあります。</p>
+</div>
+<div class="paragraph">
+<p>まず、namespace selector はネットワークをまたいで到達できません。CUDN などを通じて両方の namespace が同じネットワークを共有していない限り、namespace <code>tenant-b</code> からのトラフィックを許可する <code>udn-primary-vm-guests</code> 内のポリシーは効果がありません。</p>
+</div>
+<div class="paragraph">
+<p>次に、Pod のデフォルトネットワークインターフェースはデフォルトで分離されています。kubelet からのヘルスチェックや Probe は設定なしで動作しますが、デフォルトネットワーク経由で Pod に到達する必要があるその他の通信には <code>k8s.ovn.org/open-default-ports</code> アノテーションが必要です。ステップ 2 の VM にはすでにこのアノテーションが付与されています:</p>
+</div>
+<div class="listingblock">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-yaml hljs" data-lang="yaml">annotations:
+  k8s.ovn.org/open-default-ports: |
+    - protocol: tcp
+      port: 8080</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>デフォルト拒否ポリシーと対象を絞った許可ポリシーを適用します:</p>
+</div>
+<div class="paragraph">
+<p><a href="_attachments/udn-deep-dive/netpol-default-deny.yaml" class="xref attachment">netpol-default-deny.yaml をダウンロード</a></p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc apply -f - &lt;&lt;EOF
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny-ingress
+  namespace: udn-primary-vm-guests
+spec:
+  podSelector: {}
+  policyTypes:
+  - Ingress
+EOF</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p><a href="_attachments/udn-deep-dive/netpol-allow-http.yaml" class="xref attachment">netpol-allow-http.yaml をダウンロード</a></p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc apply -f - &lt;&lt;EOF
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-http-from-tenant
+  namespace: udn-primary-vm-guests
+spec:
+  podSelector:
+    matchLabels:
+      app: tenant-app
+  policyTypes:
+  - Ingress
+  ingress:
+  - from:
+    - podSelector:
+        matchLabels:
+          app: dual-attached
+    ports:
+    - protocol: TCP
+      port: 8080
+EOF</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>2 つ目の VM からテストします。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">virtctl console dual-attached -n udn-primary-vm-guests</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>ゲスト内で、アドレスを <code>tenant-app</code> に対して報告されたアドレスに置き換えます。</p>
+</div>
+<div class="listingblock">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">curl --max-time 5 http://192.168.100.5:8080</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>セカンダリーネットワークにアタッチされたポリシーには、代わりに <code>AdminNetworkPolicy</code> または OVN-Kubernetes multi-network policy API が必要です。これらについては <a href="network-policies-vms.html" class="xref page">VM の Network Policy</a> で説明します。</p>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="_ステップ_7_cudn_を使用して_namespace_間でネットワークを共有する"><a class="anchor" href="#_ステップ_7_cudn_を使用して_namespace_間でネットワークを共有する"></a>ステップ 7: CUDN を使用して namespace 間でネットワークを共有する</h2>
+<div class="sectionbody">
+<div class="paragraph">
+<p><code>UserDefinedNetwork</code> は namespace スコープであり、共有できません。<code>ClusterUserDefinedNetwork</code> はクラスタースコープであり、その <code>namespaceSelector</code> に一致するすべての namespace に同じネットワークをアタッチします。これらの namespace 内のワークロードは、1 つの共有 Layer 2 セグメントおよびアドレスプールに配置されます。</p>
+</div>
+<div class="paragraph">
+<p>2 つの namespace を作成し、両方に Primary UDN 用のラベルと Selector ラベルを付けます:</p>
+</div>
+<div class="paragraph">
+<p><a href="_attachments/udn-deep-dive/namespace-shared-a.yaml" class="xref attachment">namespace-shared-a.yaml をダウンロード</a></p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc apply -f - &lt;&lt;EOF
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: shared-a
+  labels:
+    k8s.ovn.org/primary-user-defined-network: ""
+    shared-net: "true"
+EOF</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p><a href="_attachments/udn-deep-dive/namespace-shared-b.yaml" class="xref attachment">namespace-shared-b.yaml をダウンロード</a></p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc apply -f - &lt;&lt;EOF
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: shared-b
+  labels:
+    k8s.ovn.org/primary-user-defined-network: ""
+    shared-net: "true"
+EOF</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>クラスタースコープのネットワークを作成します:</p>
+</div>
+<div class="paragraph">
+<p><a href="_attachments/udn-deep-dive/cudn-shared-net.yaml" class="xref attachment">cudn-shared-net.yaml をダウンロード</a></p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc apply -f - &lt;&lt;EOF
+apiVersion: k8s.ovn.org/v1
+kind: ClusterUserDefinedNetwork
+metadata:
+  name: shared-net
+spec:
+  namespaceSelector:
+    matchLabels:
+      shared-net: "true"
+  network:
+    topology: Layer2
+    layer2:
+      role: Primary
+      subnets:
+      - "10.220.0.0/16"
+      ipam:
+        mode: Enabled
+        lifecycle: Persistent
+EOF</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>コントローラーが両方の namespace に NAD をレンダリングしたことを確認します:</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc get net-attach-def -A | grep shared-net</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>本番環境での CUDN の動作には、4 つのルールが適用されます。</p>
+</div>
+<div class="ulist">
+<ul>
+<li>
+<p>Selector は継続的に評価されます。新しい namespace にラベルを付けるとネットワークがアタッチされますが、ロールが <code>Primary</code> の場合は、その namespace が Primary UDN ラベル付きで作成されている必要があります。</p>
+</li>
+<li>
+<p>ネットワーク上でワークロードを実行中の namespace からラベルを削除しようとすると拒否されます。最初にワークロードを削除してください。</p>
+</li>
+<li>
+<p><code>spec.network</code> は変更不可です。サブネットを変更する場合は、新しい CUDN を作成してワークロードを切り替える必要があります。</p>
+</li>
+<li>
+<p>アドレス割り当ては、選択されたすべての namespace 間で共有されます。サブネットのサイズは namespace ごとではなく、合計に合わせて設定してください。</p>
+</li>
+</ul>
+</div>
+<div class="admonitionblock caution">
+<table>
+<tr>
+<td class="icon">
+<i class="fa icon-caution" title="Caution"></i>
+</td>
+<td class="content">
+プライマリ CUDN を共有する namespace は、ネットワークレイヤーで相互に分離されません。Network Policy を使用して、それらの間の境界を再び設けてください。
+</td>
+</tr>
+</table>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="_ステップ_8_デュアルスタック_udn"><a class="anchor" href="#_ステップ_8_デュアルスタック_udn"></a>ステップ 8: デュアルスタック UDN</h2>
+<div class="sectionbody">
+<div class="paragraph">
+<p>Layer 2 UDN は最大 2 つのサブネットを受け入れ、2 つ設定する場合は異なる IP ファミリーに属している必要があります。1 つの UDN に 2 つの IPv4 サブネットを配置する方法はありません。<code>reservedSubnets</code> を使用して 1 つの大きなサブネットを分割するか、追加のネットワークを作成してください。</p>
+</div>
+<div class="paragraph">
+<p>IPv6 サブネットを追加する前に、クラスター自体がデュアルスタックであるかどうかを確認してください。シングルスタッククラスター上の IPv6 サブネットを持つ UDN は Ready 状態になりません。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc get network.config cluster -o jsonpath='{.status.clusterNetwork}{"\n"}'</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>両方のファミリーがリストされている場合は、デュアルスタックネットワークを作成します。</p>
+</div>
+<div class="paragraph">
+<p><a href="_attachments/udn-deep-dive/udn-dualstack.yaml" class="xref attachment">udn-dualstack.yaml をダウンロード</a></p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc apply -f - &lt;&lt;EOF
+apiVersion: k8s.ovn.org/v1
+kind: UserDefinedNetwork
+metadata:
+  name: dualstack-net
+  namespace: udn-primary-vm-guests
+spec:
+  topology: Layer2
+  layer2:
+    role: Secondary
+    mtu: 1400
+    subnets:
+    - "10.230.0.0/16"
+    - "2001:db8:230::/64"
+    ipam:
+      mode: Enabled
+      lifecycle: Persistent
+EOF</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>デュアルスタックネットワークには 2 つの制約が適用されます。IPv6 サブネットが存在する場合、MTU は少なくとも 1280 である必要があり、2 つのサブネットは異なるファミリーに属している必要があります。どちらも API サーバーによって強制されるため、誤りがあった場合は実行時ではなく <code>apply</code> 時に読みやすいメッセージとともに失敗します。</p>
+</div>
+<div class="paragraph">
+<p>デュアルスタックネットワーク上の VM はファミリーごとに 1 つのアドレスを受け取り、<code>IPAMClaim</code> は両方を <code>status.ips</code> に記録します。デュアルスタックのゲスト設定の完全なウォークスルーについては、<a href="dual-stack-vms.html" class="xref page">デュアルスタック VM</a> を参照してください。</p>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="_udn_ネットワークの運用"><a class="anchor" href="#_udn_ネットワークの運用"></a>UDN ネットワークの運用</h2>
+<div class="sectionbody">
+<div class="sect2">
+<h3 id="_ipam_クレームのトラブルシューティング"><a class="anchor" href="#_ipam_クレームのトラブルシューティング"></a>IPAM クレームのトラブルシューティング</h3>
+<div class="paragraph">
+<p>クレームから確認を始め、範囲を広げていきます。実際に遭遇する障害は以下のとおりです。</p>
+</div>
+<table class="tableblock frame-all grid-all stretch">
+<colgroup>
+<col style="width: 20%;">
+<col style="width: 40%;">
+<col style="width: 40%;">
+</colgroup>
+<thead>
+<tr>
+<th class="tableblock halign-left valign-top">症状</th>
+<th class="tableblock halign-left valign-top">考えられる原因</th>
+<th class="tableblock halign-left valign-top">確認方法</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">VM の <code>IPAMClaim</code> が存在しない</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>lifecycle: Persistent</code> が設定されていないため、NAD に <code>allowPersistentIPs</code> がない</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>oc get net-attach-def &lt;name&gt; -n &lt;ns&gt; -o jsonpath='{.spec.config}'</code></p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">クレームは存在するが <code>status.ips</code> が空である</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">割り当てに失敗した (通常はサブネットの枯渇または重複が原因)</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>oc get events -n &lt;ns&gt; --field-selector type=Warning</code></p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">VM が <code>Pending</code> で停止している、または launcher Pod が <code>ContainerCreating</code> で失敗する</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">CNI がクレームを処理できなかった (通常はクレームを手動で編集した後に発生)</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>oc describe pod &lt;virt-launcher-pod&gt; -n &lt;ns&gt;</code></p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">再起動後に VM が新しいアドレスを取得した</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">VM が削除されて再作成されたため、クレームも削除および再作成された</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>oc get ipamclaim &lt;name&gt; -n &lt;ns&gt; -o jsonpath='{.metadata.creationTimestamp}'</code></p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">VM がなくなった後もアドレスが解放されない</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">削除の失敗により孤立したクレームが残っている</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>oc get ipamclaims -n &lt;ns&gt;</code> を実行し、<code>oc get vm -n &lt;ns&gt;</code> と比較する</p></td>
+</tr>
+</tbody>
+</table>
+<div class="paragraph">
+<p>クレームは <code>VirtualMachine</code> によって所有されているため、通常の削除でクリーンアップされます。所有者が残っていない孤立したクレームは直接削除できます:</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc get ipamclaims -n udn-primary-vm-guests -o custom-columns=\
+NAME:.metadata.name,IPS:.status.ips,POD:.status.ownerPod.name,OWNER:.metadata.ownerReferences[0].name</code></pre>
+</div>
+</div>
+<div class="admonitionblock warning">
+<table>
+<tr>
+<td class="icon">
+<i class="fa icon-warning" title="Warning"></i>
+</td>
+<td class="content">
+実行中の VM に属する <code>IPAMClaim</code> は絶対に削除しないでください。アドレスが即座に解放され、VM がまだ使用している間に別のワークロードに割り当てられる可能性があります。
+</td>
+</tr>
+</table>
+</div>
+<div class="paragraph">
+<p>クレームが正しく見えてもトラフィックが流れない場合は、スタックを順に下って確認してください。Pod アノテーション <code>k8s.ovn.org/pod-networks</code>、次にノースバウンドデータベース内の論理スイッチポート、そしてゲスト設定の順に確認します。これら 3 つのうちの 1 つが他と一致しておらず、一致していない箇所にバグがあります。</p>
+</div>
+</div>
+<div class="sect2">
+<h3 id="_udn_の健全性の監視"><a class="anchor" href="#_udn_の健全性の監視"></a>UDN の健全性の監視</h3>
+<div class="paragraph">
+<p>ユーザーが報告する前に、3 つのチェックでほとんどの問題を検出できます。</p>
+</div>
+<div class="paragraph">
+<p>UDN の場合、<code>NetworkCreated</code> は NAD が存在することを確認し、<code>NetworkAllocationSucceeded</code> は同期されたノードへの割り当てを確認します。CUDN の場合、このコマンドは生成された NAD の <code>NetworkCreated</code> 条件を表示します。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc get userdefinednetworks -A \
+  -o 'custom-columns=NS:.metadata.namespace,NAME:.metadata.name,NETWORK:.status.conditions[?(@.type=="NetworkCreated")].status,ALLOCATED:.status.conditions[?(@.type=="NetworkAllocationSucceeded")].status'
+oc get clusteruserdefinednetworks \
+  -o 'custom-columns=NAME:.metadata.name,NAD:.status.conditions[?(@.type=="NetworkCreated")].status'</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>特定のネットワークに言及しているコントローラーエラー:</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc logs -n openshift-ovn-kubernetes -l app=ovnkube-node -c ovnkube-controller \
+  --tail=200 --since=15m | grep -i -E 'udn-primary|error' | head -20</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>割り当て負荷 (使用中のクレームとサブネット容量を比較して測定):</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc get ipamclaims -A --no-headers | wc -l</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>OVN-Kubernetes は、Pod とネットワークのセットアップ遅延をカバーする Prometheus メトリクスをエクスポートします。ダッシュボードを構築する前に、使用しているリリースで利用可能なシリーズを一覧表示してください。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc -n openshift-monitoring exec -c prometheus prometheus-k8s-0 -- \
+  curl -sG 'http://localhost:9090/api/v1/label/__name__/values' | tr ',' '\n' | grep ovnkube | head -20</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>まず確認すべき項目として、Pod の作成およびアノテーションの遅延ヒストグラムと、存在する場合は <code>ovnkube_controller_num_logical_switch_ports</code> があります。生のカウント数よりも遅延を監視してください。Pod のアタッチが遅い UDN では、ワークロードが完全に失敗するずっと前からセットアップ遅延の上昇として現れます。</p>
+</div>
+</div>
+<div class="sect2">
+<h3 id="_スケーリングに関する考慮事項"><a class="anchor" href="#_スケーリングに関する考慮事項"></a>スケーリングに関する考慮事項</h3>
+<div class="paragraph">
+<p>UDN にはコストがかかります。各 UDN は、ワークロードが配置されているすべてのノードに OVN 論理エンティティを追加し、ノードごとに VRF デバイスを 1 つ追加し、サブネットから割り当てられる管理ポートアドレスを 1 つ消費します。これらの制限事項を念頭に置いて計画を立ててください。</p>
+</div>
+<table class="tableblock frame-all grid-all stretch">
+<colgroup>
+<col style="width: 33.3333%;">
+<col style="width: 66.6667%;">
+</colgroup>
+<thead>
+<tr>
+<th class="tableblock halign-left valign-top">項目</th>
+<th class="tableblock halign-left valign-top">ガイダンス</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Layer 2 UDN あたりのアドレス数</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">使用可能なアドレス数は、サブネットサイズからゲートウェイとノードあたり約 1 つのインフラストラクチャアドレスを引いた数になります。50 ノードのクラスターで <code>/24</code> を使用すると、ワークロード用に残るのは 200 未満になります。拡大する可能性がある場合は <code>/16</code> を使用してください。</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">停止中の VM</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">永続的 IPAM を持つ停止中の VM は、それぞれ引き続きアドレスを保持します。キャパシティープランには停止中の VM も含めてください。</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">namespace あたりの UDN 数</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">プライマリ 1 つと、必要に応じてセカンダリーを追加できます。2 つ目のプライマリは拒否されます。</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">クラスターあたりの UDN 数</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">各ネットワークは、OVN オブジェクトをノード数倍に増やします。数十個のネットワークは一般的ですが、数百個になる場合は、設計を確定する前にご使用のリリースのテスト済み上限に対して検証する必要があります。</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Layer 2 ネットワークあたりのノード数</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">1 つの論理スイッチがすべてのノードにまたがります。OVN はローカルレスポンダーによって ARP フラッディングを抑制するため、ノード数はブロードキャスト負荷ではなくデータベースサイズに影響します。</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">MTU</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">オーバーレイカプセル化により、使用可能な MTU が減少します。UDN の MTU は、デフォルトのネットワーク MTU からカプセル化オーバーヘッドを引いた値以下に保ち、IPv6 を使用する場合は少なくとも 1280 に設定してください。</p></td>
+</tr>
+</tbody>
+</table>
+<div class="paragraph">
+<p>クラスターのトラブルを防ぐための 2 つの設計上の習慣があります。利便性ではなく障害ドメインごとにネットワークを分離してください。不変フィールドがあるため、追加したすべての UDN は実質的に永続的になります。また、最初からサブネットを大きめに設定してください。サブネットの拡張はサポートされておらず、番号の振り直しを行うにはネットワークとその上のすべての VM を再作成する必要があります。</p>
+</div>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="_決定ガイド"><a class="anchor" href="#_決定ガイド"></a>決定ガイド</h2>
+<div class="sectionbody">
+<div class="sect2">
+<h3 id="_udn_と_localnet_および_linux_bridge_の比較"><a class="anchor" href="#_udn_と_localnet_および_linux_bridge_の比較"></a>UDN と Localnet および Linux bridge の比較</h3>
+<table class="tableblock frame-all grid-all stretch">
+<colgroup>
+<col style="width: 25%;">
+<col style="width: 25%;">
+<col style="width: 25%;">
+<col style="width: 25%;">
+</colgroup>
+<thead>
+<tr>
+<th class="tableblock halign-left valign-top">基準</th>
+<th class="tableblock halign-left valign-top">UDN (Layer 2 Primary)</th>
+<th class="tableblock halign-left valign-top">Localnet セカンダリー</th>
+<th class="tableblock halign-left valign-top">Linux bridge セカンダリー</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">物理 NIC の必要性</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">不要</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">必要 (OVS bridge mapping を使用)</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">必要 (各ノードにブリッジを使用)</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">オーバーレイまたはアンダーレイ</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">オーバーレイ (ノード間でカプセル化)</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">アンダーレイ (フレームは物理 VLAN 上に出る)</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">アンダーレイ (フレームは物理 VLAN 上に出る)</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Kubernetes Service</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">あり</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">なし</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">なし</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Network Policy</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">あり</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>AdminNetworkPolicy</code> または multi-network policy</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Multi-network policy のみ</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">クラスター管理の IPAM</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">あり (永続性あり)</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">オプション (外部 DHCP に委任されることが多い)</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">なし (外部のみ)</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">安定した IP を維持したライブマイグレーション</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">あり</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">あり (アドレスがクラスター外部にある場合)</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">あり (アドレスがクラスター外部にある場合)</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">必要なノード設定</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">なし</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">ブリッジおよびマッピング用の <code>NodeNetworkConfigurationPolicy</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">ブリッジ用の <code>NodeNetworkConfigurationPolicy</code></p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">分離モデル</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">namespace スコープ (OVN によって適用)</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">VLAN (物理ネットワークによって適用)</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">VLAN (物理ネットワークによって適用)</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">最適な用途</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">アドレスの割り当てをカスタマイズした、クラスターネイティブの VM ワークロード</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">既存の VLAN 上に留まる必要がある VM</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">レガシーアタッチメントおよび非 OVS 環境</p></td>
+</tr>
+</tbody>
+</table>
+<div class="paragraph">
+<p>VM が Service、ポリシー、安定したアドレスを必要とするクラスターネイティブなワークロードである場合は、Primary UDN を選択します。VM が物理ネットワークで既に所有しているアドレスの割り当てを使用して既存の VLAN と通信し続ける必要がある場合は、localnet を選択します。OVS が選択肢にない場合や、既存のブリッジベースの設計を引き継ぐ場合は、Linux bridge を選択します。ステップ 5 で示したように、VM は UDN プライマリと localnet セカンダリーの両方を持つことができ、移行中にはその組み合わせが最適な解となることがよくあります。</p>
+</div>
+</div>
+<div class="sect2">
+<h3 id="_nad_ベースのネットワークから_udn_への移行"><a class="anchor" href="#_nad_ベースのネットワークから_udn_への移行"></a>NAD ベースのネットワークから UDN への移行</h3>
+<div class="paragraph">
+<p><code>NetworkAttachmentDefinition</code> をインプレースで UDN に変換することはできません。ネットワーク名が変更されるため、OVN はそれを別のネットワークとして扱い、接続されているすべてのワークロードを再作成する必要があります。代わりにカットオーバーを計画してください。</p>
+</div>
+<div class="olist arabic">
+<ol class="arabic">
+<li>
+<p>既存のアタッチメントをインベントリ化します。<code>oc get net-attach-def -A</code> を実行し、どの VM がそれぞれを参照しているかを、そのアドレスとともに記録します。</p>
+</li>
+<li>
+<p>各 NAD を同等の UDN にマッピングします。<code>ovn-k8s-cni-overlay</code> layer2 NAD は、<code>topology: Layer2</code> および <code>role: Secondary</code> を持つ UDN になります。localnet NAD は、<code>topology: Localnet</code> を持つ CUDN になります。<code>cnv-bridge</code> NAD には同等の UDN がないため、そのまま維持されます。</p>
+</li>
+<li>
+<p>名前の衝突に注意してください。UDN コントローラーは同じ namespace 内に同じ名前の NAD を作成し、自身が所有していない NAD の上書きを拒否します。新しいネットワークには別の名前を付けてください。</p>
+</li>
+<li>
+<p>ターゲットがプライマリかセカンダリーかを決定します。Primary UDN に移行するには、必要なラベルを既存の namespace に追加できないため、新しい namespace が必要になります。</p>
+</li>
+<li>
+<p>古いネットワークと並べて新しいネットワークを作成し、<code>NetworkCreated</code> が報告されることを確認します。</p>
+</li>
+<li>
+<p>重要度の低い 1 つの VM を両方のネットワークに接続し、新しいネットワークでの接続性を確認してから、古いインターフェースを削除して VM を再起動します。</p>
+</li>
+<li>
+<p>残りをバッチで移行し、新しいアドレスを記録して、順次 DNS やロードバランサーのターゲットを更新します。</p>
+</li>
+<li>
+<p>ワークロードが古い NAD を参照しなくなってから、その NAD を削除してください。VM が接続された状態で削除すると、VM を再起動できなくなります。</p>
+</li>
+</ol>
+</div>
+<div class="paragraph">
+<p>VM が変更してはならないアドレスを保持しており、そのアドレスが物理 VLAN から割り当てられている場合、移行先は Layer 2 UDN ではなく localnet CUDN になります。localnet ネットワークのみが、VM を元のサブネットに維持します。</p>
+</div>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="_クリーンアップ"><a class="anchor" href="#_クリーンアップ"></a>クリーンアップ</h2>
+<div class="sectionbody">
+<div class="paragraph">
+<p>セカンダリーネットワークの前にワークロードを削除します。<code>udn-primary-vm-guests</code> namespace と <code>udn-primary</code> UDN は前のチュートリアルと共有されているため、これらとそこで作成されたワークロードはそのまま残してください。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc delete vm tenant-app dual-attached -n udn-primary-vm-guests --ignore-not-found
+oc wait --for=delete vmi/tenant-app -n udn-primary-vm-guests --timeout=120s || true
+oc delete networkpolicy default-deny-ingress allow-http-from-tenant -n udn-primary-vm-guests --ignore-not-found
+oc label namespace udn-primary-vm-guests vlan100-access-
+oc delete userdefinednetwork dualstack-net -n udn-primary-vm-guests --ignore-not-found
+oc delete clusteruserdefinednetwork vlan100-net shared-net --ignore-not-found
+oc delete namespace shared-a shared-b --ignore-not-found</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>詳細解説のリソースが削除されていることを確認します。最初のチュートリアルの Primary UDN とすべての VM は残ります。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc get vm -n udn-primary-vm-guests
+oc get ipamclaims -n udn-primary-vm-guests
+oc get userdefinednetwork -n udn-primary-vm-guests
+oc get net-attach-def -A | grep -E 'dualstack-net|shared-net|vlan100-net' || echo "deep-dive networks removed"</code></pre>
+</div>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="_まとめ"><a class="anchor" href="#_まとめ"></a>まとめ</h2>
+<div class="sectionbody">
+<div class="paragraph">
+<p>この詳細解説では、以下の内容を学習しました。</p>
+</div>
+<div class="ulist">
+<ul>
+<li>
+<p>OVN-Kubernetes が <code>UserDefinedNetwork</code> を <code>NetworkAttachmentDefinition</code> に、さらに OVN 論理スイッチ、ルーター、ポートにレンダリングする方法と、各レイヤーを検査する方法</p>
+</li>
+<li>
+<p>永続的な IPAM を備えた Layer 2 が VM ワークロードに適している場合と、Layer 3 がノードごとのサブネット集約と引き換えに放棄するもの</p>
+</li>
+<li>
+<p><code>ipam.mode</code> と <code>ipam.lifecycle</code> の違い、および <code>IPAMClaim</code> が再起動とライブマイグレーションを通じて VM アドレスを保持する方法</p>
+</li>
+<li>
+<p>1 つの VM で Primary UDN と localnet セカンダリーインターフェースを組み合わせる方法</p>
+</li>
+<li>
+<p>Primary UDN での Network Policy と <code>k8s.ovn.org/open-default-ports</code> の動作</p>
+</li>
+<li>
+<p><code>ClusterUserDefinedNetwork</code> が複数の namespace 間で 1 つのネットワークと 1 つのアドレスプールを共有する方法</p>
+</li>
+<li>
+<p>IPAM クレームのトラブルシューティング、ネットワークの稼働状況とコントローラーエラーの監視、長期的なサブネットのサイズ設定を行う方法</p>
+</li>
+<li>
+<p>UDN、localnet、または Linux bridge を選択するタイミングと、既存の NAD ベースのネットワークから切り替える方法</p>
+</li>
+</ul>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="_参照"><a class="anchor" href="#_参照"></a>参照</h2>
+<div class="sectionbody">
+<div class="ulist">
+<ul>
+<li>
+<p><a href="udn-primary-networks.html" class="xref page">UDN を使用した Layer 2 プライマリネットワークの設定</a></p>
+</li>
+<li>
+<p><a href="cudn-localnet-vlan.html" class="xref page">CUDN を使用した Localnet VLAN</a></p>
+</li>
+<li>
+<p><a href="layer2-secondary.html" class="xref page">Layer 2 セカンダリーネットワーク</a></p>
+</li>
+<li>
+<p><a href="network-policies-vms.html" class="xref page">VM の Network Policy</a></p>
+</li>
+<li>
+<p><a href="dual-stack-vms.html" class="xref page">デュアルスタック VM</a></p>
+</li>
+<li>
+<p><a href="../vm-lifecycle/live-migration.html" class="xref page">VM のライブマイグレーション</a></p>
+</li>
+<li>
+<p><a href="https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/multiple_networks/primary-networks" target="_blank" rel="noopener">OpenShift - プライマリネットワークの設定</a></p>
+</li>
+<li>
+<p><a href="https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/multiple_networks/secondary-networks" target="_blank" rel="noopener">OpenShift - セカンダリーネットワークの設定</a></p>
+</li>
+<li>
+<p><a href="https://ovn-kubernetes.io/api-reference/userdefinednetwork-api-spec/" target="_blank" rel="noopener">OVN-Kubernetes - UserDefinedNetwork API リファレンス</a></p>
+</li>
+</ul>
+</div>
+</div>
+</div>
+<nav class="pagination">
+  <span class="prev"><a href="udn-primary-networks.html">UDN プライマリネットワーク</a></span>
+  <span class="next"><a href="layer2-secondary.html">Layer 2 セカンダリーネットワーク</a></span>
+</nav>
+</article>
+  </div>
+</main>
+</div>
+<footer class="footer">
+  <img src="../../../_/img/rhl-logo-red.png" height="40px" alt="Red Hat"  href="https://redhat.com" >
+</footer><script id="site-script" src="../../../_/js/site.js" data-ui-root-path="../../../_"></script>
+<script async src="../../../_/js/vendor/highlight.js"></script>
+<script defer src="../../../_/js/vendor/tabs.js"></script>
+<script defer src="../../../_/js/vendor/reading-time.js"></script>
+<script src="../../../_/js/vendor/lunr.js"></script>
+<script src="../../../_/js/search-ui.js" id="search-ui-script" data-site-root-path="../../.." data-snippet-length="100" data-stylesheet="../../../_/css/search.css"></script>
+<script async src="../../../search-index.js"></script>
+  </body>
+</html>
