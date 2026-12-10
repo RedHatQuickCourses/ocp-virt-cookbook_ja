@@ -3,7 +3,7 @@
 
 == 概要
 
-Windows XP や Windows Server 2003 などのレガシー Windows バージョンは、`windows.xp` VirtualMachineClusterPreference を使用して OpenShift Virtualization 上で実行できます。この preference は、SATA ディスクバス、e1000e ネットワーク、互換タイマー、USB タブレット入力を備えた Q35 を設定します。
+Windows XP や Windows Server 2003 などのレガシー Windows バージョンは、`windows.xp` VirtualMachineClusterPreference を使用して OpenShift Virtualization 上で実行できます。このプリファレンスは、SATA ディスクバス、e1000e ネットワーク、互換タイマー、USB タブレット入力を備えた Q35 を設定します。
 
 レガシー Windows ゲストを OpenShift Virtualization に導入するには、次の 2 つの方法があります。
 
@@ -17,7 +17,7 @@ WARNING: Windows XP および Server 2003 はそれぞれ 2014 年と 2015 年�
 == 学習内容
 
 * レガシー Windows ディスクイメージを変換して OpenShift Virtualization にアップロードする方法
-* `windows.xp` preference を使用して VirtualMachine を作成する方法
+* `windows.xp` プリファレンスを使用して VirtualMachine を作成する方法
 
 == 前提条件
 
@@ -125,7 +125,7 @@ windowsxp-dv   Bound    pvc-xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx   130Gi      RW
 
 == ステップ 3: VirtualMachine の作成
 
-以下のマニフェストは `windows.xp` preference を使用します。これにより、Q35 マシンタイプ用の SATA ディスクバス、e1000e ネットワーク、互換タイマー、USB タブレット入力が設定されます。
+以下のマニフェストは `windows.xp` プリファレンスを使用します。これにより、Q35 マシンタイプ用の SATA ディスクバス、e1000e ネットワーク、互換タイマー、USB タブレット入力が設定されます。
 
 xref:attachment$legacy-windows-versions/windowsxp-vm.yaml[windowsxp-vm.yaml のダウンロード]
 
@@ -184,7 +184,7 @@ NOTE: 移行後の初回起動には、通常よりも時間がかかる場合�
 
 == ステップ 5: Windows Server 2003 向けの調整
 
-`windows.xp` preference は Windows XP と Server 2003 の両方で機能します。名前に一致させたい場合は、個別の `windows.2k3` preference も利用可能です。Server 2003 ワークロードの場合は、`u1.small` (1 CPU、2 Gi メモリ) などのより大きなインスタンスタイプを使用します。
+`windows.xp` プリファレンスは Windows XP と Server 2003 の両方で機能します。名前に一致させたい場合は、個別の `windows.2k3` プリファレンスも利用可能です。Server 2003 ワークロードの場合は、`u1.small` (1 CPU、2 Gi メモリ) などのより大きなインスタンスタイプを使用します。
 
 [source,yaml]
 ----
@@ -218,7 +218,7 @@ oc get vmi windowsxp -o jsonpath='{.spec.domain.devices.interfaces[0].model}'
 
 === VNC でマウスのトラッキングが正しく行われない
 
-VNC コンソールでマウスカーソルがクリック位置と一致しない場合は、USB タブレット入力デバイスが存在することを確認してください。`windows.xp` Preference はこれを自動的に有効にします。
+VNC コンソールでマウスカーソルがクリック位置と一致しない場合は、USB タブレット入力デバイスが存在することを確認してください。`windows.xp` プリファレンスはこれを自動的に有効にします。
 
 [source,bash,role=execute]
 ----
@@ -245,7 +245,7 @@ oc delete project legacy-windows
 == まとめ
 
 * ディスクイメージを qcow2 形式に変換し、OpenShift Virtualization にアップロードしました。
-* e1000e ネットワークおよび SATA 設定を持つ `windows.xp` Preference を使用して VirtualMachine を作成しました
+* e1000e ネットワークおよび SATA 設定を持つ `windows.xp` プリファレンスを使用して VirtualMachine を作成しました
 * VNC コンソール経由で実行中のレガシー Windows ゲストにアクセスしました
 
 == 参照

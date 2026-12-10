@@ -355,6 +355,14 @@ _TERM_GLOSSARY: tuple[tuple[str, str], ...] = (
      "リソース種別の VirtualMachineInstancetype / VirtualMachineClusterInstancetype、"
      "YAML のフィールドとパス (spec.instancetype)、API グループ (instancetype.kubevirt.io)、"
      "名前 (u1.medium、change-vm-instancetype など)、UI の表示 (Edit Instancetype) はそのまま)"),
+    ("preference (KubeVirt の VirtualMachinePreference / VirtualMachineClusterPreference)",
+     "プリファレンス (「インスタンスタイプ」と対にする。cluster preference は「クラスタープリファレンス」。"
+     "本文の preference / Preference も英語のまま書かない。"
+     "リソース種別の VirtualMachinePreference / VirtualMachineClusterPreference、"
+     "YAML のフィールドとパス (spec.preference、preferredUseEfi など)、"
+     "名前 (fedora、windows.xp、custom-preference.yaml など) はそのまま。"
+     "ノードアフィニティの preference (preferredDuringSchedulingIgnoredDuringExecution の各項目の条件) "
+     "と、一般語の preferred は別のものなので、この訳語を使わず「推奨」と訳す)"),
     ("agentic (AI agent による)", "AI エージェント"),
 )
 # 長音符の有無 (既存訳の表記に合わせる)
@@ -594,6 +602,17 @@ _TERM_FIXES: tuple[tuple[str, str], ...] = (
      rf"(?:[Ii]nstancetypes?|[Ii]nstance [Tt]ypes?)(?!\.\w){_EN_END}"
      r"(?: (?=[^\x00-\x7F]))?", "インスタンスタイプ"),
     (r"インスタンス[・ ]タイプ", "インスタンスタイプ"),
+    # KubeVirt の preference は「プリファレンス」(cluster preference は「クラスター
+    # プリファレンス」)。日本語との間のスペースも取る。リソース種別
+    # (VirtualMachineClusterPreference)、フィールドのパス (spec.preference)、
+    # VirtualMachine[Cluster]Preferences、preferenceName などの続く語、
+    # ハイフンでつないだ名前 (custom-preference.yaml) は直さない。
+    # ノードアフィニティの preference は訳で「推奨」とする (用語集)
+    (rf"(?:(?<=[^\x00-\x7F]) )?{_EN}[Cc]luster [Pp]references?(?!\.\w){_EN_END}"
+     r"(?: (?=[^\x00-\x7F]))?", "クラスタープリファレンス"),
+    (rf"(?:(?<=[^\x00-\x7F]) )?(?<![.\]]){_EN}[Pp]references?(?!\.\w){_EN_END}"
+     r"(?: (?=[^\x00-\x7F]))?", "プリファレンス"),
+    (r"クラスター ?プリファレンス", "クラスタープリファレンス"),
     # cross-cluster mobility は「クラスター間での VM の移動」と訳す
     (r"クラスター?間 ?の? ?(?:モビリティー?|移動性)|クロス ?クラスター? ?モビリティー?",
      "クラスター間での VM の移動"),

@@ -678,12 +678,12 @@ class TestTermChecks(unittest.TestCase):
 
     def test_instancetype(self):
         for text, expected in (
-            ("Instancetype と Preference は", "インスタンスタイプと Preference は"),
+            ("Instancetype と Preference は", "インスタンスタイプとプリファレンスは"),
             ("クラスタースコープの instancetype と preference のセット",
-             "クラスタースコープのインスタンスタイプと preference のセット"),
+             "クラスタースコープのインスタンスタイプとプリファレンスのセット"),
             ("`u1.medium` instancetype と `fedora` preference を使用します",
-             "`u1.medium` インスタンスタイプと `fedora` preference を使用します"),
-            ("instancetype/preference で定義された VM", "インスタンスタイプ/preference で定義された VM"),
+             "`u1.medium` インスタンスタイプと `fedora` プリファレンスを使用します"),
+            ("instancetype/preference で定義された VM", "インスタンスタイプ/プリファレンスで定義された VM"),
             ("* **instancetype** は、コンピュートサイズを定義します",
              "* **インスタンスタイプ** は、コンピュートサイズを定義します"),
             ("(CPU 割り当ては instancetypes または手動の編集により処理されます)",
@@ -705,6 +705,34 @@ class TestTermChecks(unittest.TestCase):
                      "*Edit Instancetype* を開きます",
                      "xref:change-vm-instancetype.adoc[変更] を参照",
                      "`instancetype` フィールドを確認します"):
+            self.assertEqual(_fix(text), text)
+
+    def test_preference(self):
+        for text, expected in (
+            ("* **preference** は、OS 固有の動作を定義します",
+             "* **プリファレンス** は、OS 固有の動作を定義します"),
+            ("カスタム preference を適用します", "カスタムプリファレンスを適用します"),
+            ("Preference の値は推奨される値です", "プリファレンスの値は推奨される値です"),
+            ("命名された cluster preferences (`fedora`、`rhel9`) が同梱されています",
+             "命名されたクラスタープリファレンス (`fedora`、`rhel9`) が同梱されています"),
+            ("`windows.xp` Preference はこれを有効にします",
+             "`windows.xp` プリファレンスはこれを有効にします"),
+            ("事前定義された OS Preference はクラスタースコープです",
+             "事前定義された OS プリファレンスはクラスタースコープです"),
+            ("クラスター プリファレンスを確認します", "クラスタープリファレンスを確認します"),
+            ("# fedora preference を確認", "# fedora プリファレンスを確認"),
+        ):
+            self.assertEqual(_fix(text), expected, text)
+        # リソース種別、フィールドのパス、続く語、ハイフンでつないだ名前、xref の対象、
+        # バッククォートの中は直さない
+        for text in ("**VirtualMachineClusterPreference** -- クラスタースコープです",
+                     "VirtualMachinePreferences を作成します",
+                     "spec.preference を確認します",
+                     "VirtualMachine[Cluster]Preferences を参照してください",
+                     "preferenceName パラメーターを渡します",
+                     "custom-preference.yaml を適用します",
+                     "xref:instancetype-preference.adoc[概要] を参照",
+                     "`preference` フィールドを確認します"):
             self.assertEqual(_fix(text), text)
 
     def test_default_storage_class(self):
