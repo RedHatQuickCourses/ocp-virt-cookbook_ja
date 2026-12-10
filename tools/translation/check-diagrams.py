@@ -95,20 +95,25 @@ def _cells(line: str) -> list[str]:
 
 
 def _code_blocks(text: str) -> list[list[tuple[int, str]]]:
-    """``----`` / ``....`` で囲まれたブロックの ``(行番号, 行)`` のリスト。"""
+    """``----`` / ``....`` で囲まれたブロックの ``(行番号, 行)`` のリスト。
+
+    ブロックは開始と同じ文字列の行で閉じる。中にある別の形のデリミタ
+    (``----`` の中の ``....`` や ``-----``) は図の行として扱う (飛ばすと、前後の
+    行が隣り合うものとして枠をたどってしまう)。閉じないブロックは調べない。
+    """
     blocks: list[list[tuple[int, str]]] = []
     delim: str | None = None
     current: list[tuple[int, str]] = []
     for n, line in enumerate(text.split("\n"), 1):
-        if _RE_DELIM.match(line):
-            if delim is None:
+        if delim is None:
+            if _RE_DELIM.match(line):
                 delim, current = line.strip(), []
-            elif line.strip() == delim:
-                blocks.append(current)
-                delim = None
             continue
-        if delim is not None:
-            current.append((n, line))
+        if _RE_DELIM.match(line) and line.strip() == delim:
+            blocks.append(current)
+            delim = None
+            continue
+        current.append((n, line))
     return blocks
 
 
@@ -346,14 +351,20 @@ def _upstream_text(ref: str, path: str) -> str | None:
     """``ref`` にある ``path`` の内容 (なければ None)。``git show`` には
     リポジトリのルートからの相対パスを渡す (絶対パスやサブディレクトリからの
     相対パスでも引けるように)。"""
-    root = _git_root(path)
+    try:
+        root = _git_root(path)
+    except OSError:
+        return None
     if root is None:
         return None
     rel = os.path.relpath(os.path.realpath(path), os.path.realpath(root))
-    r = subprocess.run(
-        ["git", "-C", root, "show", f"{ref}:{rel.replace(os.sep, '/')}"],
-        capture_output=True, text=True, encoding="utf-8",
-    )
+    try:
+        r = subprocess.run(
+            ["git", "-C", root, "show", f"{ref}:{rel.replace(os.sep, '/')}"],
+            capture_output=True, text=True, encoding="utf-8",
+        )
+    except OSError:
+        return None
     return r.stdout if r.returncode == 0 else None
 
 
@@ -400,7 +411,13 @@ def main() -> None:
         else:
             print(f"{p}: ファイルもディレクトリもありません", file=sys.stderr)
             sys.exit(2)
-    if not _ref_exists(args.upstream_ref, args.paths[0]):
+    try:
+        ref_ok = _ref_exists(args.upstream_ref, args.paths[0])
+    except OSError as e:
+        # 検査を始められない (SYNC-SPEC 7 の終了コード)
+        print(f"Error: git could not be run ({e})", file=sys.stderr)
+        sys.exit(2)
+    if not ref_ok:
         print(f"--upstream-ref {args.upstream_ref} が見つかりません"
               " (git fetch upstream が必要かもしれません)", file=sys.stderr)
         sys.exit(2)

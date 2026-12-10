@@ -18,7 +18,6 @@ link: を付ける。[...] のない URL には [] も付ける (link: マクロ
 """
 
 import argparse
-import glob
 import os
 import re
 import sys
@@ -120,15 +119,11 @@ def process_file(filepath: str, *, dry_run: bool = False) -> list[tuple[int, str
 
 
 def _collect_files(paths: list[str]) -> list[str]:
-    files: list[str] = []
-    for p in paths:
-        if os.path.isdir(p):
-            files.extend(sorted(glob.glob(os.path.join(p, "**", "*.adoc"), recursive=True)))
-        elif os.path.isfile(p):
-            files.append(p)
-        else:
-            print(f"Warning: '{p}' is not a valid file or directory", file=sys.stderr)
-    return files
+    """ファイルを集める (SYNC-SPEC 7「ファイルの収集」。同じファイルは 1 回だけ)。"""
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    from _lib.common import _collect_files as collect
+
+    return collect(paths)
 
 
 def main() -> None:

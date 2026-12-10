@@ -114,10 +114,12 @@ python3 tools/translation/sync-status.py
 
 ### validate-structure.py — 構造一致バリデーション
 
-日本語ファイルと upstream 英語ファイルのブロック構造が 1:1 で対応しているかを検証する。欠損や余剰ブロックを検出する。`sync-translate.py` が構造不一致を自動修正するため、修正目的では不要だが、事前確認に使用できる。
+日本語ファイルと英語スナップショット (`originals/`。日本語が対応している版の英語) のブロック構造が 1:1 で対応しているかを検証する。見出しの数とレベル、セクションごとのブロック種別の数を比べ、段落の統合・分割や見出しの欠落を見つける。見出しの直前にある日本語版だけのアンカー (`[[id]]`) は数えない。コードブロックの内容は比べない (`check-code.py` で調べる)。スナップショットか日本語ファイルがないページは `not checked` と表示する。
 
 ```bash
-python3 tools/translation/validate-structure.py
+python3 tools/translation/validate-structure.py                     # 全管理対象ファイル
+python3 tools/translation/validate-structure.py modules/networking  # 一部だけ (./ や絶対パスも可)
+python3 tools/translation/validate-structure.py --strict            # 違反か not checked があれば終了コード 1
 ```
 
 ### find-duplicates.py — 翻訳で生じた重複の検出
@@ -128,6 +130,12 @@ python3 tools/translation/validate-structure.py
 python3 tools/translation/find-duplicates.py            # main との差分と未追跡の新規ページ
 python3 tools/translation/find-duplicates.py --base <ref>
 ```
+
+重複があれば終了コード 1。
+
+検査ツール (validate-structure.py、find-duplicates.py、check-diagrams.py、check-terms.py、check-code.py) は、検査を始められなかった場合 (存在しないパス、Git の実行の失敗、manifest がない・読めない、upstream の参照が見つからない) は終了コード 2 で終わる。check-terms.py と check-code.py は、指定したパスに `.adoc` が 1 つもない場合も 2 (`--changed BASE` で変えたページがない場合は、`<BASE> から変えたページはありません` と表示して 0)。終了コード 1 は、検査して直すべきものが見つかった場合だけ。
+
+調べるものがなくても終了コード 0 になる場合があるので、自動化では表示も確かめる: validate-structure.py は範囲に管理対象のファイルがなければ `No managed files found for the specified paths.` (標準エラー)、find-duplicates.py は基準から変えたページがなければ `no duplicated lines found`、check-diagrams.py は対象の `.adoc` がなければ `直す必要のある枠はありません`。
 
 ### check-diagrams.py — 罫線図のずれの検出
 
@@ -176,7 +184,7 @@ python3 tools/translation/check-code.py --fix            # 直せるものをす
 
 ### add-jp-lat-spaces.py — 日本語↔アルファベット間スペース挿入
 
-日本語文字 (ひらがな・カタカナ・漢字) とアルファベット/数字の間に半角スペースを挿入する。句点 (。) と読点 (、) の前の空白は取り除く。ただし `[...]` のない URL の直後の空白は残す (取ると、Asciidoctor が 。 以降も URL に含めてしまう)。`sync-translate.py` で自動実行される。
+日本語文字 (ひらがな・カタカナ・漢字) とアルファベット/数字の間に半角スペースを挿入する。中黒 (・) は日本語文字に含めない (`API・CLI` はそのまま。ただし URL の直前・直後の ・ には、以前と同じく空白を入れる。入れないとリンクの境界がずれる)。半角括弧の前後にもスペースを入れるが、`(` の直前が `」』】*_` の場合と、`)` の直後が `_` の場合は入れない (`「サイズ」(説明)` や斜体の `_(デフォルト)_` はそのまま)。句点 (。) と読点 (、) の前の空白は取り除く。ただし `[...]` のない URL の直後の空白は残す (取ると、Asciidoctor が 。 以降も URL に含めてしまう)。`sync-translate.py` で自動実行される。
 
 | 変換前 | 変換後 |
 |---|---|

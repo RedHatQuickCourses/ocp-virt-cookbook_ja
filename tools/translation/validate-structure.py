@@ -11,8 +11,12 @@
   # 特定ファイルのみ
   python3 tools/translation/validate-structure.py modules/networking/pages/linux-bridges.adoc
 
-  # CI用: 違反があれば非ゼロ終了
+  # CI用: 違反か検査不能のファイルがあれば非ゼロ終了
   python3 tools/translation/validate-structure.py --strict
+
+コードブロックの内容は比べない (check-code.py で調べる)。
+マニフェストがない・読めない場合と、作業ツリーにもマニフェストにもないパスを
+指定した場合は、終了コード 2。
 """
 
 import argparse
@@ -21,34 +25,52 @@ import re
 import sys
 from collections import defaultdict
 
-from _lib.common import _collect_files
-from _lib.block_parser import parse_blocks, generate_block_ids, compute_block_hash
-from _lib.manifest import load_manifest, MANIFEST_PATH
+from _lib.block_parser import _RE_ANCHOR_BRACKET, generate_block_ids, parse_blocks
+from _lib.common import in_scope, repo_relative
+from _lib.manifest import MANIFEST_PATH, ManifestError, load_manifest_checked
 
 ORIGINALS_DIR = "tools/translation/originals"
 
+# ID だけの省略形 ([#id])。ロールやオプションを含むもの ([#id.role]、[#id%opt]) は除く
+_RE_BARE_ID_SHORTHAND = re.compile(r"^\[#[^\].%,\s]+\]\s*$")
+
 
 def _files_in_scope(manifest: dict, paths: list[str]) -> list[str]:
-    """マニフェスト内のファイルを指定パスでフィルタリングする。
+    """マニフェストのキー (日本語のパス) のうち、範囲に入るものをパス順に返す。
 
-    Args:
-        manifest: マニフェスト辞書。
-        paths: フィルタ対象のパスリスト。
-
-    Returns:
-        マニフェスト内で指定パスに該当するファイルパスのソート済みリスト。
+    範囲は :func:`repo_relative` で直してから、パスの成分の境界で比べる
+    (SYNC-SPEC 7「パスの正規化と範囲の判定」)。``paths`` が空なら全部。
     """
     all_files = sorted(manifest.get("files", {}).keys())
     if not paths:
         return all_files
+    scopes = [repo_relative(p) for p in paths]
+    return [f for f in all_files if in_scope(f, scopes)]
 
-    result = []
-    for f in all_files:
-        for p in paths:
-            if f == p or f.startswith(p.rstrip("/") + "/"):
-                result.append(f)
-                break
-    return result
+
+def _missing_paths(manifest: dict, paths: list[str]) -> list[str]:
+    """作業ツリーにもマニフェストにもないパス (引数のまま返す)。"""
+    keys = list(manifest.get("files", {}))
+    missing = []
+    for p in paths:
+        rel = repo_relative(p)
+        if os.path.exists(p) or any(in_scope(k, [rel]) for k in keys):
+            continue
+        missing.append(p)
+    return missing
+
+
+def _is_anchor_only(block) -> bool:
+    """アンカーだけの ``block_attribute`` (すべての行が ``[[id]]`` か ``[#id]``)。
+
+    JA にだけあるアンカー (SYNC-SPEC 9.29) は見出しの直前の行にあり、前の区間の
+    ブロックになるため、数えると違反になる。英日とも数えない。ロールや
+    オプションも付ける ``[#id.role]`` は、アンカーだけではないので数える。
+    """
+    return block.block_type == "block_attribute" and all(
+        _RE_ANCHOR_BRACKET.match(line) or _RE_BARE_ID_SHORTHAND.match(line)
+        for line in block.lines
+    )
 
 
 def _section_level(line: str) -> int:
@@ -78,6 +100,8 @@ def _count_types(blocks: list) -> dict[str, int]:
     """ブロックリスト内のブロック種別ごとの出現回数を返す。"""
     counts: dict[str, int] = defaultdict(int)
     for block in blocks:
+        if _is_anchor_only(block):
+            continue
         counts[block.block_type] += 1
     return dict(counts)
 
@@ -104,6 +128,14 @@ def _split_by_section_order(blocks: list) -> list[tuple[str, list]]:
     return sections
 
 
+def _root_and_sections(blocks: list) -> tuple[list, list[tuple[str, list]]]:
+    """最初の見出しより前のブロック (``_root``) と、見出しで始まる区間の列。"""
+    secs = _split_by_section_order(blocks)
+    if secs and secs[0][1][0].block_type != "section_header":
+        return secs[0][1], secs[1:]
+    return [], secs
+
+
 def _validate_file(en_content: str, ja_content: str, rel_path: str) -> list[str]:
     """1ファイルの構造一致を検証し、違反メッセージのリストを返す。
 
@@ -122,6 +154,10 @@ def _validate_file(en_content: str, ja_content: str, rel_path: str) -> list[str]
     generate_block_ids(en_blocks)
     ja_blocks = parse_blocks(ja_content)
     generate_block_ids(ja_blocks)
+    # アンカーだけのブロックは、区間に分ける前に除く (最初の見出しの直前に
+    # JA にだけあるアンカーが、JA にだけ _root の区間を作らないように)
+    en_blocks = [b for b in en_blocks if not _is_anchor_only(b)]
+    ja_blocks = [b for b in ja_blocks if not _is_anchor_only(b)]
 
     violations: list[str] = []
 
@@ -146,12 +182,14 @@ def _validate_file(en_content: str, ja_content: str, rel_path: str) -> list[str]
                 )
 
     # --- (d) セクションごとにブロック種別の数を比較 ---
-    en_secs = _split_by_section_order(en_blocks)
-    ja_secs = _split_by_section_order(ja_blocks)
+    # _root の区間は _root どうしで比べ (片方になければ空とみなす)、見出しで
+    # 始まる区間はその後に出現順に組にする
+    en_root, en_secs = _root_and_sections(en_blocks)
+    ja_root, ja_secs = _root_and_sections(ja_blocks)
+    pairs = [(("_root", en_root), ("_root", ja_root))] if en_root or ja_root else []
+    pairs += list(zip(en_secs, ja_secs))
 
-    for idx in range(min(len(en_secs), len(ja_secs))):
-        en_label, en_group = en_secs[idx]
-        ja_label, ja_group = ja_secs[idx]
+    for (en_label, en_group), (ja_label, ja_group) in pairs:
         display_label = ja_label if ja_label != "_root" else en_label
 
         en_counts = _count_types(en_group)
@@ -164,7 +202,8 @@ def _validate_file(en_content: str, ja_content: str, rel_path: str) -> list[str]
             en_n = en_counts.get(btype, 0)
             ja_n = ja_counts.get(btype, 0)
             if en_n != ja_n:
-                ja_type_blocks = [b for b in ja_group if b.block_type == btype]
+                ja_type_blocks = [b for b in ja_group
+                                  if b.block_type == btype and not _is_anchor_only(b)]
                 if ja_type_blocks:
                     ja_start = ja_type_blocks[0].start_line
                     ja_end = ja_type_blocks[-1].end_line
@@ -184,30 +223,8 @@ def _validate_file(en_content: str, ja_content: str, rel_path: str) -> list[str]
                     f"           (ja: {line_info}{hint})"
                 )
 
-    # --- (f) コードブロックの内容が同一か検証 (コメント行は翻訳対象のため除外) ---
-    for idx in range(min(len(en_secs), len(ja_secs))):
-        en_label, en_group = en_secs[idx]
-        ja_label, ja_group = ja_secs[idx]
-        display_label = ja_label if ja_label != "_root" else en_label
-
-        en_code = [b for b in en_group if b.block_type == "code_block"]
-        ja_code = [b for b in ja_group if b.block_type == "code_block"]
-
-        pairs = min(len(en_code), len(ja_code))
-        for i in range(pairs):
-            en_non_comment = [l for l in en_code[i].lines
-                              if not l.lstrip().startswith("#")]
-            ja_non_comment = [l for l in ja_code[i].lines
-                              if not l.lstrip().startswith("#")]
-            en_hash = compute_block_hash(en_non_comment)
-            ja_hash = compute_block_hash(ja_non_comment)
-            if en_hash != ja_hash:
-                violations.append(
-                    f'  WARNING  section "{display_label}": '
-                    f"code_block/{i} content differs\n"
-                    f"           (ja: L{ja_code[i].start_line}"
-                    f" -- code block may have been modified)"
-                )
+    # コードブロックの内容は比べない。タイトルとコメントの訳、意図して訳した図、
+    # JA にだけある [source,text] を区別して比べるのは check-code.py (SYNC-SPEC 9.35)
 
     return violations
 
@@ -226,28 +243,26 @@ def main() -> None:
     parser.add_argument(
         "--strict",
         action="store_true",
-        help="違反があれば終了コード 1 で終了 (CI 用)",
+        help="違反か検査不能のファイルがあれば終了コード 1 で終了 (CI 用)",
     )
     args = parser.parse_args()
 
-    # マニフェストの存在チェック
+    # 1. マニフェスト (検査を始められなければ終了コード 2。SYNC-SPEC 7 の終了コード)
     if not os.path.exists(MANIFEST_PATH):
-        print(
-            f"Error: {MANIFEST_PATH} not found. "
-            "Run sync-init.py first to initialize the manifest.",
-            file=sys.stderr,
-        )
-        sys.exit(1)
+        _error(f"{MANIFEST_PATH} not found. "
+               "Run sync-init.py first to initialize the manifest.")
+    try:
+        manifest = load_manifest_checked(MANIFEST_PATH)
+    except ManifestError as e:
+        _error(str(e))
+    except OSError as e:
+        _error(f"{MANIFEST_PATH}: cannot be read ({e.strerror or e})")
+    if not manifest["files"]:
+        _error("manifest contains no file entries. "
+               "Run sync-init.py first to register files.")
 
-    manifest = load_manifest()
-
-    if not manifest.get("files"):
-        print(
-            "Error: manifest contains no file entries. "
-            "Run sync-init.py first to register files.",
-            file=sys.stderr,
-        )
-        sys.exit(1)
+    for path in _missing_paths(manifest, args.paths):
+        _error(f"{path} not found")
 
     # マニフェスト内のファイルを指定パスでフィルタリング
     target_files = _files_in_scope(manifest, args.paths)
@@ -258,66 +273,56 @@ def main() -> None:
 
     files_ok = 0
     files_with_violations = 0
+    files_not_checked = 0
 
     for rel_path in target_files:
-        # スナップショットファイルの読み込み
         snapshot_path = os.path.join(ORIGINALS_DIR, rel_path)
-        if not os.path.exists(snapshot_path):
-            print(
-                f"Warning: snapshot not found for '{rel_path}', skipping",
-                file=sys.stderr,
-            )
+        if not os.path.isfile(snapshot_path):
+            files_not_checked += 1
+            print(f"{rel_path}: not checked (snapshot not found)")
+            print()
+            continue
+        if not os.path.isfile(rel_path):
+            files_not_checked += 1
+            print(f"{rel_path}: not checked (JA file not found)")
+            print()
             continue
 
         with open(snapshot_path, encoding="utf-8") as f:
             en_content = f.read()
-
-        # 日本語ファイルの読み込み
-        if not os.path.exists(rel_path):
-            print(
-                f"Warning: JA file not found: '{rel_path}', skipping",
-                file=sys.stderr,
-            )
-            continue
-
         with open(rel_path, encoding="utf-8") as f:
             ja_content = f.read()
 
-        # 構造検証
         violations = _validate_file(en_content, ja_content, rel_path)
-
-        # ブロック数の計算 (JA 側)
-        ja_blocks = parse_blocks(ja_content)
-        block_count = len(ja_blocks)
 
         if violations:
             files_with_violations += 1
             print(f"{rel_path}: {len(violations)} violations")
             for v in violations:
                 print(v)
-            print()
         else:
             files_ok += 1
-            print(f"{rel_path}: OK ({block_count} blocks)")
-            print()
+            print(f"{rel_path}: OK ({len(parse_blocks(ja_content))} blocks)")
+        print()
 
-    # サマリー出力
+    # サマリー出力 (0 の項目は省く)
     parts = []
-    if files_with_violations > 0:
-        parts.append(
-            f"{files_with_violations} file{'s' if files_with_violations != 1 else ''} "
-            f"with violations"
-        )
-    if files_ok > 0:
-        parts.append(
-            f"{files_ok} file{'s' if files_ok != 1 else ''} OK"
-        )
+    for n, text in ((files_with_violations, "with violations"),
+                    (files_ok, "OK"),
+                    (files_not_checked, "not checked")):
+        if n:
+            parts.append(f"{n} file{'s' if n != 1 else ''} {text}")
     if parts:
         print(", ".join(parts))
 
-    # --strict: 違反があれば非ゼロ終了
-    if args.strict and files_with_violations > 0:
+    # --strict: 違反か検査不能のファイルがあれば終了コード 1
+    if args.strict and (files_with_violations or files_not_checked):
         sys.exit(1)
+
+
+def _error(message: str) -> None:
+    print(f"Error: {message}", file=sys.stderr)
+    sys.exit(2)
 
 
 if __name__ == "__main__":

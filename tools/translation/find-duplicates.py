@@ -15,11 +15,15 @@ upstream の英語自体が重複している場合 (例: nav.adoc に同じ xre
 
   # 比較の基準を指定する
   python3 tools/translation/find-duplicates.py --base translate/2026-12-02
+
+重複があれば終了コード 1。Git の実行に失敗した場合 (存在しない --base など) と、
+作業ツリーにないパスを指定した場合は、終了コード 2。
 """
 
 from __future__ import annotations
 
 import argparse
+import os
 import re
 import subprocess
 import sys
@@ -28,7 +32,12 @@ import sys
 _RE_IGNORE = re.compile(
     r"^(\s*|-{4,}|\.{4,}|={4,}|\|===|\+|\[.*\]|<\d+>.*|.{0,12})$"
 )
-_RE_CODE_DELIM = re.compile(r"^(-{4,}|\.{4,})$")
+# コードブロックのデリミタ (行末の空白は可)
+_RE_CODE_DELIM = re.compile(r"^(-{4,}|\.{4,})\s*$")
+
+
+class GitError(RuntimeError):
+    """Git の実行の失敗。メッセージに Git の標準エラーを含む。"""
 
 
 def duplicated_added_lines(
@@ -36,15 +45,22 @@ def duplicated_added_lines(
 ) -> dict[str, list[int]]:
     """``added`` に含まれ、ファイル内に 2 回以上現れる行と、その行番号を返す。
 
-    コードブロック (``----`` / ``....``) の中は対象外。
+    コードブロックの中は対象外。ブロックは ``-`` か ``.`` が 4 つ以上だけの行
+    (行末の空白は可) で始まり、同じ文字列の行で閉じる。中にある別の形の
+    デリミタ (``----`` の中の ``....``) はブロックの中身 (SYNC-SPEC 7.8)。
     """
     seen: dict[str, list[int]] = {}
-    in_code = False
+    fence: str | None = None
     for n, line in enumerate(lines, 1):
-        if _RE_CODE_DELIM.match(line):
-            in_code = not in_code
+        if fence is None:
+            if _RE_CODE_DELIM.match(line):
+                fence = line.rstrip()
+                continue
+        else:
+            if _RE_CODE_DELIM.match(line) and line.rstrip() == fence:
+                fence = None
             continue
-        if in_code or _RE_IGNORE.match(line):
+        if _RE_IGNORE.match(line):
             continue
         seen.setdefault(line, []).append(n)
     return {
@@ -54,10 +70,17 @@ def duplicated_added_lines(
 
 
 def _git(*args: str) -> str:
-    return subprocess.run(
-        ["git", *args], capture_output=True, text=True, encoding="utf-8",
-        check=True,
-    ).stdout
+    try:
+        result = subprocess.run(
+            ["git", *args], capture_output=True, text=True, encoding="utf-8",
+        )
+    except OSError as e:
+        raise GitError(f"git {' '.join(args)} could not be run: {e}") from None
+    if result.returncode != 0:
+        detail = (result.stderr or result.stdout or "").strip() \
+            or f"exit code {result.returncode}"
+        raise GitError(f"git {' '.join(args)} failed: {detail}")
+    return result.stdout
 
 
 def _git_paths(*args: str) -> list[str]:
@@ -93,7 +116,23 @@ def main() -> None:
     parser.add_argument("paths", nargs="*", default=["modules"], help="対象 (デフォルト: modules)")
     args = parser.parse_args()
 
-    changed, untracked = target_files(args.base, args.paths)
+    # 検査を始められない場合は終了コード 2 (SYNC-SPEC 7 の終了コード)。
+    # pathspec の記号を使った引数 (:(glob)...、*.adoc など) は Git に任せる
+    for path in args.paths:
+        if _is_literal_path(path) and not os.path.exists(path):
+            _error(f"{path} not found")
+    try:
+        found = _report(args.base, args.paths)
+    except GitError as e:
+        _error(str(e))
+
+    print(f"\n{found} duplicated lines found" if found else "no duplicated lines found")
+    sys.exit(1 if found else 0)
+
+
+def _report(base: str, paths: list[str]) -> int:
+    """重複した追加行を表示し、その種類の数を返す。"""
+    changed, untracked = target_files(base, paths)
     found = 0
     for path in changed + untracked:
         try:
@@ -104,7 +143,7 @@ def main() -> None:
         if path in untracked:
             added = set(lines)
         else:
-            diff = _git("diff", "-U0", args.base, "--", path)
+            diff = _git("diff", "-U0", base, "--", path)
             added = {
                 line[1:] for line in diff.splitlines()
                 if line.startswith("+") and not line.startswith("+++")
@@ -112,9 +151,17 @@ def main() -> None:
         for line, nums in duplicated_added_lines(lines, added).items():
             print(f"{path}:{','.join(map(str, nums))}: {line[:100]}")
             found += 1
+    return found
 
-    print(f"\n{found} duplicated lines found" if found else "no duplicated lines found")
-    sys.exit(1 if found else 0)
+
+def _is_literal_path(path: str) -> bool:
+    """pathspec の記号 (先頭の ``:``、``*`` ``?`` ``[``) を使わない引数か。"""
+    return not path.startswith(":") and not any(c in path for c in "*?[")
+
+
+def _error(message: str) -> None:
+    print(f"Error: {message}", file=sys.stderr)
+    sys.exit(2)
 
 
 if __name__ == "__main__":

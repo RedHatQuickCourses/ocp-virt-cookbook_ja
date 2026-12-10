@@ -18,26 +18,41 @@ AsciiDoc (.adoc) ファイルを対象に、日本語文字 (ひらがな・カ�
 """
 
 import argparse
-import glob
 import os
 import re
 import sys
 
-JP_RANGE = "[぀-ゟ゠-ヿ一-鿿]"
+# ひらがな、カタカナ (長音符を含む)、CJK 統合漢字。中黒 (U+30FB) は除く
+# (「API・CLI」が「API ・ CLI」にならないように)
+JP_RANGE = "[\u3040-\u309F\u30A0-\u30FA\u30FC-\u30FF\u4E00-\u9FFF]"
 LAT_RANGE = "[a-zA-Z0-9]"
 
 _jp_lat = re.compile(f"({JP_RANGE})({LAT_RANGE})")
 _lat_jp = re.compile(f"({LAT_RANGE})({JP_RANGE})")
 _jp_re = re.compile(JP_RANGE)
-# 句読点・開き括弧の直後の ( にはスペースを入れない (「機能し、 (」を防ぐ)
-_before_paren = re.compile(r"([^\s(、。「『【])\(")
-_after_paren = re.compile(r"\)([^\s).,;:!?。、」』】*>])")
+# 句読点・かぎ括弧・書式の記号の直後の ( にはスペースを入れない (「機能し、 (」、
+# 「「サイズ」 (」、斜体の「_ (」を防ぐ)
+_before_paren = re.compile(r"([^\s(、。「『【」』】*_])\(")
+_after_paren = re.compile(r"\)([^\s).,;:!?。、」』】*>_])")
 # 句読点の前の空白 (行頭のインデントは除く)
 _before_ja_punct = re.compile(r"(?<=\S)[ \t]+(?=[。、])")
 _leading_before_ja_punct = re.compile(r"^[ \t]+(?=[。、])")
 # 空白の直前で終わる [...] のない URL。Asciidoctor はこの URL を空白の手前で
 # 終わるものとしてリンクにする。空白を取ると 。 以降も URL に含めてしまう
 _bare_url_end = re.compile(r"(?:https?|ftp|irc|file)://[^\s\[\]]*$")
+# URL の前後の中黒 (SYNC-SPEC 7.9 の 7)。中黒は日本語の文字に含めないため、和欧間の
+# スペースが入らない。URL の前後では、中黒を日本語の文字に含めていた以前の規則と
+# 同じ位置にスペースを入れる (入れないと、Asciidoctor がリンクの境界を誤る)
+_URL_START = r"(?:link:)?(?:https?|ftp|irc|file)://"
+# a. 直後が URL の中黒 (資料・https://...)
+_nakaguro_before_url = re.compile(rf"・(?={_URL_START})")
+# b. URL の中で ASCII の英数字の直後にあり、直後が URL、日本語の文字、空白、
+# 行の終わりのどれかである中黒
+_url_nakaguro = re.compile(
+    rf"((?:https?|ftp|irc|file)://[^\s\[\]]*?[A-Za-z0-9])・"
+    rf"(?={_URL_START}|{JP_RANGE}|\s|$)"
+)
+_RE_URL_START_AT = re.compile(_URL_START)
 # バッククォートで囲んだコード (二重バッククォートを含む)
 _code_span = re.compile(r"``.+?``|`[^`\n]+`")
 
@@ -55,7 +70,27 @@ def _add_spaces(text: str) -> str:
     text = _before_paren.sub(r"\1 (", text)
     text = _after_paren.sub(r") \1", text)
     text = _drop_space_before_punct(text)
+    text = _url_nakaguro.sub(lambda m: _split_url_at_nakaguro(text, m), text)
+    text = _nakaguro_before_url.sub("・ ", text)
     return text
+
+
+def _split_url_at_nakaguro(text: str, m: re.Match) -> str:
+    """URL の直後の中黒の前に空白を入れる (SYNC-SPEC 7.9 の 7b)。
+
+    中黒は日本語の文字に含めないため、和欧間のスペースが入らない。そのままだと
+    Asciidoctor が中黒以降も URL に含める (``https://a.example・https://b.example``
+    が 1 つの壊れたリンクになる)。直後が別の URL なら、常に分ける (それぞれの
+    URL が自分の [説明] を持つ)。直後が日本語の文字で、その後の空白までに ``[``
+    があるもの (``link:https://.../Red・ハット[資料]``) は、リンクの対象の一部
+    なので分けない。
+    """
+    rest = text[m.end():]
+    if not _RE_URL_START_AT.match(rest):
+        run = re.match(r"\S*", rest).group(0)
+        if "[" in run:
+            return m.group(0)
+    return m.group(1) + " ・"
 
 
 def _process_line(line: str) -> str:
@@ -140,15 +175,11 @@ def process_file(filepath: str, *, dry_run: bool = False) -> list[tuple[int, str
 
 
 def _collect_files(paths: list[str]) -> list[str]:
-    files: list[str] = []
-    for p in paths:
-        if os.path.isdir(p):
-            files.extend(sorted(glob.glob(os.path.join(p, "**", "*.adoc"), recursive=True)))
-        elif os.path.isfile(p):
-            files.append(p)
-        else:
-            print(f"Warning: '{p}' is not a valid file or directory", file=sys.stderr)
-    return files
+    """ファイルを集める (SYNC-SPEC 7「ファイルの収集」。同じファイルは 1 回だけ)。"""
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    from _lib.common import _collect_files as collect
+
+    return collect(paths)
 
 
 def main() -> None:
