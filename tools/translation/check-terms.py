@@ -16,7 +16,8 @@
 もの (``想定される出力:`` → ``出力例:``) には、同期の手順 10b と同じく
 ``[source,text]`` を補う。見出しの中のものと ``_TERM_CHECKS`` のものは直さずに
 報告する。
-報告するものが残れば終了コード 1。
+報告するものが残れば終了コード 1。``--changed`` の Git の実行に失敗した場合と、
+対象の .adoc がない場合は、検査を始められないため終了コード 2。
 """
 
 from __future__ import annotations
@@ -30,7 +31,7 @@ _TOOL_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, _TOOL_DIR)
 
 from _lib.formatting import format_paths  # noqa: E402
-from _lib.git_utils import changed_adoc_files  # noqa: E402
+from _lib.git_utils import GitError, changed_adoc_files  # noqa: E402
 from _lib.terms import adoc_files, find_issues, fix_paths  # noqa: E402
 
 
@@ -90,7 +91,12 @@ def main(argv: list[str] | None = None) -> int:
     if args.changed:
         if args.paths != ["modules"]:
             parser.error("--changed とパスは同時に指定できません")
-        args.paths = changed_adoc_files(args.changed)
+        try:
+            args.paths = changed_adoc_files(args.changed)
+        except GitError as e:
+            # 検査を始められない (SYNC-SPEC 7 の終了コード)
+            print(f"Error: {e}", file=sys.stderr)
+            return 2
         if not args.paths:
             print(f"{args.changed} から変えたページはありません")
             return 0
@@ -100,7 +106,7 @@ def main(argv: list[str] | None = None) -> int:
                      + ", ".join(missing))
     if not adoc_files(args.paths):
         print("対象の .adoc ファイルがありません")
-        return 1
+        return 2
 
     st = _load_sync_translate()
     fixes, checks, comment_langs = st._TERM_FIXES, st._TERM_CHECKS, st._COMMENT_LANGS

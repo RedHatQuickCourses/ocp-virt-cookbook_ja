@@ -150,6 +150,16 @@ _HEADING_GLOSSARY: dict[str, str] = {
     "Next Steps": "次のステップ",
     "Best Practices": "ベストプラクティス",
 }
+# 照合は大文字と小文字を区別しない (upstream は Additional resources と
+# Additional Resources の両方を使う)
+_HEADING_GLOSSARY_FOLDED: dict[str, str] = {
+    en.casefold(): ja for en, ja in _HEADING_GLOSSARY.items()
+}
+
+
+def _heading_glossary_lookup(en_text: str) -> str | None:
+    """英語の見出しテキストの用語集の訳語 (大文字と小文字を区別しない。9.18)。"""
+    return _HEADING_GLOSSARY_FOLDED.get(en_text.casefold())
 
 # 訳語の用語集 — 全翻訳プロンプトに含める。既存訳 (modules/) で多数派の表記に
 # 合わせている (2026-12 時点の集計)。表記を変える場合は、既存訳の一括置換と
@@ -1533,7 +1543,7 @@ def _apply_heading_glossary(lines: list[str]) -> list[str] | None:
     if anchor_m:
         anchor = " " + anchor_m.group(0).strip()
         text = text[: anchor_m.start()].strip()
-    ja_text = _HEADING_GLOSSARY.get(text)
+    ja_text = _heading_glossary_lookup(text)
     if ja_text is None:
         return None
     return [f"{prefix}{ja_text}{anchor}"]
@@ -3346,7 +3356,7 @@ def _process_page(run: _Run, rel: str, fa: FileAnalysis, snapshot: str,
                     lines = _ensure_heading_level(en_lines, lines)
                     en_title = _without_anchor(_heading_text(en_lines))
                     ja_title = _without_anchor(_heading_text(lines))
-                    if (en_title not in _HEADING_GLOSSARY
+                    if (_heading_glossary_lookup(en_title) is None
                             and ja_title in _HEADING_GLOSSARY.values()):
                         print(f"  WARNING     {bid}  (heading may belong to "
                               "another section (review needed))")
@@ -4275,7 +4285,7 @@ def _heading_glossary_issues(ja_text: str, en_text: str | None) -> list[tuple[in
         return []
     issues = []
     for (line_no, ja_title, _), (_, en_title, _) in zip(ja_heads, en_heads):
-        expected = _HEADING_GLOSSARY.get(en_title)
+        expected = _heading_glossary_lookup(en_title)
         if expected is not None and ja_title != expected:
             issues.append((line_no + 1, ja_title, expected))
     return issues

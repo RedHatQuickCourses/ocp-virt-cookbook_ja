@@ -273,15 +273,18 @@ def changed_adoc_files(base: str) -> list[str]:
 
     パスは NUL 区切りで読む (改行区切りだと、日本語を含むパスが引用符で
     囲まれてエスケープされ、実際のパスと一致しない)。削除したページは
-    含まない。
+    含まない。Git の実行に失敗したら :class:`GitError` (Git の標準エラーを含む)。
     """
     out: set[str] = set()
     for cmd in (
         ["git", "diff", "--name-only", "-z", base, "--", "modules"],
         ["git", "ls-files", "--others", "--exclude-standard", "-z", "--", "modules"],
     ):
-        r = subprocess.run(
-            cmd, capture_output=True, text=True, encoding="utf-8", check=True
-        )
+        try:
+            r = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8")
+        except OSError as e:
+            raise GitError(f"{' '.join(cmd)} could not be run: {e}") from None
+        if r.returncode != 0:
+            raise _fail(cmd, r)
         out.update(p for p in r.stdout.split("\0") if p.endswith(".adoc"))
     return sorted(p for p in out if os.path.isfile(p))

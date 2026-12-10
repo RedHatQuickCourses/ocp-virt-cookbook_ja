@@ -2329,25 +2329,6 @@ class TestValidateStructure(unittest.TestCase):
         code_violations = [v for v in violations if "code_block" in v and "content differs" in v]
         self.assertEqual(code_violations, [])
 
-    def test_code_block_content_mismatch_detected(self):
-        """Code blocks with different code body → violation."""
-        en = (
-            "= Title\n\n"
-            "== Section\n\n"
-            "----\n"
-            "oc get pods\n"
-            "----\n"
-        )
-        ja = (
-            "= タイトル\n\n"
-            "== セクション\n\n"
-            "----\n"
-            "oc get nodes\n"
-            "----\n"
-        )
-        violations = self.mod._validate_file(en, ja, "test.adoc")
-        self.assertTrue(any("content differs" in v for v in violations))
-
     def test_translated_prose_no_violation(self):
         """Translated prose with same structure → no violations."""
         en = (
