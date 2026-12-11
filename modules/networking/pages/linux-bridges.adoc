@@ -163,7 +163,7 @@ spec:
 上記の例の各フィールドについて説明します (オプションのフィールドはそれぞれのデフォルト値で表示されています)。
 
 * *`metadata.name`*: `NetworkAttachmentDefinition` の Kubernetes 名です。
-* *`metadata.namespace`*: Pod/VM が実行されている namespace (この例では `bridge-demo`) と一致させる必要がありますが、別の namespace に存在することも可能です。
+* *`metadata.namespace`*: 通常は Pod/VM を実行する namespace (この例では `bridge-demo`) と同じにしますが、別の namespace に作成することもできます。
 * *`spec.config`*: 以下のサブフィールドを持つ JSON 文字列値を受け入れます。
 ** *`"name"`*: 設定の名前。`metadata.name` と一致させるのが理想的です。
 ** *`"cniVersion"`*: 現在サポートされている CNI バージョンは `"0.3.1"` のみです。
@@ -214,7 +214,7 @@ oc get net-attach-def lnbr0-bridge
 * `NodeNetworkConfigurationPolicy` を適用し、OpenShift クラスターノード上に Linux bridge デバイスを作成しました。
 * 進行中に `NodeNetworkConfigurationEnactment` を表示してブリッジのデプロイを監視しました。
 * `NodeNetworkState` オブジェクトを表示して、ノード上にブリッジが存在することを確認しました。
-* (Multus) `NetworkAttachmentDefinition` を作成しました。これにより、`VirtualMachine` が Linux bridge に接続し、仮想スイッチとして、または (物理デバイスにバインドされている場合は) ホストネットワークへのブリッジとして機能できるようになります。
+* (Multus) `NetworkAttachmentDefinition` を作成しました。これにより、`VirtualMachine` を Linux bridge に接続し、その bridge を仮想スイッチとして、または (物理デバイスにバインドされている場合は) ホストネットワークへのブリッジとして使用できるようになります。
 
 以上のポイントを踏まえ、<<create_first_vm,最初の VirtualMachine の作成>> に進みます。
 
