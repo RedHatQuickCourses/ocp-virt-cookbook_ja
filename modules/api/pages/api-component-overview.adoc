@@ -6,7 +6,7 @@ NOTE: テスト済みの OpenShift バージョン: v4.19, v4.20
 IMPORTANT: このリファレンスガイドでは、OpenShift Virtualization API コンポーネントの概要を説明し、これらのコンポーネントおよびプラットフォーム全体のアーキテクチャに関する最も重要な内容を扱います。
 これは包括的な API リファレンスではありません。新しい API 開発者向けのクイックスタートガイドとして意図されています。
 
-初心者の方や他の仮想化プラットフォームから移行される方のために補足すると、OpenShift Virtualization はアップストリームプロジェクトである https://kubevirt.io[KubeVirt,window=_blank] をベースにしており、その KubeVirt は Kubernetes をベースとする OpenShift の上に構築されています。
+初心者の方や他の仮想化プラットフォームから移行される方のために補足すると、OpenShift Virtualization はアップストリームプロジェクトである https://kubevirt.io[KubeVirt,window=_blank] をベースにしており、Kubernetes をベースとする OpenShift の上に構築されています。
 OpenShift (およびその基盤である Kubernetes) のアーキテクチャは、json または yaml 形式で表現できる API オブジェクトによって定義される宣言型の設計を採用しています。
 OpenShift Virtualization は、この宣言型 API を仮想化固有のオブジェクトで拡張しています。初心者にとって、これらの各オブジェクトの役割や相互の関係は混乱を招く可能性があります。
 
@@ -201,7 +201,7 @@ IMPORTANT: `spec.instancetype` フィールドは OpenShift Virtualization Web �
 === VirtualMachinePreferences および VirtualMachineClusterPreferences [[virtual_machine_preferences]]
 
 VirtualMachineInstanceTypes と同様に、VirtualMachinePreferences はインスタンスタイプオブジェクトではカバーされない残りのマシン固有の設定を保存するために使用されます。
-ただし、これらの設定はあくまで「推奨」としての位置づけであるため、VirtualMachine オブジェクトを直接変更することで上書きすることが可能です。
+ただし、これらの設定はあくまで「推奨」という位置づけであり、VirtualMachine オブジェクトを直接変更することで上書きすることが可能です。
 
 インスタンスタイプと同様に、同じ `spec` を受け入れる VirtualMachineClusterPreferences も存在しますが、これらはクラスタースコープに適用されます。
 
@@ -235,7 +235,7 @@ preferredCPUTopology にはいくつかの異なる設定があります。
 * **cores** - vCPU はゲスト OS にコアとして提示されます
 * **threads** - vCPU はゲスト OS にスレッドとして提示されます
 * **spread** - vCPU はデフォルトでソケットとコアに分散されますが、`spreadOptions` を設定することでチューニング可能です (下記参照)
-* **any** - vCPU はソケットとしてゲスト OS に割り当てられます。また、vCPU の割り当てはプリファレンス (特定のインスタンスタイプに関連付けずに優先順位を定義するために使用されるもの) によって指定する必要があります。 
+* **any** - vCPU はソケットとしてゲスト OS に割り当てられます。また、プリファレンスは vCPU の任意の割り当てを受け入れます (インスタンスタイプを関連付けずにプリファレンスを定義する場合に使用します)
 
 === vCPU SpreadOptions [[vcpu_spread_options]]
 
