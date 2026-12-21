@@ -1,0 +1,1273 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>仮想マシンワークロードでの NFS ストレージの使用 :: OpenShift Virtualization cookbook</title>
+    <link rel="prev" href="storage-profiles.html">
+    <link rel="next" href="live-migration-storage.html">
+    <meta name="generator" content="Antora 3.2.0-alpha.12">
+    <link rel="stylesheet" href="../../../_/css/site.css">
+    <link rel="stylesheet" href="../../../_/css/vendor/tabs.css">
+    <link rel="stylesheet" href="../../../_/css/vendor/collapsible.css">
+    <link rel="stylesheet" href="../../../_/css/vendor/reading-time.css">
+    <link rel="stylesheet" href="../../../_/css/vendor/audio-transcript.css">
+    <link rel="stylesheet" href="../../../_/css/vendor/diagram-font.css">
+    <script>var uiRootPath = '../../../_'</script>
+  </head>
+  <body class="article">
+<header class="header">
+  <nav class="navbar">
+    <div class="navbar-brand">
+      <a class="navbar-item" href="https://www.redhat.com" target="_blank"><img src="../../../_/img/redhat-logo.png" height="40px" alt="Red Hat"></a>
+      <a class="navbar-item" style="font-size: 24px; color: white" href="../../..">OpenShift Virtualization cookbook</a>
+      <button class="navbar-burger" data-target="topbar-nav">
+        <span></span>
+        <span></span>
+        <span></span>
+      </button>
+    </div>
+    <div id="topbar-nav" class="navbar-menu">
+      <div class="navbar-end">
+        <a class="navbar-item" href="https://github.com/RedHatQuickCourses/REPLACEREPONAME/issues" target="_blank">Report Issues</a>
+      </div>
+    </div>
+  </nav>
+</header>
+<div class="body">
+<div class="nav-container" data-component="ocp-virt-cookbook_ja" data-version="1">
+  <aside class="nav">
+    <div class="panels">
+<div class="nav-panel-menu is-active" data-panel="menu">
+  <nav class="nav-menu">
+    <h3 class="title"><a href="../index.html">OpenShift Virtualization cookbook</a></h3>
+<ul class="nav-list">
+  <li class="nav-item" data-depth="0">
+<ul class="nav-list">
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="../index.html">はじめに</a>
+  </li>
+</ul>
+  </li>
+  <li class="nav-item" data-depth="0">
+<ul class="nav-list">
+  <li class="nav-item" data-depth="1">
+    <button class="nav-item-toggle"></button>
+    <a class="nav-link" href="../getting-started/index.html">スタートガイド</a>
+<ul class="nav-list">
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../getting-started/vm-quick-start.html">クイックスタート</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../getting-started/prerequisites.html">前提条件</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../getting-started/architecture-overview.html">アーキテクチャの概要</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../getting-started/install-openshift-virtualization.html">OpenShift Virtualization のインストール</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../getting-started/default-storage-class.html">ストレージ設定</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../getting-started/create-vm-web-console.html">Web コンソールを使用した VM の作成</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../getting-started/create-vm-cli-yaml.html">CLI からの VM の作成</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../getting-started/vm-lifecycle-states.html">VM ライフサイクルの状態</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../getting-started/virtctl-basics.html">Virtctl の基礎</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../getting-started/cloud-init-fundamentals.html">cloud-init の基礎</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../getting-started/cloud-init-deep-dive.html">cloud-init 詳細解説</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../getting-started/installing-qemu-guest-agent.html">QEMU Guest Agent のインストール</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../getting-started/hosted-control-planes.html">Hosted Control Plane</a>
+  </li>
+</ul>
+  </li>
+</ul>
+  </li>
+  <li class="nav-item" data-depth="0">
+<ul class="nav-list">
+  <li class="nav-item" data-depth="1">
+    <button class="nav-item-toggle"></button>
+    <a class="nav-link" href="index.html">ストレージ設定</a>
+<ul class="nav-list">
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="choosing-storage-class.html">Storage Class の選択</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="creating-managing-storage-class.html">Storage Class の作成と管理</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="storage-profiles.html">Storage Profile</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="lvm-operator.html">LVM Operator のインストール</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="odf-ceph-storage.html">ODF/Ceph Storage</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="hostpath-provisioner.html">HostPath Provisioner</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="lvm-troubleshooting.html">LVM のトラブルシューティング</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="multi-disk-configuration.html">マルチディスク VM</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="expanding-vm-disk-size.html">VM ディスクサイズの拡張</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="cdi-operations.html">CDI Operations</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="disk-io-tuning.html">ディスク I/O チューニング</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="storage-profiles.html">Storage Profile</a>
+  </li>
+  <li class="nav-item is-current-page" data-depth="2">
+    <a class="nav-link" href="nfs-storage.html">VM 向け NFS ストレージ</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="live-migration-storage.html">ライブマイグレーションストレージ</a>
+  </li>
+</ul>
+  </li>
+</ul>
+  </li>
+  <li class="nav-item" data-depth="0">
+<ul class="nav-list">
+  <li class="nav-item" data-depth="1">
+    <button class="nav-item-toggle"></button>
+    <a class="nav-link" href="../networking/index.html">ネットワーク構成</a>
+<ul class="nav-list">
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/static-ip-configuration.html">静的 IP の設定</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/dual-stack-vms.html">デュアルスタック IPv4/IPv6 VM</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/cloud-init-troubleshooting.html">cloud-init トラブルシューティング</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/udn-primary-networks.html">UDN プライマリネットワーク</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/udn-deep-dive.html">UDN の詳細</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/layer2-secondary.html">Layer 2 セカンダリーネットワーク</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/localnet-secondary.html">CUDN を使用した Localnet セカンダリーネットワーク</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/localnet-vlan.html">NAD を使用した VLAN 対応の localnet セカンダリーネットワーク</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/cudn-localnet-vlan.html">CUDN を使用した VLAN 対応の localnet セカンダリーネットワーク</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/linux-bridges.html">Linux bridge</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/sriov-secondary.html">SR-IOV セカンダリーネットワーク</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/network-policies-vms.html">VM の Network Policy</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/metallb-loadbalancer.html">VM 向け MetalLB ロードバランサー</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/vm-ingress-routes.html">VM Ingress および Routes</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/ovs-bridge-troubleshooting.html">Localnet ネットワークのトラブルシューティング</a>
+  </li>
+</ul>
+  </li>
+</ul>
+  </li>
+  <li class="nav-item" data-depth="0">
+<ul class="nav-list">
+  <li class="nav-item" data-depth="1">
+    <button class="nav-item-toggle"></button>
+    <a class="nav-link" href="../vm-configuration/index.html">仮想マシンの設定</a>
+<ul class="nav-list">
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/remote-access-linux-vms.html">Linux 仮想マシンへのリモートアクセス</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/remote-access-windows-vms.html">RDP を使用した Windows VM へのリモートアクセス</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/ssh-access-windows-vms.html">SSH 経由での Windows VM へのリモートアクセス</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/vm-file-transfer.html">VM ファイル転送</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/internal-dns-for-vms.html">VM の内部 DNS</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/remote-access-linux-troubleshooting.html">Linux VM リモートアクセスのトラブルシューティング</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/vm-templates.html">仮想マシンテンプレート</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/instancetype-preference.html">インスタンスタイプとプリファレンス</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/change-vm-instancetype.html">既存の VM のインスタンスタイプの変更</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/windows-vm-virtio-drivers.html">VirtIO ドライバーを使用した Windows VM のデプロイ</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/legacy-windows-versions.html">レガシー Windows バージョン</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/infrastructure-node-placement.html">Infrastructure 配置戦略</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/node-placement-affinity.html">ノードの配置と Affinity</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/scheduling-tolerations-taints.html">Toleration と Taint を使用したスケジューリング</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/hyperconverged-configuration.html">HyperConverged の設定</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/hotplug-volumes-interfaces.html">ボリュームとインターフェースのホットプラグ詳細解説</a>
+  </li>
+</ul>
+  </li>
+</ul>
+  </li>
+  <li class="nav-item" data-depth="0">
+<ul class="nav-list">
+  <li class="nav-item" data-depth="1">
+    <button class="nav-item-toggle"></button>
+    <a class="nav-link" href="../performance/index.html">VM パフォーマンスチューニング</a>
+<ul class="nav-list">
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../performance/resource-limits-qos.html">Resource limits と QoS</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../performance/cpu-pinning.html">専用 CPU 配置</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../performance/numa-hugepages.html">NUMA と Hugepages</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../performance/realtime-vms.html">リアルタイム VM</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../performance/vm-monitoring-metrics.html">VM のモニタリングとメトリクス</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../performance/nested-virtualization.html">Nested Virtualization</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../performance/windows-vm-optimization.html">Windows VM の最適化</a>
+  </li>
+</ul>
+  </li>
+</ul>
+  </li>
+  <li class="nav-item" data-depth="0">
+<ul class="nav-list">
+  <li class="nav-item" data-depth="1">
+    <button class="nav-item-toggle"></button>
+    <a class="nav-link" href="../vm-lifecycle/index.html">VM のライフサイクル管理</a>
+<ul class="nav-list">
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-lifecycle/boot-order-boot-sources.html">VM のブート順序とブートソース</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-lifecycle/custom-golden-images.html">カスタムゴールデンイメージ</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-lifecycle/windows-golden-images.html">Windows ゴールデンイメージ</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-lifecycle/automated-golden-image-pipeline.html">自動化されたゴールデンイメージパイプライン</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-lifecycle/import-qcow2-boot-volume.html">qcow2 ブートボリュームのインポート</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-lifecycle/cloning-vms.html">VM のクローン作成</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-lifecycle/vm-snapshots.html">VM スナップショット</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-lifecycle/vm-export-import.html">VM のエクスポートとインポート</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-lifecycle/live-migration.html">ライブマイグレーション</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-lifecycle/migrate-from-vmware-mtv.html">VMware からの移行 (MTV)</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-lifecycle/golden-images-troubleshooting.html">ゴールデンイメージトラブルシューティング</a>
+  </li>
+</ul>
+  </li>
+</ul>
+  </li>
+  <li class="nav-item" data-depth="0">
+<ul class="nav-list">
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="../manifests/index.html">マニフェスト</a>
+  </li>
+</ul>
+  </li>
+  <li class="nav-item" data-depth="0">
+<ul class="nav-list">
+  <li class="nav-item" data-depth="1">
+    <button class="nav-item-toggle"></button>
+    <a class="nav-link" href="../api/index.html">API ガイド</a>
+<ul class="nav-list">
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../api/api-component-overview.html">API コンポーネントの概要</a>
+  </li>
+</ul>
+  </li>
+</ul>
+  </li>
+  <li class="nav-item" data-depth="0">
+<ul class="nav-list">
+  <li class="nav-item" data-depth="1">
+    <button class="nav-item-toggle"></button>
+    <a class="nav-link" href="../agentic-vm-management/index.html">AI エージェントによる VM 管理</a>
+<ul class="nav-list">
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../agentic-vm-management/getting-started.html">rh-virt の開始</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../agentic-vm-management/natural-language-vm-create.html">自然言語による VM 作成</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../agentic-vm-management/ai-vm-lifecycle.html">AI VM ライフサイクル操作</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../agentic-vm-management/vm-clone.html">VM のクローン作成</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../agentic-vm-management/ai-vm-snapshot-management.html">VM スナップショット管理</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../agentic-vm-management/ai-vm-rebalance.html">VM のリバランスとライブマイグレーション</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../agentic-vm-management/ai-skill-chaining.html">Day-2 スキルチェイニング</a>
+  </li>
+</ul>
+  </li>
+</ul>
+  </li>
+  <li class="nav-item" data-depth="0">
+<ul class="nav-list">
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="../appendix/glossary.html">Glossary</a>
+  </li>
+</ul>
+  </li>
+</ul>
+  </nav>
+</div>
+<div class="nav-panel-explore" data-panel="explore">
+  <div class="context">
+    <span class="title">OpenShift Virtualization cookbook</span>
+    <span class="version">1</span>
+  </div>
+  <ul class="components">
+    <li class="component is-current">
+      <a class="title" href="../index.html">OpenShift Virtualization cookbook</a>
+      <ul class="versions">
+        <li class="version is-current is-latest">
+          <a href="../index.html">1</a>
+        </li>
+      </ul>
+    </li>
+  </ul>
+</div>
+    </div>
+  </aside>
+</div>
+<main class="article">
+<div class="toolbar" role="navigation">
+<button class="nav-toggle"></button>
+  <a href="../index.html" class="home-link"></a>
+<nav class="breadcrumbs" aria-label="breadcrumbs">
+  <ul>
+    <li><a href="../index.html">OpenShift Virtualization cookbook</a></li>
+    <li><a href="index.html">ストレージ設定</a></li>
+    <li><a href="nfs-storage.html">VM 向け NFS ストレージ</a></li>
+  </ul>
+</nav>
+</div>
+  <div class="content">
+<aside class="toc sidebar" data-title="Contents" data-levels="2">
+  <div class="toc-menu"></div>
+</aside>
+<article class="doc">
+<h1 class="page">仮想マシンワークロードでの NFS ストレージの使用</h1>
+<div class="sect1">
+<h2 id="_概要"><a class="anchor" href="#_概要"></a>概要</h2>
+<div class="sectionbody">
+<div class="paragraph">
+<p>このチュートリアルでは、アップストリームの NFS Container Storage Interface (CSI) ドライバーを使用して VM ディスクをプロビジョニングします。ステップ 1 では、クラスター内に使い捨ての NFS サーバー VM を作成するため、外部ストレージシステムなしでワークフロー全体を試すことができます。すでに NFS サーバーがある場合は、代わりにそのエクスポートを使用できます。</p>
+</div>
+<div class="paragraph">
+<p>この例では、<code>ReadWriteMany</code> (RWX) <code>Filesystem</code> PVC を使用します。RWX を使用すると、ライブマイグレーション中に送信元ノードと送信先ノードの両方から同じディスクにアクセスできます。NFS はファイルシステムボリュームを提供するため、バックエンドがサポートしている場合に OpenShift が VM のパフォーマンスのために推奨している raw <code>Block</code> モードは提供しません。また、NFS はネットワークレイテンシーを追加するため、レイテンシーの影響を受けやすいディスクや高 IOPS ディスクに使用する前にワークロードを測定してください。</p>
+</div>
+<div class="paragraph">
+<p>アップストリームの CSI チャートは、ホストマウントおよびホストネットワーキングを使用して特権コンテナを実行します。このチュートリアルでは、専用の namespace にあるチャートの 2 つの Service Account にのみ privileged Security Context Constraint (SCC) を付与します。インストールする前に、チャート、クラスターポリシー、サポート要件を確認してください。<code>nfs.csi.k8s.io</code> ドライバーは、OpenShift Container Platform 4.22 のサポート対象 CSI ドライバーの一覧には含まれていません。本番環境での使用については、Red Hat Ecosystem Catalog および NFS ベンダーのサポートポリシーを確認してください。</p>
+</div>
+<div class="paragraph">
+<p>ラボ用 NFS サーバーは意図的に一時的なものとなっています。エフェメラルエクスポートディスクを使用し、すべての NFS クライアント ID を UID/GID <code>107</code> (QEMU ランタイム ID) にマッピングし、デモ用エクスポートを誰でも書き込み可能にします。使い捨てのシングルユーザークラスターでのみ使用してください。共有クラスターまたは本番クラスターでは、環境に適した権限とサポートを備えた既存の NFS サービスを使用してください。</p>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="_前提条件"><a class="anchor" href="#_前提条件"></a>前提条件</h2>
+<div class="sectionbody">
+<div class="ulist">
+<ul>
+<li>
+<p>OpenShift Virtualization がインストールされた <strong>OpenShift 4.18+</strong></p>
+</li>
+<li>
+<p>クラスタースコープの CSI ドライバーを作成し、SCC 権限を付与するための <strong>クラスター管理者アクセス</strong></p>
+</li>
+<li>
+<p><strong>Helm 3</strong>、および <code>oc</code> と <code>virtctl</code> CLI がインストールされていること</p>
+</li>
+<li>
+<p>Worker Node から TCP ポート 2049 上の NFS サーバーへのネットワーク接続</p>
+</li>
+<li>
+<p>クラスターには、<code>openshift-virtualization-os-images</code> 内にブート可能な PVC によって裏付けられた準備完了の <code>fedora</code> DataSource があります。両方のサンプル DataVolume は <strong>30Gi</strong> を要求するため、各ターゲットは少なくともソース PVC と同じ大きさである必要があります。ソース PVC が 30Gi より大きい場合は、両方のターゲットサイズとラボのエクスポート容量を増やしてください。Default StorageClass は、ラボサーバーが要求する <code>Block</code> PVC を提供できる必要があります。</p>
+</li>
+<li>
+<p>ラボサーバー VM が Fedora パッケージリポジトリに到達して <code>nfs-utils</code> をインストールでき、ワーカーにエクスポートディスク用の利用可能なエフェメラルストレージが少なくとも <strong>40Gi</strong> あること</p>
+</li>
+<li>
+<p>既存の NFS サーバーの場合、専用エクスポートに少なくとも <strong>40Gi</strong> の容量があること</p>
+</li>
+<li>
+<p>オプションのライブマイグレーションチェックを実行する場合は、スケジュール可能な Worker Node が 2 つあること</p>
+</li>
+</ul>
+</div>
+<div class="paragraph">
+<p>ラボサーバーは VM のデフォルト Pod ネットワークとクラスター内部の Service を使用します。クラスターにこのトラフィックを制限する Network Policy がある場合は、CSI コントローラーおよび Worker Node からサーバー VM への NFS を許可してください。クラスターが非接続環境にある場合は、<code>nfs-utils</code> がすでにインストールされている NFS サーバーイメージを準備するか、既存の NFSv4.1 エクスポートを使用してください。</p>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="_プロビジョニングパス"><a class="anchor" href="#_プロビジョニングパス"></a>プロビジョニングパス</h2>
+<div class="sectionbody">
+<div class="listingblock">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-text hljs" data-lang="text">Temporary Fedora NFS server VM
+        |
+        v
+StorageClass nfs-vm-demo
+        |
+        v
+NFS CSI controller creates a directory under the export
+        |
+        v
+RWX Filesystem PVC mounts on a worker node
+        |
+        v
+virt-launcher reads and writes the VM disk image</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>アップストリームの NFS CSI ドライバーは NFSv3 および NFSv4 サーバーをサポートし、サブディレクトリを作成することで PVC を動的にプロビジョニングします。このチュートリアルでは NFSv4.1 を選択します。ラボサーバーには <code>ClusterIP</code> Service 経由でのみ到達可能ですが、既存のサーバーにはすべての Worker Node から到達可能である必要があります。</p>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="_手順"><a class="anchor" href="#_手順"></a>手順</h2>
+<div class="sectionbody">
+<div class="sect2">
+<h3 id="_ステップ_1_一時的な_nfs_サーバー_vm_のデプロイ"><a class="anchor" href="#_ステップ_1_一時的な_nfs_サーバー_vm_のデプロイ"></a>ステップ 1: 一時的な NFS サーバー VM のデプロイ</h3>
+<div class="paragraph">
+<p>ラボサーバーは独自の namespace で実行されます。クラスターの Fedora DataSource を Default StorageClass 上の 30Gi ブートディスクにクローンし、エクスポート用に 40Gi の空のディスクを使用し、cloud-init を使用して NFS サーバーパッケージをインストールし、クラスター内部の Service を介して TCP ポート 2049 を公開します。VM を停止または再起動すると、エクスポートデータは破棄されます。</p>
+</div>
+<div class="paragraph">
+<p><a href="_attachments/nfs-storage/nfs-lab-server.yaml" class="xref attachment">nfs-lab-server.yaml のダウンロード</a></p>
+</div>
+<div class="paragraph">
+<p>ターミナルから直接 YAML を適用することもできます。</p>
+</div>
+<div class="paragraph">
+<p>ラボサーバーの namespace を作成します。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">cat &lt;&lt;'EOF' | oc apply -f -
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: nfs-lab-server
+EOF</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>NFS サーバーの VM を作成します。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">cat &lt;&lt;'EOF' | oc apply -f -
+apiVersion: kubevirt.io/v1
+kind: VirtualMachine
+metadata:
+  name: nfs-lab-server
+  namespace: nfs-lab-server
+spec:
+  runStrategy: Always
+  dataVolumeTemplates:
+    - apiVersion: cdi.kubevirt.io/v1beta1
+      kind: DataVolume
+      metadata:
+        name: nfs-lab-server-rootdisk-fedora
+      spec:
+        sourceRef:
+          kind: DataSource
+          name: fedora
+          namespace: openshift-virtualization-os-images
+        storage:
+          accessModes:
+            - ReadWriteOnce
+          volumeMode: Block
+          resources:
+            requests:
+              storage: 30Gi
+  template:
+    metadata:
+      labels:
+        app: nfs-lab-server
+    spec:
+      domain:
+        cpu:
+          cores: 1
+        memory:
+          guest: 1Gi
+        devices:
+          disks:
+            - name: rootdisk
+              disk:
+                bus: virtio
+            - name: nfsdata
+              disk:
+                bus: virtio
+            - name: cloudinitdisk
+              disk:
+                bus: virtio
+          interfaces:
+            - name: default
+              masquerade: {}
+              ports:
+                - port: 2049
+      networks:
+        - name: default
+          pod: {}
+      volumes:
+        - name: rootdisk
+          dataVolume:
+            name: nfs-lab-server-rootdisk-fedora
+        - name: nfsdata
+          emptyDisk:
+            capacity: 40Gi
+        - name: cloudinitdisk
+          cloudInitNoCloud:
+            userData: |
+              #cloud-config
+              user: fedora
+              password: fedora
+              chpasswd:
+                expire: false
+              package_update: true
+              packages:
+                - firewalld
+                - nfs-utils
+                - xfsprogs
+              write_files:
+                - path: /usr/local/sbin/configure-lab-nfs
+                  owner: root:root
+                  permissions: '0755'
+                  content: |
+                    #!/bin/bash
+                    set -euo pipefail
+
+                    mkfs.xfs -f /dev/vdb
+                    mkdir -p /exports
+                    export_uuid=$(blkid -s UUID -o value /dev/vdb)
+                    echo "UUID=${export_uuid} /exports xfs defaults 0 0" &gt;&gt; /etc/fstab
+                    mount /exports
+
+                    mkdir -p /exports/openshift-vm-demo
+                    chown 107:107 /exports/openshift-vm-demo
+                    chmod 0777 /exports/openshift-vm-demo
+                    cat &gt; /etc/exports &lt;&lt;'EOF'
+                    /exports/openshift-vm-demo *(rw,sync,root_squash,all_squash,anonuid=107,anongid=107,fsid=0,no_subtree_check)
+                    EOF
+
+                    systemctl enable --now firewalld
+                    firewall-cmd --permanent --add-port=2049/tcp
+                    firewall-cmd --reload
+                    # nfs-mountd が起動する前に /var/lib/nfs/etab を作成します。
+                    exportfs -rav
+                    systemctl enable --now nfs-server
+                    systemctl is-active --quiet nfs-server
+                    systemctl is-active --quiet nfs-mountd
+              runcmd:
+                - /usr/local/sbin/configure-lab-nfs
+EOF</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>クラスター内部の Service を介して VM を公開します。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">cat &lt;&lt;'EOF' | oc apply -f -
+apiVersion: v1
+kind: Service
+metadata:
+  name: nfs-lab-server
+  namespace: nfs-lab-server
+spec:
+  type: ClusterIP
+  selector:
+    app: nfs-lab-server
+  ports:
+    - name: nfs
+      port: 2049
+      targetPort: 2049
+      protocol: TCP
+EOF</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>VM インスタンスを待機し、Service にエンドポイントがあることを確認します。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc wait vmi/nfs-lab-server -n nfs-lab-server --for=condition=Ready --timeout=10m
+oc get service,endpoints nfs-lab-server -n nfs-lab-server</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>VMI の準備完了により VM が実行中であることが確認されますが、cloud-init がまだ NFS サーバーを設定中である可能性があります。コンソールに接続し、cloud-init が完了するまで待機します。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">virtctl console nfs-lab-server -n nfs-lab-server</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>マニフェストの lab アカウントでログインし、両方の NFS サービスとエクスポートを確認します。</p>
+</div>
+<div class="listingblock">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">sudo cloud-init status --wait
+sudo systemctl is-active nfs-server nfs-mountd
+sudo exportfs -v</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>両方のサービスが <code>active</code> を報告し、<code>exportfs</code> が <code>/exports/openshift-vm-demo</code> を一覧表示する必要があります。<code>Ctrl+]</code> でコンソールから切断します。</p>
+</div>
+<div class="paragraph">
+<p>VM は <code>/</code> を NFSv4.1 の疑似ルート (pseudoroot) としてエクスポートします。バッキングディレクトリは <code>/exports/openshift-vm-demo</code> です。このエクスポートはすべてのクライアント ID を UID/GID <code>107</code> にマッピングするため、VM launcher は QEMU ランタイム ID を使用してディスクイメージをセットアップできます。また、モード <code>0777</code> を使用します。これにはテナント分離がないため、このサーバーに実際のデータを置かないでください。</p>
+</div>
+<div class="paragraph">
+<p>すでに NFSv4.1 サーバーがある場合は、このステップをスキップし、CSI コントローラーがディレクトリを作成および削除でき、VM launcher がディスクイメージを書き込める専用エクスポートを使用してください。ステップ 5 の <code>server</code> と <code>share</code> にそのサーバーのアドレスとエクスポートパスを設定し、ID マッピングポリシーに合わせて <code>mountPermissions</code>、<code>uid</code>、<code>gid</code> を調整します。</p>
+</div>
+<div class="paragraph">
+<p>NFS サーバー VM はエクスポートを提供しますが、<code>nfs-vm-demo</code> StorageClass では、各要求に対してディレクトリを作成し、Worker Node にマウントするために <code>nfs.csi.k8s.io</code> ドライバーが必要です。StorageClass を作成する前にドライバーをインストールしてください。<code>oc get csidriver nfs.csi.k8s.io</code> がすでにドライバーを返し、そのコントローラーおよびノード Pod が準備完了状態である場合は、ステップ 2 から 4 をスキップしてステップ 5 に進んでください。</p>
+</div>
+</div>
+<div class="sect2">
+<h3 id="_ステップ_2_csi_ドライバーの_namespace_と権限の準備"><a class="anchor" href="#_ステップ_2_csi_ドライバーの_namespace_と権限の準備"></a>ステップ 2: CSI ドライバーの namespace と権限の準備</h3>
+<div class="paragraph">
+<p>アップストリームの Helm チャートで使用される専用の namespace と Service Account を作成します。</p>
+</div>
+<div class="paragraph">
+<p><a href="_attachments/nfs-storage/namespace-nfs-csi-system.yaml" class="xref attachment">namespace-nfs-csi-system.yaml のダウンロード</a></p>
+</div>
+<div class="paragraph">
+<p>ターミナルから直接 YAML を適用することもできます。</p>
+</div>
+<div class="paragraph">
+<p>CSI namespace を作成します。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">cat &lt;&lt;'EOF' | oc apply -f -
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: nfs-csi-system
+EOF</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>コントローラーの ServiceAccount を作成します。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">cat &lt;&lt;'EOF' | oc apply -f -
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: csi-nfs-controller-sa
+  namespace: nfs-csi-system
+EOF</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>ノードプラグインの ServiceAccount を作成します。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">cat &lt;&lt;'EOF' | oc apply -f -
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: csi-nfs-node-sa
+  namespace: nfs-csi-system
+EOF</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>アップストリームのコントローラーおよびノードプラグインは、NFS ボリュームをマウントするためにホストレベルの権限を必要とします。専用の namespace 内の 2 つの Service Account のみに <code>privileged</code> SCC を付与します。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc adm policy add-scc-to-user privileged -z csi-nfs-controller-sa -n nfs-csi-system
+oc adm policy add-scc-to-user privileged -z csi-nfs-node-sa -n nfs-csi-system</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>この権限は実質的にクラスタースコープです。Service Account はこのドライバー専用に維持し、特権ワークロードの承認に関する組織のプロセスに従ってください。</p>
+</div>
+</div>
+<div class="sect2">
+<h3 id="_ステップ_3_nfs_csi_ドライバーのインストール"><a class="anchor" href="#_ステップ_3_nfs_csi_ドライバーのインストール"></a>ステップ 3: NFS CSI ドライバーのインストール</h3>
+<div class="paragraph">
+<p>このチュートリアルでは、再現可能なインストールのためにチャートバージョン <code>4.13.6</code> を固定しています。固定バージョンを更新する場合は、チュートリアルで使用している OpenShift リリースに対するチャートの Kubernetes 互換性を確認してください。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">helm install csi-driver-nfs csi-driver-nfs \
+  --repo https://kubernetes-csi.github.io/csi-driver-nfs \
+  --namespace nfs-csi-system \
+  --version 4.13.6 \
+  --set serviceAccount.create=false</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p><code>serviceAccount.create=false</code> 設定により、Helm は SCC を付与する前に作成した Service Account を使用するようになります。チャートは引き続き RBAC リソースを作成します。</p>
+</div>
+</div>
+<div class="sect2">
+<h3 id="_ステップ_4_ドライバーの確認"><a class="anchor" href="#_ステップ_4_ドライバーの確認"></a>ステップ 4: ドライバーの確認</h3>
+<div class="paragraph">
+<p>コントローラーの Deployment とノードの DaemonSet が準備完了になるまで待ちます:</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc rollout status deployment/csi-nfs-controller -n nfs-csi-system --timeout=5m
+oc rollout status daemonset/csi-nfs-node -n nfs-csi-system --timeout=5m</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>ドライバーが登録されており、ノード Pod が Linux ワーカー上で実行されていることを確認します。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc get csidriver nfs.csi.k8s.io
+oc get pods -n nfs-csi-system -o wide</code></pre>
+</div>
+</div>
+</div>
+<div class="sect2">
+<h3 id="_ステップ_5_nfs_storageclass_の作成"><a class="anchor" href="#_ステップ_5_nfs_storageclass_の作成"></a>ステップ 5: NFS StorageClass の作成</h3>
+<div class="paragraph">
+<p>マニフェストは、ラボサーバーの内部 Service と NFSv4.1 擬似ルートを指しています。<code>mountPermissions: "0777"</code> は、この使い捨てのラボサーバーにのみ適しています。StorageClass は <code>reclaimPolicy: Delete</code> とドライバーの <code>onDelete: delete</code> パラメーターを使用しているため、クレームを削除するとチュートリアル用の一時的な PVC ディレクトリも削除されます。既存のサーバーを使用する場合は、<code>server</code> と <code>share</code> をそのサービスアドレスとエクスポートパスに置き換え、アイデンティティマッピングポリシーに合わせて <code>mountPermissions</code>、<code>uid</code>、<code>gid</code> を変更してください。</p>
+</div>
+<div class="paragraph">
+<p><a href="_attachments/nfs-storage/storageclass-nfs-vm-demo.yaml" class="xref attachment">storageclass-nfs-vm-demo.yaml のダウンロード</a></p>
+</div>
+<div class="paragraph">
+<p>ターミナルから直接 YAML を適用することもできます。</p>
+</div>
+<div class="paragraph">
+<p>StorageClass を作成します。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">cat &lt;&lt;'EOF' | oc apply -f -
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: nfs-vm-demo
+provisioner: nfs.csi.k8s.io
+parameters:
+  server: nfs-lab-server.nfs-lab-server.svc.cluster.local
+  share: /
+  onDelete: delete
+  mountPermissions: "0777"
+reclaimPolicy: Delete
+volumeBindingMode: Immediate
+mountOptions:
+  - nfsvers=4.1
+  - hard
+EOF</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>StorageClass を確認します。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc get storageclass nfs-vm-demo</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>この StorageClass をクラスターのデフォルトとして設定しないでください。他のワークロードがデモ用のエクスポートを誤って使用しないように、チュートリアルの VM に対して明示的に選択してください。</p>
+</div>
+</div>
+<div class="sect2">
+<h3 id="_ステップ_6_vm_デモ用_namespace_の作成"><a class="anchor" href="#_ステップ_6_vm_デモ用_namespace_の作成"></a>ステップ 6: VM デモ用 namespace の作成</h3>
+<div class="paragraph">
+<p>VM とそのディスク用の namespace を作成します。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc new-project nfs-vm-demo</code></pre>
+</div>
+</div>
+</div>
+<div class="sect2">
+<h3 id="_ステップ_7_nfs_バックエンドディスクを使用した_vm_の作成"><a class="anchor" href="#_ステップ_7_nfs_バックエンドディスクを使用した_vm_の作成"></a>ステップ 7: NFS バックエンドディスクを使用した VM の作成</h3>
+<div class="paragraph">
+<p>VM は、<code>openshift-virtualization-os-images</code> にある準備完了済みの <code>fedora</code> DataSource を NFS 上の 30Gi DataVolume にクローンします。CDI はクラスター内にすでにある起動可能な PVC をコピーするため、このディスクではレジストリからのイメージインポートは不要です。NFS バックエンドの DataVolume は RWX アクセスと Filesystem モードを要求するため、ブートディスクは NFS エクスポート上に永続化され、マイグレーションのためにノード間で共有できます。ターゲットサイズは、少なくともソース PVC と同じ大きさである必要があります。</p>
+</div>
+<div class="paragraph">
+<p><a href="_attachments/nfs-storage/vm-nfs-storage.yaml" class="xref attachment">vm-nfs-storage.yaml をダウンロード</a></p>
+</div>
+<div class="paragraph">
+<p>ブートソースの準備ができていることを確認し、その PVC サイズを検査します。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc get datasource fedora -n openshift-virtualization-os-images
+oc get pvc fedora -n openshift-virtualization-os-images</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>ターミナルから YAML を直接適用することもできます。</p>
+</div>
+<div class="paragraph">
+<p>デモ VM を作成します。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">cat &lt;&lt;'EOF' | oc apply -f -
+apiVersion: kubevirt.io/v1
+kind: VirtualMachine
+metadata:
+  name: nfs-vm-demo
+  namespace: nfs-vm-demo
+spec:
+  runStrategy: Always
+  dataVolumeTemplates:
+    - apiVersion: cdi.kubevirt.io/v1beta1
+      kind: DataVolume
+      metadata:
+        name: nfs-vm-demo-rootdisk-fedora
+      spec:
+        sourceRef:
+          kind: DataSource
+          name: fedora
+          namespace: openshift-virtualization-os-images
+        storage:
+          accessModes:
+            - ReadWriteMany
+          volumeMode: Filesystem
+          storageClassName: nfs-vm-demo
+          resources:
+            requests:
+              storage: 30Gi
+  template:
+    metadata:
+      labels:
+        kubevirt.io/domain: nfs-vm-demo
+    spec:
+      domain:
+        cpu:
+          cores: 1
+        memory:
+          guest: 2Gi
+        devices:
+          disks:
+            - name: rootdisk
+              disk:
+                bus: virtio
+            - name: cloudinitdisk
+              disk:
+                bus: virtio
+          interfaces:
+            - name: default
+              masquerade: {}
+      networks:
+        - name: default
+          pod: {}
+      volumes:
+        - name: rootdisk
+          dataVolume:
+            name: nfs-vm-demo-rootdisk-fedora
+        - name: cloudinitdisk
+          cloudInitNoCloud:
+            userData: |
+              #cloud-config
+              user: fedora
+              password: fedora
+              chpasswd:
+                expire: false
+              ssh_pwauth: true
+EOF</code></pre>
+</div>
+</div>
+</div>
+<div class="sect2">
+<h3 id="_ステップ_8_pvc_と_vm_の検証"><a class="anchor" href="#_ステップ_8_pvc_と_vm_の検証"></a>ステップ 8: PVC と VM の検証</h3>
+<div class="paragraph">
+<p>CDI が VM ディスクを作成するまで待ちます。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc wait dv/nfs-vm-demo-rootdisk-fedora -n nfs-vm-demo --for=condition=Ready --timeout=10m</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>要求がバインドされ、RWX がアドバタイズされていることを確認します。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc get pvc nfs-vm-demo-rootdisk-fedora -n nfs-vm-demo</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>VM インスタンスの準備ができるまで待ちます。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc wait vmi/nfs-vm-demo -n nfs-vm-demo --for=condition=Ready --timeout=10m</code></pre>
+</div>
+</div>
+</div>
+<div class="sect2">
+<h3 id="_ステップ_9_ゲストからテストファイルを書き込む"><a class="anchor" href="#_ステップ_9_ゲストからテストファイルを書き込む"></a>ステップ 9: ゲストからテストファイルを書き込む</h3>
+<div class="paragraph">
+<p>cloud-init 設定の例では、デモ用の <code>fedora</code> アカウントに使い捨てのパスワードを設定しています。このチュートリアル以外では再利用しないでください。VM のシリアルコンソールを開きます。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">virtctl console nfs-vm-demo -n nfs-vm-demo</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>パスワード <code>fedora</code> を使用して <code>fedora</code> としてログインします。ゲストファイルシステムに小さなファイルを書き込み、読み戻します。</p>
+</div>
+<div class="listingblock">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">echo 'NFS-backed VM disk is writable' | sudo tee /var/tmp/nfs-probe.txt
+cat /var/tmp/nfs-probe.txt</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p><code>Ctrl+]</code> でコンソールから切断します。</p>
+</div>
+</div>
+<div class="sect2">
+<h3 id="_ステップ_10_ライブマイグレーションの準備状況を確認する"><a class="anchor" href="#_ステップ_10_ライブマイグレーションの準備状況を確認する"></a>ステップ 10: ライブマイグレーションの準備状況を確認する</h3>
+<div class="paragraph">
+<p><code>LiveMigratable</code> 条件を読み取ります。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc get vmi nfs-vm-demo -n nfs-vm-demo \
+  -o jsonpath='{.status.conditions[?(@.type=="LiveMigratable")].status}{"\n"}'</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>RWX 要求はマイグレーションの要件の 1 つです。クラスターには適切なノードも必要であり、VM は他のマイグレーション要件を満たしている必要があります。条件が <code>True</code> で、少なくとも 2 つの Worker Node が VM を実行できる場合は、マイグレーションを開始できます。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">virtctl migrate nfs-vm-demo -n nfs-vm-demo</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>VM インスタンスのノードとマイグレーションリソースを確認し、マイグレーションが完了したことを確認します。ストレージとマイグレーションの完全なワークフローについては、<a href="live-migration-storage.html" class="xref page">VM ライブマイグレーションのストレージ要件と設定</a> を参照してください。</p>
+</div>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="_nfs_のパーミッションとデータの安全性"><a class="anchor" href="#_nfs_のパーミッションとデータの安全性"></a>NFS のパーミッションとデータの安全性</h2>
+<div class="sectionbody">
+<div class="paragraph">
+<p>NFS アクセス制御では、ゲスト内に表示されるユーザー名やグループ名ではなく、数値のユーザー ID (UID) とグループ ID (GID) が使用されます。ラボサーバーはすべてのクライアントを QEMU ランタイム ID である UID/GID <code>107</code> にマッピングし、VM launcher がディスクイメージをセットアップできるようにエクスポートを誰でも書き込み可能にします。Service に到達できるクライアントはすべてデモデータの読み取りと書き込みができるため、このセットアップは隔離されたラボ専用です。</p>
+</div>
+<div class="paragraph">
+<p>既存の NFS サーバーの場合は、エクスポートのパーミッションを CSI コントローラーおよび VM launcher が使用する数値 ID に合わせます。NFS CSI ドライバーの <code>uid</code> および <code>gid</code> StorageClass パラメーターは、NFS パス上の所有権変更を要求します。root-squashed エクスポートではこれらの変更が拒否される可能性があります。サーバーのマッピングとエクスポートポリシーで許可されていることを確認するまで、これらのパラメーターを追加しないでください。<code>mountPermissions: "0777"</code> は、マウントに到達できるすべてのクライアントがディレクトリに書き込みできるようにします。テナントの分離が必要な場合は、ベンダーの CSI ドライバーまたは個別のエクスポートを使用してください。</p>
+</div>
+<div class="paragraph">
+<p>RWX Access Mode では、複数のノードがボリュームをマウントできます。ただし、複数のゲストからの同時書き込みが安全になるわけではありません。書き込み可能な VM ディスクは一度に 1 つの VM にのみアタッチしてください。ライブマイグレーションでは、引き継ぎの一環として、移行元ノードと移行先ノードでその VM 用に同じディスクを一時的に使用します。独立した VM 間で書き込み可能な VM ディスクを共有しないでください。</p>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="_パフォーマンスとユースケース"><a class="anchor" href="#_パフォーマンスとユースケース"></a>パフォーマンスとユースケース</h2>
+<div class="sectionbody">
+<div class="paragraph">
+<p>VM ディスクイメージは、ネットワークファイルシステム上のファイルです。そのため、ゲストの I/O は NFS サーバーの負荷、ネットワーク遅延、クライアントのマウント動作、エクスポート設定に依存します。共有ゴールデンイメージや ISO ライブラリ、汎用 VM など、測定されたレイテンシーとスループットがサービス目標に適合するワークロードには NFS を使用してください。ベンチマークによって NFS システムが要件を満たしていることが示されない限り、データベースやその他の高 IOPS ワークロードには、より低遅延のブロックストレージを検討してください。</p>
+</div>
+<div class="paragraph">
+<p>専用のテスト時間帯にベンチマークを実施し、ストレージチームと連携してください。ゲスト側での <code>fio</code> テストは、共有エクスポートに対して継続的な負荷を発生させ、他のクライアントに影響を与える可能性があります。ディスク設定とベンチマークの注意事項については、<a href="disk-io-tuning.html" class="xref page">VM ディスク I/O パフォーマンスのチューニング</a> を参照してください。</p>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="_トラブルシューティング"><a class="anchor" href="#_トラブルシューティング"></a>トラブルシューティング</h2>
+<div class="sectionbody">
+<table class="tableblock frame-all grid-all stretch">
+<colgroup>
+<col style="width: 25%;">
+<col style="width: 37.5%;">
+<col style="width: 37.5%;">
+</colgroup>
+<thead>
+<tr>
+<th class="tableblock halign-left valign-top">症状</th>
+<th class="tableblock halign-left valign-top">確認</th>
+<th class="tableblock halign-left valign-top">対処</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">コントローラーまたはノード Pod が SCC または <code>forbidden</code> エラーを報告する</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>nfs-csi-system</code> で <code>oc describe pod</code> を使用して Pod イベントを調査します。</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">2 つのドライバー Service Account に <code>privileged</code> SCC が付与されていること、および Helm リリースがそれらの Service Account を使用していることを確認します。</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">PVC が <code>Pending</code> のままになる、またはプロビジョニングが失敗する</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>oc describe pvc nfs-vm-demo-rootdisk-fedora -n nfs-vm-demo</code> を実行し、CSI コントローラーのログを確認します。</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>provisioner</code> が <code>nfs.csi.k8s.io</code> であること、エクスポートパスが存在すること、コントローラーがサーバーに到達してサブディレクトリを作成できることを確認します。</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">DataVolume が <code>ClonePending</code>、<code>CloneInProgress</code>、または <code>CloneFailed</code> を報告する</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">DataVolume の条件とイベントを調査し、ソースとターゲットの両方の PVC を確認します。</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>fedora</code> DataSource の準備ができていること、そのソース PVC が存在すること、NFS バッキングのターゲットがソース PVC 以上のストレージを要求していることを確認します。</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">ボリュームのマウントがタイムアウトする</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">すべての Worker Node から NFS サーバーへの到達性を確認し、VM launcher のイベントを調査し、ラボ VM 内で <code>nfs-mountd</code> がアクティブであることを確認します。</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">TCP ポート 2049 で NFSv4.1 トラフィックを許可します。ラボ VM の場合は、<code>nfs-mountd</code> の起動時に <code>/var/lib/nfs/etab</code> が存在するように、<code>nfs-server</code> を起動する前に <code>exportfs -rav</code> を実行します。実行中のラボ VM を復旧するには、<code>exportfs -rav</code> を実行して <code>nfs-mountd</code> を再起動します。NFSv3 を使用する場合は、必要な RPC サービスとポートも許可します。</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock">ゲストが <code>Permission denied</code> を受け取る</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">エクスポートディレクトリの数値の所有者とグループを VM launcher のランタイム ID と比較し、サーバーの root-squash マッピングを調査します。</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">ラボのエクスポートでは、ディレクトリが UID/GID <code>107</code> によって所有されていること、およびエクスポートがクライアントをその ID にマッピングしていることを確認します。既存のエクスポートでは、目的のワークロードに承認されたパーミッションとグループを使用します。ラボサーバーは誰でも書き込み可能であるため、実際のデータを保持してはいけません。</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>LiveMigratable</code> が <code>False</code> である</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">VMI の条件を調査し、書き込み可能なすべてのディスクがマイグレーション可能なボリュームを使用していることを確認します。</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">RWX アクセス、2 つの適切なノード、その他のライブマイグレーション要件を確認します。<a href="live-migration-storage.html" class="xref page">VM ライブマイグレーションのストレージ要件と設定</a> を参照してください。</p></td>
+</tr>
+</tbody>
+</table>
+<div class="paragraph">
+<p>コントローラーおよびノードプラグインのログを調査するには、次のコマンドを使用します。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc logs deployment/csi-nfs-controller -n nfs-csi-system -c nfs
+oc get pods -n nfs-csi-system -l app=csi-nfs-node</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>出力からノード Pod 名を使用して、そのドライバーログを調査します。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc logs &lt;csi-nfs-node-pod&gt; -n nfs-csi-system -c nfs --tail=100</code></pre>
+</div>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="_クリーンアップ"><a class="anchor" href="#_クリーンアップ"></a>クリーンアップ</h2>
+<div class="sectionbody">
+<div class="paragraph">
+<p>NFS サーバーがまだ実行されている間に、VM デモの namespace を削除します。サーバーを削除する前に、CSI プロビジョナーがエクスポートからテストボリュームを削除するのを待ちます。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">pv=$(oc get pvc nfs-vm-demo-rootdisk-fedora -n nfs-vm-demo -o jsonpath='{.spec.volumeName}')
+oc delete namespace nfs-vm-demo
+oc wait --for=delete "pv/${pv}" --timeout=10m</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>このチュートリアル専用に作成した場合は、StorageClass を削除します。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc delete storageclass nfs-vm-demo</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>ラボ用の NFS サーバーをデプロイした場合は、デモ用の PVC と PV が削除された後にその namespace を削除します。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc delete namespace nfs-lab-server</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>他の PVC が CSI ドライバーを使用している場合は、インストールしたままにします。このドライバーとその namespace がこのチュートリアル専用に作成された場合は、まず他のワークロードがドライバーに依存していないことを確認してから、Helm リリースとその SCC 付与を削除します。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">helm uninstall csi-driver-nfs -n nfs-csi-system
+oc adm policy remove-scc-from-user privileged -z csi-nfs-controller-sa -n nfs-csi-system
+oc adm policy remove-scc-from-user privileged -z csi-nfs-node-sa -n nfs-csi-system
+oc delete namespace nfs-csi-system</code></pre>
+</div>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="_まとめ"><a class="anchor" href="#_まとめ"></a>まとめ</h2>
+<div class="sectionbody">
+<div class="paragraph">
+<p>以下の方法を学習しました。</p>
+</div>
+<div class="ulist">
+<ul>
+<li>
+<p>アップストリームの NFS CSI ドライバーを OpenShift にインストールし、その Service Account に必要な SCC を付与する</p>
+</li>
+<li>
+<p>使い捨ての NFS サーバー VM をデプロイし、クラスター内部の Service を介して公開する</p>
+</li>
+<li>
+<p>RWX アクセスおよび filesystem Volume Mode を使用して NFS ベースの StorageClass を作成する</p>
+</li>
+<li>
+<p>NFS ベースのディスクを VM にアタッチしてゲスト書き込みを確認する</p>
+</li>
+<li>
+<p>VM でライブマイグレーションの準備ができているかどうかを確認する</p>
+</li>
+<li>
+<p>NFS エクスポートパーミッション、UID/GID マッピング、データ保持を計画する</p>
+</li>
+<li>
+<p>プロビジョニング、マウント、パーミッション、マイグレーションの問題をトラブルシューティングする</p>
+</li>
+</ul>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="_参照"><a class="anchor" href="#_参照"></a>参照</h2>
+<div class="sectionbody">
+<div class="ulist">
+<ul>
+<li>
+<p><a href="choosing-storage-class.html" class="xref page">VM ディスクに適した Storage Class の選択</a></p>
+</li>
+<li>
+<p><a href="live-migration-storage.html" class="xref page">VM ライブマイグレーションのストレージ要件と設定</a></p>
+</li>
+<li>
+<p><a href="odf-ceph-storage.html" class="xref page">Ceph ストレージを使用した OpenShift Data Foundation</a></p>
+</li>
+<li>
+<p><a href="https://github.com/kubernetes-csi/csi-driver-nfs" target="_blank" rel="noopener">アップストリーム NFS CSI ドライバー</a></p>
+</li>
+<li>
+<p><a href="https://github.com/kubernetes-csi/csi-driver-nfs/blob/master/charts/README.md" target="_blank" rel="noopener">アップストリーム NFS CSI Helm の手順</a></p>
+</li>
+<li>
+<p><a href="https://github.com/kubernetes-csi/csi-driver-nfs/blob/master/docs/driver-parameters.md" target="_blank" rel="noopener">NFS CSI ドライバーのパラメーターと権限</a></p>
+</li>
+<li>
+<p><a href="https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/storage/configuring-persistent-storage" target="_blank" rel="noopener">OpenShift の永続ストレージ設定</a></p>
+</li>
+<li>
+<p><a href="https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/storage/using-container-storage-interface-csi" target="_blank" rel="noopener">OpenShift Container Platform でサポートされている CSI ドライバー</a></p>
+</li>
+<li>
+<p><a href="https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/virtualization/managing-vms" target="_blank" rel="noopener">OpenShift Virtualization の VM ストレージ</a></p>
+</li>
+<li>
+<p><a href="https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/virtualization/networking" target="_blank" rel="noopener">OpenShift Virtualization の VM ネットワークおよび Service</a></p>
+</li>
+</ul>
+</div>
+</div>
+</div>
+<nav class="pagination">
+  <span class="prev"><a href="storage-profiles.html">Storage Profile</a></span>
+  <span class="next"><a href="live-migration-storage.html">ライブマイグレーションストレージ</a></span>
+</nav>
+</article>
+  </div>
+</main>
+</div>
+<footer class="footer">
+  <img src="../../../_/img/rhl-logo-red.png" height="40px" alt="Red Hat"  href="https://redhat.com" >
+</footer><script id="site-script" src="../../../_/js/site.js" data-ui-root-path="../../../_"></script>
+<script async src="../../../_/js/vendor/highlight.js"></script>
+<script defer src="../../../_/js/vendor/tabs.js"></script>
+<script defer src="../../../_/js/vendor/reading-time.js"></script>
+<script src="../../../_/js/vendor/lunr.js"></script>
+<script src="../../../_/js/search-ui.js" id="search-ui-script" data-site-root-path="../../.." data-snippet-length="100" data-stylesheet="../../../_/css/search.css"></script>
+<script async src="../../../search-index.js"></script>
+  </body>
+</html>

@@ -1,0 +1,1374 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>ノード間での仮想マシンのライブマイグレーション :: OpenShift Virtualization cookbook</title>
+    <link rel="prev" href="vm-export-import.html">
+    <link rel="next" href="migrate-from-vmware-mtv.html">
+    <meta name="generator" content="Antora 3.2.0-alpha.12">
+    <link rel="stylesheet" href="../../../_/css/site.css">
+    <link rel="stylesheet" href="../../../_/css/vendor/tabs.css">
+    <link rel="stylesheet" href="../../../_/css/vendor/collapsible.css">
+    <link rel="stylesheet" href="../../../_/css/vendor/reading-time.css">
+    <link rel="stylesheet" href="../../../_/css/vendor/audio-transcript.css">
+    <link rel="stylesheet" href="../../../_/css/vendor/diagram-font.css">
+    <script>var uiRootPath = '../../../_'</script>
+  </head>
+  <body class="article">
+<header class="header">
+  <nav class="navbar">
+    <div class="navbar-brand">
+      <a class="navbar-item" href="https://www.redhat.com" target="_blank"><img src="../../../_/img/redhat-logo.png" height="40px" alt="Red Hat"></a>
+      <a class="navbar-item" style="font-size: 24px; color: white" href="../../..">OpenShift Virtualization cookbook</a>
+      <button class="navbar-burger" data-target="topbar-nav">
+        <span></span>
+        <span></span>
+        <span></span>
+      </button>
+    </div>
+    <div id="topbar-nav" class="navbar-menu">
+      <div class="navbar-end">
+        <a class="navbar-item" href="https://github.com/RedHatQuickCourses/REPLACEREPONAME/issues" target="_blank">Report Issues</a>
+      </div>
+    </div>
+  </nav>
+</header>
+<div class="body">
+<div class="nav-container" data-component="ocp-virt-cookbook_ja" data-version="1">
+  <aside class="nav">
+    <div class="panels">
+<div class="nav-panel-menu is-active" data-panel="menu">
+  <nav class="nav-menu">
+    <h3 class="title"><a href="../index.html">OpenShift Virtualization cookbook</a></h3>
+<ul class="nav-list">
+  <li class="nav-item" data-depth="0">
+<ul class="nav-list">
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="../index.html">はじめに</a>
+  </li>
+</ul>
+  </li>
+  <li class="nav-item" data-depth="0">
+<ul class="nav-list">
+  <li class="nav-item" data-depth="1">
+    <button class="nav-item-toggle"></button>
+    <a class="nav-link" href="../getting-started/index.html">スタートガイド</a>
+<ul class="nav-list">
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../getting-started/vm-quick-start.html">クイックスタート</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../getting-started/prerequisites.html">前提条件</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../getting-started/architecture-overview.html">アーキテクチャの概要</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../getting-started/install-openshift-virtualization.html">OpenShift Virtualization のインストール</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../getting-started/default-storage-class.html">ストレージ設定</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../getting-started/create-vm-web-console.html">Web コンソールを使用した VM の作成</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../getting-started/create-vm-cli-yaml.html">CLI からの VM の作成</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../getting-started/vm-lifecycle-states.html">VM ライフサイクルの状態</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../getting-started/virtctl-basics.html">Virtctl の基礎</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../getting-started/cloud-init-fundamentals.html">cloud-init の基礎</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../getting-started/cloud-init-deep-dive.html">cloud-init 詳細解説</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../getting-started/installing-qemu-guest-agent.html">QEMU Guest Agent のインストール</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../getting-started/hosted-control-planes.html">Hosted Control Plane</a>
+  </li>
+</ul>
+  </li>
+</ul>
+  </li>
+  <li class="nav-item" data-depth="0">
+<ul class="nav-list">
+  <li class="nav-item" data-depth="1">
+    <button class="nav-item-toggle"></button>
+    <a class="nav-link" href="../storage/index.html">ストレージ設定</a>
+<ul class="nav-list">
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/choosing-storage-class.html">Storage Class の選択</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/creating-managing-storage-class.html">Storage Class の作成と管理</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/storage-profiles.html">Storage Profile</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/lvm-operator.html">LVM Operator のインストール</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/odf-ceph-storage.html">ODF/Ceph Storage</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/hostpath-provisioner.html">HostPath Provisioner</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/lvm-troubleshooting.html">LVM のトラブルシューティング</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/multi-disk-configuration.html">マルチディスク VM</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/expanding-vm-disk-size.html">VM ディスクサイズの拡張</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/cdi-operations.html">CDI Operations</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/disk-io-tuning.html">ディスク I/O チューニング</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/storage-profiles.html">Storage Profile</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/nfs-storage.html">VM 向け NFS ストレージ</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../storage/live-migration-storage.html">ライブマイグレーションストレージ</a>
+  </li>
+</ul>
+  </li>
+</ul>
+  </li>
+  <li class="nav-item" data-depth="0">
+<ul class="nav-list">
+  <li class="nav-item" data-depth="1">
+    <button class="nav-item-toggle"></button>
+    <a class="nav-link" href="../networking/index.html">ネットワーク構成</a>
+<ul class="nav-list">
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/static-ip-configuration.html">静的 IP の設定</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/dual-stack-vms.html">デュアルスタック IPv4/IPv6 VM</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/cloud-init-troubleshooting.html">cloud-init トラブルシューティング</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/udn-primary-networks.html">UDN プライマリネットワーク</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/udn-deep-dive.html">UDN の詳細</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/layer2-secondary.html">Layer 2 セカンダリーネットワーク</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/localnet-secondary.html">CUDN を使用した Localnet セカンダリーネットワーク</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/localnet-vlan.html">NAD を使用した VLAN 対応の localnet セカンダリーネットワーク</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/cudn-localnet-vlan.html">CUDN を使用した VLAN 対応の localnet セカンダリーネットワーク</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/linux-bridges.html">Linux bridge</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/sriov-secondary.html">SR-IOV セカンダリーネットワーク</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/network-policies-vms.html">VM の Network Policy</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/metallb-loadbalancer.html">VM 向け MetalLB ロードバランサー</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/vm-ingress-routes.html">VM Ingress および Routes</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../networking/ovs-bridge-troubleshooting.html">Localnet ネットワークのトラブルシューティング</a>
+  </li>
+</ul>
+  </li>
+</ul>
+  </li>
+  <li class="nav-item" data-depth="0">
+<ul class="nav-list">
+  <li class="nav-item" data-depth="1">
+    <button class="nav-item-toggle"></button>
+    <a class="nav-link" href="../vm-configuration/index.html">仮想マシンの設定</a>
+<ul class="nav-list">
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/remote-access-linux-vms.html">Linux 仮想マシンへのリモートアクセス</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/remote-access-windows-vms.html">RDP を使用した Windows VM へのリモートアクセス</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/ssh-access-windows-vms.html">SSH 経由での Windows VM へのリモートアクセス</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/vm-file-transfer.html">VM ファイル転送</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/internal-dns-for-vms.html">VM の内部 DNS</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/remote-access-linux-troubleshooting.html">Linux VM リモートアクセスのトラブルシューティング</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/vm-templates.html">仮想マシンテンプレート</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/instancetype-preference.html">インスタンスタイプとプリファレンス</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/change-vm-instancetype.html">既存の VM のインスタンスタイプの変更</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/windows-vm-virtio-drivers.html">VirtIO ドライバーを使用した Windows VM のデプロイ</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/legacy-windows-versions.html">レガシー Windows バージョン</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/infrastructure-node-placement.html">Infrastructure 配置戦略</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/node-placement-affinity.html">ノードの配置と Affinity</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/scheduling-tolerations-taints.html">Toleration と Taint を使用したスケジューリング</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/hyperconverged-configuration.html">HyperConverged の設定</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../vm-configuration/hotplug-volumes-interfaces.html">ボリュームとインターフェースのホットプラグ詳細解説</a>
+  </li>
+</ul>
+  </li>
+</ul>
+  </li>
+  <li class="nav-item" data-depth="0">
+<ul class="nav-list">
+  <li class="nav-item" data-depth="1">
+    <button class="nav-item-toggle"></button>
+    <a class="nav-link" href="../performance/index.html">VM パフォーマンスチューニング</a>
+<ul class="nav-list">
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../performance/resource-limits-qos.html">Resource limits と QoS</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../performance/cpu-pinning.html">専用 CPU 配置</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../performance/numa-hugepages.html">NUMA と Hugepages</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../performance/realtime-vms.html">リアルタイム VM</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../performance/vm-monitoring-metrics.html">VM のモニタリングとメトリクス</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../performance/nested-virtualization.html">Nested Virtualization</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../performance/windows-vm-optimization.html">Windows VM の最適化</a>
+  </li>
+</ul>
+  </li>
+</ul>
+  </li>
+  <li class="nav-item" data-depth="0">
+<ul class="nav-list">
+  <li class="nav-item" data-depth="1">
+    <button class="nav-item-toggle"></button>
+    <a class="nav-link" href="index.html">VM のライフサイクル管理</a>
+<ul class="nav-list">
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="boot-order-boot-sources.html">VM のブート順序とブートソース</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="custom-golden-images.html">カスタムゴールデンイメージ</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="windows-golden-images.html">Windows ゴールデンイメージ</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="automated-golden-image-pipeline.html">自動化されたゴールデンイメージパイプライン</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="import-qcow2-boot-volume.html">qcow2 ブートボリュームのインポート</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="cloning-vms.html">VM のクローン作成</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="vm-snapshots.html">VM スナップショット</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="vm-export-import.html">VM のエクスポートとインポート</a>
+  </li>
+  <li class="nav-item is-current-page" data-depth="2">
+    <a class="nav-link" href="live-migration.html">ライブマイグレーション</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="migrate-from-vmware-mtv.html">VMware からの移行 (MTV)</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="golden-images-troubleshooting.html">ゴールデンイメージトラブルシューティング</a>
+  </li>
+</ul>
+  </li>
+</ul>
+  </li>
+  <li class="nav-item" data-depth="0">
+<ul class="nav-list">
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="../manifests/index.html">マニフェスト</a>
+  </li>
+</ul>
+  </li>
+  <li class="nav-item" data-depth="0">
+<ul class="nav-list">
+  <li class="nav-item" data-depth="1">
+    <button class="nav-item-toggle"></button>
+    <a class="nav-link" href="../api/index.html">API ガイド</a>
+<ul class="nav-list">
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../api/api-component-overview.html">API コンポーネントの概要</a>
+  </li>
+</ul>
+  </li>
+</ul>
+  </li>
+  <li class="nav-item" data-depth="0">
+<ul class="nav-list">
+  <li class="nav-item" data-depth="1">
+    <button class="nav-item-toggle"></button>
+    <a class="nav-link" href="../agentic-vm-management/index.html">AI エージェントによる VM 管理</a>
+<ul class="nav-list">
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../agentic-vm-management/getting-started.html">rh-virt の開始</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../agentic-vm-management/natural-language-vm-create.html">自然言語による VM 作成</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../agentic-vm-management/ai-vm-lifecycle.html">AI VM ライフサイクル操作</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../agentic-vm-management/vm-clone.html">VM のクローン作成</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../agentic-vm-management/ai-vm-snapshot-management.html">VM スナップショット管理</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../agentic-vm-management/ai-vm-rebalance.html">VM のリバランスとライブマイグレーション</a>
+  </li>
+  <li class="nav-item" data-depth="2">
+    <a class="nav-link" href="../agentic-vm-management/ai-skill-chaining.html">Day-2 スキルチェイニング</a>
+  </li>
+</ul>
+  </li>
+</ul>
+  </li>
+  <li class="nav-item" data-depth="0">
+<ul class="nav-list">
+  <li class="nav-item" data-depth="1">
+    <a class="nav-link" href="../appendix/glossary.html">Glossary</a>
+  </li>
+</ul>
+  </li>
+</ul>
+  </nav>
+</div>
+<div class="nav-panel-explore" data-panel="explore">
+  <div class="context">
+    <span class="title">OpenShift Virtualization cookbook</span>
+    <span class="version">1</span>
+  </div>
+  <ul class="components">
+    <li class="component is-current">
+      <a class="title" href="../index.html">OpenShift Virtualization cookbook</a>
+      <ul class="versions">
+        <li class="version is-current is-latest">
+          <a href="../index.html">1</a>
+        </li>
+      </ul>
+    </li>
+  </ul>
+</div>
+    </div>
+  </aside>
+</div>
+<main class="article">
+<div class="toolbar" role="navigation">
+<button class="nav-toggle"></button>
+  <a href="../index.html" class="home-link"></a>
+<nav class="breadcrumbs" aria-label="breadcrumbs">
+  <ul>
+    <li><a href="../index.html">OpenShift Virtualization cookbook</a></li>
+    <li><a href="index.html">VM のライフサイクル管理</a></li>
+    <li><a href="live-migration.html">ライブマイグレーション</a></li>
+  </ul>
+</nav>
+</div>
+  <div class="content">
+<aside class="toc sidebar" data-title="Contents" data-levels="2">
+  <div class="toc-menu"></div>
+</aside>
+<article class="doc">
+<h1 class="page">ノード間での仮想マシンのライブマイグレーション</h1>
+<div class="sect1">
+<h2 id="_概要"><a class="anchor" href="#_概要"></a>概要</h2>
+<div class="sectionbody">
+<div class="paragraph">
+<p>このチュートリアルでは、OpenShift Virtualization クラスター内のノード間で実行中の仮想マシンをライブマイグレーションする方法を説明します。ライブマイグレーションは、ゲストを実行したまま、実行中の VM をあるノードから別のノードへ移動します。ゲストのメモリとデバイスの状態がターゲットノードにコピーされ、その後ミリ秒単位の一時停止を伴って実行が切り替わります。VM 内のアプリケーションは稼働し続け、ネットワーク接続も維持されます。</p>
+</div>
+<div class="paragraph">
+<p><code>virtctl</code> と <code>VirtualMachineInstanceMigration</code> マニフェストを使用して手動で VM をマイグレーションし、ノードのドレイン中にマイグレーションを監視し、<code>HyperConverged</code> カスタムリソースでクラスター全体のマイグレーション動作を調整し、<code>MigrationPolicy</code> を使用してグループごとの設定を適用します。</p>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="_学習内容"><a class="anchor" href="#_学習内容"></a>学習内容</h2>
+<div class="sectionbody">
+<div class="ulist">
+<ul>
+<li>
+<p>ライブマイグレーションがノード間でゲストの状態をコピーする仕組み</p>
+</li>
+<li>
+<p>VM をライブマイグレーションできることを確認する方法</p>
+</li>
+<li>
+<p><code>virtctl</code> およびマニフェストを使用してマイグレーションを開始する方法</p>
+</li>
+<li>
+<p>マイグレーションの進行状況と結果を監視する方法</p>
+</li>
+<li>
+<p>ノードのメンテナンスによって自動マイグレーションがトリガーされる仕組み</p>
+</li>
+<li>
+<p>マイグレーションの帯域幅、並列度、タイムアウトを調整する方法</p>
+</li>
+<li>
+<p><code>MigrationPolicy</code> を使用して VM のグループにマイグレーション設定を適用する方法</p>
+</li>
+<li>
+<p>進行中のマイグレーションをキャンセルする方法</p>
+</li>
+</ul>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="_前提条件"><a class="anchor" href="#_前提条件"></a>前提条件</h2>
+<div class="sectionbody">
+<div class="ulist">
+<ul>
+<li>
+<p>OpenShift Virtualization Operator がインストールされた OpenShift 4.18+</p>
+</li>
+<li>
+<p><code>HyperConverged</code> カスタムリソースを編集するためのクラスター管理者アクセス権</p>
+</li>
+<li>
+<p><code>oc</code> および <code>virtctl</code> CLI がインストールされ、ログインしていること</p>
+</li>
+<li>
+<p>VM の移動先となるスケジュール可能な Worker Node が少なくとも 2 つあること</p>
+</li>
+<li>
+<p>VM ディスク用の <code>ReadWriteMany</code> (RWX) Access Mode をサポートする Storage Class</p>
+</li>
+<li>
+<p><code>VirtualMachine</code> および <code>VirtualMachineInstance</code> オブジェクトに関する知識 (<a href="cloning-vms.html" class="xref page">VM のクローン作成</a> を参照)</p>
+</li>
+</ul>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="_ライブマイグレーションの仕組み"><a class="anchor" href="#_ライブマイグレーションの仕組み"></a>ライブマイグレーションの仕組み</h2>
+<div class="sectionbody">
+<div class="paragraph">
+<p>ライブマイグレーションでは、ゲストのメモリページをターゲットノードにコピーしている間も、ソースノード上でゲストを実行し続けます。コピー中に変更されたページは、後続のパスで再送信されます。残りの状態が十分に小さくなると、VM が一時的に停止され、最後の状態が転送された後、ターゲットノード上でゲストが再開されます。</p>
+</div>
+<div class="paragraph">
+<p>ディスクをコピーせずに VM を移動できるかどうかは、次の 2 つの条件によって決まります。</p>
+</div>
+<div class="ulist">
+<ul>
+<li>
+<p><strong>共有ストレージ</strong>: 両方のノードが同時にアタッチできるように、VM のディスクは <code>ReadWriteMany</code> ボリューム上に配置されている必要があります。RWX がない場合、VM はデフォルトでライブマイグレーションできません。</p>
+</li>
+<li>
+<p><strong>マイグレーション可能なデバイス設定</strong>: VM は、互換性のあるターゲットがない直接割り当てられた PCI ホストデバイスなど、ターゲットノード上で再現できないホスト固有のデバイスを回避する必要があります。</p>
+</li>
+</ul>
+</div>
+<div class="paragraph">
+<p>KubeVirt は、選択された方式を VMI ステータスで報告します。</p>
+</div>
+<table class="tableblock frame-all grid-all stretch">
+<colgroup>
+<col style="width: 25%;">
+<col style="width: 75%;">
+</colgroup>
+<thead>
+<tr>
+<th class="tableblock halign-left valign-top">方式</th>
+<th class="tableblock halign-left valign-top">意味</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>LiveMigration</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">ゲストのメモリとデバイスの状態のみがコピーされます。ディスクは共有 RWX ストレージ上に残ります。</p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>BlockMigration</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">ストレージが共有されていないため、ディスクの内容もメモリとともにコピーされます。速度が遅く、より多くの帯域幅を消費します。</p></td>
+</tr>
+</tbody>
+</table>
+<div class="paragraph">
+<p>次の図は、メモリのみのライブマイグレーションのフローを示しています。</p>
+</div>
+<div class="literalblock">
+<div class="content">
+<pre>Source node                                  Target node
++-------------------+                        +-------------------+
+| virt-launcher pod |                        | virt-launcher pod |
+|   +-----------+   |   copy memory passes   |   +-----------+   |
+|   |  guest VM |===|======================&gt; |   |  guest VM |   |
+|   +-----------+   |   final brief pause    |   +-----------+   |
++-------------------+   then switch over     +-------------------+
+        |                                              |
+        +----------- shared RWX PVC (disks) -----------+</pre>
+</div>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="_ステップ_1_マイグレーション可能な_vm_のデプロイ"><a class="anchor" href="#_ステップ_1_マイグレーション可能な_vm_のデプロイ"></a>ステップ 1: マイグレーション可能な VM のデプロイ</h2>
+<div class="sectionbody">
+<div class="paragraph">
+<p>チュートリアル用の namespace を作成します。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc create namespace live-migration-demo</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p><code>ReadWriteMany</code> ディスクをバッキングとする Fedora VM をデプロイします。<code>evictionStrategy: LiveMigrate</code> フィールドは、ノードがドレインされたときにこの VM をシャットダウンする代わりにマイグレーションするよう OpenShift に指示します。</p>
+</div>
+<div class="admonitionblock warning">
+<table>
+<tr>
+<td class="icon">
+<i class="fa icon-warning" title="Warning"></i>
+</td>
+<td class="content">
+この例の cloud-init パスワードはデモ専用です。本番環境では SSH 鍵認証または強力で一意のパスワードを使用してください。
+</td>
+</tr>
+</table>
+</div>
+<div class="paragraph">
+<p><a href="_attachments/live-migration/migratable-vm.yaml" class="xref attachment">migratable-vm.yaml をダウンロード</a></p>
+</div>
+<div class="listingblock">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-yaml hljs" data-lang="yaml">apiVersion: kubevirt.io/v1
+kind: VirtualMachine
+metadata:
+  name: migratable-vm
+  namespace: live-migration-demo
+spec:
+  runStrategy: Always
+  dataVolumeTemplates:
+    - apiVersion: cdi.kubevirt.io/v1beta1
+      kind: DataVolume
+      metadata:
+        name: migratable-vm-disk
+      spec:
+        sourceRef:
+          kind: DataSource
+          name: fedora
+          namespace: openshift-virtualization-os-images
+        storage:
+          accessModes:
+            - ReadWriteMany
+          resources:
+            requests:
+              storage: 30Gi
+          storageClassName: nfs-storage
+  template:
+    metadata:
+      labels:
+        kubevirt.io/domain: migratable-vm
+    spec:
+      evictionStrategy: LiveMigrate
+      domain:
+        cpu:
+          cores: 1
+        memory:
+          guest: 2Gi
+        devices:
+          disks:
+            - name: rootdisk
+              disk:
+                bus: virtio
+            - name: cloudinitdisk
+              disk:
+                bus: virtio
+          interfaces:
+            - name: default
+              masquerade:
+          rng:
+        machine:
+          type: pc-q35-rhel9.4.0
+      networks:
+        - name: default
+          pod:
+      volumes:
+        - name: rootdisk
+          dataVolume:
+            name: migratable-vm-disk
+        - name: cloudinitdisk
+          cloudInitNoCloud:
+            userData: |-
+              #cloud-config
+              user: fedora
+              password: fedora123
+              chpasswd:
+                expire: false
+              ssh_pwauth: true</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>マニフェストを適用します。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc apply -f migratable-vm.yaml</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>VM が <code>Running</code> に達するまで待ちます。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc get vm migratable-vm -n live-migration-demo -w</code></pre>
+</div>
+</div>
+<div class="listingblock">
+<div class="title">出力例</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-text hljs" data-lang="text">NAME            AGE   STATUS    READY
+migratable-vm   90s   Running   True</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>VM がどのノードに配置されたかを確認しておきます。マイグレーション後にノードが変更されたことを確認します。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc get vmi migratable-vm -n live-migration-demo -o wide</code></pre>
+</div>
+</div>
+<div class="listingblock">
+<div class="title">出力例</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-text hljs" data-lang="text">NAME            AGE   PHASE     IP            NODENAME    READY   LIVE-MIGRATABLE
+migratable-vm   2m    Running   10.128.2.31   worker-01   True    True</code></pre>
+</div>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="_ステップ_2_vm_がライブマイグレーション可能であることを確認する"><a class="anchor" href="#_ステップ_2_vm_がライブマイグレーション可能であることを確認する"></a>ステップ 2: VM がライブマイグレーション可能であることを確認する</h2>
+<div class="sectionbody">
+<div class="paragraph">
+<p>マイグレーションする前に、VMI が <code>LiveMigratable</code> 条件を <code>True</code> として報告していることを確認してください。<code>False</code> の場合、マイグレーションは拒否されます。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc get vmi migratable-vm -n live-migration-demo -o jsonpath='{range .status.conditions[?(@.type=="LiveMigratable")]}{.status}{" "}{.reason}{"\n"}{end}'</code></pre>
+</div>
+</div>
+<div class="listingblock">
+<div class="title">出力例</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-text hljs" data-lang="text">True</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>値が <code>False</code> の場合、<code>reason</code> フィールドにその理由が説明されます。一般的な理由は <code>DisksNotLiveMigratable</code> であり、これはディスクが <code>ReadWriteMany</code> ストレージ上にないことを意味します。</p>
+</div>
+<div class="paragraph">
+<p>KubeVirt がどのマイグレーション方法を使用するかを確認します。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc get vmi migratable-vm -n live-migration-demo -o jsonpath='{.status.migrationMethod}{"\n"}'</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>値が <code>LiveMigration</code> の場合、メモリのみがコピーされます。値が <code>BlockMigration</code> の場合、ディスクもコピーされます。</p>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="_ステップ_3_virtctl_を使用した_vm_のマイグレーション"><a class="anchor" href="#_ステップ_3_virtctl_を使用した_vm_のマイグレーション"></a>ステップ 3: virtctl を使用した VM のマイグレーション</h2>
+<div class="sectionbody">
+<div class="paragraph">
+<p>マイグレーションを開始する最も簡単な方法は、<code>virtctl migrate</code> を使用することです:</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">virtctl migrate migratable-vm -n live-migration-demo</code></pre>
+</div>
+</div>
+<div class="listingblock">
+<div class="title">出力例</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-text hljs" data-lang="text">VM migratable-vm was scheduled to migrate</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>これにより、バックグラウンドで <code>VirtualMachineInstanceMigration</code> オブジェクトが作成されます。namespace のマイグレーションオブジェクトを監視します:</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc get virtualmachineinstancemigration -n live-migration-demo</code></pre>
+</div>
+</div>
+<div class="listingblock">
+<div class="title">出力例</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-text hljs" data-lang="text">NAME                    PHASE       VMI
+kubevirt-migrate-xxxxx  Succeeded   migratable-vm</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>VM が別のノードで実行されていることを確認します:</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc get vmi migratable-vm -n live-migration-demo -o wide</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p><code>NODENAME</code> 列には、ステップ 1 とは異なるワーカーが表示されます。</p>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="_ステップ_4_virtualmachineinstancemigration_マニフェストを使用した_vm_のマイグレーション"><a class="anchor" href="#_ステップ_4_virtualmachineinstancemigration_マニフェストを使用した_vm_のマイグレーション"></a>ステップ 4: VirtualMachineInstanceMigration マニフェストを使用した VM のマイグレーション</h2>
+<div class="sectionbody">
+<div class="paragraph">
+<p>自動化および GitOps ワークフローの場合は、マイグレーションをリソースとして宣言します。<code>VirtualMachineInstanceMigration</code> は移動する VMI を指定し、コントローラーがターゲットノードを選択します。</p>
+</div>
+<div class="paragraph">
+<p><a href="_attachments/live-migration/vmi-migration.yaml" class="xref attachment">vmi-migration.yaml のダウンロード</a></p>
+</div>
+<div class="paragraph">
+<p>マニフェストを適用してマイグレーションを開始します:</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc apply -f - &lt;&lt;EOF
+apiVersion: kubevirt.io/v1
+kind: VirtualMachineInstanceMigration
+metadata:
+  name: migrate-migratable-vm
+  namespace: live-migration-demo
+spec:
+  vmiName: migratable-vm
+EOF</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>オブジェクトが各フェーズを移行するのを監視します:</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc get virtualmachineinstancemigration migrate-migratable-vm -n live-migration-demo -w</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p><code>PHASE</code> 列は <code>Pending</code>、<code>Scheduling</code>、<code>Running</code> を経て、最終的に <code>Succeeded</code> に進みます。</p>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="_ステップ_5_マイグレーションの進行状況の監視"><a class="anchor" href="#_ステップ_5_マイグレーションの進行状況の監視"></a>ステップ 5: マイグレーションの進行状況の監視</h2>
+<div class="sectionbody">
+<div class="paragraph">
+<p>マイグレーションの状態は、VMI の <code>status.migrationState</code> に記録されます。マイグレーションの実行中に、ブロック全体を確認します。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc get vmi migratable-vm -n live-migration-demo -o jsonpath='{.status.migrationState}{"\n"}'</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>主要なフィールドを見やすく表示するには、個別にクエリを実行します。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc get vmi migratable-vm -n live-migration-demo \
+  -o jsonpath='Source: {.status.migrationState.sourceNode}{"\n"}Target: {.status.migrationState.targetNode}{"\n"}Completed: {.status.migrationState.completed}{"\n"}Failed: {.status.migrationState.failed}{"\n"}'</code></pre>
+</div>
+</div>
+<div class="listingblock">
+<div class="title">出力例</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-text hljs" data-lang="text">Source: worker-01
+Target: worker-02
+Completed: true
+Failed: &lt;no value&gt;</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>namespace のマイグレーションイベントを追跡することもできます。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc get events -n live-migration-demo --field-selector reason=Migrated</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>マイグレーション後にゲストの接続が失われなかったことを確認するには、ログインして稼働時間を確認します。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">virtctl console migratable-vm -n live-migration-demo</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>ゲスト内で、マイグレーションの間もシステムが稼働し続けていることを確認します。</p>
+</div>
+<div class="listingblock">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">uptime</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>ゲストは再起動されていないため、マイグレーションをまたいで稼働時間 (uptime) が増え続けます。<code>Ctrl+]</code> でコンソールから切断します。</p>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="_ステップ_6_web_コンソールを使用した_vm_のマイグレーション"><a class="anchor" href="#_ステップ_6_web_コンソールを使用した_vm_のマイグレーション"></a>ステップ 6: Web コンソールを使用した VM のマイグレーション</h2>
+<div class="sectionbody">
+<div class="paragraph">
+<p>Web コンソールでは、メニューから同じマイグレーションを実行できます。</p>
+</div>
+<div class="olist arabic">
+<ol class="arabic">
+<li>
+<p><strong>Virtualization</strong> &#8594; <strong>VirtualMachines</strong> に移動します。</p>
+</li>
+<li>
+<p>プロジェクト <code>live-migration-demo</code> を選択します。</p>
+</li>
+<li>
+<p><code>migratable-vm</code> の <strong>Options</strong> メニュー (縦に並んだ 3 つの点) をクリックします。</p>
+</li>
+<li>
+<p><strong>Migrate</strong> &#8594; <strong>Compute</strong> &#8594; <strong>Node</strong> を選択します。</p>
+</li>
+<li>
+<p>VM のステータスが <strong>Migrating</strong> に変わり、その後新しいノード上で <strong>Running</strong> に戻るのを確認します。マイグレーションが完了すると、VirtualMachines リストの <strong>Node</strong> 列が更新されます。</p>
+</li>
+</ol>
+</div>
+<div class="paragraph">
+<p>コンソールからマイグレーションを停止するには、VM が <strong>Migrating</strong> 状態の間に同じ <strong>Options</strong> メニューを開き、<strong>Cancel Migration</strong> を選択します。</p>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="_ステップ_7_ノードのメンテナンス中に自動マイグレーションをトリガーする"><a class="anchor" href="#_ステップ_7_ノードのメンテナンス中に自動マイグレーションをトリガーする"></a>ステップ 7: ノードのメンテナンス中に自動マイグレーションをトリガーする</h2>
+<div class="sectionbody">
+<div class="paragraph">
+<p><code>evictionStrategy: LiveMigrate</code> が設定された VM は、ノードがドレインされると自動的にマイグレーションされるため、VM のダウンタイムなしでハードウェアを保守できます。</p>
+</div>
+<div class="paragraph">
+<p>VM が実行されているノードを確認します。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc get vmi migratable-vm -n live-migration-demo -o wide</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>そのノードを cordon してドレインします。ドレインすると Pod が退避されます。<code>LiveMigrate</code> VM の <code>virt-launcher</code> Pod は、シャットダウンではなくライブマイグレーションをトリガーします。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc adm drain &lt;node-name&gt; --delete-emptydir-data --ignore-daemonsets --force --pod-selector=kubevirt.io=virt-launcher</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>ドレインの実行中に、マイグレーションオブジェクトが表示されて完了するのを監視します。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc get virtualmachineinstancemigration -n live-migration-demo -w</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>VM が移動したら、ノードをサービスに戻します。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc adm uncordon &lt;node-name&gt;</code></pre>
+</div>
+</div>
+<div class="admonitionblock note">
+<table>
+<tr>
+<td class="icon">
+<i class="fa icon-note" title="Note"></i>
+</td>
+<td class="content">
+<code>evictionStrategy: LiveMigrate</code> が設定されていない VM は、ドレイン時にマイグレーションされずにシャットダウンされます。ノードのメンテナンス中も稼働を継続する必要があるすべての VM にこのフィールドを設定してください。
+</td>
+</tr>
+</table>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="_ステップ_8_クラスター全体のマイグレーション設定を調整する"><a class="anchor" href="#_ステップ_8_クラスター全体のマイグレーション設定を調整する"></a>ステップ 8: クラスター全体のマイグレーション設定を調整する</h2>
+<div class="sectionbody">
+<div class="paragraph">
+<p>クラスター全体のマイグレーション動作は、<code>HyperConverged</code> カスタムリソースの <code>spec.virtualization.liveMigrationConfig</code> で設定します。これらの設定により、マイグレーションの速度と同時実行数が制御されます。</p>
+</div>
+<table class="tableblock frame-all grid-all stretch">
+<colgroup>
+<col style="width: 33.3333%;">
+<col style="width: 50%;">
+<col style="width: 16.6667%;">
+</colgroup>
+<thead>
+<tr>
+<th class="tableblock halign-left valign-top">フィールド</th>
+<th class="tableblock halign-left valign-top">目的</th>
+<th class="tableblock halign-left valign-top">デフォルト</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>bandwidthPerMigration</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">マイグレーションごとに使用される最大ネットワーク帯域幅。<code>0</code> は無制限を意味します。</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>0</code></p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>parallelMigrationsPerCluster</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">クラスター全体で同時に実行される最大マイグレーション数。</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>5</code></p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>parallelOutboundMigrationsPerNode</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">単一ノードから同時に送出される最大マイグレーション数。</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>2</code></p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>completionTimeoutPerGiB</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">マイグレーションが中止されるまでにメモリ 1 GiB あたりに許可される秒数。</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>800</code></p></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>progressTimeout</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">マイグレーションが中止されるまでに進行がない状態の秒数。</p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>150</code></p></td>
+</tr>
+</tbody>
+</table>
+<div class="paragraph">
+<p><code>liveMigrationConfig</code> ブロックを設定します。次の例では、帯域幅の上限を設定し、より多くの並列マイグレーションを許可しています。</p>
+</div>
+<div class="paragraph">
+<p><a href="_attachments/live-migration/hyperconverged-migration-config.yaml" class="xref attachment">hyperconverged-migration-config.yaml をダウンロード</a></p>
+</div>
+<div class="listingblock">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-yaml hljs" data-lang="yaml">apiVersion: hco.kubevirt.io/v1beta1
+kind: HyperConverged
+metadata:
+  name: kubevirt-hyperconverged
+  namespace: openshift-cnv
+spec:
+  virtualization:
+    liveMigrationConfig:
+      bandwidthPerMigration: 64Mi
+      parallelMigrationsPerCluster: 5
+      parallelOutboundMigrationsPerNode: 2
+      completionTimeoutPerGiB: 800
+      progressTimeout: 150</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>パッチを使用して変更を適用します。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc patch hyperconverged kubevirt-hyperconverged -n openshift-cnv --type merge \
+  -p '{"spec":{"virtualization":{"liveMigrationConfig":{"bandwidthPerMigration":"64Mi","parallelMigrationsPerCluster":5,"parallelOutboundMigrationsPerNode":2}}}}'</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>適用された値を確認します。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc get hyperconverged kubevirt-hyperconverged -n openshift-cnv -o jsonpath='{.spec.virtualization.liveMigrationConfig}{"\n"}'</code></pre>
+</div>
+</div>
+<div class="admonitionblock important">
+<table>
+<tr>
+<td class="icon">
+<i class="fa icon-important" title="Important"></i>
+</td>
+<td class="content">
+<code>bandwidthPerMigration</code> を制限すると他のネットワークトラフィックを保護できますが、マイグレーションの速度が低下します。負荷の高いゲストのメモリ変更に追いつけないマイグレーションは、<code>completionTimeoutPerGiB</code> に達して中断される可能性があります。帯域幅とタイムアウトを合わせて調整してください。
+</td>
+</tr>
+</table>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="_ステップ_9_vm_グループ用の_migrationpolicy_の作成"><a class="anchor" href="#_ステップ_9_vm_グループ用の_migrationpolicy_の作成"></a>ステップ 9: VM グループ用の MigrationPolicy の作成</h2>
+<div class="sectionbody">
+<div class="paragraph">
+<p><code>MigrationPolicy</code> は、ラベルで選択された VM のグループにマイグレーション設定を適用し、それらの VM に対してのみクラスター全体のデフォルトを上書きします。これは、大容量メモリ VM に対するポストコピーマイグレーションなど、特定のクラスのワークロードに異なるチューニングが必要な場合に便利です。</p>
+</div>
+<div class="paragraph">
+<p>まず、ポリシーが VM を選択できるようにラベルを付けます。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc label vm migratable-vm -n live-migration-demo migration-tier=fast</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>ラベルは VMI に到達する必要があります。作成時に設定されている場合、ラベルは VM テンプレートを通じて実行中の VMI にすでに存在します。既存の VMI の場合は、VM を再起動するか、実行中の VMI にラベルを追加します。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc label vmi migratable-vm -n live-migration-demo migration-tier=fast --overwrite</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p><code>migration-tier: fast</code> を持つ VMI を選択し、auto-converge を有効にしながら帯域幅の上限を引き上げるポリシーを作成します。</p>
+</div>
+<div class="paragraph">
+<p><a href="_attachments/live-migration/migration-policy.yaml" class="xref attachment">migration-policy.yaml のダウンロード</a></p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc apply -f - &lt;&lt;EOF
+apiVersion: migrations.kubevirt.io/v1alpha1
+kind: MigrationPolicy
+metadata:
+  name: fast-tier-policy
+spec:
+  selectors:
+    virtualMachineInstanceSelector:
+      migration-tier: fast
+  allowAutoConverge: true
+  bandwidthPerMigration: 128Mi
+  completionTimeoutPerGiB: 400
+  allowPostCopy: false
+EOF</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>ポリシーを一覧表示して、存在することを確認します:</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc get migrationpolicy</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>次回、一致する VM がマイグレーションされる際、コントローラーは VMI にポリシーを記録します。マイグレーションをトリガーし、どのポリシーが適用されたかを確認します:</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">virtctl migrate migratable-vm -n live-migration-demo
+oc get vmi migratable-vm -n live-migration-demo -o jsonpath='{.status.migrationState.migrationPolicyName}{"\n"}'</code></pre>
+</div>
+</div>
+<div class="listingblock">
+<div class="title">出力例</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-text hljs" data-lang="text">fast-tier-policy</code></pre>
+</div>
+</div>
+<div class="admonitionblock note">
+<table>
+<tr>
+<td class="icon">
+<i class="fa icon-note" title="Note"></i>
+</td>
+<td class="content">
+<code>allowAutoConverge</code> は、マイグレーションがメモリの変更に追いつけない場合にゲストの vCPU をスロットリングします。これにより、一時的なゲストのパフォーマンス低下と引き換えに、ビジー状態の VM のマイグレーションを完了させることができます。<code>allowPostCopy</code> は、すべてのメモリがコピーされる前にゲストをターゲットノードに切り替え、残りのページをオンデマンドで取得します。これにより、そうでなければ停滞してしまうマイグレーションを完了できますが、転送の途中でネットワークに障害が発生した場合に VM にリスクが生じます。
+</td>
+</tr>
+</table>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="_ステップ_10_マイグレーションのキャンセル"><a class="anchor" href="#_ステップ_10_マイグレーションのキャンセル"></a>ステップ 10: マイグレーションのキャンセル</h2>
+<div class="sectionbody">
+<div class="paragraph">
+<p>進行中のマイグレーションを停止するには、<code>virtctl migrate-cancel</code> を使用します。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">virtctl migrate-cancel migratable-vm -n live-migration-demo</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>VM はソースノード上で実行を継続します。マイグレーションオブジェクトを削除してキャンセルすることもできます。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc delete virtualmachineinstancemigration migrate-migratable-vm -n live-migration-demo</code></pre>
+</div>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="_トラブルシューティング"><a class="anchor" href="#_トラブルシューティング"></a>トラブルシューティング</h2>
+<div class="sectionbody">
+<div class="sect2">
+<h3 id="_vm_が_livemigratable_false_を報告する"><a class="anchor" href="#_vm_が_livemigratable_false_を報告する"></a>VM が LiveMigratable: False を報告する</h3>
+<div class="paragraph">
+<p>VMI の条件にある理由を確認します。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc get vmi migratable-vm -n live-migration-demo -o jsonpath='{range .status.conditions[?(@.type=="LiveMigratable")]}{.reason}: {.message}{"\n"}{end}'</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>一般的な理由:</p>
+</div>
+<div class="ulist">
+<ul>
+<li>
+<p><code>DisksNotLiveMigratable</code>: ディスクが <code>ReadWriteOnce</code> ストレージ上にあります。<code>ReadWriteMany</code> Storage Class で VM ディスクを再作成してください。</p>
+</li>
+<li>
+<p><code>InterfaceNotLiveMigratable</code>: ネットワークインターフェースバインディングをマイグレーションできません。マイグレーションをサポートする <code>masquerade</code> またはブリッジバインディングを使用してください。</p>
+</li>
+</ul>
+</div>
+</div>
+<div class="sect2">
+<h3 id="_マイグレーションが_running_のまま完了しない"><a class="anchor" href="#_マイグレーションが_running_のまま完了しない"></a>マイグレーションが Running のまま完了しない</h3>
+<div class="paragraph">
+<p>マイグレーション帯域幅よりも速くメモリを変更するゲストは収束できません。マイグレーションの状態を確認してください。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc get vmi migratable-vm -n live-migration-demo -o jsonpath='{.status.migrationState}{"\n"}'</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>解決策:</p>
+</div>
+<div class="ulist">
+<ul>
+<li>
+<p><code>HyperConverged</code> リソースまたは <code>MigrationPolicy</code> で <code>bandwidthPerMigration</code> を引き上げます。</p>
+</li>
+<li>
+<p>ゲスト vCPU をスロットリングするには、<code>MigrationPolicy</code> で <code>allowAutoConverge: true</code> を設定します。</p>
+</li>
+<li>
+<p>書き込み負荷の高い大規模な VM には、<code>allowPostCopy: true</code> の使用を検討してください。</p>
+</li>
+</ul>
+</div>
+</div>
+<div class="sect2">
+<h3 id="_マイグレーションが即座に失敗する"><a class="anchor" href="#_マイグレーションが即座に失敗する"></a>マイグレーションが即座に失敗する</h3>
+<div class="paragraph">
+<p>マイグレーションオブジェクトとイベントを確認します:</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc describe virtualmachineinstancemigration -n live-migration-demo</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p>よくある原因は、ターゲットノードに十分な空き CPU またはメモリがないことです。容量を確認してください。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc adm top nodes</code></pre>
+</div>
+</div>
+</div>
+<div class="sect2">
+<h3 id="_ドレインが_vm_の待機でハングする"><a class="anchor" href="#_ドレインが_vm_の待機でハングする"></a>ドレインが VM の待機でハングする</h3>
+<div class="paragraph">
+<p><code>oc adm drain</code> が停止した場合、ノード上の VM がライブマイグレーション可能ではなく、退避できない可能性があります。ノード上のすべての VM に <code>evictionStrategy: LiveMigrate</code> が設定されており、<code>LiveMigratable: True</code> が報告されていることを確認するか、ドレイン前にマイグレーションできない VM を停止してください。</p>
+</div>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="_クリーンアップ"><a class="anchor" href="#_クリーンアップ"></a>クリーンアップ</h2>
+<div class="sectionbody">
+<div class="paragraph">
+<p>このチュートリアルで作成したすべてのリソースを削除します。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc delete namespace live-migration-demo</code></pre>
+</div>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc delete migrationpolicy fast-tier-policy</code></pre>
+</div>
+</div>
+<div class="paragraph">
+<p><code>liveMigrationConfig</code> を変更してデフォルトに戻したい場合は、<code>HyperConverged</code> リソースからブロックを削除します。</p>
+</div>
+<div class="listingblock execute">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-bash hljs" data-lang="bash">oc patch hyperconverged kubevirt-hyperconverged -n openshift-cnv --type json \
+  -p '[{"op":"remove","path":"/spec/virtualization/liveMigrationConfig"}]'</code></pre>
+</div>
+</div>
+<div class="admonitionblock note">
+<table>
+<tr>
+<td class="icon">
+<i class="fa icon-note" title="Note"></i>
+</td>
+<td class="content">
+ステップ 7 でノードを cordon またはドレインし、uncordon しなかった場合は、<code>oc adm uncordon &lt;node-name&gt;</code> を実行してノードを運用に戻します。
+</td>
+</tr>
+</table>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="_まとめ"><a class="anchor" href="#_まとめ"></a>まとめ</h2>
+<div class="sectionbody">
+<div class="paragraph">
+<p>このチュートリアルでは、次の方法を学習しました。</p>
+</div>
+<div class="ulist">
+<ul>
+<li>
+<p><code>evictionStrategy: LiveMigrate</code> を指定して <code>ReadWriteMany</code> ストレージ上に VM をデプロイする</p>
+</li>
+<li>
+<p><code>LiveMigratable</code> 条件を通じて VM がライブマイグレーション可能であることを確認する</p>
+</li>
+<li>
+<p><code>virtctl migrate</code> および <code>VirtualMachineInstanceMigration</code> マニフェストを使用してマイグレーションを開始する</p>
+</li>
+<li>
+<p>VMI の <code>migrationState</code> とイベントを通じてマイグレーションの進行状況を監視する</p>
+</li>
+<li>
+<p>Web コンソールから VM をマイグレーションする</p>
+</li>
+<li>
+<p>ノードをドレインし、ダウンタイムなしで VM が自動的にマイグレーションされる様子を確認する</p>
+</li>
+<li>
+<p><code>HyperConverged</code> リソースで帯域幅、並列度、タイムアウトを調整する</p>
+</li>
+<li>
+<p><code>MigrationPolicy</code> を使用してグループごとの設定を適用する</p>
+</li>
+<li>
+<p>進行中のマイグレーションをキャンセルする</p>
+</li>
+</ul>
+</div>
+<div class="paragraph">
+<p>ライブマイグレーションを使用すると、VM を実行したまま、ホストにパッチを適用したり、負荷を再分散したり、ハードウェアをアップグレードしたりできます。</p>
+</div>
+</div>
+</div>
+<div class="sect1">
+<h2 id="_参照"><a class="anchor" href="#_参照"></a>参照</h2>
+<div class="sectionbody">
+<div class="ulist">
+<ul>
+<li>
+<p><a href="cloning-vms.html" class="xref page">迅速なデプロイのための仮想マシンのクローン作成</a></p>
+</li>
+<li>
+<p><a href="vm-snapshots.html" class="xref page">VM スナップショット</a></p>
+</li>
+<li>
+<p><a href="../performance/cpu-pinning.html" class="xref page">仮想マシンの専用 CPU 配置</a></p>
+</li>
+<li>
+<p><a href="https://kubevirt.io/user-guide/compute/live_migration/" target="_blank" rel="noopener">KubeVirt ライブマイグレーション</a></p>
+</li>
+<li>
+<p><a href="https://docs.redhat.com/en/documentation/openshift_container_platform/4.22/html/virtualization/live-migration" target="_blank" rel="noopener">ライブマイグレーション - OpenShift Virtualization ドキュメント</a></p>
+</li>
+</ul>
+</div>
+</div>
+</div>
+<nav class="pagination">
+  <span class="prev"><a href="vm-export-import.html">VM のエクスポートとインポート</a></span>
+  <span class="next"><a href="migrate-from-vmware-mtv.html">VMware からの移行 (MTV)</a></span>
+</nav>
+</article>
+  </div>
+</main>
+</div>
+<footer class="footer">
+  <img src="../../../_/img/rhl-logo-red.png" height="40px" alt="Red Hat"  href="https://redhat.com" >
+</footer><script id="site-script" src="../../../_/js/site.js" data-ui-root-path="../../../_"></script>
+<script async src="../../../_/js/vendor/highlight.js"></script>
+<script defer src="../../../_/js/vendor/tabs.js"></script>
+<script defer src="../../../_/js/vendor/reading-time.js"></script>
+<script src="../../../_/js/vendor/lunr.js"></script>
+<script src="../../../_/js/search-ui.js" id="search-ui-script" data-site-root-path="../../.." data-snippet-length="100" data-stylesheet="../../../_/css/search.css"></script>
+<script async src="../../../search-index.js"></script>
+  </body>
+</html>
